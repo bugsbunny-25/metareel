@@ -14,7 +14,7 @@ import (
 func (h *Handler) GetAdminStats(c *echo.Context) error {
 	out, err := h.Stats.GetStats(c.Request().Context())
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 	return c.JSON(http.StatusOK, out)
 }
@@ -101,6 +101,6 @@ func writeAPIKeyResponse(c *echo.Context, status int, out any, err error) error 
 	case errors.Is(err, sql.ErrNoRows):
 		return c.JSON(http.StatusNotFound, map[string]any{"error": "api key not found"})
 	default:
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }

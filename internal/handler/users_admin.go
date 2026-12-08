@@ -181,7 +181,6 @@ func (h *Handler) writeUserResponse(c *echo.Context, status int, out any, err er
 	case errors.Is(err, service.ErrUserExists):
 		return c.JSON(http.StatusConflict, map[string]any{"error": err.Error()})
 	default:
-		h.logger().Error("user admin", "err", err)
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }

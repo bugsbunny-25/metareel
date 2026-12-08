@@ -166,7 +166,7 @@ func writeTitleError(c *echo.Context, err error) error {
 	case errors.Is(err, sql.ErrNoRows):
 		return c.JSON(http.StatusNotFound, map[string]any{"error": "title not found"})
 	default:
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }
 
@@ -197,7 +197,7 @@ func (h *Handler) PatchTitle(c *echo.Context) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return c.JSON(http.StatusNotFound, map[string]any{"error": "title not found"})
 	}
-	return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+	return InternalError(c, err)
 }
 
 // GetTitleRankings returns the ranking history of one title by TMDB ID:
@@ -311,7 +311,7 @@ func writeReleasesError(c *echo.Context, err error) error {
 	case errors.Is(err, service.ErrUpstream):
 		return c.JSON(http.StatusBadGateway, map[string]any{"error": "justwatch request failed"})
 	default:
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }
 
@@ -346,7 +346,7 @@ func writeTitleRankingsError(c *echo.Context, err error) error {
 	case errors.Is(err, service.ErrTitleNotFound):
 		return c.JSON(http.StatusNotFound, map[string]any{"error": err.Error()})
 	default:
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }
 
@@ -527,7 +527,7 @@ func (h *Handler) writeTop10Response(c *echo.Context, out *service.Top10Response
 	case errors.Is(err, service.ErrTop10NotFound):
 		return c.JSON(http.StatusNotFound, map[string]any{"error": err.Error()})
 	default:
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }
 
@@ -546,7 +546,7 @@ func writeTaskScheduleResponse(c *echo.Context, out *service.TaskScheduleRespons
 	case errors.Is(err, sql.ErrNoRows):
 		return c.JSON(http.StatusNotFound, map[string]any{"error": "task schedule not found"})
 	default:
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }
 
@@ -559,7 +559,7 @@ func writeTaskScheduleListResponse(c *echo.Context, out []service.TaskScheduleLi
 	case errors.As(err, &validationErr):
 		return c.JSON(http.StatusBadRequest, map[string]any{"error": validationErr.Error()})
 	default:
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }
 
@@ -577,7 +577,7 @@ func writeRunTaskNowResponse(c *echo.Context, out *service.RunTaskNowResponse, e
 	case errors.Is(err, sql.ErrNoRows):
 		return c.JSON(http.StatusNotFound, map[string]any{"error": "task schedule not found"})
 	default:
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }
 
@@ -590,7 +590,7 @@ func writeTaskRunListResponse(c *echo.Context, out []service.TaskRunResponse, er
 	case errors.As(err, &validationErr):
 		return c.JSON(http.StatusBadRequest, map[string]any{"error": validationErr.Error()})
 	default:
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }
 
@@ -605,7 +605,7 @@ func writeTaskRunResponse(c *echo.Context, out *service.TaskRunResponse, err err
 	case errors.Is(err, sql.ErrNoRows):
 		return c.JSON(http.StatusNotFound, map[string]any{"error": "task run not found"})
 	default:
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }
 
@@ -618,7 +618,7 @@ func writeTaskRunLogsResponse(c *echo.Context, out []service.TaskRunLogResponse,
 	case errors.As(err, &validationErr):
 		return c.JSON(http.StatusBadRequest, map[string]any{"error": validationErr.Error()})
 	default:
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }
 

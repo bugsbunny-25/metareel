@@ -39,7 +39,7 @@ func writeData(c *echo.Context, out any, err error) error {
 	case errors.Is(err, service.ErrRatingsUnavailable), errors.Is(err, service.ErrUpstream), errors.Is(err, service.ErrPersonUnavailable), errors.Is(err, service.ErrCreditsUnavailable), errors.Is(err, service.ErrListsUnavailable):
 		return c.JSON(http.StatusBadGateway, map[string]any{"error": err.Error()})
 	default:
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 }
 

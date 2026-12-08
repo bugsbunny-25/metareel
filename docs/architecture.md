@@ -832,7 +832,10 @@ across the antimeridian), lists up to 5,000 cinemas in it through the
 and latest watch there), then computes haversine distances in Go, keeps those
 within the radius and sorts them; a cinema the user has watched at counts as
 250 m closer. The request logger (`handler.RequestLogger`, echo's default
-with `redactURI`) logs `lat` and `lon` as `REDACTED`. Admins can upload format
+with `redactURI`) logs `lat` and `lon` as `REDACTED`. Every 500 is written
+through `handler.InternalError`, which keeps the error on the request so its
+`REQUEST_ERROR` line (level error, with the request id) says what failed; the
+client gets only `internal server error`. Admins can upload format
 logos in bulk: the console matches each file to a format by its name
 (`<slug>.<ext>`). Logo files are not kept in the repo (they are trademarks); they live only in the database once uploaded.
 
