@@ -23,7 +23,6 @@ const (
 	TypeNetflixEngagement     = "netflix.engagement.import"
 	TypeTMDBEpisodes          = "tmdb.episodes.refresh"
 	TypeTMDBCredits           = "tmdb.credits.refresh"
-	TypeTrackedTitles         = "tracked.titles.refresh"
 	TypeVenuesImport          = "venues.import"
 	TypeMaintenance           = "maintenance"
 	TypeNotificationsDispatch = "notifications.dispatch"
@@ -47,7 +46,6 @@ var Types = []string{
 	TypeNetflixEngagement,
 	TypeTMDBEpisodes,
 	TypeTMDBCredits,
-	TypeTrackedTitles,
 	TypeVenuesImport,
 	TypeMappingRefresh,
 	TypeNotificationsDispatch,
@@ -69,7 +67,7 @@ func Timeout(taskType string) time.Duration {
 	switch taskType {
 	case TypeFlixPatrolScheduleRun, TypeTitlesEnrich:
 		return FlixPatrolTop10Timeout
-	case TypeIMDbRatingsImport, TypeTMDBPopularityImport, TypeWikipediaPageviews, TypeNetflixEngagement, TypeTMDBEpisodes, TypeTMDBCredits, TypeTrackedTitles, TypeNetflixTop10Import, TypeNetflixTitlesMatch, TypeTitlesMetadata, TypeVenuesImport:
+	case TypeIMDbRatingsImport, TypeTMDBPopularityImport, TypeWikipediaPageviews, TypeNetflixEngagement, TypeTMDBEpisodes, TypeTMDBCredits, TypeNetflixTop10Import, TypeNetflixTitlesMatch, TypeTitlesMetadata, TypeVenuesImport:
 		return time.Hour
 	default:
 		return 30 * time.Minute

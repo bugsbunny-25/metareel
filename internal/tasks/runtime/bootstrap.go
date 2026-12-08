@@ -112,7 +112,6 @@ func Build(log *slog.Logger, cfg *config.Config, db *sql.DB, deps Deps) *Bootstr
 			repository.NewEngagementRepository(db), repository.NewOpsRepository(db)))).
 		Handle(tasks.TypeTMDBEpisodes, taskhandlers.EpisodesJob(service.NewEpisodesRefresher(log, tmdbClient, repository.NewEpisodesRepository(db)))).
 		Handle(tasks.TypeTMDBCredits, taskhandlers.CreditsJob(service.NewCreditsRefresher(log, tmdbClient, repository.NewCreditsRepository(db)))).
-		Handle(tasks.TypeTrackedTitles, taskhandlers.TrackedTitlesJob(service.NewTrackedTitleService(log, tmdbClient, repository.NewTrackingRepository(db), nil))).
 		Handle(tasks.TypeMappingRefresh, taskhandlers.MappingRefreshJob(mapping)).
 		Handle(tasks.TypeVenuesImport, taskhandlers.VenuesImportJob(service.NewVenueImporter(log, client.NewOverpass(cfg.Imports.OverpassURL),
 			repository.NewTrackingRepository(db), timezoneFinder(log), cfg.Imports.VenueCountries).WithHistoric(client.NewWikidataAPI(cfg.HTTP.Timeout)))).

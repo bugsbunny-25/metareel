@@ -47,16 +47,6 @@ type TrackedTitle struct {
 	Runtime          int
 	NumberOfSeasons  int
 	NumberOfEpisodes int
-	Genres           []string // stored as a JSON array, [] when none
-	OriginCountries  []string
-	OriginalLanguage string
-}
-
-// TrackedTitleRef is a cached title the refresh job may fetch again.
-type TrackedTitleRef struct {
-	Kind            string
-	ID              string
-	MissingMetadata bool // cached before genres, countries and language were stored
 }
 
 // TitleSnapshot is what the API shows for a title: the rich tmdb_titles row
@@ -100,37 +90,11 @@ func (r *TrackingRepository) SaveTrackedTitle(ctx context.Context, t TrackedTitl
 		Runtime:          nullIfZero(t.Runtime),
 		NumberOfSeasons:  nullIfZero(t.NumberOfSeasons),
 		NumberOfEpisodes: nullIfZero(t.NumberOfEpisodes),
-		// Always a JSON array: NULL marks a row cached before genres were
-		// stored, which the refresh job backfills.
-		Genres:           jsonString(nonNilList(t.Genres)),
-		OriginCountries:  jsonString(nonNilList(t.OriginCountries)),
-		OriginalLanguage: nullIfEmpty(t.OriginalLanguage),
 	})
 	if err != nil {
 		return fmt.Errorf("cache tracked title %s/%s: %w", t.Kind, t.ID, err)
 	}
 	return nil
-}
-
-// TrackedTitlesToRefresh lists the cached titles that are not charted,
-// those missing genres first, then the oldest.
-func (r *TrackingRepository) TrackedTitlesToRefresh(ctx context.Context) ([]TrackedTitleRef, error) {
-	rows, err := r.q.ListTrackedTitlesToRefresh(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list tracked titles to refresh: %w", err)
-	}
-	out := make([]TrackedTitleRef, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, TrackedTitleRef{Kind: row.TmdbKind, ID: row.TmdbID, MissingMetadata: row.MissingMetadata == 1})
-	}
-	return out, nil
-}
-
-func nonNilList(v []string) []string {
-	if v == nil {
-		return []string{}
-	}
-	return v
 }
 
 // TitleSnapshot returns what is known about a title. The query always returns

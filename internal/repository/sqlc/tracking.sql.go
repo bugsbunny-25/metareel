@@ -616,45 +616,6 @@ func (q *Queries) ListTagsForWatchEntries(ctx context.Context, arg ListTagsForWa
 	return items, nil
 }
 
-const listTrackedTitlesToRefresh = `-- name: ListTrackedTitlesToRefresh :many
-SELECT c.tmdb_kind, c.tmdb_id, CAST(c.genres IS NULL AS INTEGER) AS missing_metadata
-FROM tracked_titles c
-WHERE NOT EXISTS (SELECT 1 FROM tmdb_titles t WHERE t.tmdb_kind = c.tmdb_kind AND t.tmdb_id = c.tmdb_id)
-ORDER BY missing_metadata DESC, c.fetched_at, c.tmdb_kind, c.tmdb_id
-`
-
-type ListTrackedTitlesToRefreshRow struct {
-	TmdbKind        string `json:"tmdb_kind"`
-	TmdbID          string `json:"tmdb_id"`
-	MissingMetadata int64  `json:"missing_metadata"`
-}
-
-// ListTrackedTitlesToRefresh lists the cached titles that are not in
-// tmdb_titles (charted titles get their metadata there), those without
-// genres first (cached before genres were stored), then the oldest.
-func (q *Queries) ListTrackedTitlesToRefresh(ctx context.Context) ([]ListTrackedTitlesToRefreshRow, error) {
-	rows, err := q.db.QueryContext(ctx, listTrackedTitlesToRefresh)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListTrackedTitlesToRefreshRow{}
-	for rows.Next() {
-		var i ListTrackedTitlesToRefreshRow
-		if err := rows.Scan(&i.TmdbKind, &i.TmdbID, &i.MissingMetadata); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listUserTags = `-- name: ListUserTags :many
 SELECT g.id, g.name, g.created_at,
        CAST(COUNT(et.entry_id) AS INTEGER) AS watch_count
@@ -1224,13 +1185,11 @@ const upsertTrackedTitle = `-- name: UpsertTrackedTitle :exec
 
 INSERT INTO tracked_titles (
     tmdb_kind, tmdb_id, title, original_title, release_date, year,
-    poster_path, runtime, number_of_seasons, number_of_episodes,
-    genres, origin_countries, original_language, fetched_at
+    poster_path, runtime, number_of_seasons, number_of_episodes, fetched_at
 ) VALUES (
     ?1, ?2, ?3, ?4,
     ?5, ?6, ?7, ?8,
-    ?9, ?10,
-    ?11, ?12, ?13, CURRENT_TIMESTAMP
+    ?9, ?10, CURRENT_TIMESTAMP
 )
 ON CONFLICT(tmdb_kind, tmdb_id) DO UPDATE SET
     title = excluded.title,
@@ -1241,9 +1200,6 @@ ON CONFLICT(tmdb_kind, tmdb_id) DO UPDATE SET
     runtime = excluded.runtime,
     number_of_seasons = excluded.number_of_seasons,
     number_of_episodes = excluded.number_of_episodes,
-    genres = excluded.genres,
-    origin_countries = excluded.origin_countries,
-    original_language = excluded.original_language,
     fetched_at = CURRENT_TIMESTAMP
 `
 
@@ -1258,9 +1214,6 @@ type UpsertTrackedTitleParams struct {
 	Runtime          sql.NullInt64  `json:"runtime"`
 	NumberOfSeasons  sql.NullInt64  `json:"number_of_seasons"`
 	NumberOfEpisodes sql.NullInt64  `json:"number_of_episodes"`
-	Genres           sql.NullString `json:"genres"`
-	OriginCountries  sql.NullString `json:"origin_countries"`
-	OriginalLanguage sql.NullString `json:"original_language"`
 }
 
 // User tracking: watchlist and statuses (user_titles), the watch log
@@ -1279,9 +1232,6 @@ func (q *Queries) UpsertTrackedTitle(ctx context.Context, arg UpsertTrackedTitle
 		arg.Runtime,
 		arg.NumberOfSeasons,
 		arg.NumberOfEpisodes,
-		arg.Genres,
-		arg.OriginCountries,
-		arg.OriginalLanguage,
 	)
 	return err
 }

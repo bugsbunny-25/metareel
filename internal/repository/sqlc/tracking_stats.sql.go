@@ -714,7 +714,7 @@ SELECT
     CAST(COALESCE(w.rating, 0) AS INTEGER) AS rating,
     CAST(COALESCE(NULLIF(t.title, ''), NULLIF(c.title, ''), '') AS TEXT) AS display_title,
     CAST(COALESCE(NULLIF(t.poster_path, ''), NULLIF(c.poster_path, ''), '') AS TEXT) AS poster_path,
-    CAST(COALESCE(t.genres, c.genres, '') AS TEXT) AS genres
+    CAST(COALESCE(t.genres, '') AS TEXT) AS genres
 FROM watch_entries w
 LEFT JOIN tracked_episodes e ON w.subject_kind = 'episode' AND e.tmdb_id = w.tmdb_id
      AND e.season_number = w.season_number AND e.episode_number = w.episode_number
@@ -791,9 +791,9 @@ SELECT
     CAST(COALESCE(SUM(COALESCE(w.runtime_minutes_used, e.runtime, t.runtime, c.runtime, 0)), 0) AS INTEGER) AS minutes,
     CAST(COALESCE(NULLIF(t.title, ''), NULLIF(c.title, ''), '') AS TEXT) AS display_title,
     CAST(COALESCE(NULLIF(t.release_date, ''), NULLIF(c.release_date, ''), '') AS TEXT) AS release_date,
-    CAST(COALESCE(t.genres, c.genres, '') AS TEXT) AS genres,
-    CAST(COALESCE(t.origin_countries, c.origin_countries, '') AS TEXT) AS origin_countries,
-    CAST(COALESCE(NULLIF(t.original_language, ''), NULLIF(c.original_language, ''), '') AS TEXT) AS original_language
+    CAST(COALESCE(t.genres, '') AS TEXT) AS genres,
+    CAST(COALESCE(t.origin_countries, '') AS TEXT) AS origin_countries,
+    CAST(COALESCE(t.original_language, '') AS TEXT) AS original_language
 FROM watch_entries w
 LEFT JOIN tracked_episodes e ON w.subject_kind = 'episode' AND e.tmdb_id = w.tmdb_id
      AND e.season_number = w.season_number AND e.episode_number = w.episode_number
@@ -826,8 +826,7 @@ type StatsWatchedTitlesRow struct {
 
 // StatsWatchedTitles lists the distinct titles watched in a range with the
 // metadata the genre, decade and country breakdowns are built from in Go
-// (genres and origin countries are JSON arrays on tmdb_titles, or on
-// tracked_titles for a title that never charted).
+// (genres and origin countries are JSON arrays on tmdb_titles).
 func (q *Queries) StatsWatchedTitles(ctx context.Context, arg StatsWatchedTitlesParams) ([]StatsWatchedTitlesRow, error) {
 	rows, err := q.db.QueryContext(ctx, statsWatchedTitles, arg.UserID, arg.FromDay, arg.ToDay)
 	if err != nil {

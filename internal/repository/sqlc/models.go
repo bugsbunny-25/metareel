@@ -600,9 +600,6 @@ type TrackedTitle struct {
 	NumberOfEpisodes  sql.NullInt64  `json:"number_of_episodes"`
 	FetchedAt         string         `json:"fetched_at"`
 	EpisodesFetchedAt sql.NullString `json:"episodes_fetched_at"`
-	Genres            sql.NullString `json:"genres"`
-	OriginCountries   sql.NullString `json:"origin_countries"`
-	OriginalLanguage  sql.NullString `json:"original_language"`
 }
 
 type User struct {

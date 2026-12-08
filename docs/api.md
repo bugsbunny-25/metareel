@@ -303,8 +303,7 @@ in three ways worth knowing:
   no-store` and `Vary: Authorization, Cookie`, and no `ETag`.
 - **Anything on TMDB can be tracked.** Titles that never appeared on a chart
   are searched and fetched from TMDB on demand and their display metadata is
-  cached in `tracked_titles` (with genres, countries and language for the
-  stats). That cache is deliberately separate from
+  cached in `tracked_titles`. That cache is deliberately separate from
   `tmdb_titles`, so user-tracked titles are never picked up by the mapping,
   metadata, credits or ratings jobs.
 
@@ -479,13 +478,11 @@ percentage is divided by ten. A title nobody has scored is **left out** of
 the comparison rather than counted as a zero, which would drag every gap
 upwards.
 
-**Genres, countries and languages** come from `tmdb_titles` for titles
-metareel has charted, and from the on-demand cache for the rest, so every
-tracked title counts. A title cached before the cache stored them (TV Time
-imports, for example) contributes nothing until the daily
-`tracked.titles.refresh` job has filled it in, rather than being counted as
-"unknown". **Decades** use the release date, which the cache has always
-stored. The **people** breakdowns need credits,
+**Genres, countries and languages** come from `tmdb_titles`, which metareel
+fills for titles it has charted. A title known only from the on-demand cache
+contributes nothing to those three rather than being counted as "unknown".
+**Decades** are broader: they use the release date, which the cache does
+store, so every tracked title counts. The **people** breakdowns need credits,
 which are fetched for charted titles, so they describe the charted part of a
 diary rather than all of it.
 

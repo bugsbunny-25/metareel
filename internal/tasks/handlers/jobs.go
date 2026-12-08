@@ -158,13 +158,6 @@ func CreditsJob(c *service.CreditsRefresher) JobFunc {
 	}
 }
 
-// TrackedTitlesJob fills metadata of tracked titles that never charted.
-func TrackedTitlesJob(t *service.TrackedTitleService) JobFunc {
-	return func(ctx context.Context, p tasks.JobPayload, run *Run) (any, error) {
-		return t.RefreshMetadata(ctx, p.Force, run.Log)
-	}
-}
-
 // VenuesImportJob imports cinemas from OpenStreetMap.
 func VenuesImportJob(v *service.VenueImporter) JobFunc {
 	return func(ctx context.Context, p tasks.JobPayload, run *Run) (any, error) {
