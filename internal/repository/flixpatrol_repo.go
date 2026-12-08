@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bugsbunny-25/metareel/internal/repository/sqlc"
+	"github.com/bugsbunny-25/metareel/internal/scraper/flixpatrol"
 )
 
 type FlixPatrolRepository struct {
@@ -322,6 +323,7 @@ func (r *FlixPatrolRepository) PreviousChartSnapshot(ctx context.Context, date t
 func (r *FlixPatrolRepository) StoredChartDates(ctx context.Context, country, provider string, from, to time.Time) (map[string]bool, error) {
 	rows, err := r.q.ListChartSnapshotDates(ctx, sqlc.ListChartSnapshotDatesParams{
 		Country: country, StreamingProvider: provider, FromDate: FormatDate(from), ToDate: FormatDate(to),
+		MinCategories: int64(flixpatrol.ChartCategories(flixpatrol.Provider(provider))),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list chart snapshot dates: %w", err)

@@ -317,7 +317,7 @@
         <a class="more" href="#/charts?cat={tab}{date ? `&date=${date}` : ''}">Full chart and trends</a>
       </div>
       <ol class="top-rail">
-        {#each rail as e (e.item.slug)}
+        {#each rail as e (e.item.rank)}
           <li>
             <Numeral value={e.item.rank} class="big" />
             <a class="tile" href={titleHref(e.item.kind, e.item.tmdb_id)}>

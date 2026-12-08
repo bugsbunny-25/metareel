@@ -60,6 +60,8 @@ export const PROVIDERS = [
   { value: 'paramount-plus', label: 'Paramount+' },
   { value: 'peacock', label: 'Peacock' },
   { value: 'apple-tv', label: 'Apple TV+' },
+  // Apple TV Store buy / rent movie chart, not a streaming service.
+  { value: 'itunes', label: 'Buy or Rent (Apple)' },
 ]
 
 export const providerLabel = (slug) => PROVIDERS.find((p) => p.value === slug)?.label ?? slug

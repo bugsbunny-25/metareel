@@ -1,6 +1,8 @@
 package flixpatrol
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"reflect"
 	"strings"
@@ -309,4 +311,47 @@ func normalizeProvidedSlug(slug string) string {
 	slug = strings.TrimPrefix(slug, "/")
 	slug = strings.ReplaceAll(slug, "/", "-")
 	return slug
+}
+
+type fileFetcher struct{ path string }
+
+func (f fileFetcher) Fetch(_ context.Context, _ string, _ string, _ bool) (*goquery.Document, error) {
+	b, err := os.ReadFile(f.path)
+	if err != nil {
+		return nil, err
+	}
+	return goquery.NewDocumentFromReader(bytes.NewReader(b))
+}
+
+// The Apple TV Store chart uses the streaming page layout, but lists 20 rows
+// and may repeat a FlixPatrol title (two Grinch films both link to
+// /title/the-grinch/). Only its movies are read.
+func TestScrapeTop10_AppleTVStore(t *testing.T) {
+	top10, err := ScrapeTop10(context.Background(), fileFetcher{"testdata/itunes_united_states_2026-12-07.html"},
+		"https://flixpatrol.com/top10/itunes/united-states/2026-12-07/", "test", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if top10.Provider != ProviderAppleTVStore || !IsStore(top10.Provider) || top10.CountrySlug != "united-states" {
+		t.Fatalf("got provider %q country %q", top10.Provider, top10.CountrySlug)
+	}
+	if len(top10.Movies) != 10 || len(top10.TVShows) != 0 {
+		t.Fatalf("want 10 movies (ranks past 10 dropped) and no TV, got %d + %d", len(top10.Movies), len(top10.TVShows))
+	}
+	want := Entry{Rank: 2, Name: "The Odyssey", Slug: "the-odyssey-2026", TitleKind: TitleKindMovie}
+	if top10.Movies[1] != want {
+		t.Fatalf("movie #2 = %+v, want %+v", top10.Movies[1], want)
+	}
+	if top10.Movies[5].Slug != "the-grinch" || top10.Movies[6].Slug != "the-grinch" || top10.Movies[6].Rank != 7 {
+		t.Fatalf("repeated title not kept at both ranks: %+v %+v", top10.Movies[5], top10.Movies[6])
+	}
+}
+
+func TestIsStore(t *testing.T) {
+	for _, p := range KnownProviders {
+		want := p == ProviderAppleTVStore
+		if IsStore(p) != want {
+			t.Errorf("IsStore(%s) = %v", p, !want)
+		}
+	}
 }

@@ -391,13 +391,16 @@ func (q *Queries) InsertRanking(ctx context.Context, arg InsertRankingParams) er
 
 const listChartSnapshotDates = `-- name: ListChartSnapshotDates :many
 SELECT ranked_on
-FROM chart_snapshots
-WHERE country = ?1
-  AND streaming_provider = ?2
-  AND ranked_on >= CAST(?3 AS TEXT)
-  AND ranked_on <= CAST(?4 AS TEXT)
-GROUP BY ranked_on
-HAVING COUNT(DISTINCT category) >= 2
+FROM (
+    SELECT ranked_on, COUNT(DISTINCT category) AS categories
+    FROM chart_snapshots
+    WHERE country = ?1
+      AND streaming_provider = ?2
+      AND ranked_on >= CAST(?3 AS TEXT)
+      AND ranked_on <= CAST(?4 AS TEXT)
+    GROUP BY ranked_on
+) d
+WHERE d.categories >= CAST(?5 AS INTEGER)
 ORDER BY ranked_on
 `
 
@@ -406,15 +409,18 @@ type ListChartSnapshotDatesParams struct {
 	StreamingProvider string `json:"streaming_provider"`
 	FromDate          string `json:"from_date"`
 	ToDate            string `json:"to_date"`
+	MinCategories     int64  `json:"min_categories"`
 }
 
-// Dates with both categories stored for a chart in [from, to].
+// Dates with every category of a chart stored (min_categories: 2, or 1 for
+// movies-only store charts) in [from, to].
 func (q *Queries) ListChartSnapshotDates(ctx context.Context, arg ListChartSnapshotDatesParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listChartSnapshotDates,
 		arg.Country,
 		arg.StreamingProvider,
 		arg.FromDate,
 		arg.ToDate,
+		arg.MinCategories,
 	)
 	if err != nil {
 		return nil, err

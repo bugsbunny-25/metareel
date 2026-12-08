@@ -48,11 +48,13 @@ var providerOffers = map[string][]int64{
 	"paramount-plus": {531, 582, 633, 1770, 1853, 2303, 2304, 2616},
 	"peacock":        {386, 387},
 	"hulu":           {15},
+	"itunes":         {2},
 }
 
 var providerNames = map[string]string{
 	"netflix": "Netflix", "amazon-prime": "Prime Video", "apple-tv": "Apple TV", "disney": "Disney+",
 	"hbo-max": "HBO Max", "paramount-plus": "Paramount+", "peacock": "Peacock", "hulu": "Hulu",
+	"itunes": "Apple TV Store",
 }
 
 // ReviewReason is one signal against a mapping.

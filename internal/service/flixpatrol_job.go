@@ -173,7 +173,7 @@ func (j *FlixPatrolJob) Run(ctx context.Context, targets []FlixPatrolScrapeTarge
 				if err != nil {
 					return report, err
 				}
-				if len(stored) >= 2 {
+				if len(stored) >= flixpatrol.ChartCategories(target.Provider) {
 					res.Status = TargetSkipped
 					opts.runLog("info", "%s: already stored, skipped", label)
 					report.Results = append(report.Results, res)
@@ -245,7 +245,13 @@ func (j *FlixPatrolJob) scrapeOne(ctx context.Context, target FlixPatrolScrapeTa
 	charts := []struct {
 		category string
 		entries  []flixpatrol.Entry
-	}{{"movies", top10.Movies}, {"tv_shows", top10.TVShows}}
+	}{{"movies", top10.Movies}}
+	if !flixpatrol.IsStore(target.Provider) { // store charts: movies only
+		charts = append(charts, struct {
+			category string
+			entries  []flixpatrol.Entry
+		}{"tv_shows", top10.TVShows})
+	}
 
 	if isCurrent && !opts.AcceptUnchanged {
 		unchanged := true

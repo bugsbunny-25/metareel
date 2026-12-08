@@ -20,6 +20,7 @@ var chartProviderTMDB = map[string][]int64{
 	"paramount-plus": {531, 2303, 2304, 2616},
 	"peacock":        {386, 387},
 	"apple-tv":       {350},
+	"itunes":         {2}, // Apple TV Store (buy / rent)
 }
 
 var tmdbChartProvider = func() map[int64]string {

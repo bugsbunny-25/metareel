@@ -45,7 +45,7 @@ export function useScope(defaults: Partial<Scope>): Scope {
 
 const NAMES: Record<string, string> = {
   netflix: 'Netflix', 'amazon-prime': 'Prime Video', 'apple-tv': 'Apple TV+', disney: 'Disney+', 'hbo-max': 'HBO Max',
-  hulu: 'Hulu', 'paramount-plus': 'Paramount+', peacock: 'Peacock',
+  hulu: 'Hulu', 'paramount-plus': 'Paramount+', peacock: 'Peacock', itunes: 'Buy or Rent',
 };
 export const providerName = (slug: string) => NAMES[slug] ?? slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 

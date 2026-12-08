@@ -31,6 +31,7 @@ const (
 	PackageAmazonPrime          Package = "amp"
 	PackageAmazonPrimeVideo     Package = "prv"
 	PackageAppleTVPlus          Package = "atp"
+	PackageAppleTVStore         Package = "itu" // buy / rent
 	PackageDisneyPlus           Package = "dnp"
 	PackageHBOMax               Package = "mxx"
 	PackageHBOMaxUNext          Package = "mxu" // JP

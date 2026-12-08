@@ -25,7 +25,26 @@ const (
 	ProviderParamountPlus Provider = "paramount-plus"
 	ProviderPeacock       Provider = "peacock"
 	ProviderAppleTV       Provider = "apple-tv"
+
+	// ProviderAppleTVStore is the Apple TV Store (iTunes) buy / rent chart:
+	// titles bought or rented, often before they stream anywhere. Shown to
+	// users as "Buy or Rent". Movies only: FlixPatrol lists store TV charts
+	// for few countries.
+	ProviderAppleTVStore Provider = "itunes"
 )
+
+// IsStore reports whether p is a store (buy / rent) chart rather than a
+// streaming service's chart.
+func IsStore(p Provider) bool { return p == ProviderAppleTVStore }
+
+// ChartCategories is how many charts a provider's page yields: movies and
+// TV shows, or movies only for store charts.
+func ChartCategories(p Provider) int {
+	if IsStore(p) {
+		return 1
+	}
+	return 2
+}
 
 type Category string
 
@@ -111,13 +130,17 @@ func ScrapeTop10(ctx context.Context, fetcher Fetcher, top10URL string, userAgen
 	if err != nil {
 		return nil, fmt.Errorf("scrape %s: %w", top10URL, err)
 	}
-	tv, err := parseTop10Table(doc, "TOP 10 TV Shows", TitleKindTVShow)
-	if err != nil {
-		return nil, fmt.Errorf("scrape %s: %w", top10URL, err)
+	provider := Provider(parts[1])
+	var tv []Entry
+	if !IsStore(provider) { // store charts: movies only
+		tv, err = parseTop10Table(doc, "TOP 10 TV Shows", TitleKindTVShow)
+		if err != nil {
+			return nil, fmt.Errorf("scrape %s: %w", top10URL, err)
+		}
 	}
 
 	return &Top10{
-		Provider:    Provider(parts[1]),
+		Provider:    provider,
 		CountrySlug: parts[2],
 		Date:        date,
 		Movies:      movies,

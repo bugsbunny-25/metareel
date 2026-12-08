@@ -142,15 +142,19 @@ ORDER BY ranked_on DESC
 LIMIT 1;
 
 -- name: ListChartSnapshotDates :many
--- Dates with both categories stored for a chart in [from, to].
+-- Dates with every category of a chart stored (min_categories: 2, or 1 for
+-- movies-only store charts) in [from, to].
 SELECT ranked_on
-FROM chart_snapshots
-WHERE country = sqlc.arg(country)
-  AND streaming_provider = sqlc.arg(streaming_provider)
-  AND ranked_on >= CAST(sqlc.arg(from_date) AS TEXT)
-  AND ranked_on <= CAST(sqlc.arg(to_date) AS TEXT)
-GROUP BY ranked_on
-HAVING COUNT(DISTINCT category) >= 2
+FROM (
+    SELECT ranked_on, COUNT(DISTINCT category) AS categories
+    FROM chart_snapshots
+    WHERE country = sqlc.arg(country)
+      AND streaming_provider = sqlc.arg(streaming_provider)
+      AND ranked_on >= CAST(sqlc.arg(from_date) AS TEXT)
+      AND ranked_on <= CAST(sqlc.arg(to_date) AS TEXT)
+    GROUP BY ranked_on
+) d
+WHERE d.categories >= CAST(sqlc.arg(min_categories) AS INTEGER)
 ORDER BY ranked_on;
 
 -- name: GetLatestChartForTitle :one

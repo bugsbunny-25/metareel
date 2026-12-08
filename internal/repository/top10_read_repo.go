@@ -77,6 +77,9 @@ func (r *FlixPatrolRepository) ListTop10AllProviders(ctx context.Context, ranked
 	}
 	out := make([]Top10Item, 0, len(rows))
 	for _, row := range rows {
+		if isStoreProvider(row.StreamingProvider) {
+			continue // stores are read by name, not with the streaming services
+		}
 		out = append(out, Top10Item{
 			Rank:              row.Rank,
 			TitleID:           row.TitleID,
