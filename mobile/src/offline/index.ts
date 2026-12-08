@@ -47,10 +47,13 @@ export const outbox = new Outbox(new SQLiteStore(), send, Date.now, () => {
   void queryClient.invalidateQueries();
 });
 
-/** Sends what is queued, when signed in. Safe to call often. */
-export function flushOutbox() {
+/**
+ * Sends what is queued, when signed in. Safe to call often. `force` skips the
+ * retry backoff (the user asked, or the network just came back).
+ */
+export function flushOutbox(opts?: { force?: boolean }) {
   if (!currentSession()) return Promise.resolve();
-  return outbox.flush().then((r) => {
+  return outbox.flush(opts).then((r) => {
     // A log or a tick changes what the widgets show.
     if (r.sent) void refreshWidgets({ force: true });
   });

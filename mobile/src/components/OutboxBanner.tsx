@@ -19,7 +19,7 @@ export function OutboxBanner({ kinds }: { kinds?: OutboxKind[] }) {
     <View style={{ gap: 8 }}>
       {pending.length ? (
         <Pressable
-          onPress={() => void flushOutbox()}
+          onPress={() => void flushOutbox({ force: true })}
           accessibilityRole="button"
           accessibilityHint="Tries to send them now"
           style={[styles.box, { backgroundColor: colors.bgSurface, borderRadius: radius.panel, borderCurve: 'continuous' }]}

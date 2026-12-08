@@ -15,7 +15,8 @@ export function useOutboxSync(signedIn: boolean) {
       if (s === 'active') void flushOutbox();
     });
     const net = Network.addNetworkStateListener((s) => {
-      if (s.isConnected) void flushOutbox();
+      // Back online: what failed while offline is due now, not after its backoff.
+      if (s.isConnected) void flushOutbox({ force: true });
     });
     return () => {
       app.remove();
