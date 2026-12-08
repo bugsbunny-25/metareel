@@ -7079,6 +7079,11 @@ export interface operations {
                         slug?: string;
                         countries?: string[];
                         /**
+                         * @description streaming = a subscription service's Top 10; store = a buy / rent chart (itunes = Apple TV Store, movies only), whose titles are often not on streaming yet
+                         * @enum {string}
+                         */
+                        kind?: "streaming" | "store";
+                        /**
                          * @description The service's main TMDB watch provider ID
                          * @example 8
                          */
