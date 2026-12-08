@@ -511,9 +511,9 @@ func (h *Handler) handleTop10AllProviders(c *echo.Context, getter func(ctx conte
 
 func (h *Handler) writeTop10Response(c *echo.Context, out *service.Top10Response, err error) error {
 	if err == nil {
-		var withRatings bool
-		if withRatings, err = service.ParseFactsInclude(c.QueryParam("include")); err == nil {
-			err = h.Facts.Fill(c.Request().Context(), out, withRatings)
+		var opts service.FactsOptions
+		if opts, err = factsOptions(c); err == nil {
+			err = h.Facts.FillWith(c.Request().Context(), out, opts)
 		}
 	}
 	if err == nil {

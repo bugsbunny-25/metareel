@@ -94,6 +94,7 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	me.DELETE("/sessions/:id", h.RevokeMySession)
 	me.GET("/preferences", h.GetPreferences)
 	me.PUT("/preferences", h.SetPreferences)
+	me.PATCH("/preferences", h.PatchPreferences)
 	me.GET("/devices", h.ListDevices)
 	me.PUT("/devices", h.RegisterDevice)
 	me.DELETE("/devices/:id", h.DeleteDevice)

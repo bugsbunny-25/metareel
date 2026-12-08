@@ -151,3 +151,64 @@ func TestAccountEndpoints(t *testing.T) {
 		}
 	}
 }
+
+// Preferences edited from two devices: PUT honours If-Match (412 when
+// stale) and PATCH merges only the keys it sends.
+func TestPreferencesConcurrency(t *testing.T) {
+	a := newTrackingEnv(t)
+	laptop := a.login(t, "alice")
+	phone := a.login(t, "alice")
+	with := func(h map[string]string, k, v string) map[string]string {
+		out := map[string]string{k: v}
+		for hk, hv := range h {
+			out[hk] = hv
+		}
+		return out
+	}
+
+	rec := a.do(http.MethodGet, "/api/v1/me/preferences", "", laptop)
+	etag0 := rec.Header().Get("ETag")
+	if rec.Code != http.StatusOK || etag0 == "" || !strings.HasPrefix(etag0, `"`) {
+		t.Fatalf("GET: %d etag %q", rec.Code, etag0)
+	}
+	// Phone saves first; the laptop's PUT with the old ETag is refused.
+	rec = a.do(http.MethodPut, "/api/v1/me/preferences", `{"countries":["GB"]}`, with(phone, "If-Match", etag0))
+	etag1 := rec.Header().Get("ETag")
+	if rec.Code != http.StatusOK || etag1 == "" || etag1 == etag0 {
+		t.Fatalf("PUT with current etag: %d %q %s", rec.Code, etag1, rec.Body)
+	}
+	if rec := a.do(http.MethodPut, "/api/v1/me/preferences", `{"services":[8]}`, with(laptop, "If-Match", etag0)); rec.Code != http.StatusPreconditionFailed {
+		t.Fatalf("PUT with a stale etag: %d %s, want 412", rec.Code, rec.Body)
+	}
+	if rec := a.do(http.MethodGet, "/api/v1/me/preferences", "", laptop); rec.Header().Get("ETag") != etag1 ||
+		!strings.Contains(rec.Body.String(), `"countries":["GB"]`) {
+		t.Fatalf("a refused PUT changed something: %s", rec.Body)
+	}
+	// Without If-Match a PUT still replaces (older clients).
+	if rec := a.do(http.MethodPut, "/api/v1/me/preferences", `{"countries":["GB"]}`, laptop); rec.Code != http.StatusOK {
+		t.Fatalf("PUT without If-Match: %d", rec.Code)
+	}
+
+	// PATCH merges: the laptop's services don't drop the phone's countries.
+	rec = a.do(http.MethodPatch, "/api/v1/me/preferences", `{"services":[8,8,337]}`, laptop)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"countries":["GB"]`) || !strings.Contains(rec.Body.String(), `"services":[8,337]`) {
+		t.Fatalf("PATCH services: %d %s", rec.Code, rec.Body)
+	}
+	etag2 := rec.Header().Get("ETag")
+	rec = a.do(http.MethodPatch, "/api/v1/me/preferences", `{"countries":null,"currency":"eur"}`, with(phone, "If-Match", etag2))
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"countries"`) || !strings.Contains(rec.Body.String(), `"currency":"EUR"`) ||
+		!strings.Contains(rec.Body.String(), `"services":[8,337]`) {
+		t.Fatalf("PATCH clear + set: %d %s", rec.Code, rec.Body)
+	}
+	if rec := a.do(http.MethodPatch, "/api/v1/me/preferences", `{"currency":"USD"}`, with(laptop, "If-Match", etag2)); rec.Code != http.StatusPreconditionFailed {
+		t.Errorf("PATCH with a stale etag: %d, want 412", rec.Code)
+	}
+	for _, bad := range []string{`{"colour":"red"}`, `{"stale_days":"x"}`, `{"stale_days":3}`, `[1]`, `nope`} {
+		if rec := a.do(http.MethodPatch, "/api/v1/me/preferences", bad, laptop); rec.Code != http.StatusBadRequest {
+			t.Errorf("PATCH %s: %d, want 400", bad, rec.Code)
+		}
+	}
+	if rec := a.do(http.MethodPatch, "/api/v1/me/preferences", `{}`, map[string]string{"X-API-Key": a.apiKey}); rec.Code != http.StatusUnauthorized {
+		t.Errorf("PATCH with an api key: %d, want 401", rec.Code)
+	}
+}

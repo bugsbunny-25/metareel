@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -68,19 +69,41 @@ func (h *Handler) RevokeMyOtherSessions(c *echo.Context) error {
 	return h.writeAccount(c, http.StatusOK, map[string]any{"ended": n}, err)
 }
 
-// GetPreferences: GET /api/v1/me/preferences
+// GetPreferences: GET /api/v1/me/preferences — with an ETag for If-Match.
 func (h *Handler) GetPreferences(c *echo.Context) error {
-	out, err := h.Tracking.Preferences(c.Request().Context(), userID(c))
-	return h.writeTracking(c, http.StatusOK, out, err)
+	out, etag, err := h.Tracking.PreferencesWithETag(c.Request().Context(), userID(c))
+	return h.writePreferences(c, out, etag, err)
 }
 
-// SetPreferences: PUT /api/v1/me/preferences — replaces them; omitted fields are cleared.
+// SetPreferences: PUT /api/v1/me/preferences — replaces them; omitted fields
+// are cleared. With If-Match, 412 when they changed since that ETag.
 func (h *Handler) SetPreferences(c *echo.Context) error {
 	var req service.Preferences
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
 	}
-	out, err := h.Tracking.SetPreferences(c.Request().Context(), userID(c), req)
+	out, etag, err := h.Tracking.SetPreferencesIf(c.Request().Context(), userID(c), req, c.Request().Header.Get("If-Match"))
+	return h.writePreferences(c, out, etag, err)
+}
+
+// PatchPreferences: PATCH /api/v1/me/preferences — merges the given keys
+// (null clears one); others are kept. Honours If-Match like PUT.
+func (h *Handler) PatchPreferences(c *echo.Context) error {
+	var req map[string]json.RawMessage
+	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil || req == nil {
+		return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid JSON body, expected an object"})
+	}
+	out, etag, err := h.Tracking.PatchPreferences(c.Request().Context(), userID(c), req, c.Request().Header.Get("If-Match"))
+	return h.writePreferences(c, out, etag, err)
+}
+
+func (h *Handler) writePreferences(c *echo.Context, out map[string]any, etag string, err error) error {
+	if errors.Is(err, service.ErrPreferencesChanged) {
+		return c.JSON(http.StatusPreconditionFailed, map[string]any{"error": err.Error()})
+	}
+	if err == nil {
+		c.Response().Header().Set("ETag", etag)
+	}
 	return h.writeTracking(c, http.StatusOK, out, err)
 }
 

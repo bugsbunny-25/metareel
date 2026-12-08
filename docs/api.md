@@ -38,16 +38,16 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | GET    | `/api/v1/titles`, `/api/v1/titles/:id`      | Scraped titles (paged; `match_status` filter); a single mapped title carries its TMDB title's `ids` |
 | GET    | `/api/v1/search?q=&kind=movie\|tv&limit=` | Find titles by any name (TMDB title / original title, FlixPatrol and Netflix names); accent- and punctuation-insensitive, word prefixes ("strang thin"), best match then most recently charted first |
 | GET    | `/api/v1/titles/lookup?imdb=\|tmdb=\|slug=\|netflix=\|letterboxd=` | Find a title by any ID (`netflix` = the number in netflix.com/title/<id>; `letterboxd` = a boxd.it or letterboxd.com film link, resolved through the film page's TMDB id) |
-| GET    | `/api/v1/version` | The running server's version, git revision and `features` (optional API capabilities, e.g. `chart_title_facts`, so clients need not guess from missing fields) |
+| GET    | `/api/v1/version` | The running server's version, git revision and `features` (optional API capabilities, e.g. `chart_title_facts`, `localized_facts`, `preferences_patch`, so clients need not guess from missing fields; the full list is in `buildinfo.Features` and the OpenAPI spec) |
 | GET    | `/api/v1/titles/trending?kind=all\|movie\|tv` | What is trending on TMDB today (live, cached 30 minutes); items carry `overview`, and titles metareel knows `season_count` (TV) and `logo_path` |
 | GET    | `/api/v1/titles/in-cinemas/:country`        | Films in cinemas in a country, from TMDB's now playing (live, cached 30 minutes), with `overview` and, for films metareel knows, `logo_path` and the country's `certification` |
-| GET    | `/api/v1/titles/tmdb/:kind/:id`             | Everything about a title: TMDB metadata, chart stats, current positions, ratings, where to watch, Netflix numbers (`include=`; `rankings`, `timeline` and `releases` only when asked for, per `countries=IN,US`, at most 5), and `ids` — every known ID (IMDb, Wikidata, Rotten Tomatoes, Netflix, JustWatch, FlixPatrol slugs, Netflix Top 10 names) |
+| GET    | `/api/v1/titles/tmdb/:kind/:id`             | Everything about a title: TMDB metadata, chart stats, current positions, ratings, where to watch, Netflix numbers (`include=`; `rankings` (with `rankings_charts`, one summary per chart), `timeline` and `releases` only when asked for, per `countries=IN,US`, at most 10; `chart_days` (best rank per day on any chart in any country, 84 days back from the last day seen) and `netflix_weeks` (the last 8 weeks in Netflix's global Top 10) only when asked for; the `netflix` section carries `latest_engagement`; `language=de-DE` localizes the metadata section), and `ids` — every known ID (IMDb, Wikidata, Rotten Tomatoes, Netflix, JustWatch, FlixPatrol slugs, Netflix Top 10 names) |
 | GET    | `/api/v1/titles/tmdb/:kind/:id/stats`       | Chart performance: points, peak, days at #1, debut, streak, spread across countries |
 | GET    | `/api/v1/titles/tmdb/:kind/:id/availability` | Watch providers per country (TMDB, data by JustWatch), each with `url` to the title on that service and, for charted services, `chart_provider` |
 | GET    | `/api/v1/titles/tmdb/:kind/:id/availability/history` | When the title arrived on / left each service per country (`added` / `removed` between two TMDB refreshes; `country` optional) |
 | GET    | `/api/v1/titles/tmdb/:kind/:id/history`     | Ratings, TMDB popularity and English Wikipedia pageviews over time (`from`, `to`; default last 90 days, ≤ 366): IMDb dataset, each provider's rating sources (a point when a value changed) and daily TMDB popularity |
 | GET    | `/api/v1/titles/tmdb/:kind/:id/credits`     | Top 25 cast and key crew (directors, writers, creators, composers, cinematographers) from TMDB; TV with episodes credited |
-| GET    | `/api/v1/people/:id`                        | A TMDB person: profile and full filmography live from TMDB (cached 12 h; `details_status` says why they're missing), and their titles metareel knows with roles and each title's chart record (points, days, best rank, countries); `seasons=true` adds `filmography_seasons` (every TV credit once per season: season number, name, air date, the person's episode count, season poster, roles) and `seasons_status` |
+| GET    | `/api/v1/people/:id`                        | A TMDB person: profile and full filmography live from TMDB (cached 12 h; `details_status` says why they're missing), and their titles metareel knows with roles and each title's chart record (points, days, best rank, countries); `seasons=true` adds `filmography_seasons` (every TV credit once per season: season number, name, air date, the person's episode count, season poster, roles, and `credits`: one per role with its own episode count), `seasons_status`, `filmography_shows_without_seasons` (TV credits TMDB has no per-season credits for) and `seasons_skipped` (shows over `seasons_limit`, default 40, at most 100, or that TMDB failed for); `language=` localizes title and season names |
 | GET    | `/api/v1/titles/tmdb/movie/:id/releases`    | A movie's premiere, theatrical (limited / wide), digital (PVOD), physical and TV dates per country from TMDB, the observed streaming arrival (first offer seen arriving, or first chart day) and the windows between them in days (`country`) |
 | GET    | `/api/v1/titles/tmdb/:kind/:id/timeline`    | Everything that happened to a title, newest first: chart debuts, peaks, #1 runs and re-entries, availability added/removed, rating changes, Wikipedia pageview spikes, Netflix Top 10 weeks and engagement periods, season premieres, release (`types`, `country`, `from`, `to`, `limit`) |
 | GET    | `/api/v1/calendar/:country`                 | Upcoming episodes of shows streamable in the country (subscription / free / ads), one entry per show, season and day with the services (`from`, `to`: default the next 14 days, ≤ 62; `provider_id`) |
@@ -66,7 +66,7 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | GET    | `/api/v1/analytics/origins`                 | Each service's chart points by origin — `original` / `in_house` (parent company's studios and channels) / `licensed` / `unknown` — per week or month (`interval`), with the owners of licensed titles and top titles. Chart entries carry the same `origin` |
 | GET    | `/api/v1/titles/new/:country/:service`      | Titles added to a service per day, live from JustWatch (`from`, `to` default last 7 days; `type`) |
 | GET    | `/api/v1/titles/upcoming/:country/:service` | Titles announced for a service, live from JustWatch (`from`, `to`, `type`) |
-| GET    | `/api/v1/services/:country`                 | JustWatch service codes in a country (for `:service`), each with its `tmdb_provider_id`, TMDB `logo_path` and, for charted services, `chart_provider` |
+| GET    | `/api/v1/services/:country`                 | JustWatch service codes in a country (for `:service`), each with its `tmdb_provider_id`, TMDB `logo_path` (the stored one, else from TMDB's watch provider list, so every service TMDB has a logo for has one), JustWatch's `icon_url` (full URL; the fallback for services without `logo_path`) and, for charted services, `chart_provider` |
 | GET/POST/PATCH/DELETE | `/api/v1/admin/...`           | Admin API (admin sign-in with `AUTH_REQUIRE_ADMIN_LOGIN`): schedules, runs, stats, API keys, users (`/users`, `/users/:username`, `/users/:username/logout`) and sessions (`/sessions`, `DELETE /sessions/:id`), settings, title corrections (`PATCH /api/v1/admin/titles/:id`, `POST .../rematch`), `POST /jobs/:type/run`, `POST /backfill`, `GET /data-quality`, `GET /task-types`, and admin copies of the read routes above |
 | GET/PATCH/POST | `/api/v1/admin/netflix/titles[/:id[/rematch\|/candidates]]` | Netflix official Top 10 titles: list (`q`, `kind`, `match_status`, `missing=tmdb\|season`, `flag=cross_kind\|linked`, `sort`), detail with season titles, weeks and linked FlixPatrol titles, fix by hand (`tmdb_kind` + `tmdb_id`, or an IMDb / Wikidata ID resolved to TMDB), rematch, candidate search |
 | GET/POST | `/api/v1/admin/mappings[/sync\|/:kind/:id[/remap]]` | The TMDB-keyed mapping: every TMDB title with all its IDs and the FlixPatrol / Netflix titles mapped to it (`q`, `kind`, `flag=conflict\|cross_kind\|both\|netflix_only\|flixpatrol_only\|manual`); `sync` recomputes links now; `remap` moves everything on a TMDB title to another (by TMDB, IMDb or Wikidata ID) |
@@ -93,7 +93,7 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | GET    | `/api/v1/me/account`                        | Your user and where you're signed in (sessions, `current` marks this one) |
 | POST   | `/api/v1/me/password`                       | Change your password (`current_password`, `new_password`); ends your other sessions |
 | DELETE | `/api/v1/me/sessions[/:id]`                 | Sign one of your other sessions out, or (no id) every session but this one |
-| GET/PUT | `/api/v1/me/preferences`                   | Preferences that follow you: default `country` + `provider`, `currency`, `screen_unit` (m/ft), `stale_days` for `/me/shows`, `services` you pay for (TMDB provider IDs, as `tmdb_provider_id` / `provider_id` elsewhere), `countries` in your order (at most 20), `notify_watchlist_arrivals`; PUT replaces them. Clients that sync these (the apps, Tides) sign in as the user |
+| GET/PUT/PATCH | `/api/v1/me/preferences`             | Preferences that follow you: default `country` + `provider`, `currency`, `screen_unit` (m/ft), `stale_days` for `/me/shows`, `services` you pay for (TMDB provider IDs, as `tmdb_provider_id` / `provider_id` elsewhere), `countries` in your order (at most 20), `notify_watchlist_arrivals`; PUT replaces them, PATCH merges the keys sent (`null` clears one). Every response has an `ETag` (the stored version); PUT and PATCH with `If-Match` get 412 when another device saved since. Clients that sync these (the apps, Tides) sign in as the user |
 | GET    | `/api/v1/me/glance`                         | Widget summary: next episodes of up to 3 shows in progress, the next one airing, the cinema plan's month, the last watch |
 | GET/PUT | `/api/v1/me/devices`                       | Phones registered for push notifications (mobile app); PUT registers this device's Expo push token for this session |
 | DELETE | `/api/v1/me/devices/:id`                    | Unregister one of your devices |
@@ -157,10 +157,31 @@ headline values with `refreshed_at` and `stale`); they are never fetched for
 the request (`ratings.prewarm` keeps charting titles fresh). Any other
 `include` value is a 400.
 
+A row with a `tmdb_id` whose TMDB details aren't stored yet says
+`facts_status: "pending"`; serving it queues a `mapping.refresh` for it (once
+per title per 30 minutes), so the next read has its facts. With
+`include=ratings` every such row also has `ratings_status`: `ok` (ratings
+set), `none` (fetched; no provider rates it, so don't ask
+`/titles/tmdb/ratings` for it) or `pending` (never fetched; up to 20 such
+titles per response are fetched in the background).
+
+`language=de-DE` (a BCP 47 tag: ISO 639-1 language, optional region) serves
+each row's `overview`, `localized_name` and `logo_path` from TMDB's
+translation in that language, fetched on first use and cached per title and
+language for 12 hours, falling back to English per field. `facts_language`
+says which language the row's text is in (the one asked, or `en-US` when TMDB
+has no translation) and `facts_fallback` which fields are still English. It
+works on every chart endpoint, `/breakouts`, the title overview (its metadata
+section, season names included) and `/people/:id` (title and season names;
+TMDB has no per-language character names). Rows TMDB can't answer within the
+request's 8-second budget come back in English.
+
 GET responses under `/api/v1` carry an `ETag`; send it back as
 `If-None-Match` to get `304 Not Modified` when nothing changed. The one
 exception is `/api/v1/me/...`: those responses are per-user, so they carry
-`Cache-Control: private, no-store` and no `ETag` instead.
+`Cache-Control: private, no-store` and no `ETag` instead. `/me/preferences`
+is the one `/me` route with an `ETag`: it names the stored version for
+`If-Match` on PUT and PATCH, not for caching (`If-None-Match` is ignored there).
 
 ## Public API access
 

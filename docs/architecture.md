@@ -171,7 +171,7 @@ metadata and where to watch instead of a 404.
 | `wikipedia.pageviews.import` | `PageviewsImporter` | English Wikipedia daily user views (Wikimedia REST, `client.Wikimedia`) of titles with `tmdb_titles.enwiki_title`, since the last stored day (90 days first); 350 ms apart (200 requests/minute limit), `Retry-After` honoured on 429 |
 | `netflix.engagement.import` | `NetflixEngagementImporter` | "What We Watched" `.xlsx` reports from `app_settings` `netflix.engagement.urls` (defaults in code; a run's `url` adds one), parsed by `internal/xlsx`; each period replaced in one transaction, rows linked by name to Netflix Top 10 titles / season titles |
 | `tmdb.popularity.import` | `TMDBPopularityImporter` | TMDB daily ID exports (`movie_ids_MM_DD_YYYY.json.gz`, `tv_series_ids_…`): popularity of known TMDB titles into `tmdb_popularity_history`; yesterday's file until today's is out |
-| `mapping.refresh` | `TitleMappingService.Refresh` | Queued by the mapping writer after mapping changes (payload: `tmdb_refs`, `netflix_title_ids`; not unique): TMDB details (skipped if fetched within 24 h and an IMDb ID is known) + Wikidata IDs (titles never looked up; the metadata job rechecks the rest) of the TMDB titles now mapped to, seasons of the Netflix titles that changed or sit on those TMDB titles, ranking season tags. Run by hand (empty payload) it first runs a mapping sync |
+| `mapping.refresh` | `TitleMappingService.Refresh` | Queued by the mapping writer after mapping changes, and by `TitleFactsService` (`MappingWriter.QueueRefresh`) for chart rows without TMDB details (payload: `tmdb_refs`, `netflix_title_ids`; not unique): TMDB details (skipped if fetched within 24 h and an IMDb ID is known) + Wikidata IDs (titles never looked up; the metadata job rechecks the rest) of the TMDB titles now mapped to, seasons of the Netflix titles that changed or sit on those TMDB titles, ranking season tags. Run by hand (empty payload) it first runs a mapping sync |
 | `maintenance` | `MaintenanceService` | Retention, stale-chart alerts, deletes `tmdb_people` without any `tmdb_credits` left and expired / idle `sessions`, `PRAGMA optimize` |
 
 FlixPatrol fetches from every job go through one `flixpatrol.SerialFetcher`:
@@ -730,9 +730,13 @@ filmography is fetched as `/tv/{id}?append_to_response=season/0/aggregate_credit
 and the person's roles and episode counts per season become
 `filmography_seasons`. Shows are cached for 12 hours (at most 300) and shared
 by everyone credited on them; a request looks up at most 40 shows (most
-episodes first), 6 at a time within 25 seconds, and says `partial` when it
-skipped or failed some. TMDB's `/credit/{id}` is not used: its season list
-is incomplete for regular cast.
+episodes first; `seasons_limit` up to 100), 6 at a time within 25 seconds,
+and says `partial` when it skipped or failed some; those show IDs are in
+`seasons_skipped`. Each season lists `credits`, one per role from the
+aggregate credits (cast `roles[]`, crew `jobs[]`) with its own episode count;
+shows TMDB has (or doesn't have) without credits of the person are in
+`filmography_shows_without_seasons`. TMDB's `/credit/{id}` is not used: its
+season list is incomplete for regular cast.
 `GET /api/v1/analytics/people` sums each title's chart points in the range
 (`ChartEntries` with the usual filters) and credits them in full to every
 person credited in the role (actors: billing order under 10), once per
@@ -877,7 +881,12 @@ fetches the best 200 once and filters client-side, so filters are instant
 and the per-service tally shows what each service would leave.
 Settings splits what follows the user from what belongs to a device.
 Preferences are one JSON object per user in `user_preferences` (validated in
-`TrackingService.SetPreferences`, so a new key needs no table rebuild); the
+`validPreferences`, so a new key needs no table rebuild). Their ETag is a
+hash of the stored JSON; `If-Match` writes and every PATCH save through a
+compare-and-swap on that JSON (`SaveUserPreferencesIf`: an UPDATE ... WHERE
+data = the JSON read, or an insert when there was none), so two devices can't
+overwrite each other; a PATCH without `If-Match` re-reads and retries up to 5
+times. The
 app loads them after the reference lists and applies the default
 country/service only on a browser that has none of its own, so the top-bar
 pickers keep working per device. `ShowQueue` uses `stale_days` when the
@@ -1366,9 +1375,11 @@ sequenceDiagram
     FlixRepo-->>Top10Svc: []Top10Item
     Top10Svc->>Top10Svc: withTitleMetadata — one batch read of tmdb_titles\nfor origin + poster_path
     Top10Svc-->>Handler: *Top10Response{items: [{date, rank, previous_rank, days_in_top10, provider, slug, name, kind, tmdb_id, imdb_id, poster_path, origin}]}
-    Handler->>FactsSvc: Fill(ctx, response, include=ratings?)
+    Handler->>FactsSvc: FillWith(ctx, response, include=ratings?, language=?)
     FactsSvc->>SQLite: one batch read of tmdb_titles (+ stored title_ratings with include=ratings)
-    FactsSvc-->>Handler: rows + tmdb_kind, backdrop_path, overview, release_date, year, runtime, season_count, genres[, ratings]
+    FactsSvc->>FactsSvc: language=: FactsLocalizer (TMDB translations, cached per title + language)
+    FactsSvc->>FactsSvc: queue mapping.refresh for rows without details, background ratings for never-rated rows
+    FactsSvc-->>Handler: rows + tmdb_kind, backdrop_path, overview, release_date, year, runtime, season_count, genres[, ratings, ratings_status][, localized_name, facts_language][, facts_status]
     Handler-->>Client: 200 JSON
 ```
 
@@ -1377,9 +1388,15 @@ FlixPatrol chart provider to its TMDB watch provider IDs (main first, then the
 ad / premium / regional tiers that count as it; store channels are separate
 services). Responses that name a service add `chart_provider` from that map
 and TMDB's `logo_path` from `ProviderLogos` (one stored logo per provider ID
-from `tmdb_watch_providers`, kept in memory for 6 hours): `/services` (whose
+from `tmdb_watch_providers`, kept in memory for 6 hours; providers no stored
+title has get theirs from TMDB's `/watch/providers/{movie,tv}` list, fetched
+once a day and retried after 10 minutes when it fails; stored logos win, so a
+logo already served never changes): `/services` (whose
 JustWatch package ID is the TMDB provider ID), `/providers`, title
-availability, `/availability/changes` and the rotation's services. Clients
+availability, `/availability/changes` and the rotation's services.
+`/services` also carries JustWatch's own icon for each package as `icon_url`
+(a full `images.justwatch.com` URL, from the packages query, cached with the
+package list), the fallback for services TMDB has no logo for. Clients
 match services by ID, never by name.
 
 Every chart-shaped response (Top 10s, chart history, movers, breakouts,
@@ -1387,7 +1404,23 @@ leaderboards, Netflix's weekly Top 10) goes through `TitleFactsService.Fill`
 in its handler: the response lists its rows (`FactsHolder`) and the service
 fills their stored TMDB facts in one query, plus stored ratings (never a
 refresh) with `include=ratings`. Webhooks and analytics reuse the same
-services without it.
+services without it. A row whose TMDB details aren't stored gets
+`facts_status: pending` and its title is handed to `mapping.refresh`
+(`MappingWriter.QueueRefresh`); with `include=ratings`, `ratings_status`
+tells `ok` / `none` (a `title_ratings` row with no value) / `pending` (no row),
+and up to 20 pending titles per response are rated in a background goroutine
+(`RatingsService.GetRatings`). Both queues skip a title queued in the last
+30 minutes (`backgroundQueue`, in memory).
+
+`language=` (`service/title_facts_localized.go`): `FactsLocalizer` asks TMDB
+`/{kind}/{id}?language=..&append_to_response=translations,images` once per
+title and language (6 at a time, an 8-second budget per response, cached 12
+hours in a `tmdbCache` of 5,000 entries; one localizer is shared by chart
+rows, the title overview and `/people/{id}`). The translation for the
+language and region wins, then the language's other regions, per field; the
+logo is the best-voted one tagged with the language. Anything missing falls
+back to the stored English value, and `facts_language` / `facts_fallback`
+say so. `en` and `en-US` need no request.
 
 `kind` on a chart entry is what the title is (and so the TMDB namespace of
 `tmdb_id`), which can differ from the chart's category: a stand-up special

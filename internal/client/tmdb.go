@@ -553,3 +553,38 @@ func (c *TMDBClient) AlternativeTitles(ctx context.Context, kind, tmdbID string)
 	}
 	return titles, nil
 }
+
+// WatchProviderLogos returns the logo path of every watch provider TMDB
+// lists for movies or TV (any region), by provider ID. Nil, nil when no
+// API key is configured.
+func (c *TMDBClient) WatchProviderLogos(ctx context.Context) (map[int64]string, error) {
+	if !c.Enabled() {
+		return nil, nil
+	}
+	out := map[int64]string{}
+	for _, kind := range []string{"movie", "tv"} {
+		var body struct {
+			Results []struct {
+				ProviderID int64  `json:"provider_id"`
+				LogoPath   string `json:"logo_path"`
+			} `json:"results"`
+		}
+		resp, err := c.http.R().
+			SetContext(ctx).
+			SetQueryParams(map[string]string{"api_key": c.apiKey}).
+			SetResult(&body).
+			Get("https://api.themoviedb.org/3/watch/providers/" + kind)
+		if err != nil {
+			return nil, fmt.Errorf("tmdb %s watch provider list: %w", kind, redactErr(err))
+		}
+		if resp.IsError() {
+			return nil, fmt.Errorf("tmdb %s watch provider list status %d", kind, resp.StatusCode())
+		}
+		for _, p := range body.Results {
+			if p.ProviderID > 0 && p.LogoPath != "" && out[p.ProviderID] == "" {
+				out[p.ProviderID] = p.LogoPath
+			}
+		}
+	}
+	return out, nil
+}

@@ -215,7 +215,8 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	discs := service.NewDiscService(log, repository.NewDiscsRepository(db), repository.NewDiscsRepository(readDB),
 		trackedTitles, tmdbClient, barcodeLookup(barcodes), cfg.Discs.MediaDir, cfg.HTTP.UserAgent)
 
-	providerLogos := service.NewProviderLogos(readMetadataRepo)
+	providerLogos := service.NewProviderLogos(readMetadataRepo).WithTMDB(tmdbClient, log)
+	localizer := service.NewFactsLocalizer(tmdbClient) // language=: one cache for every endpoint
 	releaseWindows := service.NewReleaseWindowsService(repository.NewReleaseDatesRepository(readDB), readMetadataRepo, analyticsRepo)
 	timeline := service.NewTimelineService(top10Read, readMetadataRepo, historyRepo, analyticsRepo, engagementRepo)
 	h := &handler.Handler{
@@ -240,8 +241,12 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		Health:             service.NewHealthService(db, asynqClient.Ping, taskBootstrap.Fetcher),
 
 		Charts: service.NewChartsService(analyticsRepo).WithProviderLogos(providerLogos),
-		Facts:  service.NewTitleFactsService(readMetadataRepo, ratings),
-		Overview: service.NewTitleOverviewService(analyticsRepo, readFlixRepo, readMetadataRepo, ratings).WithMapping(taskBootstrap.Mapping).
+		Facts: service.NewTitleFactsService(readMetadataRepo, ratings).WithLocalizer(localizer).
+			WithDetailsQueue(log, func(ctx context.Context, refs []repository.TmdbRef) error {
+				_, err := taskBootstrap.Writer.QueueRefresh(ctx, service.MappingRefresh{Refs: refs, Reason: "chart rows without TMDB details"})
+				return err
+			}),
+		Overview: service.NewTitleOverviewService(analyticsRepo, readFlixRepo, readMetadataRepo, ratings).WithMapping(taskBootstrap.Mapping).WithLocalizer(localizer).
 			WithLetterboxd(client.NewLetterboxd(cfg.HTTP.Timeout, cfg.HTTP.UserAgent)).
 			WithEngagement(engagementRepo).WithDetailsFetcher(taskBootstrap.Metadata).WithSections(timeline, releaseWindows),
 		Analytics: service.NewAnalyticsService(analyticsRepo, readMetadataRepo, repository.NewImportsRepository(readDB), repository.NewRatingsRepository(readDB)).
@@ -249,7 +254,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		History:        service.NewHistoryService(historyRepo, readMetadataRepo).WithProviderLogos(providerLogos),
 		Calendar:       service.NewCalendarService(episodesRepo),
 		Breakouts:      breakouts,
-		Credits:        service.NewCreditsService(creditsRepo, readMetadataRepo).WithTMDB(client.NewTMDB(httpClient, cfg.TMDB.APIKey)),
+		Credits:        service.NewCreditsService(creditsRepo, readMetadataRepo).WithTMDB(client.NewTMDB(httpClient, cfg.TMDB.APIKey)).WithLocalizer(localizer),
 		Discover:       service.NewDiscoverService(repository.NewDiscoverRepository(readDB), analyticsRepo, episodesRepo, readMetadataRepo).WithProviderLogos(providerLogos),
 		ReleaseWindows: releaseWindows,
 		Timeline:       timeline,

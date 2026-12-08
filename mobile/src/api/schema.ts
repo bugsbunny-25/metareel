@@ -785,7 +785,7 @@ export interface paths {
         };
         /**
          * Everything about a title in one call
-         * @description TMDB metadata, chart stats, current chart positions, ratings, where to watch and Netflix's official numbers. `include` picks sections (default: metadata, stats, current, ratings, availability, netflix). `rankings` (every chart entry), `timeline` (one per country) and `releases` (movies only) are returned only when asked for, so Details can be one request; they follow `countries`. Ratings may be refreshed from the providers if expired. Sections that fail are named in `errors`; the rest are still returned.
+         * @description TMDB metadata, chart stats, current chart positions, ratings, where to watch and Netflix's official numbers. `include` picks sections (default: metadata, stats, current, ratings, availability, netflix). `rankings` (every chart entry), `timeline` (one per country) and `releases` (movies only) are returned only when asked for, so Details can be one request; they follow `countries`. With feature overview_sections_2, `rankings` also adds `rankings_charts` (one summary per chart of those rankings), `chart_days` gives the best rank on any chart in any country per day (independent of `countries`), `netflix_weeks` the title's last 8 weeks in Netflix's global Top 10, and the netflix section carries `latest_engagement`. With `language=` (feature localized_facts) the metadata section's overview, logo_path and season names are in that language, with localized_name, facts_language and facts_fallback as on chart rows. Ratings may be refreshed from the providers if expired. Sections that fail are named in `errors`; the rest are still returned.
          */
         get: operations["getTitleOverview"];
         put?: never;
@@ -905,7 +905,7 @@ export interface paths {
         };
         /**
          * A person's TMDB profile and filmography, and their titles metareel knows with each title's chart record
-         * @description `titles` are the person's credits on the titles metareel knows (`roles`: "as <character>" for cast, else the job) with each title's FlixPatrol record over every stored chart (points, days, best rank, countries, first and last day), most charted first. `details` (birth, death, biography, IMDb ID, ...) and `filmography` (every movie and TV credit, one entry per title, newest first with titles not dated yet leading) come live from TMDB and are cached in memory for 12 hours; `details_status` says why they are missing (`not_configured`: no TMDB key, `unavailable`: TMDB failed, `not_found`). A person metareel has no credits for is still returned when TMDB knows them (`titles` empty). 502 when TMDB fails for such a person. With `seasons=true`, `filmography_seasons` lists every TV credit once per season (from each show's per-season aggregate credits, guest roles included; one TMDB request per show, cached 12 hours and shared across people) and `seasons_status` says whether every show was looked up (at most 40 per request, most episodes first).
+         * @description `titles` are the person's credits on the titles metareel knows (`roles`: "as <character>" for cast, else the job) with each title's FlixPatrol record over every stored chart (points, days, best rank, countries, first and last day), most charted first. `details` (birth, death, biography, IMDb ID, ...) and `filmography` (every movie and TV credit, one entry per title, newest first with titles not dated yet leading) come live from TMDB and are cached in memory for 12 hours; `details_status` says why they are missing (`not_configured`: no TMDB key, `unavailable`: TMDB failed, `not_found`). A person metareel has no credits for is still returned when TMDB knows them (`titles` empty). 502 when TMDB fails for such a person. With `seasons=true`, `filmography_seasons` lists every TV credit once per season (from each show's per-season aggregate credits, guest roles included; one TMDB request per show, cached 12 hours and shared across people) and `seasons_status` says whether every show was looked up (at most `seasons_limit` per request, most episodes first). With feature person_season_credits each season also has `credits` (one per role, with that role's episodes), `filmography_shows_without_seasons` lists the TV credits TMDB has no per-season credits of the person for, and `seasons_skipped` the shows not looked up (over the limit, or TMDB failed). With `language=` (feature localized_facts) `titles` carry localized_name and season names are in that language, each with facts_language; characters stay as TMDB lists them (TMDB keeps one character name per credit, in no particular language).
          */
         get: operations["getPerson"];
         put?: never;
@@ -1927,14 +1927,18 @@ export interface paths {
         get: operations["getPreferences"];
         /**
          * Replace your preferences
-         * @description Replaces them as a whole; a field left out is cleared.
+         * @description Replaces them as a whole; a field left out is cleared. With `If-Match` (feature preferences_patch) the save happens only while the stored preferences still have that ETag, else 412 and nothing changes: read them again, apply the edit, retry. Without it the PUT replaces them as before. To change some keys only, use PATCH.
          */
         put: operations["setPreferences"];
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change some of your preferences
+         * @description Feature preferences_patch. Merges the keys sent into the stored preferences: a key with a value replaces that preference (validated as in PUT), `null` clears it, and keys left out are kept. Two devices changing different keys (say countries and services) therefore never overwrite each other: the merge is saved only if nobody saved in between, and retried on the fresh preferences otherwise. With `If-Match` the PATCH also fails with 412 when the stored preferences no longer have that ETag. An unknown key is a 400.
+         */
+        patch: operations["patchPreferences"];
         trace?: never;
     };
     "/api/v1/me/glance": {
@@ -2781,7 +2785,7 @@ export interface components {
             /** @example go1.27.1 */
             go: string;
             /**
-             * @description Optional public API capabilities this server has (append only): chart_title_facts (TitleFacts on chart rows), chart_ratings (include=ratings on chart endpoints), overview_sections (include=rankings,timeline,releases and countries= on the title overview), list_overview (overview and season_count on Trending and In cinemas), title_logos (logo_path on titles), certifications (certification on chart rows and In cinemas, certifications in metadata), provider_ids (tmdb_provider_id, chart_provider and logo_path on services, providers, offers and offer events), person_seasons (seasons=true on /people/{id}).
+             * @description Optional public API capabilities this server has (append only): chart_title_facts (TitleFacts on chart rows), chart_ratings (include=ratings on chart endpoints), overview_sections (include=rankings,timeline,releases and countries= on the title overview), list_overview (overview and season_count on Trending and In cinemas), title_logos (logo_path on titles), certifications (certification on chart rows and In cinemas, certifications in metadata), provider_ids (tmdb_provider_id, chart_provider and logo_path on services, providers, offers and offer events), person_seasons (seasons=true on /people/{id}), person_season_credits (credits per season role, filmography_shows_without_seasons, seasons_skipped and seasons_limit on /people/{id}), localized_facts (language= on chart endpoints, /breakouts, the title overview and /people/{id}), chart_facts_complete (facts_status and ratings_status on chart rows), overview_sections_2 (include=chart_days,netflix_weeks, rankings_charts, latest_engagement, countries= up to 10), preferences_patch (ETag and If-Match on /me/preferences, and PATCH), service_logos_complete (logo_path on every service TMDB has a logo for, and JustWatch's icon_url on /services as the fallback for the rest).
              * @example [
              *       "chart_title_facts",
              *       "chart_ratings",
@@ -2790,7 +2794,13 @@ export interface components {
              *       "title_logos",
              *       "certifications",
              *       "provider_ids",
-             *       "person_seasons"
+             *       "person_seasons",
+             *       "person_season_credits",
+             *       "localized_facts",
+             *       "chart_facts_complete",
+             *       "overview_sections_2",
+             *       "preferences_patch",
+             *       "service_logos_complete"
              *     ]
              */
             features: string[];
@@ -3393,6 +3403,11 @@ export interface components {
             /** @description The session making the request */
             current?: boolean;
         };
+        PreferencesResponse: {
+            preferences?: components["schemas"]["Preferences"];
+            /** @example 2026-12-08 10:15:00 */
+            updated_at?: string;
+        };
         Preferences: {
             /** @description ISO 3166-1 alpha-2; the country a new device opens on */
             country?: string;
@@ -3775,7 +3790,7 @@ export interface components {
             watch_count?: number;
             created_at?: string;
         };
-        /** @description Stored TMDB facts sent on every chart row (Top 10s, chart history, movers, leaderboards, breakouts, Netflix's weekly Top 10), so clients need no TMDB lookup per title. Each field is omitted when unknown; everything but tmdb_kind is omitted until the title has TMDB details. ratings only with include=ratings. */
+        /** @description Stored TMDB facts sent on every chart row (Top 10s, chart history, movers, leaderboards, breakouts, Netflix's weekly Top 10), so clients need no TMDB lookup per title. Each field is omitted when unknown; everything but tmdb_kind is omitted until the title has TMDB details (such a row says facts_status pending, and its details are fetched). ratings and ratings_status only with include=ratings; localized_name, facts_language and facts_fallback only with language=. */
         TitleFacts: {
             /**
              * @description The TMDB namespace of tmdb_id as TMDB-keyed URLs spell it (kind says tv_show)
@@ -3804,6 +3819,35 @@ export interface components {
              */
             certification?: string;
             ratings?: components["schemas"]["InlineRatings"];
+            /**
+             * @description language= only (feature localized_facts): the title's name in that language, else its English name
+             * @example Die Ringe der Macht
+             */
+            localized_name?: string;
+            /**
+             * @description language= only (feature localized_facts): the language this row's text (overview, localized_name) is in: the language asked for, or en-US when TMDB has no translation in it.
+             * @example de-DE
+             */
+            facts_language?: string;
+            /**
+             * @description language= only: fields of a localized row TMDB has no translation for, so they are still English (logo_path: the English or original-language logo). Omitted when none fell back.
+             * @example [
+             *       "logo_path"
+             *     ]
+             */
+            facts_fallback?: ("overview" | "localized_name" | "logo_path")[];
+            /**
+             * @description Feature chart_facts_complete: "pending" on a row with a tmdb_id whose TMDB details metareel has not stored yet (the other facts are then omitted). A fetch is queued when the row is served, so ask again later instead of calling TMDB per row. Omitted on rows with their facts.
+             * @example pending
+             * @enum {string}
+             */
+            facts_status?: "pending";
+            /**
+             * @description include=ratings only (feature chart_facts_complete): `ok` (ratings is set), `none` (ratings were fetched and no provider rates the title: don't ask /titles/tmdb/ratings for it) or `pending` (never fetched; a fetch is queued, so ask again later).
+             * @example none
+             * @enum {string}
+             */
+            ratings_status?: "ok" | "none" | "pending";
         };
         /** @description A title's stored headline ratings (never fetched for the request; the ratings.prewarm job keeps charting titles fresh). Omitted when none are stored. */
         InlineRatings: {
@@ -4371,6 +4415,16 @@ export interface components {
                 first_charted?: string | null;
                 /** Format: date */
                 last_charted?: string | null;
+                /**
+                 * @description language= only: the title's name in that language, else English
+                 * @example Die Ringe der Macht
+                 */
+                localized_name?: string;
+                /**
+                 * @description language= only: the language localized_name is in (the one asked, or en-US)
+                 * @example de-DE
+                 */
+                facts_language?: string;
             }[];
             /** @enum {string} */
             details_status?: "ok" | "not_configured" | "unavailable" | "not_found";
@@ -4410,7 +4464,7 @@ export interface components {
                 vote_average?: number;
                 vote_count?: number;
             }[];
-            /** @description With seasons=true: each TV credit once per season, newest season first (not dated yet first). Shows TMDB lists no per-season credits for (e.g. a creator credited on no episode) are left out. */
+            /** @description With seasons=true: each TV credit once per season, newest season first (not dated yet first). Shows TMDB lists no per-season credits for (e.g. a creator credited on no episode) are left out and listed in filmography_shows_without_seasons. */
             filmography_seasons?: {
                 /** @description The show */
                 tmdb_id?: string;
@@ -4433,12 +4487,80 @@ export interface components {
                 /** @description "as <character>" for cast, else the job */
                 roles?: string[];
                 departments?: string[];
+                /**
+                 * @description Feature person_season_credits: one entry per role in this season, from TMDB's aggregate credits, each with that role's episodes in the season (cast roles[].episode_count, crew jobs[].episode_count). roles, departments and episode_count above are unchanged.
+                 * @example [
+                 *       {
+                 *         "department": "Acting",
+                 *         "job": null,
+                 *         "character": "Eleven",
+                 *         "episode_count": 9
+                 *       },
+                 *       {
+                 *         "department": "Production",
+                 *         "job": "Executive Producer",
+                 *         "character": null,
+                 *         "episode_count": 4
+                 *       }
+                 *     ]
+                 */
+                credits?: components["schemas"]["SeasonCredit"][];
+                /**
+                 * @description language= only: the language season_name is in (the one asked, or en-US)
+                 * @example de-DE
+                 */
+                facts_language?: string;
             }[];
             /**
-             * @description With seasons=true: complete, partial (shows skipped over the cap of 40 or failed) or unavailable (TMDB failed or not configured)
+             * @description With seasons=true: complete, partial (shows skipped over seasons_limit, 40 by default, or failed) or unavailable (TMDB failed or not configured)
              * @enum {string}
              */
             seasons_status?: "complete" | "partial" | "unavailable";
+            /**
+             * @description With seasons=true (feature person_season_credits): TV credits TMDB has no per-season credits of the person for (so they have no filmography_seasons entries), newest first. Shows not looked up are in seasons_skipped instead.
+             * @example [
+             *       {
+             *         "tmdb_id": "1416",
+             *         "title": "The Tonight Show",
+             *         "first_air_date": "2014-02-17",
+             *         "departments": [
+             *           "Acting"
+             *         ]
+             *       }
+             *     ]
+             */
+            filmography_shows_without_seasons?: {
+                tmdb_id?: string;
+                title?: string;
+                /** Format: date */
+                first_air_date?: string | null;
+                departments?: string[];
+            }[];
+            /**
+             * @description With seasons=true (feature person_season_credits): TMDB IDs of the person's shows not looked up, because they are over seasons_limit (fewest episodes first left out) or TMDB failed for them; ask again (or with a higher seasons_limit) for those.
+             * @example [
+             *       "2316",
+             *       "1100"
+             *     ]
+             */
+            seasons_skipped?: string[];
+        };
+        /** @description One role of a person in one season: cast (department Acting, character set, job null) or crew (job set, character null) */
+        SeasonCredit: {
+            /** @example Acting */
+            department: string;
+            /** @example null */
+            job: string | null;
+            /**
+             * @description TMDB's character name, without the "as " prefix roles has
+             * @example Eleven
+             */
+            character: string | null;
+            /**
+             * @description This role's episodes in the season
+             * @example 9
+             */
+            episode_count: number;
         };
         PeopleResponse: {
             /** Format: date */
@@ -4866,11 +4988,29 @@ export interface components {
             /** @description TV only, TMDB's seasons (season 0 = specials) */
             seasons?: {
                 season_number?: number;
+                /** @description With language= on the title overview: in that language where TMDB names the season in it, else English */
                 name?: string;
                 /** Format: date */
                 air_date?: string;
                 episode_count?: number;
             }[];
+            /**
+             * @description Title overview with language= only (feature localized_facts): the name in that language, else English. overview and logo_path are then in that language too, English per field where TMDB has no translation.
+             * @example Die Ringe der Macht
+             */
+            localized_name?: string;
+            /**
+             * @description Title overview with language= only: the language overview and localized_name are in (the one asked, or en-US)
+             * @example de-DE
+             */
+            facts_language?: string;
+            /**
+             * @description Title overview with language= only: fields TMDB has no translation for, still English. Omitted when none fell back.
+             * @example [
+             *       "logo_path"
+             *     ]
+             */
+            facts_fallback?: ("overview" | "localized_name" | "logo_path")[];
         };
         TitleOverview: {
             /** @enum {string} */
@@ -4895,12 +5035,104 @@ export interface components {
                 total_hours_viewed?: number;
                 countries?: string[];
                 seasons?: components["schemas"]["NetflixSeasonSummary"][];
+                /** @description Feature overview_sections_2: the title's row in the newest "What We Watched" report it is in (the most-viewed row when a show has one per season); omitted when it is in none. The full list is in GET .../netflix. */
+                latest_engagement?: components["schemas"]["EngagementRow"];
             };
+            /**
+             * @description include=rankings (feature overview_sections_2): one summary per country, provider and category of the rankings section (the countries asked), as GET .../rankings has them in `charts`, so clients need not recount runs.
+             * @example [
+             *       {
+             *         "country": "US",
+             *         "provider": "netflix",
+             *         "category": "tv_shows",
+             *         "days_in_top10": 12,
+             *         "best_rank": 1,
+             *         "first_date": "2026-09-20",
+             *         "last_date": "2026-10-04",
+             *         "last_rank": 3
+             *       }
+             *     ]
+             */
+            rankings_charts?: components["schemas"]["ChartSummary"][];
+            /**
+             * @description include=chart_days (feature overview_sections_2): the title's best rank on any chart in any country for each day it charted, from the last day seen back 84 days, oldest first. Independent of countries=; empty when it never charted.
+             * @example [
+             *       {
+             *         "date": "2026-10-03",
+             *         "rank": 1
+             *       },
+             *       {
+             *         "date": "2026-10-04",
+             *         "rank": 3
+             *       }
+             *     ]
+             */
+            chart_days?: {
+                /** Format: date */
+                date: string;
+                rank: number;
+            }[];
+            /**
+             * @description include=netflix_weeks (feature overview_sections_2): the title's rows in Netflix's global Top 10 in its 8 most recent weeks there, newest first (a show can have a row per season in one week); empty when it was never in it.
+             * @example [
+             *       {
+             *         "week": "2026-09-28",
+             *         "category": "TV (English)",
+             *         "rank": 2,
+             *         "views": 8400000,
+             *         "hours_viewed": 61200000,
+             *         "season_number": 2,
+             *         "season_title": "Show: Season 2"
+             *       }
+             *     ]
+             */
+            netflix_weeks?: {
+                /**
+                 * Format: date
+                 * @description The week's first day
+                 */
+                week?: string;
+                /** @example TV (English) */
+                category?: string;
+                rank?: number;
+                views?: number | null;
+                hours_viewed?: number | null;
+                season_number?: number | null;
+                season_title?: string | null;
+            }[];
             ids?: components["schemas"]["TitleExternalIDs"];
             /** @description Sections that could not be loaded */
             errors?: {
                 [key: string]: string;
             };
+        };
+        /** @description A title's row in a Netflix "What We Watched" engagement report */
+        EngagementRow: {
+            /**
+             * Format: date
+             * @example 2026-01-01
+             */
+            period_start?: string;
+            /**
+             * Format: date
+             * @example 2026-06-30
+             */
+            period_end?: string;
+            /** @enum {string} */
+            kind?: "movie" | "tv_show";
+            /** @example Show: Season 2 */
+            title?: string;
+            available_globally?: boolean | null;
+            /** Format: date */
+            release_date?: string;
+            /** @example 889800000 */
+            hours_viewed?: number | null;
+            /** @example 533 */
+            runtime_minutes?: number | null;
+            /** @example 100200000 */
+            views?: number | null;
+            /** @example 2 */
+            season_number?: number;
         };
         /** @description Every known ID of a TMDB title, each from the strongest source that has one (manual > tmdb > wikidata > match > netflix; see sources), plus the FlixPatrol slugs and Netflix Top 10 names mapped to it. netflix = the Netflix ID of a Netflix Top 10 title mapped to it (Tudum's Top 10 search), used only while no other source has one. */
         TitleExternalIDs: {
@@ -5334,8 +5566,17 @@ export interface components {
              * @example netflix
              */
             chart_provider?: string;
-            /** @description TMDB provider logo path (https://image.tmdb.org/t/p/w92{logo_path}); omitted when unknown */
+            /**
+             * @description TMDB provider logo path (https://image.tmdb.org/t/p/w92{logo_path}). The logo stored with metareel's titles, else (feature service_logos_complete) the one in TMDB's watch provider list (fetched once a day), so every service TMDB has a logo for has one; omitted only for a service TMDB has no logo for at all (use icon_url then).
+             * @example /pbpMk2JmcoNnQwx5JGpXngfoWtp.jpg
+             */
             logo_path?: string;
+            /**
+             * Format: uri
+             * @description JustWatch's icon for the service (a full URL, 100 px PNG), the fallback for services without logo_path, such as sports and live add-ons TMDB doesn't list (feature service_logos_complete). Present on every service JustWatch has an icon for; on /services only.
+             * @example https://images.justwatch.com/icon/341906804/s100/mlsseasonpass.png
+             */
+            icon_url?: string;
         };
         ServicesResponse: {
             country: string;
@@ -5672,6 +5913,20 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
+        /** @description Feature preferences_patch: If-Match named preferences that are no longer the stored ones (another device saved them since). Nothing was changed; read them again and retry. */
+        PreferencesChanged: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": "preferences changed since they were read"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
         /** @description A write from another site. Tracking writes are authenticated by the session cookie, so they must come from the same origin. */
         TrackingCrossSite: {
             headers: {
@@ -5701,6 +5956,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Feature preferences_patch: an ETag from GET, PUT or PATCH /me/preferences (a comma-separated list, or `*`, also works). The write is refused with 412 when the stored preferences changed since. */
+        PreferencesIfMatch: string;
         TmdbIDParam: string;
         CategoryQuery: "movies" | "tv_shows";
         KindQuery: "movie" | "tv_show";
@@ -5708,8 +5965,10 @@ export interface components {
         LimitQuery: number;
         AnalyticsFrom: string;
         AnalyticsTo: string;
-        /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+        /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
         ChartIncludeParam: "ratings";
+        /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+        LanguageParam: string;
         CountryParam: string;
         ProviderParam: string;
         DateParam: string;
@@ -5719,7 +5978,10 @@ export interface components {
         ToParam: string;
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description Feature preferences_patch: the version of the stored preferences. Send it back in If-Match on PUT or PATCH. */
+        PreferencesETag: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -6373,8 +6635,10 @@ export interface operations {
         parameters: {
             query?: {
                 date?: components["parameters"]["DateParam"];
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path: {
@@ -6426,8 +6690,10 @@ export interface operations {
         parameters: {
             query?: {
                 date?: components["parameters"]["DateParam"];
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path: {
@@ -6480,8 +6746,10 @@ export interface operations {
         parameters: {
             query?: {
                 date?: components["parameters"]["DateParam"];
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path: {
@@ -6533,8 +6801,10 @@ export interface operations {
         parameters: {
             query?: {
                 date?: components["parameters"]["DateParam"];
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path: {
@@ -6587,8 +6857,10 @@ export interface operations {
         parameters: {
             query?: {
                 date?: components["parameters"]["DateParam"];
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path: {
@@ -6618,8 +6890,10 @@ export interface operations {
                 category?: components["parameters"]["CategoryQuery"];
                 kind?: components["parameters"]["KindQuery"];
                 limit?: components["parameters"]["LimitQuery"];
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path: {
@@ -6646,8 +6920,10 @@ export interface operations {
             query?: {
                 from?: components["parameters"]["FromParam"];
                 to?: components["parameters"]["ToParam"];
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path: {
@@ -6675,8 +6951,10 @@ export interface operations {
             query?: {
                 from?: components["parameters"]["FromParam"];
                 to?: components["parameters"]["ToParam"];
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path: {
@@ -6826,8 +7104,10 @@ export interface operations {
                 provider: string;
                 category?: components["parameters"]["CategoryQuery"];
                 date?: components["parameters"]["DateParam"];
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path?: never;
@@ -6862,8 +7142,10 @@ export interface operations {
                 provider?: components["parameters"]["ProviderQuery"];
                 kind?: components["parameters"]["KindQuery"];
                 limit?: number;
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path?: never;
@@ -6983,8 +7265,10 @@ export interface operations {
                 category?: components["parameters"]["CategoryQuery"];
                 kind?: components["parameters"]["KindQuery"];
                 limit?: components["parameters"]["LimitQuery"];
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path?: never;
@@ -7210,10 +7494,13 @@ export interface operations {
     getTitleOverview: {
         parameters: {
             query?: {
+                /** @description Comma-separated sections. Default: metadata, stats, current, ratings, availability, netflix. Only when asked for: rankings, timeline, releases, chart_days and netflix_weeks (feature overview_sections_2). */
                 include?: string;
                 country?: string;
-                /** @description Comma-separated ISO codes (at most 5) for the rankings, timeline and releases sections; default `country`, else every country (one timeline across countries). */
+                /** @description Comma-separated ISO codes (at most 10 with feature overview_sections_2, 5 before) for the rankings, timeline and releases sections; default `country`, else every country (one timeline across countries). */
                 countries?: string;
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path: {
@@ -7416,6 +7703,10 @@ export interface operations {
             query?: {
                 /** @description Add filmography_seasons (TV credits per season) */
                 seasons?: boolean;
+                /** @description Feature person_season_credits: shows looked up for seasons=true, most episodes first (default 40) */
+                seasons_limit?: number;
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path: {
@@ -7659,22 +7950,7 @@ export interface operations {
                         global?: components["schemas"]["NetflixWeekRow"][];
                         country_weeks?: components["schemas"]["NetflixWeekRow"][];
                         /** @description The title's rows in Netflix's "What We Watched" engagement reports (every title watched 50k+ hours in a six-month period), newest period first; release_date is given for Netflix originals only. */
-                        engagement?: {
-                            /** Format: date */
-                            period_start?: string;
-                            /** Format: date */
-                            period_end?: string;
-                            /** @enum {string} */
-                            kind?: "movie" | "tv_show";
-                            title?: string;
-                            available_globally?: boolean | null;
-                            /** Format: date */
-                            release_date?: string;
-                            hours_viewed?: number | null;
-                            runtime_minutes?: number | null;
-                            views?: number | null;
-                            season_number?: number;
-                        }[];
+                        engagement?: components["schemas"]["EngagementRow"][];
                     };
                 };
             };
@@ -7727,8 +8003,10 @@ export interface operations {
             query?: {
                 week?: string;
                 category?: "Films (English)" | "Films (Non-English)" | "TV (English)" | "TV (Non-English)";
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path?: never;
@@ -7754,8 +8032,10 @@ export interface operations {
             query?: {
                 week?: string;
                 category?: "Films" | "TV";
-                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings). */
+                /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
+                /** @description Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional ISO 3166-1 region, as TMDB takes it). Each row's overview, localized_name and logo_path then come from TMDB's translation in that language (fetched on first use and cached per title and language for 12 hours), falling back to English per field; facts_language says which language the row's text is in and facts_fallback which fields are still English. Rows TMDB can't answer for within the request's budget are served in English (facts_language en-US). en and en-US serve the stored English text. Omit for the responses as before. */
+                language?: components["parameters"]["LanguageParam"];
             };
             header?: never;
             path: {
@@ -9197,13 +9477,11 @@ export interface operations {
             /** @description The preferences, and when they were last saved (absent if never) */
             200: {
                 headers: {
+                    ETag: components["headers"]["PreferencesETag"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        preferences?: components["schemas"]["Preferences"];
-                        updated_at?: string;
-                    };
+                    "application/json": components["schemas"]["PreferencesResponse"];
                 };
             };
             401: components["responses"]["TrackingUnauthorized"];
@@ -9212,7 +9490,10 @@ export interface operations {
     setPreferences: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Feature preferences_patch: an ETag from GET, PUT or PATCH /me/preferences (a comma-separated list, or `*`, also works). The write is refused with 412 when the stored preferences changed since. */
+                "If-Match"?: components["parameters"]["PreferencesIfMatch"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -9225,18 +9506,51 @@ export interface operations {
             /** @description The stored preferences */
             200: {
                 headers: {
+                    ETag: components["headers"]["PreferencesETag"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        preferences?: components["schemas"]["Preferences"];
-                        updated_at?: string;
-                    };
+                    "application/json": components["schemas"]["PreferencesResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["TrackingUnauthorized"];
             403: components["responses"]["TrackingCrossSite"];
+            412: components["responses"]["PreferencesChanged"];
+        };
+    };
+    patchPreferences: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Feature preferences_patch: an ETag from GET, PUT or PATCH /me/preferences (a comma-separated list, or `*`, also works). The write is refused with 412 when the stored preferences changed since. */
+                "If-Match"?: components["parameters"]["PreferencesIfMatch"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description The stored preferences after the merge */
+            200: {
+                headers: {
+                    ETag: components["headers"]["PreferencesETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferencesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["TrackingCrossSite"];
+            412: components["responses"]["PreferencesChanged"];
         };
     };
     getGlance: {

@@ -2,8 +2,12 @@ package service
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
+	"sort"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -214,8 +218,12 @@ func TestOverviewExtraSections(t *testing.T) {
 	if len(all.Rankings) != 3 || len(in.Rankings) != 1 || in.Rankings[0].Country != "IN" {
 		t.Fatalf("rankings: all=%d in=%+v", len(all.Rankings), in.Rankings)
 	}
-	if _, err := overview.Overview(ctx, ref, OverviewQuery{Include: inc, Countries: []string{"US", "IN", "GB", "DE", "FR", "ES"}}); err == nil {
-		t.Error("more than 5 countries should fail")
+	if _, err := overview.Overview(ctx, ref, OverviewQuery{Include: inc, Countries: []string{"US", "IN", "GB", "DE", "FR", "ES"}}); err != nil {
+		t.Errorf("6 countries (cap 10): %v", err)
+	}
+	if _, err := overview.Overview(ctx, ref, OverviewQuery{Include: inc,
+		Countries: []string{"US", "IN", "GB", "DE", "FR", "ES", "IT", "BR", "MX", "JP", "KR"}}); err == nil {
+		t.Error("more than 10 countries should fail")
 	}
 	if _, err := overview.Overview(ctx, ref, OverviewQuery{Include: inc, Countries: []string{"XX"}}); err == nil {
 		t.Error("an invalid country should fail")
@@ -305,5 +313,217 @@ func TestSaveDetailsStoresCertificationsAndLogo(t *testing.T) {
 	}
 	if m, _ = meta.Get(ctx, repository.TmdbRef{Kind: "tv", ID: "9"}); m.Certifications != nil || m.LogoPath != nil {
 		t.Errorf("after refresh = %v / %v", m.Certifications, m.LogoPath)
+	}
+}
+
+type fakeLocalized struct {
+	mu    sync.Mutex
+	calls map[string]int
+	by    map[string]*client.TMDBLocalized // "kind:id:lang"
+}
+
+func (f *fakeLocalized) Localized(_ context.Context, kind, id, lang string) (*client.TMDBLocalized, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.calls == nil {
+		f.calls = map[string]int{}
+	}
+	key := kind + ":" + id + ":" + lang
+	f.calls[key]++
+	if v, ok := f.by[key]; ok {
+		return v, nil
+	}
+	return &client.TMDBLocalized{}, nil
+}
+
+// A German chart: text from TMDB's German translation where it has one,
+// English per field where not, and each row saying which.
+func TestTitleFactsLocalizedChart(t *testing.T) {
+	db := posterFixture(t)
+	ctx := context.Background()
+	if _, err := db.Exec(`
+		UPDATE tmdb_titles SET title = 'Show', overview = 'A show.', logo_path = '/show-logo.png', details_fetched_at = '2026-10-01 00:00:00'
+		WHERE tmdb_kind = 'tv' AND tmdb_id = '200';
+		UPDATE tmdb_titles SET title = 'Special', overview = 'A special.', details_fetched_at = '2026-10-01 00:00:00'
+		WHERE tmdb_kind = 'movie' AND tmdb_id = '100';
+		UPDATE tmdb_titles SET title = 'Blank', details_fetched_at = '2026-10-01 00:00:00' WHERE tmdb_kind = 'tv' AND tmdb_id = '300'`); err != nil {
+		t.Fatal(err)
+	}
+	src := &fakeLocalized{by: map[string]*client.TMDBLocalized{
+		"tv:200:de-DE":    {Name: "Die Show", Overview: "Eine Serie.", LogoPath: "/show-de.png"},
+		"movie:100:de-DE": {Name: "Das Special", Translated: true}, // no German overview, no German logo
+		// A German translation with no title: the title is the same in German.
+		"tv:300:de-DE": {Translated: true, DefaultName: "Blank", Overview: "Leer."},
+	}}
+	facts := NewTitleFactsService(repository.NewMetadataRepository(db), nil).WithTMDB(src)
+	var queued [][]repository.TmdbRef
+	facts.WithDetailsQueue(nil, func(_ context.Context, refs []repository.TmdbRef) error {
+		queued = append(queued, refs)
+		return nil
+	})
+	top := NewTop10ReadService(repository.NewFlixPatrolRepository(db)).WithMetadata(repository.NewMetadataRepository(db))
+	get := func(lang string) map[string]Top10Result {
+		out, err := top.GetTVShowsByProvider(ctx, Top10Query{CountryCode: "US", Provider: "netflix"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := facts.FillWith(ctx, out, FactsOptions{Language: lang}); err != nil {
+			t.Fatal(err)
+		}
+		rows := map[string]Top10Result{}
+		for _, it := range out.Items {
+			rows[it.Slug] = it
+		}
+		return rows
+	}
+
+	rows := get("de-DE")
+	show := rows["show"]
+	if derefStr(show.LocalizedName) != "Die Show" || derefStr(show.Overview) != "Eine Serie." || derefStr(show.LogoPath) != "/show-de.png" ||
+		derefStr(show.FactsLanguage) != "de-DE" || len(show.FactsFallback) != 0 || show.FactsStatus != nil {
+		t.Errorf("show = %+v", show.TitleFacts)
+	}
+	sp := rows["special"]
+	if derefStr(sp.LocalizedName) != "Das Special" || derefStr(sp.Overview) != "A special." || derefStr(sp.FactsLanguage) != "de-DE" ||
+		strings.Join(sp.FactsFallback, ",") != "overview" {
+		t.Errorf("special = %+v", sp.TitleFacts)
+	}
+	// Translated, same title in German: not a fallback.
+	if b := rows["blank"]; derefStr(b.LocalizedName) != "Blank" || derefStr(b.FactsLanguage) != "de-DE" || b.FactsFallback != nil {
+		t.Errorf("blank = %+v", b.TitleFacts)
+	}
+	// A row whose details aren't stored: pending, no text, and its fetch queued once.
+	if b := rows["bare"]; derefStr(b.FactsStatus) != FactsPending || b.FactsLanguage != nil || b.TmdbKind != "tv" {
+		t.Errorf("bare = %+v", b.TitleFacts)
+	}
+	if len(queued) != 1 || len(queued[0]) != 1 || queued[0][0].String() != "tv:400" {
+		t.Errorf("queued = %v", queued)
+	}
+	// Cached per title and language; the pending row isn't queued again at once.
+	get("de-DE")
+	if src.calls["tv:200:de-DE"] != 1 || len(queued) != 1 {
+		t.Errorf("calls %v, queued %v", src.calls, queued)
+	}
+	if src.calls["tv:400:de-DE"] != 0 {
+		t.Error("a pending row was localized")
+	}
+	// No French translation at all: English, and said so.
+	if fr := get("fr-FR")["show"]; derefStr(fr.LocalizedName) != "Show" || derefStr(fr.Overview) != "A show." ||
+		derefStr(fr.FactsLanguage) != "en-US" || fr.FactsFallback != nil {
+		t.Errorf("fr-FR = %+v", fr.TitleFacts)
+	}
+	// English asked: stored text, no TMDB request.
+	if en := get("en-US")["show"]; derefStr(en.LocalizedName) != "Show" || derefStr(en.Overview) != "A show." || derefStr(en.FactsLanguage) != "en-US" {
+		t.Errorf("en-US = %+v", en.TitleFacts)
+	}
+	// Without language= nothing new appears on a row with details.
+	if plain := get("")["show"]; plain.LocalizedName != nil || plain.FactsLanguage != nil || plain.FactsStatus != nil || derefStr(plain.Overview) != "A show." {
+		t.Errorf("plain = %+v", plain.TitleFacts)
+	}
+	for raw, want := range map[string]string{"de-de": "de-DE", "FR": "fr", " pt-br ": "pt-BR", "": ""} {
+		if got, err := ParseLanguage(raw); err != nil || got != want {
+			t.Errorf("ParseLanguage(%q) = %q, %v", raw, got, err)
+		}
+	}
+	for _, bad := range []string{"german", "de_DE", "deu-DE", "de-DEU"} {
+		if _, err := ParseLanguage(bad); err == nil {
+			t.Errorf("ParseLanguage(%q) should fail", bad)
+		}
+	}
+}
+
+// include=ratings tells "no ratings exist" from "not fetched yet", and
+// queues a fetch for the latter.
+func TestTitleFactsRatingsStatus(t *testing.T) {
+	db := posterFixture(t)
+	ctx := context.Background()
+	if _, err := db.Exec(`
+		INSERT INTO title_ratings (tmdb_kind, tmdb_id, refreshed_at) VALUES ('tv', '200', '2026-10-03 00:00:00');
+		INSERT INTO title_rating_sources (tmdb_kind, tmdb_id, provider, source, value, fetched_at)
+		VALUES ('tv', '200', 'rottentomatoes', 'tomatoes', 91, '2026-10-03 00:00:00');
+		INSERT INTO title_ratings (tmdb_kind, tmdb_id, refreshed_at) VALUES ('movie', '100', '2026-10-03 00:00:00')`); err != nil {
+		t.Fatal(err)
+	}
+	meta := repository.NewMetadataRepository(db)
+	ratings := &RatingsService{
+		log: slog.New(slog.NewTextHandler(io.Discard, nil)), repo: repository.NewRatingsRepository(db),
+		ttl: 12 * time.Hour, preferred: ProviderJustWatch,
+		now: func() time.Time { return time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC) },
+	}
+	facts := NewTitleFactsService(meta, ratings)
+	var fetched []string
+	facts.ratingsQueue = func(refs []repository.TmdbRef) {
+		for _, r := range refs {
+			fetched = append(fetched, r.String())
+		}
+	}
+	top := NewTop10ReadService(repository.NewFlixPatrolRepository(db)).WithMetadata(meta)
+	get := func(withRatings bool) map[string]Top10Result {
+		out, err := top.GetTVShowsByProvider(ctx, Top10Query{CountryCode: "US", Provider: "netflix"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := facts.FillWith(ctx, out, FactsOptions{Ratings: withRatings}); err != nil {
+			t.Fatal(err)
+		}
+		rows := map[string]Top10Result{}
+		for _, it := range out.Items {
+			rows[it.Slug] = it
+		}
+		return rows
+	}
+	rows := get(true)
+	for slug, want := range map[string]string{"show": RatingsOK, "special": RatingsNone, "blank": RatingsPending, "bare": RatingsPending} {
+		if got := derefStr(rows[slug].RatingsStatus); got != want {
+			t.Errorf("%s ratings_status = %q, want %q", slug, got, want)
+		}
+	}
+	if rows["show"].Ratings == nil || rows["special"].Ratings != nil || rows["nomatch"].RatingsStatus != nil {
+		t.Errorf("ratings: show %+v special %+v nomatch %v", rows["show"].Ratings, rows["special"].Ratings, rows["nomatch"].RatingsStatus)
+	}
+	sort.Strings(fetched)
+	if strings.Join(fetched, ",") != "tv:300,tv:400" {
+		t.Errorf("queued ratings = %v, want the two pending titles", fetched)
+	}
+	get(true)
+	if len(fetched) != 2 {
+		t.Errorf("pending ratings queued again at once: %v", fetched)
+	}
+	if rows := get(false); rows["show"].RatingsStatus != nil {
+		t.Error("ratings_status without include=ratings")
+	}
+}
+
+type failingLocalized struct{ calls int }
+
+func (f *failingLocalized) Localized(context.Context, string, string, string) (*client.TMDBLocalized, error) {
+	f.calls++
+	return nil, errors.New("tmdb movie localized status 503")
+}
+
+// A TMDB outage is not asked again on every request.
+func TestFactsLocalizerBacksOff(t *testing.T) {
+	src := &failingLocalized{}
+	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	l := NewFactsLocalizer(src)
+	l.now = func() time.Time { return now }
+	refs := []repository.TmdbRef{{Kind: "movie", ID: "1"}}
+	for range 3 {
+		if got := l.get(context.Background(), refs, "de-DE"); len(got) != 0 {
+			t.Fatalf("got %v", got)
+		}
+	}
+	if src.calls != 1 {
+		t.Errorf("calls = %d, want 1 within the back-off", src.calls)
+	}
+	// Other titles aren't asked either while TMDB is failing.
+	l.get(context.Background(), []repository.TmdbRef{{Kind: "movie", ID: "2"}}, "de-DE")
+	if src.calls != 1 {
+		t.Errorf("calls = %d, want none during the pause", src.calls)
+	}
+	now = now.Add(localizedFailedFor)
+	l.get(context.Background(), refs, "de-DE")
+	if src.calls != 2 {
+		t.Errorf("calls = %d, want a retry after the back-off", src.calls)
 	}
 }

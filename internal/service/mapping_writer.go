@@ -51,6 +51,16 @@ func (w *MappingWriter) WithRefreshQueue(queue func(ctx context.Context, r Mappi
 	return w
 }
 
+// QueueRefresh hands a follow-up to the refresh queue without any mapping
+// change (e.g. chart rows found without TMDB details). False when there is
+// no queue (nothing runs it).
+func (w *MappingWriter) QueueRefresh(ctx context.Context, r MappingRefresh) (bool, error) {
+	if w == nil || w.queue == nil || r.Empty() {
+		return false, nil
+	}
+	return true, w.queue(ctx, r)
+}
+
 // MappingSession writes mapping changes on behalf of one actor (a job type,
 // ActorAdmin or ActorMappingSync) and collects their follow-up.
 type MappingSession struct {

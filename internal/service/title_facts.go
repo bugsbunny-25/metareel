@@ -3,9 +3,12 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/bugsbunny-25/metareel/internal/client"
 	"github.com/bugsbunny-25/metareel/internal/repository"
 )
 
@@ -29,6 +32,21 @@ type TitleFacts struct {
 	// Ratings are the stored IMDb and Rotten Tomatoes ratings (never fetched
 	// for the request; the ratings.prewarm job keeps charting titles fresh).
 	Ratings *InlineRatings `json:"ratings,omitempty"`
+	// LocalizedName (language=): the title's name in that language, else
+	// English. FactsLanguage: the language the row's text (overview,
+	// localized_name) is in, the asked one or en-US when TMDB has no
+	// translation; FactsFallback: fields still in English (or, for
+	// logo_path, the English or original-language logo) within a localized
+	// row.
+	LocalizedName *string  `json:"localized_name,omitempty"`
+	FactsLanguage *string  `json:"facts_language,omitempty"`
+	FactsFallback []string `json:"facts_fallback,omitempty"`
+	// FactsStatus is "pending" on a row with a tmdb_id whose TMDB details
+	// are not stored yet (a fetch is queued); omitted otherwise.
+	FactsStatus *string `json:"facts_status,omitempty"`
+	// RatingsStatus (include=ratings): ok (ratings set), none (fetched; no
+	// provider rates it) or pending (not fetched yet; a fetch is queued).
+	RatingsStatus *string `json:"ratings_status,omitempty"`
 }
 
 // InlineRatings are a title's stored headline ratings.
@@ -58,10 +76,18 @@ type FactsHolder interface {
 type TitleFactsService struct {
 	metadata *repository.MetadataRepository
 	ratings  *RatingsService
+
+	log            *slog.Logger
+	localizer      *FactsLocalizer                                         // nil: language= serves English
+	detailsQueue   func(ctx context.Context, refs []repository.TmdbRef) error // nil: nothing queued
+	ratingsQueue   func(refs []repository.TmdbRef)                          // tests: replaces the background fetch
+	pendingDetails backgroundQueue
+	pendingRatings backgroundQueue
 }
 
 func NewTitleFactsService(metadata *repository.MetadataRepository, ratings *RatingsService) *TitleFactsService {
-	return &TitleFactsService{metadata: metadata, ratings: ratings}
+	return &TitleFactsService{metadata: metadata, ratings: ratings,
+		pendingDetails: backgroundQueue{now: time.Now}, pendingRatings: backgroundQueue{now: time.Now}}
 }
 
 // ParseFactsInclude parses a chart endpoint's include= ("ratings" is the
@@ -81,9 +107,16 @@ func ParseFactsInclude(raw string) (withRatings bool, err error) {
 
 // Fill sets the facts of every row of h. A nil h or service is a no-op.
 func (s *TitleFactsService) Fill(ctx context.Context, h FactsHolder, withRatings bool) error {
+	return s.FillWith(ctx, h, FactsOptions{Ratings: withRatings})
+}
+
+// FillWith is Fill with every option: ratings and their status, and text
+// in a language.
+func (s *TitleFactsService) FillWith(ctx context.Context, h FactsHolder, opts FactsOptions) error {
 	if s == nil || h == nil {
 		return nil
 	}
+	withRatings := opts.Ratings
 	targets := h.FactsTargets()
 	refs := make([]repository.TmdbRef, 0, len(targets))
 	seen := map[string]bool{}
@@ -104,10 +137,32 @@ func (s *TitleFactsService) Fill(ctx context.Context, h FactsHolder, withRatings
 	if err != nil {
 		return err
 	}
-	var ratings map[string]*InlineRatings
+	var (
+		ratings  map[string]*InlineRatings
+		statuses map[string]string
+	)
 	if withRatings && s.ratings != nil {
-		if ratings, err = s.ratings.storedRatings(ctx, refs); err != nil {
+		if ratings, statuses, err = s.ratings.storedRatingsStatus(ctx, refs); err != nil {
 			return err
+		}
+	}
+	var loc map[string]*client.TMDBLocalized
+	if opts.Language != "" && !storedLanguage(opts.Language) {
+		var have []repository.TmdbRef
+		for _, ref := range refs {
+			if detailsStored(meta[ref.String()]) {
+				have = append(have, ref)
+			}
+		}
+		loc = s.localizer.get(ctx, have, opts.Language)
+	}
+	var noDetails, noRatings []repository.TmdbRef
+	for _, ref := range refs {
+		if !detailsStored(meta[ref.String()]) {
+			noDetails = append(noDetails, ref)
+		}
+		if withRatings && statuses[ref.String()] == RatingsPending {
+			noRatings = append(noRatings, ref)
 		}
 	}
 	for _, t := range targets {
@@ -115,11 +170,28 @@ func (s *TitleFactsService) Fill(ctx context.Context, h FactsHolder, withRatings
 			continue
 		}
 		ref := repository.TmdbRef{Kind: factsKind(t.Kind), ID: *t.TmdbID}
-		f := factsFromMetadata(ref.Kind, t.Country, meta[ref.String()])
+		m := meta[ref.String()]
+		f := factsFromMetadata(ref.Kind, t.Country, m)
 		f.Ratings = ratings[ref.String()]
+		if !detailsStored(m) {
+			p := FactsPending
+			f.FactsStatus = &p
+		} else if opts.Language != "" {
+			localize(&f, m, opts.Language, loc[ref.String()])
+		}
+		if withRatings && s.ratings != nil {
+			st := statuses[ref.String()]
+			f.RatingsStatus = &st
+		}
 		*t.Facts = f
 	}
+	s.queuePending(ctx, noDetails, noRatings)
 	return nil
+}
+
+// detailsStored reports whether a title's TMDB details have been fetched.
+func detailsStored(m *repository.TmdbMetadata) bool {
+	return m != nil && m.DetailsFetchedAt != nil
 }
 
 // factsKind maps titles.kind (movie | tv_show) or a TMDB kind to the TMDB kind.
@@ -162,25 +234,36 @@ func factsFromMetadata(kind, country string, m *repository.TmdbMetadata) TitleFa
 // storedRatings returns the stored ratings of refs keyed by "kind:id",
 // without refreshing any of them.
 func (s *RatingsService) storedRatings(ctx context.Context, refs []repository.TmdbRef) (map[string]*InlineRatings, error) {
+	out, _, err := s.storedRatingsStatus(ctx, refs)
+	return out, err
+}
+
+// storedRatingsStatus is storedRatings with each ref's ratings status (ok,
+// none or pending), keyed by "kind:id".
+func (s *RatingsService) storedRatingsStatus(ctx context.Context, refs []repository.TmdbRef) (map[string]*InlineRatings, map[string]string, error) {
 	out := make(map[string]*InlineRatings, len(refs))
+	status := make(map[string]string, len(refs))
 	for _, ref := range refs {
 		r := TmdbRef{Kind: ref.Kind, ID: ref.ID}
 		ident, sources, err := s.repo.GetTitleRatings(ctx, r.Kind, r.ID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if ident == nil {
+			status[ref.String()] = RatingsPending
 			continue
 		}
 		stale := s.now().Sub(ident.RefreshedAt) >= s.ttl
 		full := s.withDataset(ctx, s.buildResponse(r, ident, sources, true, stale))
 		if full.IMDb == nil && full.RottenTomatoes == nil {
+			status[ref.String()] = RatingsNone
 			continue
 		}
+		status[ref.String()] = RatingsOK
 		out[ref.String()] = &InlineRatings{IMDb: full.IMDb, RottenTomatoes: full.RottenTomatoes,
 			RefreshedAt: ident.RefreshedAt.UTC().Format("2006-01-02T15:04:05Z07:00"), Stale: stale}
 	}
-	return out, nil
+	return out, status, nil
 }
 
 // --- holders -------------------------------------------------------------------

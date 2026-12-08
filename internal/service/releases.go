@@ -93,6 +93,9 @@ type ReleaseService struct {
 	TMDBProviderID int64   `json:"tmdb_provider_id,omitempty"`
 	ChartProvider  string  `json:"chart_provider,omitempty"`
 	LogoPath       *string `json:"logo_path,omitempty"`
+	// IconURL is JustWatch's icon for the service (a full URL, 100 px PNG),
+	// the fallback for services TMDB has no logo for. Set on /services only.
+	IconURL *string `json:"icon_url,omitempty"`
 }
 
 type ReleaseItem struct {
@@ -150,9 +153,19 @@ func (s *ReleasesService) ListServices(ctx context.Context, countryCode string) 
 	for _, p := range pkgs {
 		id := int64(p.PackageID)
 		out.Services = append(out.Services, ReleaseService{Requested: p.TechnicalName, JustWatchPackage: p.ShortName, Name: p.ClearName,
-			TMDBProviderID: id, ChartProvider: ChartProviderOf(id), LogoPath: logoPtr(logos, id)})
+			TMDBProviderID: id, ChartProvider: ChartProviderOf(id), LogoPath: logoPtr(logos, id), IconURL: jwIconURL(p.Icon)})
 	}
 	return out, nil
+}
+
+// jwIconURL makes a JustWatch icon path a full URL; nil when there is none
+// or it is not a plain icon path.
+func jwIconURL(icon string) *string {
+	if !strings.HasPrefix(icon, "/icon/") {
+		return nil
+	}
+	u := client.JustWatchImageBase + icon
+	return &u
 }
 
 // GetNew lists titles added to the service on each day from From to To

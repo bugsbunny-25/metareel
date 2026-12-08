@@ -85,9 +85,9 @@ func parseBoolParam(c *echo.Context, name string) (bool, error) {
 // writeChart writes a chart response with its rows' stored TMDB facts (and
 // stored ratings with include=ratings).
 func (h *Handler) writeChart(c *echo.Context, out service.FactsHolder) error {
-	withRatings, err := service.ParseFactsInclude(c.QueryParam("include"))
+	opts, err := factsOptions(c)
 	if err == nil {
-		err = h.Facts.Fill(c.Request().Context(), out, withRatings)
+		err = h.Facts.FillWith(c.Request().Context(), out, opts)
 	}
 	if err != nil {
 		return writeData(c, nil, err)
@@ -95,9 +95,19 @@ func (h *Handler) writeChart(c *echo.Context, out service.FactsHolder) error {
 	return c.JSON(http.StatusOK, out)
 }
 
-// chartInclude rejects an invalid include= before any work is done.
+// factsOptions reads a chart endpoint's include= and language=.
+func factsOptions(c *echo.Context) (service.FactsOptions, error) {
+	withRatings, err := service.ParseFactsInclude(c.QueryParam("include"))
+	if err != nil {
+		return service.FactsOptions{}, err
+	}
+	lang, err := service.ParseLanguage(c.QueryParam("language"))
+	return service.FactsOptions{Ratings: withRatings, Language: lang}, err
+}
+
+// chartInclude rejects an invalid include= or language= before any work is done.
 func chartInclude(c *echo.Context) error {
-	_, err := service.ParseFactsInclude(c.QueryParam("include"))
+	_, err := factsOptions(c)
 	return err
 }
 
@@ -310,7 +320,11 @@ func (h *Handler) GetTitleOverview(c *echo.Context) error {
 	if raw := strings.TrimSpace(c.QueryParam("countries")); raw != "" {
 		countries = strings.Split(raw, ",")
 	}
-	out, err := h.Overview.Overview(c.Request().Context(), ref, service.OverviewQuery{Country: c.QueryParam("country"), Countries: countries, Include: include})
+	lang, err := service.ParseLanguage(c.QueryParam("language"))
+	if err != nil {
+		return writeData(c, nil, err)
+	}
+	out, err := h.Overview.Overview(c.Request().Context(), ref, service.OverviewQuery{Country: c.QueryParam("country"), Countries: countries, Include: include, Language: lang})
 	return writeData(c, out, err)
 }
 
@@ -729,7 +743,18 @@ func (h *Handler) GetPerson(c *echo.Context) error {
 	if err != nil {
 		return badRequest(c, err)
 	}
-	out, err := h.Credits.Person(c.Request().Context(), id, service.PersonQuery{Seasons: seasons})
+	limit, err := parseIntParam(c, "seasons_limit", 0)
+	if err != nil {
+		return badRequest(c, err)
+	}
+	if c.QueryParam("seasons_limit") != "" && limit == 0 {
+		limit = -1 // 0 is out of range, not the default
+	}
+	lang, err := service.ParseLanguage(c.QueryParam("language"))
+	if err != nil {
+		return badRequest(c, err)
+	}
+	out, err := h.Credits.Person(c.Request().Context(), id, service.PersonQuery{Seasons: seasons, SeasonsLimit: limit, Language: lang})
 	return writeData(c, out, err)
 }
 
