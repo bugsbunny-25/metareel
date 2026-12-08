@@ -45,12 +45,19 @@ export function makeApiFetch(deps: ApiDeps) {
     // reading it as text would corrupt.
     const binary = (headers.get('Content-Type') ?? '').startsWith('image/');
     const body = input.method === 'GET' || input.method === 'HEAD' ? undefined : binary ? await input.arrayBuffer() : await input.text();
-    const send = (b: string) => doFetch(b + path, { method: input.method, headers, body, credentials: 'omit' });
+    // The caller's signal (React Query's, or signOut's timeout) is on the
+    // Request openapi-fetch built; without passing it on, nothing is ever
+    // cancelled.
+    const signal = input.signal;
+    const send = (b: string) => doFetch(b + path, { method: input.method, headers, body, credentials: 'omit', signal });
 
     let res: Response;
     try {
       res = await send(base);
     } catch (err) {
+      // A cancelled request says nothing about the home URL: don't drop it
+      // or retry elsewhere.
+      if (signal?.aborted) throw err;
       const pub = deps.endpoint.getState().publicUrl;
       if (deps.endpoint.getState().route !== 'home' || !pub) throw err;
       deps.endpoint.homeFailed();
