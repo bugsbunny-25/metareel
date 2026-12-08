@@ -19,13 +19,19 @@
  "packages": [
   {
    "name": "@babel/code-frame",
+   "version": "7.29.17",
+   "license": "MIT",
+   "url": "https://github.com/babel/babel"
+  },
+  {
+   "name": "@babel/code-frame",
    "version": "7.29.7",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/compat-data",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -37,25 +43,25 @@
   },
   {
    "name": "@babel/generator",
-   "version": "7.29.14",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/helper-annotate-as-pure",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/helper-compilation-targets",
-   "version": "7.29.13",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/helper-create-class-features-plugin",
-   "version": "7.29.13",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -73,19 +79,19 @@
   },
   {
    "name": "@babel/helper-globals",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/helper-member-expression-to-functions",
-   "version": "7.29.14",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/helper-module-imports",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -97,13 +103,13 @@
   },
   {
    "name": "@babel/helper-optimise-call-expression",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/helper-plugin-utils",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -115,31 +121,31 @@
   },
   {
    "name": "@babel/helper-replace-supers",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/helper-skip-transparent-expression-wrappers",
-   "version": "7.29.13",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/helper-string-parser",
-   "version": "7.29.14",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/helper-validator-identifier",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/helper-validator-option",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -157,13 +163,13 @@
   },
   {
    "name": "@babel/parser",
-   "version": "7.29.14",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/plugin-proposal-decorators",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -175,7 +181,7 @@
   },
   {
    "name": "@babel/plugin-syntax-decorators",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -199,7 +205,7 @@
   },
   {
    "name": "@babel/plugin-syntax-jsx",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -253,7 +259,7 @@
   },
   {
    "name": "@babel/plugin-transform-class-static-block",
-   "version": "7.29.14",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -265,13 +271,13 @@
   },
   {
    "name": "@babel/plugin-transform-destructuring",
-   "version": "7.29.13",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/plugin-transform-export-namespace-from",
-   "version": "7.29.15",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -289,7 +295,7 @@
   },
   {
    "name": "@babel/plugin-transform-logical-assignment-operators",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -313,7 +319,7 @@
   },
   {
    "name": "@babel/plugin-transform-object-rest-spread",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -331,7 +337,7 @@
   },
   {
    "name": "@babel/plugin-transform-parameters",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -355,19 +361,19 @@
   },
   {
    "name": "@babel/plugin-transform-react-jsx",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/plugin-transform-react-jsx-development",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/plugin-transform-react-pure-annotations",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -415,19 +421,19 @@
   },
   {
    "name": "@babel/template",
-   "version": "7.29.7",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/traverse",
-   "version": "7.29.14",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/types",
-   "version": "7.29.14",
+   "version": "7.29.17",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -451,7 +457,7 @@
   },
   {
    "name": "@expo/cli",
-   "version": "58.1.22",
+   "version": "58.1.23",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -547,25 +553,25 @@
   },
   {
    "name": "@expo/metro",
-   "version": "58.0.0",
+   "version": "58.1.0",
    "license": "MIT",
    "url": "https://github.com/expo/expo-metro"
   },
   {
    "name": "@expo/metro-config",
-   "version": "58.0.24",
+   "version": "58.0.25",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
   {
    "name": "@expo/metro-file-map",
-   "version": "58.0.7",
+   "version": "58.0.8",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
   {
    "name": "@expo/metro-runtime",
-   "version": "58.0.17",
+   "version": "58.0.18",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -607,7 +613,7 @@
   },
   {
    "name": "@expo/router-server",
-   "version": "58.0.24",
+   "version": "58.0.25",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -637,7 +643,7 @@
   },
   {
    "name": "@expo/ui",
-   "version": "58.0.30",
+   "version": "58.1.0",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -924,6 +930,36 @@
    "url": "https://github.com/TanStack/query"
   },
   {
+   "name": "@types/babel__core",
+   "version": "7.20.5",
+   "license": "MIT",
+   "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+  },
+  {
+   "name": "@types/babel__generator",
+   "version": "7.27.0",
+   "license": "MIT",
+   "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+  },
+  {
+   "name": "@types/babel__template",
+   "version": "7.4.4",
+   "license": "MIT",
+   "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+  },
+  {
+   "name": "@types/babel__traverse",
+   "version": "7.28.0",
+   "license": "MIT",
+   "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+  },
+  {
+   "name": "@types/connect",
+   "version": "3.4.38",
+   "license": "MIT",
+   "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+  },
+  {
    "name": "@types/emscripten",
    "version": "1.41.6",
    "license": "MIT",
@@ -962,6 +998,18 @@
   {
    "name": "@types/react-test-renderer",
    "version": "19.3.1",
+   "license": "MIT",
+   "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+  },
+  {
+   "name": "@types/source-map",
+   "version": "0.5.2",
+   "license": "MIT",
+   "url": "https://www.github.com/DefinitelyTyped/DefinitelyTyped"
+  },
+  {
+   "name": "@types/ws",
+   "version": "7.4.7",
    "license": "MIT",
    "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
   },
@@ -1009,7 +1057,7 @@
   },
   {
    "name": "accepts",
-   "version": "1.3.8",
+   "version": "1.3.9",
    "license": "MIT",
    "url": "https://github.com/jshttp/accepts"
   },
@@ -1153,7 +1201,7 @@
   },
   {
    "name": "babel-preset-expo",
-   "version": "58.0.27",
+   "version": "58.0.28",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1591,7 +1639,7 @@
   },
   {
    "name": "expo",
-   "version": "58.1.0",
+   "version": "58.1.1",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1609,7 +1657,7 @@
   },
   {
    "name": "expo-background-task",
-   "version": "58.0.13",
+   "version": "58.0.14",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1669,7 +1717,7 @@
   },
   {
    "name": "expo-file-system",
-   "version": "58.0.15",
+   "version": "58.0.16",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1735,7 +1783,7 @@
   },
   {
    "name": "expo-location",
-   "version": "58.0.23",
+   "version": "58.0.24",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1759,7 +1807,7 @@
   },
   {
    "name": "expo-modules-core",
-   "version": "58.2.0",
+   "version": "58.2.1",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1783,13 +1831,13 @@
   },
   {
    "name": "expo-notifications",
-   "version": "58.1.10",
+   "version": "58.1.11",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
   {
    "name": "expo-router",
-   "version": "58.0.33",
+   "version": "58.0.34",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1801,7 +1849,7 @@
   },
   {
    "name": "expo-server",
-   "version": "58.1.0",
+   "version": "58.1.1",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1843,7 +1891,7 @@
   },
   {
    "name": "expo-task-manager",
-   "version": "58.0.14",
+   "version": "58.0.15",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1861,7 +1909,7 @@
   },
   {
    "name": "expo-widgets",
-   "version": "58.0.30",
+   "version": "58.0.31",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1926,6 +1974,12 @@
    "url": "https://github.com/facebook/flow"
   },
   {
+   "name": "flow-estree",
+   "version": "0.340.0",
+   "license": "MIT",
+   "url": "https://github.com/meta/flow"
+  },
+  {
    "name": "flow-parser",
    "version": "0.327.0",
    "license": "MIT",
@@ -1936,6 +1990,12 @@
    "version": "0.331.0",
    "license": "MIT",
    "url": "https://github.com/facebook/flow"
+  },
+  {
+   "name": "flow-parser",
+   "version": "0.340.0",
+   "license": "MIT",
+   "url": "https://github.com/meta/flow"
   },
   {
    "name": "fresh",
@@ -2226,8 +2286,20 @@
    "url": "https://github.com/react/metro"
   },
   {
+   "name": "metro",
+   "version": "0.88.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
    "name": "metro-babel-transformer",
    "version": "0.87.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
+   "name": "metro-babel-transformer",
+   "version": "0.88.1",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2238,8 +2310,20 @@
    "url": "https://github.com/react/metro"
   },
   {
+   "name": "metro-cache",
+   "version": "0.88.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
    "name": "metro-cache-key",
    "version": "0.87.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
+   "name": "metro-cache-key",
+   "version": "0.88.1",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2250,8 +2334,20 @@
    "url": "https://github.com/react/metro"
   },
   {
+   "name": "metro-config",
+   "version": "0.88.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
    "name": "metro-core",
    "version": "0.87.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
+   "name": "metro-core",
+   "version": "0.88.1",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2262,14 +2358,32 @@
    "url": "https://github.com/react/metro"
   },
   {
+   "name": "metro-file-map",
+   "version": "0.88.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
    "name": "metro-minify-terser",
    "version": "0.87.1",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
   {
+   "name": "metro-minify-terser",
+   "version": "0.88.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
    "name": "metro-resolver",
    "version": "0.87.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
+   "name": "metro-resolver",
+   "version": "0.88.1",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2286,8 +2400,20 @@
    "url": "https://github.com/react/metro"
   },
   {
+   "name": "metro-runtime",
+   "version": "0.88.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
    "name": "metro-source-map",
    "version": "0.87.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
+   "name": "metro-source-map",
+   "version": "0.88.1",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2298,14 +2424,32 @@
    "url": "https://github.com/react/metro"
   },
   {
+   "name": "metro-symbolicate",
+   "version": "0.88.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
    "name": "metro-transform-plugins",
    "version": "0.87.1",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
   {
+   "name": "metro-transform-plugins",
+   "version": "0.88.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
    "name": "metro-transform-worker",
    "version": "0.87.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
+   "name": "metro-transform-worker",
+   "version": "0.88.1",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2383,13 +2527,7 @@
   },
   {
    "name": "negotiator",
-   "version": "0.6.3",
-   "license": "MIT",
-   "url": "https://github.com/jshttp/negotiator"
-  },
-  {
-   "name": "negotiator",
-   "version": "0.6.4",
+   "version": "0.6.5",
    "license": "MIT",
    "url": "https://github.com/jshttp/negotiator"
   },
@@ -2419,7 +2557,7 @@
   },
   {
    "name": "noxcturnal",
-   "version": "0.1.14",
+   "version": "0.2.2",
    "license": "MIT",
    "url": "https://github.com/expo/noxcturnal"
   },
@@ -2444,6 +2582,12 @@
   {
    "name": "ob1",
    "version": "0.87.1",
+   "license": "MIT",
+   "url": "https://github.com/react/metro"
+  },
+  {
+   "name": "ob1",
+   "version": "0.88.1",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2887,7 +3031,7 @@
   },
   {
    "name": "source-map-js",
-   "version": "1.2.4",
+   "version": "1.3.0",
    "license": "BSD-3-Clause",
    "url": "https://github.com/7rulnik/source-map-js"
   },
