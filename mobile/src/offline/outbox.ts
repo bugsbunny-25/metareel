@@ -64,6 +64,9 @@ export class Outbox {
   private listeners = new Set<() => void>();
   private snapshot: OutboxItem[];
   private running: Promise<FlushResult> | null = null;
+  private runningForced = false;
+  /** A forced flush waiting for the current (normal) run to end. */
+  private forceNext: Promise<FlushResult> | null = null;
 
   constructor(
     private store: OutboxStore,
@@ -101,21 +104,39 @@ export class Outbox {
     return id;
   }
 
-  /** Sends what is due, in order. Concurrent calls share one run. */
-  flush(): Promise<FlushResult> {
-    if (!this.running) {
-      this.running = this.run().finally(() => {
-        this.running = null;
-      });
+  /**
+   * Sends what is due, in order. Concurrent calls share one run.
+   *
+   * `force` sends now, ignoring each item's backoff: for when the user asks
+   * (tapping "waiting to sync") or the network comes back, either of which
+   * makes an earlier failure stale. Runs never overlap: a forced flush asked
+   * for during a normal run starts once that run ends.
+   */
+  flush({ force = false }: { force?: boolean } = {}): Promise<FlushResult> {
+    if (this.running) {
+      if (!force || this.runningForced) return this.running;
+      if (!this.forceNext) {
+        const next = () => {
+          this.forceNext = null;
+          return this.flush({ force: true });
+        };
+        this.forceNext = this.running.then(next, next);
+      }
+      return this.forceNext;
     }
+    this.runningForced = force;
+    this.running = this.run(force).finally(() => {
+      this.running = null;
+      this.runningForced = false;
+    });
     return this.running;
   }
 
-  private async run(): Promise<FlushResult> {
+  private async run(force: boolean): Promise<FlushResult> {
     const result: FlushResult = { sent: 0, failed: 0, waiting: 0 };
     for (const item of this.store.all()) {
       if (item.status !== 'pending') continue;
-      if (item.nextAttemptAt > this.now()) {
+      if (!force && item.nextAttemptAt > this.now()) {
         result.waiting = this.pendingCount();
         return result; // keep the order: nothing after a waiting item goes first
       }
