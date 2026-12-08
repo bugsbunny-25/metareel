@@ -20,6 +20,16 @@ type FlixPatrolJob struct {
 	fetcher flixpatrol.Fetcher
 	repo    *repository.FlixPatrolRepository
 	now     func() time.Time
+	// appleFeed checks the current Apple TV Store chart (apple_feed.go);
+	// nil skips the check.
+	appleFeed        appleFeed
+	appleFeedTimeout time.Duration // 0 = 20s
+}
+
+// WithAppleFeed turns on the Apple TV Store check of current store charts.
+func (j *FlixPatrolJob) WithAppleFeed(f appleFeed) *FlixPatrolJob {
+	j.appleFeed = f
+	return j
 }
 
 func NewFlixPatrolJob(log *slog.Logger, fetcher flixpatrol.Fetcher, repo *repository.FlixPatrolRepository) *FlixPatrolJob {
@@ -79,7 +89,10 @@ type TargetResult struct {
 	Movies      int    `json:"movies,omitempty"`
 	TVShows     int    `json:"tv_shows,omitempty"`
 	NewTitles   int    `json:"new_titles,omitempty"`
-	Error       string `json:"error,omitempty"`
+	// FeedFixes: rows of an Apple TV Store chart stored as Apple's film
+	// instead of FlixPatrol's (apple_feed.go).
+	FeedFixes int    `json:"feed_fixes,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 // ScrapeReport summarises a run.
@@ -273,10 +286,39 @@ func (j *FlixPatrolJob) scrapeOne(ctx context.Context, target FlixPatrolScrapeTa
 		}
 	}
 
-	for _, c := range charts {
+	// Signatures stay FlixPatrol's own, so the freshness check above keeps
+	// comparing like with like whatever the Apple feed check changes.
+	signatures := make([]string, len(charts))
+	for i, c := range charts {
+		signatures[i] = repository.ChartSignature(chartEntries(c.entries, nil))
+	}
+	// Apple TV Store: fix mislinked rows of today's chart from Apple's feed
+	// (it has no past days). Never fails the scrape.
+	original := map[string]flixpatrol.Entry{} // feed slug -> FlixPatrol's row, to fall back on
+	if target.Provider == flixpatrol.ProviderAppleTVStore && isCurrent {
+		fixed, fixes := j.checkAppleFeed(ctx, country, charts[0].entries, opts, label)
+		for _, f := range fixes {
+			for _, e := range charts[0].entries {
+				if e.Rank == f.Rank {
+					original[f.Slug] = e
+				}
+			}
+		}
+		charts[0].entries = fixed
+		res.FeedFixes = len(fixes)
+	}
+
+	for ci, c := range charts {
 		ids := make(map[string]int64, len(c.entries))
-		for _, e := range c.entries {
+		for k, e := range c.entries {
 			title, err := j.repo.EnsureTitle(ctx, e.Slug, e.Name, string(e.TitleKind))
+			if err != nil && original[e.Slug].Slug != "" {
+				// A feed title that can't be saved: keep FlixPatrol's row.
+				opts.runLog("warn", "%s: could not save Apple's title for #%d (%v); FlixPatrol's kept", label, e.Rank, err)
+				e = original[e.Slug]
+				c.entries[k] = e
+				title, err = j.repo.EnsureTitle(ctx, e.Slug, e.Name, string(e.TitleKind))
+			}
 			if err != nil {
 				res.Status, res.Error = TargetFailed, fmt.Sprintf("save title %s: %v", e.Slug, err)
 				opts.runLog("error", "%s: %s", label, res.Error)
@@ -290,7 +332,7 @@ func (j *FlixPatrolJob) scrapeOne(ctx context.Context, target FlixPatrolScrapeTa
 		}
 		if err := j.repo.SaveChart(ctx, repository.ChartWrite{
 			RankedOn: date, Country: country, StreamingProvider: string(target.Provider), Category: c.category,
-			Source: "flixpatrol", RunID: opts.RunID, Entries: chartEntries(c.entries, ids),
+			Source: "flixpatrol", RunID: opts.RunID, Entries: chartEntries(c.entries, ids), Signature: signatures[ci],
 		}); err != nil {
 			res.Status, res.Error = TargetFailed, fmt.Sprintf("save %s chart: %v", c.category, err)
 			opts.runLog("error", "%s: %s", label, res.Error)

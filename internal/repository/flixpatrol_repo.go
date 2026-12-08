@@ -205,6 +205,9 @@ type ChartWrite struct {
 	Source            string // e.g. "flixpatrol"
 	RunID             int64  // 0 if not part of a task run
 	Entries           []ChartEntry
+	// Signature overrides ChartSignature(Entries), e.g. to keep the
+	// source's own content when rows were corrected; "" = computed.
+	Signature string
 }
 
 // ChartSignature is a chart's content as stored in chart_snapshots.signature:
@@ -253,13 +256,17 @@ func (r *FlixPatrolRepository) SaveChart(ctx context.Context, in ChartWrite) err
 			return fmt.Errorf("insert ranking %s rank %d: %w", e.Slug, e.Rank, err)
 		}
 	}
+	signature := in.Signature
+	if signature == "" {
+		signature = ChartSignature(in.Entries)
+	}
 	source := in.Source
 	if source == "" {
 		source = "flixpatrol"
 	}
 	if err := q.UpsertChartSnapshot(ctx, sqlc.UpsertChartSnapshotParams{
 		RankedOn: date, Country: in.Country, StreamingProvider: in.StreamingProvider, Category: in.Category,
-		EntryCount: int64(len(in.Entries)), Signature: ChartSignature(in.Entries), Source: source,
+		EntryCount: int64(len(in.Entries)), Signature: signature, Source: source,
 		RunID: sql.NullInt64{Int64: in.RunID, Valid: in.RunID > 0},
 	}); err != nil {
 		return fmt.Errorf("upsert chart snapshot: %w", err)

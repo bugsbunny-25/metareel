@@ -337,7 +337,28 @@ on streaming yet, so they stay out of everything that means "streaming":
 release windows' first-chart evidence skip them; they are read by name.
 `/providers` marks them `kind: store`, and the apps call the chart "Buy or
 Rent". FlixPatrol sometimes links two films to one title page (both Grinch
-films -> `the-grinch`); the chart then holds that title at both ranks.
+films -> `the-grinch`) or a row to the wrong film.
+
+**Apple feed check** (`service/apple_feed.go`, `client.ITunesRSS`). For the
+current date only (the iTunes RSS feed `itunes.apple.com/{cc}/rss/topmovies`
+has no history), the job reads Apple's top 25 for the country and pairs each
+FlixPatrol row with a feed row within 4 ranks whose name holds every word of
+FlixPatrol's. It changes a row in two cases:
+
+- **repeated**: one FlixPatrol title at several ranks for different Apple films;
+  the row that fits best keeps the title, the others become Apple's film;
+- **year**: the title's known year (matched TMDB year, else the slug's) is more
+  than 1 year off Apple's release year.
+
+A changed row is stored under a feed title, slug `itunes-id<AppleID>-<year>`,
+named as Apple names it; the matcher maps it like any title (with the year), and
+`titles.enrich` skips the FlixPatrol page fetch for it. Ranks are never changed
+(the feed is a different moment than FlixPatrol's day), and the chart keeps
+FlixPatrol's content signature, so freshness and re-checks behave as before.
+Each fix goes to the run log; the target result counts them in `feed_fixes`.
+The check cannot fail the scrape: a feed error, timeout (20 s), empty feed,
+panic, or a feed title that cannot be saved keeps FlixPatrol's row, with a
+warning in the run log. Past dates and backfills are stored as FlixPatrol has them.
 
 ## Title Matching Flow (`titles.enrich`)
 

@@ -180,7 +180,9 @@ func (e *TitleEnricher) Run(ctx context.Context, opts EnrichOptions) (*EnrichRep
 // records the attempt.
 func (e *TitleEnricher) matchOne(ctx context.Context, session *MappingSession, t sqlc.Title, opts EnrichOptions, fetched *int) (sqlc.Title, error) {
 	details := storedDetails(t)
-	if details == nil && e.matcher.fetcher != nil {
+	// Titles made from Apple's feed have no FlixPatrol page: match on their
+	// name and the slug's year.
+	if details == nil && e.matcher.fetcher != nil && !flixpatrol.IsFeedTitleSlug(t.Slug) {
 		delay := opts.RequestDelay
 		if *fetched == 0 {
 			delay = 0
