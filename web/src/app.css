@@ -1,6 +1,7 @@
 /* metareel admin — design tokens, layout and components.
-   Follows the OS light/dark preference unless the theme toggle sets
-   data-theme on <html>. Neutral surfaces, one accent, semantic status colours
+   data-theme on <html> ('light' or 'dark', set by lib/theme.svelte.js and the
+   inline script in index.html) picks the theme; without it the OS preference
+   applies. Neutral surfaces, one accent, semantic status colours
    and a categorical chart palette (--c1…--c6). Numbers use tabular figures. */
 
 :root {

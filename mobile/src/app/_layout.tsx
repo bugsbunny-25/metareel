@@ -1,5 +1,5 @@
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { Stack } from 'expo-router';
+import { type ErrorBoundaryProps, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { endpoint, SessionProvider, useSession } from '@/auth/session';
+import { ErrorFallback } from '@/components/ErrorFallback';
 import { useEndpointRefresh } from '@/net/use-endpoint-refresh';
 import { useSideInsets } from '@/layout/root-header';
 import { useEpisodeReminderSync } from '@/notifications/use-reminders';
@@ -16,6 +17,25 @@ import { useWindowClass } from '@/layout/window-class';
 import { fonts, useTheme } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
+
+// The last line of defence: a render error anywhere, providers included,
+// shows the fallback instead of taking the app down. ErrorFallback needs no
+// context, so it renders even when SessionProvider or the query client threw.
+// The splash screen is hidden too, or a failure before sign-in resolved
+// would leave it up for good.
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  useEffect(() => {
+    SplashScreen.hide();
+  }, []);
+  return <ErrorFallback {...props} />;
+}
+
+// Each screen of the root stack (search, share, the log sheet, sign-in and
+// so on) gets its own boundary, so a failing sheet keeps the app behind it.
+// Nested layouts inherit this; the tab stacks set it again explicitly.
+export const unstable_settings = {
+  screenErrorBoundary: ErrorFallback,
+};
 
 export default function RootLayout() {
   return (

@@ -20,6 +20,7 @@
   import MappingHub from './pages/MappingHub.svelte'
   import Users from './pages/Users.svelte'
   import Login from './pages/Login.svelte'
+  import { theme, toggleTheme } from './lib/theme.svelte.js'
 
   // paths: every route the item covers (the Mapping hub keeps the old
   // /titles, /netflix and /mapping URLs as its tabs).
@@ -98,23 +99,6 @@
   }
   const badgeTitle = (kind) => (kind === 'running' ? 'Jobs running now' : 'FlixPatrol titles without a TMDB ID')
 
-  // Theme: follows the OS unless toggled; the choice is remembered.
-  let theme = $state(readTheme())
-  function readTheme() {
-    try { return localStorage.getItem('metareel.theme') } catch { return null }
-  }
-  $effect(() => {
-    if (theme) document.documentElement.dataset.theme = theme
-    else delete document.documentElement.dataset.theme
-  })
-  const isDark = () => (theme ? theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches)
-  let dark = $state(isDark())
-  function toggleTheme() {
-    theme = isDark() ? 'light' : 'dark'
-    dark = theme === 'dark'
-    try { localStorage.setItem('metareel.theme', theme) } catch { /* private mode */ }
-  }
-
   const glossaryOpen = $derived(route.query.glossary === '1')
 
   $effect(() => {
@@ -174,8 +158,8 @@
         <span class="user-chip" title="Signed in as {auth.user.username} ({auth.user.role})"><Icon name="user" size={14} />{auth.user.username}</span>
         <button class="btn btn-ghost btn-sm" onclick={doSignOut} title="Sign out"><Icon name="logOut" size={14} />Sign out</button>
       {/if}
-      <button class="btn btn-ghost btn-icon btn-sm" onclick={toggleTheme} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} title="Toggle theme">
-        <Icon name={dark ? 'sun' : 'moon'} size={14} />
+      <button class="btn btn-ghost btn-icon btn-sm" onclick={toggleTheme} aria-label={theme.effective === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title="Toggle theme">
+        <Icon name={theme.effective === 'dark' ? 'sun' : 'moon'} size={14} />
       </button>
     </header>
     {#key route.path}

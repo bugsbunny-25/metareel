@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 
+import { ErrorFallback } from '@/components/ErrorFallback';
 import { nativeRootHeader, useSideInsets } from '@/layout/root-header';
 import { fonts, useTheme } from '@/theme';
 
@@ -7,13 +8,20 @@ import { fonts, useTheme } from '@/theme';
 // keeps the tab bar (or rail) on screen and Back returns within the tab.
 // The detail screens are shared routes, one copy per tab group; anchor is
 // each group's root screen.
+//
+// screenErrorBoundary catches a screen that throws inside the stack, so its
+// header (and Back) stay; ErrorBoundary catches the stack itself. Either
+// way the tab bar and the other tabs keep working.
 export const unstable_settings = {
+  screenErrorBoundary: ErrorFallback,
   anchor: 'index',
   tv: { anchor: 'tv' },
   movies: { anchor: 'movies' },
   you: { anchor: 'you' },
   search: { anchor: 'find' },
 };
+
+export { ErrorFallback as ErrorBoundary };
 
 const ROOT_TITLES: Record<string, string> = {
   index: 'Tonight',
