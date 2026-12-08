@@ -22,7 +22,7 @@
     {
       "repo": "callstack/react-native-testing-library",
       "ref": "main",
-      "commit": "5a05c26926077b507b9dcca235063432a23068e1",
+      "commit": "a3ece5f8ac6e15800058a619e32ea9634475539d",
       "exclude": [],
       "skills": {
         "react-native-testing": {
@@ -34,7 +34,7 @@
     {
       "repo": "expo/skills",
       "ref": "main",
-      "commit": "8f2b6c0c65533e695243aa401eaa1cb6f1fe86c2",
+      "commit": "73052129b6d06f19b5687235cda582ab8d085cf3",
       "exclude": [
         "agents/",
         "references/webgpu-three.md",
@@ -46,7 +46,7 @@
       "skills": {
         "expo-overview": {
           "path": "plugins/expo/skills/expo-overview",
-          "hash": "fefa4b8e3297a0da1f9a317ff6638433d65a3cce68da97746f52ce16f6141972"
+          "hash": "f62cbe415dd4eea500f6623cf20c94936d51caf36f0ce360379c0c44be9aedc2"
         },
         "expo-router": {
           "path": "plugins/expo/skills/expo-router",
@@ -74,7 +74,7 @@
         },
         "expo-upgrade": {
           "path": "plugins/expo/skills/expo-upgrade",
-          "hash": "e18d37be0bd413cff92b2e13789a77434f7e461377fa2aab1594a861ef88697f"
+          "hash": "d06643a4c7c04da12231fb7eb44c58c3b51d32ab85a13dbe4468b2f18237ec67"
         },
         "expo-dev-client": {
           "path": "plugins/expo/skills/expo-dev-client",
