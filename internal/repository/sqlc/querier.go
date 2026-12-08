@@ -585,6 +585,10 @@ type Querier interface {
 	// NULL means the title was not on that chart. days_in_top10 counts every
 	// date the title has been on the chart up to and including ranked_on.
 	ListTop10ByProvider(ctx context.Context, arg ListTop10ByProviderParams) ([]ListTop10ByProviderRow, error)
+	// ListTrackedTitlesToRefresh lists the cached titles that are not in
+	// tmdb_titles (charted titles get their metadata there), those without
+	// genres first (cached before genres were stored), then the oldest.
+	ListTrackedTitlesToRefresh(ctx context.Context) ([]ListTrackedTitlesToRefreshRow, error)
 	// Report rows of Netflix originals not linked to a Netflix Top 10 title.
 	ListUnlinkedNetflixOriginals(ctx context.Context) ([]ListUnlinkedNetflixOriginalsRow, error)
 	// Episodes airing after today and up to a day of shows in the user's
@@ -791,7 +795,8 @@ type Querier interface {
 	StatsWatchRows(ctx context.Context, arg StatsWatchRowsParams) ([]StatsWatchRowsRow, error)
 	// StatsWatchedTitles lists the distinct titles watched in a range with the
 	// metadata the genre, decade and country breakdowns are built from in Go
-	// (genres and origin countries are JSON arrays on tmdb_titles).
+	// (genres and origin countries are JSON arrays on tmdb_titles, or on
+	// tracked_titles for a title that never charted).
 	StatsWatchedTitles(ctx context.Context, arg StatsWatchedTitlesParams) ([]StatsWatchedTitlesRow, error)
 	// SubscriptionCinemaWatches lists a user's cinema watches with what they
 	// cost, for the savings analysis: covered ones and paid ones (paid tickets

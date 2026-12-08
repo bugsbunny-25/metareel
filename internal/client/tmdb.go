@@ -205,7 +205,14 @@ type TMDBTitleDetails struct {
 	// included. number_of_seasons leaves season 0 out, so tracking uses this
 	// to know which seasons to fetch.
 	Seasons []TMDBSeason
-	Found   bool // false when TMDB has no such title (404)
+	// Genres are names; OriginCountries are ISO 3166-1 codes (a movie
+	// without origin_country falls back to its production countries, as in
+	// TMDBFullDetails); OriginalLanguage is ISO 639-1. Personal stats use
+	// them for titles that never charted.
+	Genres           []string
+	OriginCountries  []string
+	OriginalLanguage string
+	Found            bool // false when TMDB has no such title (404)
 }
 
 // TitleDetails fetches the display metadata of one TMDB movie or TV show.
@@ -230,7 +237,15 @@ func (c *TMDBClient) TitleDetails(ctx context.Context, kind, tmdbID string) (TMD
 		EpisodeRunTime   []int  `json:"episode_run_time"`
 		NumberOfSeasons  int    `json:"number_of_seasons"`
 		NumberOfEpisodes int    `json:"number_of_episodes"`
-		Seasons          []struct {
+		OriginalLanguage string `json:"original_language"`
+		Genres           []struct {
+			Name string `json:"name"`
+		} `json:"genres"`
+		OriginCountry       []string `json:"origin_country"`
+		ProductionCountries []struct {
+			ISO string `json:"iso_3166_1"`
+		} `json:"production_countries"`
+		Seasons []struct {
 			Number       int    `json:"season_number"`
 			Name         string `json:"name"`
 			AirDate      string `json:"air_date"`
@@ -255,7 +270,16 @@ func (c *TMDBClient) TitleDetails(ctx context.Context, kind, tmdbID string) (TMD
 		Title: out.Title, OriginalTitle: out.OriginalTitle, ReleaseDate: out.ReleaseDate,
 		PosterPath: out.PosterPath, Runtime: out.Runtime,
 		NumberOfSeasons: out.NumberOfSeasons, NumberOfEpisodes: out.NumberOfEpisodes,
+		OriginalLanguage: out.OriginalLanguage, OriginCountries: out.OriginCountry,
 		Found: true,
+	}
+	for _, g := range out.Genres {
+		d.Genres = append(d.Genres, g.Name)
+	}
+	if len(d.OriginCountries) == 0 {
+		for _, c := range out.ProductionCountries {
+			d.OriginCountries = append(d.OriginCountries, c.ISO)
+		}
 	}
 	if kind == "tv" {
 		d.Title, d.OriginalTitle, d.ReleaseDate = out.Name, out.OriginalName, out.FirstAirDate
