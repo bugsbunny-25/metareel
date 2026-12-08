@@ -6,11 +6,13 @@
 -- name: UpsertTrackedTitle :exec
 INSERT INTO tracked_titles (
     tmdb_kind, tmdb_id, title, original_title, release_date, year,
-    poster_path, runtime, number_of_seasons, number_of_episodes, fetched_at
+    poster_path, runtime, number_of_seasons, number_of_episodes,
+    genres, origin_countries, original_language, fetched_at
 ) VALUES (
     sqlc.arg(tmdb_kind), sqlc.arg(tmdb_id), sqlc.arg(title), sqlc.arg(original_title),
     sqlc.narg(release_date), sqlc.narg(year), sqlc.narg(poster_path), sqlc.narg(runtime),
-    sqlc.narg(number_of_seasons), sqlc.narg(number_of_episodes), CURRENT_TIMESTAMP
+    sqlc.narg(number_of_seasons), sqlc.narg(number_of_episodes),
+    sqlc.narg(genres), sqlc.narg(origin_countries), sqlc.narg(original_language), CURRENT_TIMESTAMP
 )
 ON CONFLICT(tmdb_kind, tmdb_id) DO UPDATE SET
     title = excluded.title,
@@ -21,7 +23,19 @@ ON CONFLICT(tmdb_kind, tmdb_id) DO UPDATE SET
     runtime = excluded.runtime,
     number_of_seasons = excluded.number_of_seasons,
     number_of_episodes = excluded.number_of_episodes,
+    genres = excluded.genres,
+    origin_countries = excluded.origin_countries,
+    original_language = excluded.original_language,
     fetched_at = CURRENT_TIMESTAMP;
+
+-- ListTrackedTitlesToRefresh lists the cached titles that are not in
+-- tmdb_titles (charted titles get their metadata there), those without
+-- genres first (cached before genres were stored), then the oldest.
+-- name: ListTrackedTitlesToRefresh :many
+SELECT c.tmdb_kind, c.tmdb_id, CAST(c.genres IS NULL AS INTEGER) AS missing_metadata
+FROM tracked_titles c
+WHERE NOT EXISTS (SELECT 1 FROM tmdb_titles t WHERE t.tmdb_kind = c.tmdb_kind AND t.tmdb_id = c.tmdb_id)
+ORDER BY missing_metadata DESC, c.fetched_at, c.tmdb_kind, c.tmdb_id;
 
 -- GetTitleSnapshot returns one title for display, preferring the rich
 -- tmdb_titles row of a charted title over the on-demand tracked_titles cache.

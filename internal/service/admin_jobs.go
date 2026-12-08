@@ -47,6 +47,8 @@ var taskTypeInfo = map[string]TaskTypeInfo{
 		Description: "Stores the episodes (air dates, names, finales) of the TV shows metareel knows from TMDB: recent, upcoming and latest seasons; airing shows daily, returning shows weekly, ended shows monthly (needs TMDB_API_KEY). Force refetches every show. Feeds the episode calendar and release patterns."},
 	tasks.TypeTMDBCredits: {Label: "TMDB credits",
 		Description: "Stores the top-billed cast and key crew (directors, writers, creators, composers, cinematographers) of the titles metareel knows from TMDB, new titles first, each again after 60 days, at most 1,000 a run (needs TMDB_API_KEY). Force refetches every title. Feeds title credits, people and people analytics."},
+	tasks.TypeTrackedTitles: {Label: "Tracked titles",
+		Description: "Fetches genres, origin countries and original language from TMDB for titles users track that never charted and don't have them yet (cached before they were stored), at most 1,000 a run (needs TMDB_API_KEY), so personal stats count them. Force refetches every such title."},
 	tasks.TypeVenuesImport: {Label: "Cinema import (OpenStreetMap)",
 		Description: "Imports every cinema OpenStreetMap has in each country (VENUES_IMPORT_COUNTRIES, or countries given to the run) as a venue to pick when logging a watch, with its address, coordinates and time zone. Matches venues entered before by OSM ID, Wikidata ID or the same name nearby; re-runs only fill empty fields and never delete. Run it by hand now and then; data © OpenStreetMap contributors (ODbL)."},
 	tasks.TypeMappingRefresh: {Label: "Mapping refresh",
