@@ -737,12 +737,24 @@ func (s *ChartsService) Countries() []flixpatrol.Country { return flixpatrol.Cou
 type ProviderInfo struct {
 	Slug      string   `json:"slug"`
 	Countries []string `json:"countries"` // with stored charts
+	// Kind is "streaming" (a subscription service's chart) or "store" (the
+	// Apple TV Store buy / rent movie chart, "Buy or Rent" in the apps:
+	// titles often not on streaming yet).
+	Kind string `json:"kind"`
 	// TMDBProviderID is the service's main TMDB watch provider ID and
 	// TMDBProviderIDs every ID that counts as it (ad / premium tiers), main
 	// first; LogoPath is TMDB's logo for the main one.
 	TMDBProviderID  int64   `json:"tmdb_provider_id,omitempty"`
 	TMDBProviderIDs []int64 `json:"tmdb_provider_ids,omitempty"`
 	LogoPath        *string `json:"logo_path,omitempty"`
+}
+
+// ProviderKind is "store" for buy / rent charts, else "streaming".
+func ProviderKind(slug string) string {
+	if flixpatrol.IsStore(flixpatrol.Provider(slug)) {
+		return "store"
+	}
+	return "streaming"
 }
 
 // Providers lists known providers plus any others with stored charts.
@@ -767,7 +779,7 @@ func (s *ChartsService) Providers(ctx context.Context) ([]ProviderInfo, error) {
 	}
 	out := make([]ProviderInfo, 0, len(countries))
 	for p, cs := range countries {
-		info := ProviderInfo{Slug: p, Countries: sortedKeys(cs)}
+		info := ProviderInfo{Slug: p, Countries: sortedKeys(cs), Kind: ProviderKind(p)}
 		if ids := chartProviderTMDB[p]; len(ids) > 0 {
 			info.TMDBProviderID, info.TMDBProviderIDs, info.LogoPath = ids[0], ids, logoPtr(logos, ids[0])
 		}

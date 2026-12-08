@@ -253,4 +253,4 @@ func Countries() []Country {
 }
 
 // KnownProviders are the FlixPatrol providers metareel maps to JustWatch.
-var KnownProviders = []Provider{ProviderNetflix, ProviderHBOMax, ProviderDisneyPlus, ProviderAmazonPrime, ProviderParamountPlus, ProviderPeacock, ProviderAppleTV}
+var KnownProviders = []Provider{ProviderNetflix, ProviderHBOMax, ProviderDisneyPlus, ProviderAmazonPrime, ProviderParamountPlus, ProviderPeacock, ProviderAppleTV, ProviderAppleTVStore}

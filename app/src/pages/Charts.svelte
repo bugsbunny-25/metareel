@@ -90,7 +90,7 @@
             <th scope="col"><span class="sr">Your list</span></th>
           </tr>
         </thead>
-        <tbody>{#each rows as entry (entry.item.slug)}<Top10Row {entry} onlog={log} {onwatchlist} />{/each}</tbody>
+        <tbody>{#each rows as entry (entry.item.rank)}<Top10Row {entry} onlog={log} {onwatchlist} />{/each}</tbody>
       </table>
     </div>
     <p class="foot">Days counts dates on this chart. The 14-day line puts No. 1 at the top; gaps are days off the chart. Ratings come from IMDb and Rotten Tomatoes.</p>

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/bugsbunny-25/metareel/internal/repository/sqlc"
+	"github.com/bugsbunny-25/metareel/internal/scraper/flixpatrol"
 )
 
 // AnalyticsRepository reads charts and Netflix data for the read API and
@@ -18,6 +19,11 @@ type AnalyticsRepository struct {
 func NewAnalyticsRepository(db *sql.DB) *AnalyticsRepository {
 	return &AnalyticsRepository{q: sqlc.New(db)}
 }
+
+// isStoreProvider reports whether a chart is a store's buy / rent chart.
+// Reads across services leave those out: a title selling in a store is
+// not on streaming.
+func isStoreProvider(slug string) bool { return flixpatrol.IsStore(flixpatrol.Provider(slug)) }
 
 // ChartEntryRow is one ranking with its title.
 type ChartEntryRow struct {
@@ -37,7 +43,9 @@ type ChartEntryRow struct {
 	PosterPath   *string // TMDB path (e.g. /abc.jpg); nil until the title has TMDB metadata
 }
 
-// ChartEntryFilter narrows ChartEntries; empty strings match all.
+// ChartEntryFilter narrows ChartEntries; empty strings match all, except
+// that an empty Provider means every streaming service: store (buy / rent)
+// charts come back only when asked for by name.
 type ChartEntryFilter struct {
 	From, To                    time.Time
 	Country, Provider, Category string
@@ -52,6 +60,9 @@ func (r *AnalyticsRepository) ChartEntries(ctx context.Context, f ChartEntryFilt
 	}
 	out := make([]ChartEntryRow, 0, len(rows))
 	for _, row := range rows {
+		if f.Provider == "" && isStoreProvider(row.StreamingProvider) {
+			continue
+		}
 		out = append(out, ChartEntryRow{
 			Date: dateText(row.RankedOn), Country: row.Country, Provider: row.StreamingProvider, Category: row.Category,
 			Rank: row.Rank, SeasonNumber: nullInt64Ptr(row.SeasonNumber), SeasonSource: nullStringPtr(row.SeasonSource), TitleID: row.TitleID, Slug: row.Slug,

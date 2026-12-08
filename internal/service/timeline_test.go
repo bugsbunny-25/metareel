@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/bugsbunny-25/metareel/internal/client"
 	"github.com/bugsbunny-25/metareel/internal/repository"
@@ -53,6 +52,11 @@ func seedTimeline(t *testing.T, db *sql.DB) TmdbRef {
 	}
 	details(offer("US", "flatrate", 8, "Netflix"))
 	details(offer("US", "flatrate", 8, "Netflix"), offer("GB", "flatrate", 8, "Netflix"), offer("DE", "flatrate", 8, "Netflix"))
+	// SaveDetails stamps offer changes with the current time; pin them so the
+	// expected order does not depend on the day the test runs.
+	if _, err := db.ExecContext(ctx, `UPDATE watch_provider_events SET observed_at = '2026-11-15 09:00:00' WHERE tmdb_id = '500'`); err != nil {
+		t.Fatal(err)
+	}
 
 	q := sqlc.New(db)
 	rating := func(provider, source, date string, v float64) {
@@ -129,7 +133,6 @@ func TestTimeline(t *testing.T) {
 			t.Fatalf("events not newest first: %s before %s", got.Events[i-1].Date, got.Events[i].Date)
 		}
 	}
-	today := repository.FormatDate(time.Now().UTC())
 	key := func(e TimelineEvent) string {
 		s := e.Type + " " + e.Date
 		if e.EndDate != nil {
@@ -160,7 +163,7 @@ func TestTimeline(t *testing.T) {
 	}
 	want := []string{
 		"season_premiere 2026-12-01 S2",
-		"availability_added " + today + " Netflix [DE GB]",
+		"availability_added 2026-11-15 Netflix [DE GB]",
 		"chart_reentry 2026-10-20 US #4 14d",
 		"rating_changed 2026-10-06 mdblist/tomatoes 80->85",
 		"netflix_top10_week 2026-10-05..2026-10-11 global=<nil> countries=1",

@@ -128,3 +128,28 @@ func SeasonFromName(name string) (string, int) {
 	}
 	return strings.TrimRight(m[1], " :-–—"), n
 }
+
+// feedSlugRe matches titles made from Apple's iTunes feed, not FlixPatrol
+// title pages (they have no FlixPatrol page to read).
+var feedSlugRe = regexp.MustCompile(`^itunes-id\d+(-(1[89]\d{2}|2\d{3}))?$`)
+
+// FeedTitleSlug is the slug of a title made from Apple's feed for a chart
+// row FlixPatrol linked to the wrong film: "itunes-id<Apple ID>-<year>",
+// whose year YearFromSlug reads for matching. "" for a bad Apple ID.
+func FeedTitleSlug(appleID string, year int) string {
+	if appleID == "" {
+		return ""
+	}
+	for _, r := range appleID {
+		if r < '0' || r > '9' {
+			return ""
+		}
+	}
+	if year >= 1800 && year <= 2999 {
+		return fmt.Sprintf("itunes-id%s-%d", appleID, year)
+	}
+	return "itunes-id" + appleID
+}
+
+// IsFeedTitleSlug reports whether slug was made by FeedTitleSlug.
+func IsFeedTitleSlug(slug string) bool { return feedSlugRe.MatchString(slug) }

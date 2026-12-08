@@ -15,6 +15,8 @@ app, an admin console, iOS and Android apps, and an API.
 **Charts and trends**
 - Daily Top 10s per service and country (from FlixPatrol), Netflix's official
   weekly Top 10 and its viewing reports, with history back to when you started.
+- Buy or Rent: the Apple TV Store's top movies per country, for films you can
+  buy or rent before they reach streaming.
 - Movement, debuts, number ones, days in the Top 10, and breakouts: titles
   rising in several countries at once.
 - Each title's run: rank history, a timeline of what happened to it, Wikipedia

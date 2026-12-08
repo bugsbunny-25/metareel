@@ -537,7 +537,8 @@ paths:
             type: string
             description: >
               FlixPatrol slug (netflix, hbo-max, disney, amazon-prime,
-              paramount-plus, peacock, apple-tv; resolved to the country's
+              paramount-plus, peacock, apple-tv, and the store itunes;
+              resolved to the country's
               JustWatch code) or any JustWatch package short / technical name
               from /api/v1/services/{country} (e.g. nfx, ppa)
         - name: type
@@ -609,7 +610,8 @@ paths:
             type: string
             description: >
               FlixPatrol slug (netflix, hbo-max, disney, amazon-prime,
-              paramount-plus, peacock, apple-tv; resolved to the country's
+              paramount-plus, peacock, apple-tv, and the store itunes;
+              resolved to the country's
               JustWatch code) or any JustWatch package short / technical name
               from /api/v1/services/{country} (e.g. nfx, ppa)
         - name: type
@@ -1316,6 +1318,13 @@ paths:
                   properties:
                     slug: { type: string, example: netflix }
                     countries: { type: array, items: { type: string } }
+                    kind:
+                      type: string
+                      enum: [streaming, store]
+                      description: >-
+                        streaming = a subscription service's Top 10; store = a
+                        buy / rent chart (itunes = Apple TV Store, movies
+                        only), whose titles are often not on streaming yet
                     tmdb_provider_id: { type: integer, example: 8, description: The service's main TMDB watch provider ID }
                     tmdb_provider_ids:
                       type: array

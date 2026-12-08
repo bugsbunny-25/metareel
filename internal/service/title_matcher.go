@@ -370,6 +370,7 @@ var justWatchPackages = map[flixpatrol.Provider][]client.Package{
 	flixpatrol.ProviderParamountPlus: {client.PackageParamountPlus, client.PackageParamountPlusPremium},
 	flixpatrol.ProviderPeacock:       {client.PackagePeacock},
 	flixpatrol.ProviderAppleTV:       {client.PackageAppleTVPlus},
+	flixpatrol.ProviderAppleTVStore:  {client.PackageAppleTVStore},
 }
 
 // truncateErr shortens an error for run logs (fetch errors can embed HTML).

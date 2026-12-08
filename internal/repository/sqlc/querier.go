@@ -279,7 +279,8 @@ type Querier interface {
 	// Chart entries over a date range, for history, movers, leaderboards and
 	// analytics (computed in Go). Empty filters match all.
 	ListChartEntries(ctx context.Context, arg ListChartEntriesParams) ([]ListChartEntriesRow, error)
-	// Dates with both categories stored for a chart in [from, to].
+	// Dates with every category of a chart stored (min_categories: 2, or 1 for
+	// movies-only store charts) in [from, to].
 	ListChartSnapshotDates(ctx context.Context, arg ListChartSnapshotDatesParams) ([]string, error)
 	ListChartSnapshotsForDate(ctx context.Context, arg ListChartSnapshotsForDateParams) ([]ChartSnapshot, error)
 	// Charts stored or changed after a position (changed_at

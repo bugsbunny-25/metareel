@@ -464,6 +464,9 @@ type RotationQuery struct {
 // providers.
 func rotationFamily(providerID int64) (id int64, name string, ok bool) {
 	for slug, ids := range providerOffers {
+		if flixpatrol.IsStore(flixpatrol.Provider(slug)) {
+			continue // stores sell per title; their IDs also belong to a streaming service's family
+		}
 		if slices.Contains(ids, providerID) {
 			return rotationMainID[slug], providerNames[slug], true
 		}

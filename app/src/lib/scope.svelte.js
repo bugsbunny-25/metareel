@@ -44,7 +44,7 @@ export async function loadReference() {
 
 const PROVIDER_NAMES = {
   netflix: 'Netflix', 'amazon-prime': 'Prime Video', 'apple-tv': 'Apple TV+', disney: 'Disney+', 'hbo-max': 'HBO Max',
-  hulu: 'Hulu', 'paramount-plus': 'Paramount+', peacock: 'Peacock',
+  hulu: 'Hulu', 'paramount-plus': 'Paramount+', peacock: 'Peacock', itunes: 'Buy or Rent',
 }
 export const providerName = (slug) => PROVIDER_NAMES[slug] ?? slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 export const countryName = (code) => reference.countries.find((c) => c.code === code)?.name ?? code

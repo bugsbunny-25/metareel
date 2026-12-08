@@ -20,5 +20,6 @@ test('what counts as yours', () => {
   expect(isYours({ status: 'not_interested', watch_count: 2 })).toBe(true);
   expect(isYours({})).toBe(false);
   expect(providerName('amazon-prime')).toBe('Prime Video');
+  expect(providerName('itunes')).toBe('Buy or Rent');
   expect(providerName('crunchy-roll')).toBe('Crunchy Roll');
 });

@@ -98,7 +98,7 @@ func Build(log *slog.Logger, cfg *config.Config, db *sql.DB, deps Deps) *Bootstr
 
 	runner := taskhandlers.NewRunner(log, taskScheduleRepo, alerts)
 	flixHandler := taskhandlers.NewFlixPatrolHandler(log, runner,
-		service.NewFlixPatrolJob(log, fetcher, flixRepo), seasons, deps.Asynq, cfg.Asynq.Queue)
+		service.NewFlixPatrolJob(log, fetcher, flixRepo).WithAppleFeed(client.NewITunesRSS(cfg.HTTP.Timeout)), seasons, deps.Asynq, cfg.Asynq.Queue)
 
 	jobs := taskhandlers.NewJobHandler(runner).
 		Handle(tasks.TypeTitlesEnrich, taskhandlers.EnrichJob(service.NewTitleEnricher(log, flixRepo, writer, matcher, metadata).WithMapping(mapping), seasons, cfg.Scraper.UserAgent)).

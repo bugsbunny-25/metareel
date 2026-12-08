@@ -313,7 +313,7 @@ sequenceDiagram
     Worker->>DB: task_runs (started)
     Job->>FP: fetcher health check (all targets fail fast if down)
     loop each target × date (gaps from the last backfill_days, then today; oldest first)
-        Job->>DB: chart_snapshots for date? → skip if both categories stored
+        Job->>DB: chart_snapshots for date? → skip if every category stored (both, or movies for store charts)
         Job->>FP: GET /top10/{provider}/{country}/{date}/
         alt same content as the previous stored date and re-check window open
             Note over Job: not_fresh: not stored
@@ -328,6 +328,37 @@ sequenceDiagram
     Worker->>DB: task_runs (succeeded | partial | failed, counts, per-target summary)
     Note over Worker: failed pages → error → asynq retry; stored charts are skipped
 ```
+
+Store charts (`flixpatrol.IsStore`: `itunes`, the Apple TV Store) are the
+buy / rent movie chart, scraped like a streaming service's page but movies only
+(FlixPatrol has store TV charts for few countries). Their titles are often not
+on streaming yet, so they stay out of everything that means "streaming":
+`ChartEntries` without a provider, the all-provider Top 10 reads and the
+release windows' first-chart evidence skip them; they are read by name.
+`/providers` marks them `kind: store`, and the apps call the chart "Buy or
+Rent". FlixPatrol sometimes links two films to one title page (both Grinch
+films -> `the-grinch`) or a row to the wrong film.
+
+**Apple feed check** (`service/apple_feed.go`, `client.ITunesRSS`). For the
+current date only (the iTunes RSS feed `itunes.apple.com/{cc}/rss/topmovies`
+has no history), the job reads Apple's top 25 for the country and pairs each
+FlixPatrol row with a feed row within 4 ranks whose name holds every word of
+FlixPatrol's. It changes a row in two cases:
+
+- **repeated**: one FlixPatrol title at several ranks for different Apple films;
+  the row that fits best keeps the title, the others become Apple's film;
+- **year**: the title's known year (matched TMDB year, else the slug's) is more
+  than 1 year off Apple's release year.
+
+A changed row is stored under a feed title, slug `itunes-id<AppleID>-<year>`,
+named as Apple names it; the matcher maps it like any title (with the year), and
+`titles.enrich` skips the FlixPatrol page fetch for it. Ranks are never changed
+(the feed is a different moment than FlixPatrol's day), and the chart keeps
+FlixPatrol's content signature, so freshness and re-checks behave as before.
+Each fix goes to the run log; the target result counts them in `feed_fixes`.
+The check cannot fail the scrape: a feed error, timeout (20 s), empty feed,
+panic, or a feed title that cannot be saved keeps FlixPatrol's row, with a
+warning in the run log. Past dates and backfills are stored as FlixPatrol has them.
 
 ## Title Matching Flow (`titles.enrich`)
 
@@ -717,7 +748,7 @@ type, so the streaming arrival per country is observed, as the earlier of:
 - the first `added` subscription / free / ads offer in `watch_provider_events`
   (seen at a metadata refresh, so up to a few days late; offers already there
   at a title's first refresh have no event);
-- the movie's first FlixPatrol chart day in the country, when that chart was
+- the movie's first FlixPatrol streaming chart day (not a store chart) in the country, when that chart was
   stored on at least 80% of the 14 days before (not the chart's first days or
   right after a gap).
 

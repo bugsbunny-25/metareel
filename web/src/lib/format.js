@@ -120,7 +120,9 @@ export const links = {
   tmdb: (kind, id) => (id ? `https://www.themoviedb.org/${kind === 'tv_show' || kind === 'tv' ? 'tv' : 'movie'}/${id}` : null),
   imdb: (id) => (id ? `https://www.imdb.com/title/${id}/` : null),
   rt: (slug) => (slug ? `https://www.rottentomatoes.com/${slug}` : null),
-  flixpatrol: (slug) => (slug ? `https://flixpatrol.com/title/${slug}/` : null),
+  // Titles made from Apple's feed (itunes-id<Apple ID>-<year>) have no FlixPatrol page (and Apple has
+  // no stable film URL to link instead).
+  flixpatrol: (slug) => (slug && !/^itunes-id\d+/.test(slug) ? `https://flixpatrol.com/title/${slug}/` : null),
   wikidata: (id) => (id ? `https://www.wikidata.org/wiki/${id}` : null),
   netflix: (id) => (id ? `https://www.netflix.com/title/${id}` : null),
   metacritic: (slug) => (slug ? `https://www.metacritic.com/${slug}` : null),

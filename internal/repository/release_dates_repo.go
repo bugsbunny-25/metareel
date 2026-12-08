@@ -145,6 +145,9 @@ func (r *ReleaseDatesRepository) FirstMovieCharts(ctx context.Context, country s
 			return nil, fmt.Errorf("list first movie charts: %w", err)
 		}
 		for _, row := range rows {
+			if isStoreProvider(row.StreamingProvider) {
+				continue // a store chart means it sells, not that it streams
+			}
 			out = append(out, FirstChart{TmdbID: row.TmdbID, Country: row.Country, Provider: row.StreamingProvider, Date: row.FirstChart,
 				StoredBefore: int(row.StoredBefore)})
 		}
