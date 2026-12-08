@@ -463,6 +463,25 @@ func (q *Queries) GetWatchEntryByClientKey(ctx context.Context, arg GetWatchEntr
 	return i, err
 }
 
+const insertUserPreferencesIfAbsent = `-- name: InsertUserPreferencesIfAbsent :execrows
+INSERT INTO user_preferences (user_id, data, updated_at)
+VALUES (?1, ?2, CURRENT_TIMESTAMP)
+ON CONFLICT (user_id) DO NOTHING
+`
+
+type InsertUserPreferencesIfAbsentParams struct {
+	UserID int64  `json:"user_id"`
+	Data   string `json:"data"`
+}
+
+func (q *Queries) InsertUserPreferencesIfAbsent(ctx context.Context, arg InsertUserPreferencesIfAbsentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertUserPreferencesIfAbsent, arg.UserID, arg.Data)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const insertWatchEntry = `-- name: InsertWatchEntry :one
 INSERT INTO watch_entries (
     user_id, client_key, subject_kind, tmdb_kind, tmdb_id,
@@ -1083,6 +1102,25 @@ type SyncRewatchFlagsParams struct {
 func (q *Queries) SyncRewatchFlags(ctx context.Context, arg SyncRewatchFlagsParams) error {
 	_, err := q.db.ExecContext(ctx, syncRewatchFlags, arg.UserID, arg.TmdbKind, arg.TmdbID)
 	return err
+}
+
+const updateUserPreferencesIfMatch = `-- name: UpdateUserPreferencesIfMatch :execrows
+UPDATE user_preferences SET data = ?1, updated_at = CURRENT_TIMESTAMP
+WHERE user_id = ?2 AND data = ?3
+`
+
+type UpdateUserPreferencesIfMatchParams struct {
+	Data     string `json:"data"`
+	UserID   int64  `json:"user_id"`
+	Expected string `json:"expected"`
+}
+
+func (q *Queries) UpdateUserPreferencesIfMatch(ctx context.Context, arg UpdateUserPreferencesIfMatchParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateUserPreferencesIfMatch, arg.Data, arg.UserID, arg.Expected)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateWatchEntry = `-- name: UpdateWatchEntry :execrows

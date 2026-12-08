@@ -699,6 +699,7 @@ paths:
         - $ref: "#/components/parameters/CountryParam"
         - $ref: "#/components/parameters/DateParam"
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: Top 10 response
@@ -734,6 +735,7 @@ paths:
         - $ref: "#/components/parameters/ProviderParam"
         - $ref: "#/components/parameters/DateParam"
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: Top 10 response
@@ -768,6 +770,7 @@ paths:
         - $ref: "#/components/parameters/CountryParam"
         - $ref: "#/components/parameters/DateParam"
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: Top 10 response
@@ -803,6 +806,7 @@ paths:
         - $ref: "#/components/parameters/ProviderParam"
         - $ref: "#/components/parameters/DateParam"
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: Top 10 response
@@ -837,6 +841,7 @@ paths:
         - $ref: "#/components/parameters/CountryParam"
         - $ref: "#/components/parameters/DateParam"
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: Charts (each provider's latest chart unless date is given)
@@ -862,6 +867,7 @@ paths:
         - $ref: "#/components/parameters/KindQuery"
         - $ref: "#/components/parameters/LimitQuery"
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: Leaderboard of one day
@@ -881,6 +887,7 @@ paths:
         - $ref: "#/components/parameters/FromParam"
         - $ref: "#/components/parameters/ToParam"
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       description: Defaults to the last 7 days; at most 92 days. Only stored dates are listed.
       responses:
         "200":
@@ -901,6 +908,7 @@ paths:
         - $ref: "#/components/parameters/FromParam"
         - $ref: "#/components/parameters/ToParam"
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       description: Defaults to the last 7 days; at most 92 days. Only stored dates are listed.
       responses:
         "200":
@@ -1048,6 +1056,7 @@ paths:
         - $ref: "#/components/parameters/CategoryQuery"
         - $ref: "#/components/parameters/DateParam"
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: Movers per category
@@ -1095,6 +1104,7 @@ paths:
           in: query
           schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: Breakouts
@@ -1248,6 +1258,7 @@ paths:
         - $ref: "#/components/parameters/KindQuery"
         - $ref: "#/components/parameters/LimitQuery"
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: Leaderboard
@@ -1464,25 +1475,40 @@ paths:
         (default: metadata, stats, current, ratings, availability, netflix).
         `rankings` (every chart entry), `timeline` (one per country) and
         `releases` (movies only) are returned only when asked for, so Details
-        can be one request; they follow `countries`. Ratings may be refreshed
-        from the providers if expired. Sections that fail are named in
-        `errors`; the rest are still returned.
+        can be one request; they follow `countries`. With feature
+        overview_sections_2, `rankings` also adds `rankings_charts` (one
+        summary per chart of those rankings), `chart_days` gives the best
+        rank on any chart in any country per day (independent of
+        `countries`), `netflix_weeks` the title's last 8 weeks in Netflix's
+        global Top 10, and the netflix section carries `latest_engagement`.
+        With `language=` (feature localized_facts) the metadata section's
+        overview, logo_path and season names are in that language, with
+        localized_name, facts_language and facts_fallback as on chart rows.
+        Ratings may be refreshed from the providers if expired. Sections that
+        fail are named in `errors`; the rest are still returned.
       parameters:
         - $ref: "#/components/parameters/TmdbKindParam"
         - $ref: "#/components/parameters/TmdbIDParam"
         - name: include
           in: query
-          schema: { type: string, example: "metadata,stats,current,ratings,availability,netflix,rankings,timeline,releases" }
+          description: >
+            Comma-separated sections. Default: metadata, stats, current,
+            ratings, availability, netflix. Only when asked for: rankings,
+            timeline, releases, chart_days and netflix_weeks (feature
+            overview_sections_2).
+          schema: { type: string, example: "metadata,stats,current,ratings,availability,netflix,rankings,timeline,releases,chart_days,netflix_weeks" }
         - name: country
           in: query
           schema: { type: string, description: Limit availability and current positions to a country }
         - name: countries
           in: query
           description: >
-            Comma-separated ISO codes (at most 5) for the rankings, timeline
-            and releases sections; default `country`, else every country
-            (one timeline across countries).
-          schema: { type: string, example: "IN,US" }
+            Comma-separated ISO codes (at most 10 with feature
+            overview_sections_2, 5 before) for the rankings, timeline and
+            releases sections; default `country`, else every country (one
+            timeline across countries).
+          schema: { type: string, example: "IN,US,GB,DE,FR,ES" }
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: Title overview
@@ -1671,8 +1697,16 @@ paths:
         `filmography_seasons` lists every TV credit once per season (from each
         show's per-season aggregate credits, guest roles included; one TMDB
         request per show, cached 12 hours and shared across people) and
-        `seasons_status` says whether every show was looked up (at most 40
-        per request, most episodes first).
+        `seasons_status` says whether every show was looked up (at most
+        `seasons_limit` per request, most episodes first). With feature
+        person_season_credits each season also has `credits` (one per role,
+        with that role's episodes), `filmography_shows_without_seasons` lists
+        the TV credits TMDB has no per-season credits of the person for, and
+        `seasons_skipped` the shows not looked up (over the limit, or TMDB
+        failed). With `language=` (feature localized_facts) `titles` carry
+        localized_name and season names are in that language, each with
+        facts_language; characters stay as TMDB lists them (TMDB keeps one
+        character name per credit, in no particular language).
       parameters:
         - name: id
           in: path
@@ -1683,6 +1717,11 @@ paths:
           in: query
           description: Add filmography_seasons (TV credits per season)
           schema: { type: boolean, default: false }
+        - name: seasons_limit
+          in: query
+          description: "Feature person_season_credits: shows looked up for seasons=true, most episodes first (default 40)"
+          schema: { type: integer, minimum: 1, maximum: 100, default: 40, example: 60 }
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: The person
@@ -1928,19 +1967,7 @@ paths:
                       The title's rows in Netflix's "What We Watched" engagement reports
                       (every title watched 50k+ hours in a six-month period), newest
                       period first; release_date is given for Netflix originals only.
-                    items:
-                      type: object
-                      properties:
-                        period_start: { type: string, format: date }
-                        period_end: { type: string, format: date }
-                        kind: { type: string, enum: [movie, tv_show] }
-                        title: { type: string }
-                        available_globally: { type: boolean, nullable: true }
-                        release_date: { type: string, format: date }
-                        hours_viewed: { type: integer, nullable: true }
-                        runtime_minutes: { type: integer, nullable: true }
-                        views: { type: integer, nullable: true }
-                        season_number: { type: integer }
+                    items: { $ref: "#/components/schemas/EngagementRow" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
 
@@ -1990,6 +2017,7 @@ paths:
           in: query
           schema: { type: string, enum: ["Films (English)", "Films (Non-English)", "TV (English)", "TV (Non-English)"] }
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: Week
@@ -2014,6 +2042,7 @@ paths:
           in: query
           schema: { type: string, enum: [Films, TV] }
         - $ref: "#/components/parameters/ChartIncludeParam"
+        - $ref: "#/components/parameters/LanguageParam"
       responses:
         "200":
           description: Week
@@ -3294,22 +3323,27 @@ paths:
       responses:
         "200":
           description: The preferences, and when they were last saved (absent if never)
+          headers:
+            ETag: { $ref: "#/components/headers/PreferencesETag" }
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  preferences: { $ref: "#/components/schemas/Preferences" }
-                  updated_at: { type: string }
+              schema: { $ref: "#/components/schemas/PreferencesResponse" }
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
     put:
       operationId: setPreferences
       tags: [Account]
       summary: Replace your preferences
-      description: Replaces them as a whole; a field left out is cleared.
+      description: >
+        Replaces them as a whole; a field left out is cleared. With
+        `If-Match` (feature preferences_patch) the save happens only while
+        the stored preferences still have that ETag, else 412 and nothing
+        changes: read them again, apply the edit, retry. Without it the PUT
+        replaces them as before. To change some keys only, use PATCH.
       security:
         - BearerSession: []
         - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/PreferencesIfMatch"
       requestBody:
         required: true
         content:
@@ -3318,16 +3352,56 @@ paths:
       responses:
         "200":
           description: The stored preferences
+          headers:
+            ETag: { $ref: "#/components/headers/PreferencesETag" }
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  preferences: { $ref: "#/components/schemas/Preferences" }
-                  updated_at: { type: string }
+              schema: { $ref: "#/components/schemas/PreferencesResponse" }
+        "412": { $ref: "#/components/responses/PreferencesChanged" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
         "403": { $ref: "#/components/responses/TrackingCrossSite" }
+    patch:
+      operationId: patchPreferences
+      tags: [Account]
+      summary: Change some of your preferences
+      description: >
+        Feature preferences_patch. Merges the keys sent into the stored
+        preferences: a key with a value replaces that preference (validated
+        as in PUT), `null` clears it, and keys left out are kept. Two devices
+        changing different keys (say countries and services) therefore never
+        overwrite each other: the merge is saved only if nobody saved in
+        between, and retried on the fresh preferences otherwise. With
+        `If-Match` the PATCH also fails with 412 when the stored preferences
+        no longer have that ETag. An unknown key is a 400.
+      security:
+        - BearerSession: []
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/PreferencesIfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Any keys of Preferences; null clears one
+              additionalProperties: true
+            examples:
+              services: { summary: Set services only, value: { services: [8, 337] } }
+              clear: { summary: Clear countries, set the currency, value: { countries: null, currency: EUR } }
+      responses:
+        "200":
+          description: The stored preferences after the merge
+          headers:
+            ETag: { $ref: "#/components/headers/PreferencesETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PreferencesResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/TrackingCrossSite" }
+        "412": { $ref: "#/components/responses/PreferencesChanged" }
 
   /api/v1/me/glance:
     get:
@@ -4608,6 +4682,16 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    PreferencesChanged:
+      description: >
+        Feature preferences_patch: If-Match named preferences that are no
+        longer the stored ones (another device saved them since). Nothing was
+        changed; read them again and retry.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example: { error: preferences changed since they were read }
     TrackingCrossSite:
       description: >
         A write from another site. Tracking writes are authenticated by the
@@ -4628,7 +4712,23 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+  headers:
+    PreferencesETag:
+      description: >
+        Feature preferences_patch: the version of the stored preferences.
+        Send it back in If-Match on PUT or PATCH.
+      schema: { type: string, example: '"5d41402abc4b2a76"' }
+
   parameters:
+    PreferencesIfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: >
+        Feature preferences_patch: an ETag from GET, PUT or PATCH
+        /me/preferences (a comma-separated list, or `*`, also works). The
+        write is refused with 412 when the stored preferences changed since.
+      schema: { type: string, example: '"5d41402abc4b2a76"' }
     TmdbIDParam:
       name: id
       in: path
@@ -4688,8 +4788,25 @@ components:
       in: query
       description: >
         Optional sections of each row: `ratings` adds the stored IMDb and
-        Rotten Tomatoes ratings (TitleFacts.ratings).
+        Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature
+        chart_facts_complete, `ratings_status` on every row with a tmdb_id.
       schema: { type: string, enum: [ratings] }
+    LanguageParam:
+      name: language
+      in: query
+      required: false
+      description: >
+        Feature localized_facts. A BCP 47 tag (ISO 639-1 language, optional
+        ISO 3166-1 region, as TMDB takes it). Each row's overview,
+        localized_name and logo_path then come from TMDB's translation in
+        that language (fetched on first use and cached per title and
+        language for 12 hours), falling back to English per field;
+        facts_language says which language the row's text is in and
+        facts_fallback which fields are still English. Rows TMDB can't
+        answer for within the request's budget are served in English
+        (facts_language en-US). en and en-US serve the stored English text.
+        Omit for the responses as before.
+      schema: { type: string, example: de-DE, pattern: "^[a-zA-Z]{2}(-[a-zA-Z]{2})?$" }
     CountryParam:
       name: country
       in: path
@@ -4894,7 +5011,7 @@ components:
         features:
           type: array
           items: { type: string }
-          example: [chart_title_facts, chart_ratings, overview_sections, list_overview, title_logos, certifications, provider_ids, person_seasons]
+          example: [chart_title_facts, chart_ratings, overview_sections, list_overview, title_logos, certifications, provider_ids, person_seasons, person_season_credits, localized_facts, chart_facts_complete, overview_sections_2, preferences_patch, service_logos_complete]
           description: >
             Optional public API capabilities this server has (append only):
             chart_title_facts (TitleFacts on chart rows), chart_ratings
@@ -4905,7 +5022,18 @@ components:
             (certification on chart rows and In cinemas, certifications in
             metadata), provider_ids (tmdb_provider_id, chart_provider and
             logo_path on services, providers, offers and offer events),
-            person_seasons (seasons=true on /people/{id}).
+            person_seasons (seasons=true on /people/{id}),
+            person_season_credits (credits per season role,
+            filmography_shows_without_seasons, seasons_skipped and
+            seasons_limit on /people/{id}), localized_facts (language= on
+            chart endpoints, /breakouts, the title overview and /people/{id}),
+            chart_facts_complete (facts_status and ratings_status on chart
+            rows), overview_sections_2 (include=chart_days,netflix_weeks,
+            rankings_charts, latest_engagement, countries= up to 10),
+            preferences_patch (ETag and If-Match on /me/preferences, and
+            PATCH), service_logos_complete (logo_path on every service TMDB
+            has a logo for, and JustWatch's icon_url on /services as the
+            fallback for the rest).
     TitleListResponse:
       type: object
       required: [items, fetched_at]
@@ -5514,6 +5642,11 @@ components:
         device_name: { type: string, description: "The name a native client gave at sign-in; empty for browsers" }
         remember_device: { type: boolean, description: "A long-lived \"remember this device\" session" }
         current: { type: boolean, description: The session making the request }
+    PreferencesResponse:
+      type: object
+      properties:
+        preferences: { $ref: "#/components/schemas/Preferences" }
+        updated_at: { type: string, example: "2026-12-08 10:15:00" }
     Preferences:
       type: object
       properties:
@@ -5951,8 +6084,10 @@ components:
         Stored TMDB facts sent on every chart row (Top 10s, chart history,
         movers, leaderboards, breakouts, Netflix's weekly Top 10), so clients
         need no TMDB lookup per title. Each field is omitted when unknown;
-        everything but tmdb_kind is omitted until the title has TMDB details.
-        ratings only with include=ratings.
+        everything but tmdb_kind is omitted until the title has TMDB details
+        (such a row says facts_status pending, and its details are fetched).
+        ratings and ratings_status only with include=ratings; localized_name,
+        facts_language and facts_fallback only with language=.
       properties:
         tmdb_kind: { type: string, enum: [movie, tv], description: "The TMDB namespace of tmdb_id as TMDB-keyed URLs spell it (kind says tv_show)" }
         backdrop_path: { type: string, description: "TMDB image path (https://image.tmdb.org/t/p/{size}{backdrop_path})" }
@@ -5965,6 +6100,44 @@ components:
         logo_path: { type: string, description: "The title's logo image (TMDB path; English, else the original language)" }
         certification: { type: string, example: TV-MA, description: "Age certification in the chart's country; omitted on lists spanning countries (breakouts, global, unfiltered leaderboards)" }
         ratings: { $ref: "#/components/schemas/InlineRatings" }
+        localized_name:
+          type: string
+          example: Die Ringe der Macht
+          description: "language= only (feature localized_facts): the title's name in that language, else its English name"
+        facts_language:
+          type: string
+          example: de-DE
+          description: >
+            language= only (feature localized_facts): the language this row's
+            text (overview, localized_name) is in: the language asked for, or
+            en-US when TMDB has no translation in it.
+        facts_fallback:
+          type: array
+          items: { type: string, enum: [overview, localized_name, logo_path] }
+          example: [logo_path]
+          description: >
+            language= only: fields of a localized row TMDB has no translation
+            for, so they are still English (logo_path: the English or
+            original-language logo). Omitted when none fell back.
+        facts_status:
+          type: string
+          enum: [pending]
+          example: pending
+          description: >
+            Feature chart_facts_complete: "pending" on a row with a tmdb_id
+            whose TMDB details metareel has not stored yet (the other facts
+            are then omitted). A fetch is queued when the row is served, so
+            ask again later instead of calling TMDB per row. Omitted on rows
+            with their facts.
+        ratings_status:
+          type: string
+          enum: [ok, none, pending]
+          example: none
+          description: >
+            include=ratings only (feature chart_facts_complete): `ok`
+            (ratings is set), `none` (ratings were fetched and no provider
+            rates the title: don't ask /titles/tmdb/ratings for it) or
+            `pending` (never fetched; a fetch is queued, so ask again later).
     InlineRatings:
       type: object
       description: >
@@ -6547,6 +6720,8 @@ components:
               countries: { type: integer }
               first_charted: { type: string, format: date, nullable: true }
               last_charted: { type: string, format: date, nullable: true }
+              localized_name: { type: string, example: Die Ringe der Macht, description: "language= only: the title's name in that language, else English" }
+              facts_language: { type: string, example: de-DE, description: "language= only: the language localized_name is in (the one asked, or en-US)" }
         details_status: { type: string, enum: [ok, not_configured, unavailable, not_found] }
         details:
           type: object
@@ -6584,7 +6759,8 @@ components:
           description: >
             With seasons=true: each TV credit once per season, newest season
             first (not dated yet first). Shows TMDB lists no per-season
-            credits for (e.g. a creator credited on no episode) are left out.
+            credits for (e.g. a creator credited on no episode) are left out
+            and listed in filmography_shows_without_seasons.
           items:
             type: object
             properties:
@@ -6599,10 +6775,57 @@ components:
               poster_path: { type: string, nullable: true, description: "The season's poster, else the show's" }
               roles: { type: array, items: { type: string }, description: '"as <character>" for cast, else the job' }
               departments: { type: array, items: { type: string } }
+              credits:
+                type: array
+                description: >
+                  Feature person_season_credits: one entry per role in this
+                  season, from TMDB's aggregate credits, each with that role's
+                  episodes in the season (cast roles[].episode_count, crew
+                  jobs[].episode_count). roles, departments and episode_count
+                  above are unchanged.
+                items: { $ref: "#/components/schemas/SeasonCredit" }
+                example:
+                  - { department: Acting, job: null, character: Eleven, episode_count: 9 }
+                  - { department: Production, job: Executive Producer, character: null, episode_count: 4 }
+              facts_language: { type: string, example: de-DE, description: "language= only: the language season_name is in (the one asked, or en-US)" }
         seasons_status:
           type: string
           enum: [complete, partial, unavailable]
-          description: "With seasons=true: complete, partial (shows skipped over the cap of 40 or failed) or unavailable (TMDB failed or not configured)"
+          description: "With seasons=true: complete, partial (shows skipped over seasons_limit, 40 by default, or failed) or unavailable (TMDB failed or not configured)"
+        filmography_shows_without_seasons:
+          type: array
+          description: >
+            With seasons=true (feature person_season_credits): TV credits
+            TMDB has no per-season credits of the person for (so they have
+            no filmography_seasons entries), newest first. Shows not looked
+            up are in seasons_skipped instead.
+          items:
+            type: object
+            properties:
+              tmdb_id: { type: string }
+              title: { type: string }
+              first_air_date: { type: string, format: date, nullable: true }
+              departments: { type: array, items: { type: string } }
+          example:
+            - { tmdb_id: "1416", title: "The Tonight Show", first_air_date: "2014-02-17", departments: [Acting] }
+        seasons_skipped:
+          type: array
+          description: >
+            With seasons=true (feature person_season_credits): TMDB IDs of
+            the person's shows not looked up, because they are over
+            seasons_limit (fewest episodes first left out) or TMDB failed for
+            them; ask again (or with a higher seasons_limit) for those.
+          items: { type: string }
+          example: ["2316", "1100"]
+    SeasonCredit:
+      type: object
+      description: "One role of a person in one season: cast (department Acting, character set, job null) or crew (job set, character null)"
+      required: [department, job, character, episode_count]
+      properties:
+        department: { type: string, example: Acting }
+        job: { type: string, nullable: true, example: null }
+        character: { type: string, nullable: true, example: Eleven, description: "TMDB's character name, without the \"as \" prefix roles has" }
+        episode_count: { type: integer, example: 9, description: "This role's episodes in the season" }
     PeopleResponse:
       type: object
       properties:
@@ -7011,9 +7234,16 @@ components:
             type: object
             properties:
               season_number: { type: integer }
-              name: { type: string }
+              name: { type: string, description: "With language= on the title overview: in that language where TMDB names the season in it, else English" }
               air_date: { type: string, format: date }
               episode_count: { type: integer }
+        localized_name: { type: string, example: Die Ringe der Macht, description: "Title overview with language= only (feature localized_facts): the name in that language, else English. overview and logo_path are then in that language too, English per field where TMDB has no translation." }
+        facts_language: { type: string, example: de-DE, description: "Title overview with language= only: the language overview and localized_name are in (the one asked, or en-US)" }
+        facts_fallback:
+          type: array
+          items: { type: string, enum: [overview, localized_name, logo_path] }
+          example: [logo_path]
+          description: "Title overview with language= only: fields TMDB has no translation for, still English. Omitted when none fell back."
 
     TitleOverview:
       type: object
@@ -7046,11 +7276,76 @@ components:
             total_hours_viewed: { type: integer }
             countries: { type: array, items: { type: string } }
             seasons: { type: array, items: { $ref: "#/components/schemas/NetflixSeasonSummary" } }
+            latest_engagement:
+              allOf: [{ $ref: "#/components/schemas/EngagementRow" }]
+              description: >
+                Feature overview_sections_2: the title's row in the newest
+                "What We Watched" report it is in (the most-viewed row when a
+                show has one per season); omitted when it is in none. The
+                full list is in GET .../netflix.
+        rankings_charts:
+          type: array
+          description: >
+            include=rankings (feature overview_sections_2): one summary per
+            country, provider and category of the rankings section (the
+            countries asked), as GET .../rankings has them in `charts`, so
+            clients need not recount runs.
+          items: { $ref: "#/components/schemas/ChartSummary" }
+          example:
+            - { country: US, provider: netflix, category: tv_shows, days_in_top10: 12, best_rank: 1, first_date: "2026-09-20", last_date: "2026-10-04", last_rank: 3 }
+        chart_days:
+          type: array
+          description: >
+            include=chart_days (feature overview_sections_2): the title's best
+            rank on any chart in any country for each day it charted, from
+            the last day seen back 84 days, oldest first. Independent of
+            countries=; empty when it never charted.
+          items:
+            type: object
+            required: [date, rank]
+            properties:
+              date: { type: string, format: date }
+              rank: { type: integer }
+          example: [{ date: "2026-10-03", rank: 1 }, { date: "2026-10-04", rank: 3 }]
+        netflix_weeks:
+          type: array
+          description: >
+            include=netflix_weeks (feature overview_sections_2): the title's
+            rows in Netflix's global Top 10 in its 8 most recent weeks there,
+            newest first (a show can have a row per season in one week);
+            empty when it was never in it.
+          items:
+            type: object
+            properties:
+              week: { type: string, format: date, description: "The week's first day" }
+              category: { type: string, example: TV (English) }
+              rank: { type: integer }
+              views: { type: integer, nullable: true }
+              hours_viewed: { type: integer, nullable: true }
+              season_number: { type: integer, nullable: true }
+              season_title: { type: string, nullable: true }
+          example:
+            - { week: "2026-09-28", category: TV (English), rank: 2, views: 8400000, hours_viewed: 61200000, season_number: 2, season_title: "Show: Season 2" }
         ids: { $ref: "#/components/schemas/TitleExternalIDs" }
         errors:
           type: object
           additionalProperties: { type: string }
           description: Sections that could not be loaded
+
+    EngagementRow:
+      type: object
+      description: A title's row in a Netflix "What We Watched" engagement report
+      properties:
+        period_start: { type: string, format: date, example: "2026-01-01" }
+        period_end: { type: string, format: date, example: "2026-06-30" }
+        kind: { type: string, enum: [movie, tv_show] }
+        title: { type: string, example: "Show: Season 2" }
+        available_globally: { type: boolean, nullable: true }
+        release_date: { type: string, format: date }
+        hours_viewed: { type: integer, nullable: true, example: 889800000 }
+        runtime_minutes: { type: integer, nullable: true, example: 533 }
+        views: { type: integer, nullable: true, example: 100200000 }
+        season_number: { type: integer, example: 2 }
 
     TitleExternalIDs:
       type: object
@@ -7722,7 +8017,26 @@ components:
           example: 8
           description: The service's TMDB watch provider ID (JustWatch's package ID, which TMDB's provider data uses)
         chart_provider: { type: string, description: "The FlixPatrol chart provider (slug, as in /providers) this service is; omitted for services without charts", example: netflix }
-        logo_path: { type: string, description: "TMDB provider logo path (https://image.tmdb.org/t/p/w92{logo_path}); omitted when unknown" }
+        logo_path:
+          type: string
+          example: /pbpMk2JmcoNnQwx5JGpXngfoWtp.jpg
+          description: >
+            TMDB provider logo path (https://image.tmdb.org/t/p/w92{logo_path}).
+            The logo stored with metareel's titles, else (feature
+            service_logos_complete) the one in TMDB's watch provider list
+            (fetched once a day), so every service TMDB has a logo for has
+            one; omitted only for a service TMDB has no logo for at all
+            (use icon_url then).
+        icon_url:
+          type: string
+          format: uri
+          example: https://images.justwatch.com/icon/341906804/s100/mlsseasonpass.png
+          description: >
+            JustWatch's icon for the service (a full URL, 100 px PNG), the
+            fallback for services without logo_path, such as sports and live
+            add-ons TMDB doesn't list (feature service_logos_complete).
+            Present on every service JustWatch has an icon for; on /services
+            only.
       required: [requested, justwatch_package, name]
 
     ServicesResponse:

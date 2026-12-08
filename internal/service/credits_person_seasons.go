@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bugsbunny-25/metareel/internal/client"
+	"github.com/bugsbunny-25/metareel/internal/repository"
 )
 
 // A person's TV credits per season (GET /people/{id}?seasons=true): each
@@ -20,7 +21,8 @@ type showSeasonsSource interface {
 }
 
 const (
-	maxSeasonShows       = 40 // shows looked up per person request (most episodes first)
+	maxSeasonShows       = 40  // default shows looked up per person request (most episodes first)
+	maxSeasonShowsLimit  = 100 // highest seasons_limit a caller may ask for
 	maxShowSeasons       = 60 // seasons per show (3 requests)
 	seasonFetchParallel  = 6
 	seasonsRequestBudget = 25 * time.Second
@@ -50,32 +52,78 @@ type FilmographySeason struct {
 	PosterPath     *string  `json:"poster_path"` // the season's poster, else the show's
 	Roles          []string `json:"roles"`       // "as <character>" for cast, else the job
 	Departments    []string `json:"departments"`
+	// Credits: one entry per role in the season, each with its own episode
+	// count (person_season_credits).
+	Credits []SeasonCredit `json:"credits"`
+	// FactsLanguage (language=): the language season_name is in.
+	FactsLanguage *string `json:"facts_language,omitempty"`
+}
+
+// SeasonCredit is one role of a person in one season: a cast role
+// (Department "Acting", Character set, Job nil) or a crew job (Job set,
+// Character nil).
+type SeasonCredit struct {
+	Department   string  `json:"department"`
+	Job          *string `json:"job"`
+	Character    *string `json:"character"` // TMDB's character name, no "as " prefix
+	EpisodeCount int     `json:"episode_count"`
+}
+
+// ShowWithoutSeasons is a TV credit TMDB has no per-season credits of the
+// person for, so it has no filmography_seasons entries.
+type ShowWithoutSeasons struct {
+	TmdbID       string   `json:"tmdb_id"`
+	Title        string   `json:"title"`
+	FirstAirDate *string  `json:"first_air_date"`
+	Departments  []string `json:"departments"`
+}
+
+// personSeasonsResult is what personSeasons found.
+type personSeasonsResult struct {
+	seasons  []FilmographySeason
+	status   string
+	without  []ShowWithoutSeasons
+	skipped  []string // show TMDB ids not looked up (over the limit, or TMDB failed)
 }
 
 type seasonShow struct {
 	id     int
 	title  string
+	date   string
+	depts  []string
 	weight int // most episodes in any credit
 	pop    float64
 }
 
-// personSeasons returns a person's TV credits per season and a status.
-func (s *CreditsService) personSeasons(ctx context.Context, personID int64, credits []client.TMDBPersonCredit) ([]FilmographySeason, string) {
-	src, ok := s.tmdb.(showSeasonsSource)
-	if !ok || s.tmdb == nil || !s.tmdb.Enabled() {
-		return []FilmographySeason{}, SeasonsUnavailable
-	}
+// personSeasons returns a person's TV credits per season, a status, the
+// shows without per-season credits and the shows not looked up. limit caps
+// the shows looked up (most episodes first).
+func (s *CreditsService) personSeasons(ctx context.Context, personID int64, credits []client.TMDBPersonCredit, limit int) personSeasonsResult {
 	byID := map[int]*seasonShow{}
+	var all []*seasonShow
 	for _, c := range credits {
 		if c.Kind != "tv" || c.ID <= 0 {
 			continue
 		}
 		sh := byID[c.ID]
 		if sh == nil {
-			sh = &seasonShow{id: c.ID, title: c.Title, pop: c.Popularity}
+			sh = &seasonShow{id: c.ID, title: c.Title, date: c.Date, pop: c.Popularity, depts: []string{}}
 			byID[c.ID] = sh
+			all = append(all, sh)
 		}
 		sh.weight = max(sh.weight, c.EpisodeCount)
+		if c.Department != "" && !containsFold(sh.depts, c.Department) {
+			sh.depts = append(sh.depts, c.Department)
+		}
+	}
+	src, ok := s.tmdb.(showSeasonsSource)
+	if !ok || s.tmdb == nil || !s.tmdb.Enabled() {
+		skipped := make([]string, 0, len(all))
+		for _, sh := range all {
+			skipped = append(skipped, strconv.Itoa(sh.id))
+		}
+		return personSeasonsResult{seasons: []FilmographySeason{}, status: SeasonsUnavailable,
+			without: []ShowWithoutSeasons{}, skipped: skipped}
 	}
 	shows := make([]*seasonShow, 0, len(byID))
 	for _, sh := range byID {
@@ -91,13 +139,21 @@ func (s *CreditsService) personSeasons(ctx context.Context, personID int64, cred
 		return shows[i].id < shows[j].id
 	})
 	status := SeasonsComplete
-	if len(shows) > maxSeasonShows {
-		shows, status = shows[:maxSeasonShows], SeasonsPartial
+	skipped := []string{}
+	if limit <= 0 {
+		limit = maxSeasonShows
+	}
+	if len(shows) > limit {
+		for _, sh := range shows[limit:] {
+			skipped = append(skipped, strconv.Itoa(sh.id))
+		}
+		shows, status = shows[:limit], SeasonsPartial
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, seasonsRequestBudget)
 	defer cancel()
 	results := make([]*client.TMDBShowSeasons, len(shows))
+	failedAt := make([]bool, len(shows))
 	failed := 0
 	var (
 		wg  sync.WaitGroup
@@ -115,6 +171,7 @@ func (s *CreditsService) personSeasons(ctx context.Context, personID int64, cred
 			defer mu.Unlock()
 			if err != nil {
 				failed++
+				failedAt[i] = true
 				return
 			}
 			results[i] = r
@@ -129,11 +186,23 @@ func (s *CreditsService) personSeasons(ctx context.Context, personID int64, cred
 	}
 
 	out := []FilmographySeason{}
+	without := []ShowWithoutSeasons{}
 	for i, show := range results {
-		if show == nil {
+		if failedAt[i] {
+			skipped = append(skipped, strconv.Itoa(shows[i].id))
 			continue
 		}
-		out = append(out, seasonsOf(show, shows[i].title, personID)...)
+		var got []FilmographySeason
+		if show != nil {
+			got = seasonsOf(show, shows[i].title, personID)
+		}
+		if len(got) == 0 {
+			sh := shows[i]
+			without = append(without, ShowWithoutSeasons{TmdbID: strconv.Itoa(sh.id), Title: sh.title,
+				FirstAirDate: strPtrOrNil(sh.date), Departments: sh.depts})
+			continue
+		}
+		out = append(out, got...)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i].AirDate, out[j].AirDate
@@ -148,7 +217,17 @@ func (s *CreditsService) personSeasons(ctx context.Context, personID int64, cred
 		}
 		return out[i].SeasonNumber > out[j].SeasonNumber
 	})
-	return out, status
+	sort.SliceStable(without, func(i, j int) bool {
+		a, b := without[i].FirstAirDate, without[j].FirstAirDate
+		if (a == nil) != (b == nil) {
+			return a == nil
+		}
+		if a != nil && *a != *b {
+			return *a > *b
+		}
+		return without[i].TmdbID < without[j].TmdbID
+	})
+	return personSeasonsResult{seasons: out, status: status, without: without, skipped: skipped}
 }
 
 // seasonsOf lists the seasons of show the person is credited in.
@@ -168,7 +247,7 @@ func seasonsOf(show *client.TMDBShowSeasons, title string, personID int64) []Fil
 			m := meta[c.Season]
 			fs = &FilmographySeason{TmdbID: strconv.Itoa(show.ID), Title: title, SeasonNumber: c.Season,
 				SeasonName: strPtrOrNil(m.Name), AirDate: strPtrOrNil(m.AirDate), Year: yearPtr(m.AirDate),
-				PosterPath: strPtrOrNil(m.PosterPath), Roles: []string{}, Departments: []string{}}
+				PosterPath: strPtrOrNil(m.PosterPath), Roles: []string{}, Departments: []string{}, Credits: []SeasonCredit{}}
 			if fs.PosterPath == nil {
 				fs.PosterPath = strPtrOrNil(show.PosterPath)
 			}
@@ -193,12 +272,21 @@ func seasonsOf(show *client.TMDBShowSeasons, title string, personID int64) []Fil
 			fs.Departments = append(fs.Departments, c.Department)
 		}
 		fs.EpisodeCount = max(fs.EpisodeCount, c.EpisodeCount)
+		fs.Credits = append(fs.Credits, seasonCredit(c))
 	}
 	out := make([]FilmographySeason, 0, len(order))
 	for _, n := range order {
 		out = append(out, *bySeason[n])
 	}
 	return out
+}
+
+// seasonCredit is one TMDB aggregate-credit role as a SeasonCredit.
+func seasonCredit(c client.TMDBSeasonCredit) SeasonCredit {
+	if c.Department == "Acting" {
+		return SeasonCredit{Department: "Acting", Character: strPtrOrNil(c.Character), EpisodeCount: c.EpisodeCount}
+	}
+	return SeasonCredit{Department: c.Department, Job: strPtrOrNil(c.Job), EpisodeCount: c.EpisodeCount}
 }
 
 // showSeasons returns a show's seasons with every season's credits, from
@@ -251,4 +339,48 @@ func (s *CreditsService) showSeasons(ctx context.Context, src showSeasonsSource,
 	}
 	show, _ := v.(*client.TMDBShowSeasons)
 	return show, nil
+}
+
+// localizePerson sets the names of a person's charted titles and of their
+// seasons in lang (TMDB's translation, else English per name), with the
+// language each name is in. Characters stay as TMDB lists them: TMDB keeps
+// one character name per credit, not one per language.
+func (s *CreditsService) localizePerson(ctx context.Context, out *PersonResponse, lang string) {
+	english := FactsLanguageEnglish
+	var refs []repository.TmdbRef
+	seen := map[string]bool{}
+	add := func(kind, id string) {
+		ref := repository.TmdbRef{Kind: kind, ID: id}
+		if !seen[ref.String()] {
+			seen[ref.String()] = true
+			refs = append(refs, ref)
+		}
+	}
+	for _, t := range out.Titles {
+		add(t.Kind, t.TmdbID)
+	}
+	for _, se := range out.FilmographySeasons {
+		add("tv", se.TmdbID)
+	}
+	var loc map[string]*client.TMDBLocalized
+	if !storedLanguage(lang) {
+		loc = s.localizer.get(ctx, refs, lang)
+	}
+	for i := range out.Titles {
+		t := &out.Titles[i]
+		name, l := t.Title, english
+		if v := loc[t.Kind+":"+t.TmdbID]; v != nil && v.Name != "" {
+			name, l = v.Name, lang
+		}
+		t.LocalizedName, t.FactsLanguage = &name, &l
+	}
+	for i := range out.FilmographySeasons {
+		se := &out.FilmographySeasons[i]
+		l := english
+		if v := loc["tv:"+se.TmdbID]; v != nil && v.SeasonNames[se.SeasonNumber] != "" {
+			n := v.SeasonNames[se.SeasonNumber]
+			se.SeasonName, l = &n, lang
+		}
+		se.FactsLanguage = &l
+	}
 }

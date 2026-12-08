@@ -37,8 +37,22 @@ type Info struct {
 //   - provider_ids: tmdb_provider_id, chart_provider and logo_path on
 //     services, chart providers, offers, offer events and rotation services
 //   - person_seasons: GET /people/{id}?seasons=true adds filmography_seasons
+//   - person_season_credits: per-role credits on each filmography_seasons
+//     item, filmography_shows_without_seasons, seasons_skipped and
+//     seasons_limit=
+//   - localized_facts: language= on chart endpoints, /breakouts, the title
+//     overview and /people/{id} (localized_name, facts_language)
+//   - chart_facts_complete: facts_status on chart rows without TMDB details,
+//     ratings_status with include=ratings (both queue the missing fetch)
+//   - overview_sections_2: include=chart_days,netflix_weeks, rankings_charts,
+//     latest_engagement in the netflix section, countries= up to 10
+//   - preferences_patch: ETag and If-Match on /me/preferences, and PATCH
+//   - service_logos_complete: logo_path on every service TMDB has a logo for,
+//     and JustWatch's icon_url on /services for the rest
 var Features = []string{"chart_title_facts", "chart_ratings", "overview_sections", "list_overview",
-	"title_logos", "certifications", "provider_ids", "person_seasons"}
+	"title_logos", "certifications", "provider_ids", "person_seasons",
+	"person_season_credits", "localized_facts", "chart_facts_complete", "overview_sections_2",
+	"preferences_patch", "service_logos_complete"}
 
 // Set records the stamped version and revision; empty values keep the
 // defaults ("dev", and the VCS revision Go embeds when built from a checkout).

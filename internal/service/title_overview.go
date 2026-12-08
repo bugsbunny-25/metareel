@@ -45,6 +45,14 @@ type TitleOverviewService struct {
 	detailsMu    sync.Mutex
 	detailsTried map[string]time.Time
 	detailsGroup singleflight.Group
+
+	localizer *FactsLocalizer // optional: language=
+}
+
+// WithLocalizer serves the metadata section in other languages (language=).
+func (s *TitleOverviewService) WithLocalizer(l *FactsLocalizer) *TitleOverviewService {
+	s.localizer = l
+	return s
 }
 
 // detailsFetcher fetches and stores one title's TMDB details
@@ -617,17 +625,23 @@ type OverviewQuery struct {
 	// (default: Country, else every country).
 	Countries []string
 	Include   map[string]bool // see OverviewIncludes
+	Language  string          // metadata text in this language ("" = stored English)
 }
 
 // OverviewIncludes are the sections GET /titles/tmdb/{kind}/{id} returns
 // by default; OverviewExtraIncludes only when asked for.
 var (
 	OverviewIncludes      = []string{"metadata", "stats", "current", "ratings", "availability", "netflix"}
-	OverviewExtraIncludes = []string{"rankings", "timeline", "releases"}
+	OverviewExtraIncludes = []string{"rankings", "timeline", "releases", "chart_days", "netflix_weeks"}
 )
 
 // maxOverviewCountries caps countries= (one timeline per country).
-const maxOverviewCountries = 5
+const maxOverviewCountries = 10
+
+const (
+	chartDaysBack   = 84 // chart_days: days back from the last day seen
+	netflixWeeksMax = 8  // netflix_weeks: the most recent weeks
+)
 
 // ParseIncludes parses include=a,b ("" = the default sections).
 func ParseIncludes(raw string) (map[string]bool, error) {
@@ -672,6 +686,16 @@ type TitleOverview struct {
 	Timeline []*TimelineResponse `json:"timeline,omitempty"`
 	// Releases: a movie's releases in the countries asked (include=releases).
 	Releases *TitleReleasesResponse `json:"releases,omitempty"`
+	// RankingsCharts (include=rankings): one summary per country, provider
+	// and category of the rankings section, as GET .../rankings has them.
+	RankingsCharts []ChartSummary `json:"rankings_charts,omitempty"`
+	// ChartDays (include=chart_days): the best rank on any chart in any
+	// country for each day the title charted, up to 84 days back from the
+	// last day seen, oldest first; independent of countries=.
+	ChartDays *[]ChartDayRank `json:"chart_days,omitempty"`
+	// NetflixWeeks (include=netflix_weeks): the title's rows in Netflix's
+	// global Top 10 in its 8 most recent weeks there, newest first.
+	NetflixWeeks *[]NetflixWeek `json:"netflix_weeks,omitempty"`
 	IDs      *TitleExternalIDs      `json:"ids,omitempty"`    // every known external ID
 	Errors   map[string]string      `json:"errors,omitempty"` // sections that could not be loaded
 }
@@ -685,6 +709,26 @@ type NetflixSummary struct {
 	Countries   []string `json:"countries"`
 	// Seasons (TV) with their own Netflix runs; weeks via /netflix.
 	Seasons []NetflixSeasonSummary `json:"seasons,omitempty"`
+	// LatestEngagement: the title's row in the newest "What We Watched"
+	// report (the most-viewed one when a show has a row per season).
+	LatestEngagement *repository.EngagementRow `json:"latest_engagement,omitempty"`
+}
+
+// ChartDayRank is a title's best rank on any chart on one day.
+type ChartDayRank struct {
+	Date string `json:"date"`
+	Rank int64  `json:"rank"`
+}
+
+// NetflixWeek is one row of a title in Netflix's global Top 10.
+type NetflixWeek struct {
+	Week         string  `json:"week"` // the week's first day (Monday)
+	Category     string  `json:"category"`
+	Rank         int64   `json:"rank"`
+	Views        *int64  `json:"views"`
+	HoursViewed  *int64  `json:"hours_viewed"`
+	SeasonNumber *int64  `json:"season_number"` // TV; null when not mapped
+	SeasonTitle  *string `json:"season_title"`
 }
 
 // Overview returns a title's sections; a missing section (e.g. no ratings
@@ -715,6 +759,13 @@ func (s *TitleOverviewService) Overview(ctx context.Context, ref TmdbRef, q Over
 	if meta != nil {
 		known = true
 		if q.Include["metadata"] {
+			if q.Language != "" && detailsStored(meta) {
+				var loc *client.TMDBLocalized
+				if !storedLanguage(q.Language) {
+					loc = s.localizer.get(ctx, []repository.TmdbRef{{Kind: ref.Kind, ID: ref.ID}}, q.Language)[ref.String()]
+				}
+				localizeMetadata(meta, q.Language, loc)
+			}
 			out.Metadata = meta
 		}
 	}
@@ -736,10 +787,18 @@ func (s *TitleOverviewService) Overview(ctx context.Context, ref TmdbRef, q Over
 		}
 		if q.Include["rankings"] {
 			out.Rankings = rankingsIn(rankings.Rankings, countries)
+			out.RankingsCharts = summarizeCharts(out.Rankings)
+		}
+		if q.Include["chart_days"] {
+			days := chartDays(rankings.Rankings)
+			out.ChartDays = &days
 		}
 	}
+	if q.Include["chart_days"] && out.ChartDays == nil {
+		out.ChartDays = &[]ChartDayRank{}
+	}
 
-	if q.Include["netflix"] {
+	if q.Include["netflix"] || q.Include["netflix_weeks"] {
 		nf, err := s.Netflix(ctx, ref)
 		switch {
 		case errors.Is(err, ErrTitleNotFound):
@@ -747,7 +806,17 @@ func (s *TitleOverviewService) Overview(ctx context.Context, ref TmdbRef, q Over
 			out.Errors["netflix"] = "unavailable"
 		default:
 			known = true
-			out.Netflix = &NetflixSummary{WeeksGlobal: nf.WeeksGlobal, BestRank: nf.BestRank, TotalViews: nf.TotalViews, TotalHours: nf.TotalHours, Countries: nf.Countries, Seasons: nf.Seasons}
+			if q.Include["netflix"] {
+				out.Netflix = &NetflixSummary{WeeksGlobal: nf.WeeksGlobal, BestRank: nf.BestRank, TotalViews: nf.TotalViews, TotalHours: nf.TotalHours,
+					Countries: nf.Countries, Seasons: nf.Seasons, LatestEngagement: latestEngagement(nf.Engagement)}
+			}
+			if q.Include["netflix_weeks"] {
+				weeks := netflixWeeks(nf.Global)
+				out.NetflixWeeks = &weeks
+			}
+		}
+		if q.Include["netflix_weeks"] && out.NetflixWeeks == nil {
+			out.NetflixWeeks = &[]NetflixWeek{}
 		}
 	}
 	if !known {
@@ -793,6 +862,79 @@ func (s *TitleOverviewService) Overview(ctx context.Context, ref TmdbRef, q Over
 		out.Errors = nil
 	}
 	return out, nil
+}
+
+// chartDays returns the best rank per day over every chart, from the last
+// day seen back chartDaysBack days, oldest first.
+func chartDays(rankings []RankingSnapshot) []ChartDayRank {
+	best := map[string]int64{}
+	last := ""
+	for _, r := range rankings {
+		if b, ok := best[r.Date]; !ok || r.Rank < b {
+			best[r.Date] = r.Rank
+		}
+		last = max(last, r.Date)
+	}
+	out := []ChartDayRank{}
+	if last == "" {
+		return out
+	}
+	end, err := time.Parse(repository.DateLayout, last)
+	if err != nil {
+		return out
+	}
+	from := end.AddDate(0, 0, -chartDaysBack).Format(repository.DateLayout)
+	for d, r := range best {
+		if d >= from {
+			out = append(out, ChartDayRank{Date: d, Rank: r})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Date < out[j].Date })
+	return out
+}
+
+// netflixWeeks returns the global Top 10 rows of the netflixWeeksMax most
+// recent weeks, newest first (best rank first within a week).
+func netflixWeeks(global []repository.NetflixWeekRow) []NetflixWeek {
+	rows := slices.Clone(global)
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].Week != rows[j].Week {
+			return rows[i].Week > rows[j].Week
+		}
+		return rows[i].Rank < rows[j].Rank
+	})
+	out := []NetflixWeek{}
+	weeks := map[string]bool{}
+	for _, r := range rows {
+		if !weeks[r.Week] && len(weeks) == netflixWeeksMax {
+			break
+		}
+		weeks[r.Week] = true
+		out = append(out, NetflixWeek{Week: r.Week, Category: r.Category, Rank: r.Rank, Views: r.Views, HoursViewed: r.HoursViewed,
+			SeasonNumber: r.SeasonNumber, SeasonTitle: r.SeasonTitle})
+	}
+	return out
+}
+
+// latestEngagement returns the most-viewed row of the newest report period
+// (rows come newest period first); nil without rows.
+func latestEngagement(rows []repository.EngagementRow) *repository.EngagementRow {
+	var best *repository.EngagementRow
+	for i := range rows {
+		r := &rows[i]
+		if r.PeriodStart != rows[0].PeriodStart {
+			break
+		}
+		if best == nil || zeroIfNil(r.Views) > zeroIfNil(best.Views) ||
+			(zeroIfNil(r.Views) == zeroIfNil(best.Views) && zeroIfNil(r.HoursViewed) > zeroIfNil(best.HoursViewed)) {
+			best = r
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	cp := *best
+	return &cp
 }
 
 // overviewCountries validates countries= (deduplicated, at most
@@ -933,4 +1075,11 @@ func (s *TitleOverviewService) LookupLetterboxd(ctx context.Context, link string
 		out.Refs = append(out.Refs, LookupRef{Kind: ref.Kind, TmdbID: ref.TmdbID})
 	}
 	return out, nil
+}
+
+func zeroIfNil(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
 }

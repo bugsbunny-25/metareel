@@ -351,7 +351,13 @@ type TmdbMetadata struct {
 	NetflixID        *string           `json:"netflix_id"`   // Wikidata P1874 (netflix.com/title/<id>)
 	JustWatchID      *string           `json:"justwatch_id"` // e.g. tm123 / ts123
 	DetailsFetchedAt *time.Time        `json:"details_fetched_at"`
-	WikidataLookedUp bool              `json:"-"` // looked up on Wikidata at least once
+	// With language= on the title overview: the name in that language (else
+	// English), the language overview and localized_name are in, and the
+	// fields still in English within a localized section.
+	LocalizedName    *string  `json:"localized_name,omitempty"`
+	FactsLanguage    *string  `json:"facts_language,omitempty"`
+	FactsFallback    []string `json:"facts_fallback,omitempty"`
+	WikidataLookedUp bool     `json:"-"` // looked up on Wikidata at least once
 	// IDSources says where each ID came from (imdb, wikidata, rotten_tomatoes,
 	// metacritic, letterboxd, netflix, justwatch → manual | tmdb | wikidata | match | netflix).
 	IDSources map[string]string `json:"-"`

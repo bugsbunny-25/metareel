@@ -316,6 +316,15 @@ INSERT INTO user_preferences (user_id, data, updated_at)
 VALUES (sqlc.arg(user_id), sqlc.arg(data), CURRENT_TIMESTAMP)
 ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = CURRENT_TIMESTAMP;
 
+-- name: InsertUserPreferencesIfAbsent :execrows
+INSERT INTO user_preferences (user_id, data, updated_at)
+VALUES (sqlc.arg(user_id), sqlc.arg(data), CURRENT_TIMESTAMP)
+ON CONFLICT (user_id) DO NOTHING;
+
+-- name: UpdateUserPreferencesIfMatch :execrows
+UPDATE user_preferences SET data = sqlc.arg(data), updated_at = CURRENT_TIMESTAMP
+WHERE user_id = sqlc.arg(user_id) AND data = sqlc.arg(expected);
+
 -- name: GetPosterColor :one
 SELECT color FROM poster_colors WHERE poster_path = sqlc.arg(poster_path);
 

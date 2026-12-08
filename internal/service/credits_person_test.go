@@ -376,3 +376,98 @@ func TestPersonSeasons(t *testing.T) {
 		t.Errorf("show 100 refetched: %d -> %d", before, src.requests(100))
 	}
 }
+
+func TestPersonSeasonCredits(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	credits := []client.TMDBPersonCredit{
+		{Kind: "tv", ID: 100, Title: "Hawkins", Department: "Acting", Character: "Eleven", EpisodeCount: 17},
+		{Kind: "tv", ID: 100, Title: "Hawkins", Department: "Production", Job: "Producer", EpisodeCount: 9},
+		// TMDB has the show but no per-season credits of this person.
+		{Kind: "tv", ID: 400, Title: "Talk Show", Date: "2019-03-01", Department: "Acting", Character: "Self", EpisodeCount: 1},
+		{Kind: "tv", ID: 400, Title: "Talk Show", Department: "Writing", Job: "Writer", EpisodeCount: 1},
+	}
+	shows := map[int]*client.TMDBShowSeasons{
+		100: {Name: "Hawkins", Seasons: []client.TMDBShowSeason{{Number: 2, Name: "Season 2", AirDate: "2017-10-27", EpisodeCount: 9}},
+			People: map[int64][]client.TMDBSeasonCredit{10: {
+				{Season: 2, Department: "Acting", Character: "Eleven", EpisodeCount: 9},
+				{Season: 2, Department: "Acting", Character: "Jane", EpisodeCount: 2},
+				{Season: 2, Department: "Production", Job: "Producer", EpisodeCount: 4}}}},
+		400: {Name: "Talk Show", Seasons: []client.TMDBShowSeason{{Number: 1, EpisodeCount: 100}}, People: map[int64][]client.TMDBSeasonCredit{}},
+	}
+	src := &fakeSeasons{fakePeople: &fakePeople{enabled: true, people: map[int]*client.TMDBPersonDetails{
+		10: {ID: 10, Name: "Ana", Credits: credits}}}, shows: shows}
+	svc := NewCreditsService(repository.NewCreditsRepository(db), repository.NewMetadataRepository(db)).WithTMDB(src)
+
+	plain, err := svc.Person(ctx, 10, PersonQuery{})
+	if err != nil || plain.FilmographyShowsWithoutSeasons != nil || plain.SeasonsSkipped != nil {
+		t.Fatalf("new fields must be opt-in: %v %+v", err, plain)
+	}
+	out, err := svc.Person(ctx, 10, PersonQuery{Seasons: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.FilmographySeasons) != 1 {
+		t.Fatalf("seasons = %+v", out.FilmographySeasons)
+	}
+	s := out.FilmographySeasons[0]
+	// Unchanged fields keep their meaning.
+	if s.EpisodeCount != 9 || strings.Join(s.Roles, "|") != "as Eleven|as Jane|Producer" || strings.Join(s.Departments, "|") != "Acting|Production" {
+		t.Errorf("season = %+v", s)
+	}
+	var got []string
+	for _, c := range s.Credits {
+		got = append(got, fmt.Sprintf("%s/%s/%s/%d", c.Department, derefStr(c.Job), derefStr(c.Character), c.EpisodeCount))
+	}
+	if strings.Join(got, ",") != "Acting//Eleven/9,Acting//Jane/2,Production/Producer//4" {
+		t.Errorf("credits = %v", got)
+	}
+	if s.Credits[0].Job != nil || s.Credits[2].Character != nil {
+		t.Errorf("cast job / crew character must be null: %+v", s.Credits)
+	}
+	if w := *out.FilmographyShowsWithoutSeasons; len(w) != 1 || w[0].TmdbID != "400" || w[0].Title != "Talk Show" ||
+		derefStr(w[0].FirstAirDate) != "2019-03-01" || strings.Join(w[0].Departments, "|") != "Acting|Writing" {
+		t.Errorf("without seasons = %+v", w)
+	}
+	if out.SeasonsStatus != SeasonsComplete || len(*out.SeasonsSkipped) != 0 {
+		t.Errorf("status %q skipped %v", out.SeasonsStatus, *out.SeasonsSkipped)
+	}
+}
+
+func TestPersonSeasonsLimit(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	var credits []client.TMDBPersonCredit
+	shows := map[int]*client.TMDBShowSeasons{}
+	for i := 1; i <= 45; i++ {
+		id := 1000 + i
+		credits = append(credits, client.TMDBPersonCredit{Kind: "tv", ID: id, Title: fmt.Sprintf("Show %d", i), Department: "Acting", Character: "X", EpisodeCount: 100 - i})
+		shows[id] = &client.TMDBShowSeasons{Name: "S", Seasons: []client.TMDBShowSeason{{Number: 1, AirDate: "2020-01-01"}},
+			People: map[int64][]client.TMDBSeasonCredit{10: {{Season: 1, Department: "Acting", Character: "X", EpisodeCount: 1}}}}
+	}
+	src := &fakeSeasons{fakePeople: &fakePeople{enabled: true, people: map[int]*client.TMDBPersonDetails{
+		10: {ID: 10, Name: "Ana", Credits: credits}}}, shows: shows, failShow: 1003}
+	svc := NewCreditsService(repository.NewCreditsRepository(db), repository.NewMetadataRepository(db)).WithTMDB(src)
+
+	out, err := svc.Person(ctx, 10, PersonQuery{Seasons: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Default cap 40: shows 41-45 (fewest episodes) are skipped, and the failed show 3.
+	if skipped := strings.Join(*out.SeasonsSkipped, ","); skipped != "1041,1042,1043,1044,1045,1003" {
+		t.Errorf("skipped = %s", skipped)
+	}
+	if out.SeasonsStatus != SeasonsPartial || len(out.FilmographySeasons) != 39 {
+		t.Errorf("status %q, %d seasons", out.SeasonsStatus, len(out.FilmographySeasons))
+	}
+	out, err = svc.Person(ctx, 10, PersonQuery{Seasons: true, SeasonsLimit: 100})
+	if err != nil || len(*out.SeasonsSkipped) != 1 || len(out.FilmographySeasons) != 44 {
+		t.Errorf("limit 100: %v skipped %v, %d seasons", err, *out.SeasonsSkipped, len(out.FilmographySeasons))
+	}
+	for _, bad := range []int{-1, 101} {
+		var ve *ValidationError
+		if _, err := svc.Person(ctx, 10, PersonQuery{Seasons: true, SeasonsLimit: bad}); !errors.As(err, &ve) {
+			t.Errorf("limit %d: %v, want a validation error", bad, err)
+		}
+	}
+}

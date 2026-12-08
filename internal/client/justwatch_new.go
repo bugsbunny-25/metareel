@@ -28,7 +28,13 @@ type JWPackage struct {
 	ShortName     string // e.g. "nfx"; used in filters
 	ClearName     string // e.g. "Netflix"
 	TechnicalName string // e.g. "netflix"
+	// Icon is JustWatch's 100 px PNG icon, a path on JustWatchImageBase
+	// (e.g. "/icon/207360008/s100/netflix.png"); empty when it has none.
+	Icon string `graphql:"icon(profile: S100, format: PNG)"`
 }
+
+// JustWatchImageBase is the host JWPackage.Icon paths are served from.
+const JustWatchImageBase = "https://images.justwatch.com"
 
 type getPackagesQuery struct {
 	Packages []JWPackage `graphql:"packages(country: $country, platform: WEB, includeAddons: false)"`

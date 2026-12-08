@@ -213,6 +213,13 @@ type CreditsService struct {
 	shows       *tmdbCache[int64, *client.TMDBShowSeasons] // per-season credits by show
 	fetches     singleflight.Group
 	now         func() time.Time
+	localizer   *FactsLocalizer // optional: language=
+}
+
+// WithLocalizer serves title and season names in other languages (language=).
+func (s *CreditsService) WithLocalizer(l *FactsLocalizer) *CreditsService {
+	s.localizer = l
+	return s
 }
 
 func NewCreditsService(repo *repository.CreditsRepository, metadata *repository.MetadataRepository) *CreditsService {
@@ -326,6 +333,10 @@ type PersonTitle struct {
 	Countries    int64   `json:"countries"`
 	FirstCharted *string `json:"first_charted"`
 	LastCharted  *string `json:"last_charted"`
+	// language=: the title's name in that language (else English) and the
+	// language it is in.
+	LocalizedName *string `json:"localized_name,omitempty"`
+	FactsLanguage *string `json:"facts_language,omitempty"`
 }
 
 type PersonResponse struct {
@@ -348,27 +359,43 @@ type PersonResponse struct {
 	// (unavailable).
 	FilmographySeasons []FilmographySeason `json:"filmography_seasons,omitempty"`
 	SeasonsStatus      string              `json:"seasons_status,omitempty"`
+	// With seasons=true (person_season_credits): TV credits TMDB has no
+	// per-season credits for, and the show TMDB ids not looked up (over
+	// seasons_limit, or TMDB failed).
+	FilmographyShowsWithoutSeasons *[]ShowWithoutSeasons `json:"filmography_shows_without_seasons,omitempty"`
+	SeasonsSkipped                 *[]string             `json:"seasons_skipped,omitempty"`
 }
 
 // PersonQuery selects optional parts of a person.
 type PersonQuery struct {
-	Seasons bool // add FilmographySeasons (TMDB per-season credits)
+	Seasons      bool // add FilmographySeasons (TMDB per-season credits)
+	SeasonsLimit int    // shows looked up for Seasons; 0 = 40, at most 100
+	Language     string // titles' and seasons' names in this language ("" = unchanged)
 }
 
 // Person returns a person, their titles metareel knows with their chart
 // record, and their TMDB profile and filmography. A person metareel has no
 // credits for is still found when TMDB knows them.
 func (s *CreditsService) Person(ctx context.Context, id int64, q PersonQuery) (*PersonResponse, error) {
+	if q.SeasonsLimit < 0 || q.SeasonsLimit > maxSeasonShowsLimit {
+		return nil, &ValidationError{Message: fmt.Sprintf("seasons_limit must be 1-%d", maxSeasonShowsLimit)}
+	}
 	out, tp, err := s.person(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	if q.Seasons {
+		var r personSeasonsResult
 		if tp == nil {
-			out.FilmographySeasons, out.SeasonsStatus = []FilmographySeason{}, SeasonsUnavailable
+			r = personSeasonsResult{seasons: []FilmographySeason{}, status: SeasonsUnavailable, without: []ShowWithoutSeasons{}, skipped: []string{}}
 		} else {
-			out.FilmographySeasons, out.SeasonsStatus = s.personSeasons(ctx, id, tp.Credits)
+			r = s.personSeasons(ctx, id, tp.Credits, q.SeasonsLimit)
 		}
+		out.FilmographySeasons, out.SeasonsStatus = r.seasons, r.status
+		out.FilmographyShowsWithoutSeasons, out.SeasonsSkipped = &r.without, &r.skipped
+	}
+	if q.Language != "" {
+		s.localizePerson(ctx, out, q.Language)
 	}
 	return out, nil
 }

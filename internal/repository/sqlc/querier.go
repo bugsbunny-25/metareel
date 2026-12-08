@@ -246,6 +246,7 @@ type Querier interface {
 	InsertTitleRatingSource(ctx context.Context, arg InsertTitleRatingSourceParams) error
 	InsertTmdbWatchProvider(ctx context.Context, arg InsertTmdbWatchProviderParams) error
 	InsertUserImportItem(ctx context.Context, arg InsertUserImportItemParams) error
+	InsertUserPreferencesIfAbsent(ctx context.Context, arg InsertUserPreferencesIfAbsentParams) (int64, error)
 	InsertWatchEntry(ctx context.Context, arg InsertWatchEntryParams) (int64, error)
 	InsertWatchProviderEvent(ctx context.Context, arg InsertWatchProviderEventParams) error
 	// A delivery recorded as it happens (test pings).
@@ -816,6 +817,7 @@ type Querier interface {
 	UpdateNetflixSeasonMapping(ctx context.Context, arg UpdateNetflixSeasonMappingParams) error
 	UpdateRankingSeason(ctx context.Context, arg UpdateRankingSeasonParams) error
 	UpdateTaskSchedule(ctx context.Context, arg UpdateTaskScheduleParams) (TaskSchedule, error)
+	UpdateUserPreferencesIfMatch(ctx context.Context, arg UpdateUserPreferencesIfMatchParams) (int64, error)
 	UpdateVenue(ctx context.Context, arg UpdateVenueParams) (int64, error)
 	UpdateVenueScreen(ctx context.Context, arg UpdateVenueScreenParams) (int64, error)
 	UpdateWatchEntry(ctx context.Context, arg UpdateWatchEntryParams) (int64, error)

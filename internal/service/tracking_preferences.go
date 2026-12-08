@@ -1,12 +1,21 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 )
+
+// ErrPreferencesChanged: If-Match named a version of the preferences that is
+// no longer the stored one (another device saved in between).
+var ErrPreferencesChanged = errors.New("preferences changed since they were read")
 
 // Preferences are what a user sets once and expects on every device. Each
 // is optional; an unset one falls back to the client's or the server's
@@ -69,9 +78,145 @@ func (s *TrackingService) preferences(ctx context.Context, userID int64) (Prefer
 	return p, updated, nil
 }
 
+// preferencesETag is the strong ETag of stored preferences JSON.
+func preferencesETag(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return `"` + hex.EncodeToString(sum[:8]) + `"`
+}
+
+// etagMatches reports whether an If-Match header value names etag ("*", or
+// a comma-separated list; a weak W/ prefix is ignored).
+func etagMatches(ifMatch, etag string) bool {
+	for t := range strings.SplitSeq(ifMatch, ",") {
+		t = strings.TrimPrefix(strings.TrimSpace(t), "W/")
+		if t == "*" || t == etag {
+			return true
+		}
+	}
+	return false
+}
+
+// PreferencesWithETag returns the user's preferences as Preferences does,
+// and the ETag of what is stored.
+func (s *TrackingService) PreferencesWithETag(ctx context.Context, userID int64) (map[string]any, string, error) {
+	raw, _, err := s.write.UserPreferences(ctx, userID)
+	if err != nil {
+		return nil, "", err
+	}
+	out, err := s.Preferences(ctx, userID)
+	return out, preferencesETag(raw), err
+}
+
 // SetPreferences validates and replaces the user's preferences. Omitted or
 // null fields are cleared.
 func (s *TrackingService) SetPreferences(ctx context.Context, userID int64, in Preferences) (map[string]any, error) {
+	out, _, err := s.SetPreferencesIf(ctx, userID, in, "")
+	return out, err
+}
+
+// SetPreferencesIf is SetPreferences that saves only while the stored
+// preferences still match ifMatch (an If-Match header; "" = always). It
+// returns the saved preferences and their new ETag; ErrPreferencesChanged
+// when they no longer match.
+func (s *TrackingService) SetPreferencesIf(ctx context.Context, userID int64, in Preferences, ifMatch string) (map[string]any, string, error) {
+	data, err := validPreferences(in)
+	if err != nil {
+		return nil, "", err
+	}
+	if ifMatch == "" {
+		if err := s.write.SaveUserPreferences(ctx, userID, data); err != nil {
+			return nil, "", err
+		}
+		return s.PreferencesWithETag(ctx, userID)
+	}
+	raw, _, err := s.write.UserPreferences(ctx, userID)
+	if err != nil {
+		return nil, "", err
+	}
+	if !etagMatches(ifMatch, preferencesETag(raw)) {
+		return nil, "", ErrPreferencesChanged
+	}
+	ok, err := s.write.SaveUserPreferencesIf(ctx, userID, data, raw)
+	if err != nil {
+		return nil, "", err
+	}
+	if !ok {
+		return nil, "", ErrPreferencesChanged
+	}
+	return s.PreferencesWithETag(ctx, userID)
+}
+
+// PatchPreferences merges the given keys into the user's preferences (a
+// null value clears that key; keys not given are kept) and saves them only
+// while the stored preferences are still the ones merged into, so two
+// devices patching different keys never lose each other's change. With
+// ifMatch set it also fails with ErrPreferencesChanged when the stored
+// preferences no longer match it.
+func (s *TrackingService) PatchPreferences(ctx context.Context, userID int64, patch map[string]json.RawMessage, ifMatch string) (map[string]any, string, error) {
+	for k := range patch {
+		if !preferenceKeys[k] {
+			return nil, "", &ValidationError{Message: fmt.Sprintf("unknown preference %q", k)}
+		}
+	}
+	for attempt := 0; ; attempt++ {
+		raw, _, err := s.write.UserPreferences(ctx, userID)
+		if err != nil {
+			return nil, "", err
+		}
+		if ifMatch != "" && !etagMatches(ifMatch, preferencesETag(raw)) {
+			return nil, "", ErrPreferencesChanged
+		}
+		merged := map[string]json.RawMessage{}
+		if err := json.Unmarshal([]byte(raw), &merged); err != nil {
+			merged = map[string]json.RawMessage{} // unreadable row: as Preferences reads it
+		}
+		for k, v := range patch {
+			if bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+				delete(merged, k)
+			} else {
+				merged[k] = v
+			}
+		}
+		body, err := json.Marshal(merged)
+		if err != nil {
+			return nil, "", err
+		}
+		var in Preferences
+		if err := json.Unmarshal(body, &in); err != nil {
+			return nil, "", &ValidationError{Message: "invalid preference value: " + jsonFieldError(err)}
+		}
+		data, err := validPreferences(in)
+		if err != nil {
+			return nil, "", err
+		}
+		ok, err := s.write.SaveUserPreferencesIf(ctx, userID, data, raw)
+		if err != nil {
+			return nil, "", err
+		}
+		if ok {
+			return s.PreferencesWithETag(ctx, userID)
+		}
+		if ifMatch != "" || attempt >= 4 {
+			return nil, "", ErrPreferencesChanged
+		}
+	}
+}
+
+// preferenceKeys are the JSON keys of Preferences.
+var preferenceKeys = map[string]bool{"country": true, "provider": true, "currency": true, "screen_unit": true,
+	"stale_days": true, "services": true, "notify_watchlist_arrivals": true, "countries": true}
+
+func jsonFieldError(err error) string {
+	var te *json.UnmarshalTypeError
+	if errors.As(err, &te) && te.Field != "" {
+		return te.Field + " has the wrong type"
+	}
+	return "wrong type"
+}
+
+// validPreferences normalizes and validates preferences and returns their
+// stored JSON.
+func validPreferences(in Preferences) (string, error) {
 	upper := func(v *string) *string {
 		if t := trimmedPtr(v); t != nil {
 			u := strings.ToUpper(*t)
@@ -82,23 +227,23 @@ func (s *TrackingService) SetPreferences(ctx context.Context, userID int64, in P
 	p := Preferences{Country: upper(in.Country), Currency: upper(in.Currency), Provider: trimmedPtr(in.Provider),
 		ScreenUnit: trimmedPtr(in.ScreenUnit), StaleDays: in.StaleDays, NotifyWatchlistArrivals: in.NotifyWatchlistArrivals}
 	if len(in.Services) > maxPreferredServices {
-		return nil, &ValidationError{Message: "at most 20 services"}
+		return "", &ValidationError{Message: "at most 20 services"}
 	}
 	for _, id := range in.Services {
 		if id <= 0 {
-			return nil, &ValidationError{Message: "services must be TMDB provider IDs"}
+			return "", &ValidationError{Message: "services must be TMDB provider IDs"}
 		}
 		if !slices.Contains(p.Services, id) {
 			p.Services = append(p.Services, id)
 		}
 	}
 	if len(in.Countries) > maxPreferredCountries {
-		return nil, &ValidationError{Message: "at most 20 countries"}
+		return "", &ValidationError{Message: "at most 20 countries"}
 	}
 	for _, c := range in.Countries {
 		c = strings.ToUpper(strings.TrimSpace(c))
 		if !countryRe.MatchString(c) {
-			return nil, &ValidationError{Message: "countries must be 2-letter ISO 3166-1 codes"}
+			return "", &ValidationError{Message: "countries must be 2-letter ISO 3166-1 codes"}
 		}
 		if !slices.Contains(p.Countries, c) {
 			p.Countries = append(p.Countries, c)
@@ -106,22 +251,19 @@ func (s *TrackingService) SetPreferences(ctx context.Context, userID int64, in P
 	}
 	switch {
 	case p.Country != nil && !countryRe.MatchString(*p.Country):
-		return nil, &ValidationError{Message: "country must be a 2-letter ISO 3166-1 code"}
+		return "", &ValidationError{Message: "country must be a 2-letter ISO 3166-1 code"}
 	case p.Provider != nil && (len(*p.Provider) > 40 || !providerSlugRe.MatchString(*p.Provider)):
-		return nil, &ValidationError{Message: "provider must be a service slug such as netflix"}
+		return "", &ValidationError{Message: "provider must be a service slug such as netflix"}
 	case p.Currency != nil && !currencyRe.MatchString(*p.Currency):
-		return nil, &ValidationError{Message: "currency must be a 3-letter ISO 4217 code, e.g. INR or USD"}
+		return "", &ValidationError{Message: "currency must be a 3-letter ISO 4217 code, e.g. INR or USD"}
 	case p.ScreenUnit != nil && !trackingDimUnits[*p.ScreenUnit]:
-		return nil, &ValidationError{Message: "screen_unit must be m or ft"}
+		return "", &ValidationError{Message: "screen_unit must be m or ft"}
 	case p.StaleDays != nil && (*p.StaleDays < minStaleDays || *p.StaleDays > maxStaleDays):
-		return nil, &ValidationError{Message: "stale_days must be between 7 and 365"}
+		return "", &ValidationError{Message: "stale_days must be between 7 and 365"}
 	}
 	data, err := json.Marshal(p)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	if err := s.write.SaveUserPreferences(ctx, userID, string(data)); err != nil {
-		return nil, err
-	}
-	return s.Preferences(ctx, userID)
+	return string(data), nil
 }
