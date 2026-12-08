@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -14,8 +15,27 @@ import (
 // request log: a phone's position (GET /api/v1/me/venues/nearby).
 var redactedQueryParams = []string{"lat", "lon"}
 
+// causeKey is the context key under which InternalError keeps the error behind
+// a 500, for RequestLogger to log.
+const causeKey = "metareel.errorCause"
+
+// InternalError answers 500 with the generic message (never the error's text)
+// and records err as the cause, so the request's log line says why it failed.
+func InternalError(c *echo.Context, err error) error {
+	return InternalErrorMsg(c, err, "internal server error")
+}
+
+// InternalErrorMsg is InternalError with a different public message.
+func InternalErrorMsg(c *echo.Context, err error, msg string) error {
+	if err != nil {
+		c.Set(causeKey, err)
+	}
+	return c.JSON(http.StatusInternalServerError, map[string]any{"error": msg})
+}
+
 // RequestLogger is echo's default request logger (same fields and messages)
-// with the values of redactedQueryParams replaced in the logged URI.
+// with the values of redactedQueryParams replaced in the logged URI. A request
+// that ended in InternalError is logged at error level with its cause.
 func RequestLogger() echo.MiddlewareFunc {
 	return emw.RequestLoggerWithConfig(emw.RequestLoggerConfig{
 		LogLatency:       true,
@@ -42,11 +62,17 @@ func RequestLogger() echo.MiddlewareFunc {
 				slog.String("remote_ip", v.RemoteIP),
 				slog.String("request_id", v.RequestID),
 			}
-			if v.Error == nil {
+			err := v.Error
+			if err == nil {
+				if cause, ok := c.Get(causeKey).(error); ok {
+					err = cause
+				}
+			}
+			if err == nil {
 				c.Logger().LogAttrs(context.Background(), slog.LevelInfo, "REQUEST", attrs...)
 				return nil
 			}
-			attrs = append(attrs, slog.String("error", v.Error.Error()))
+			attrs = append(attrs, slog.String("error", err.Error()))
 			c.Logger().LogAttrs(context.Background(), slog.LevelError, "REQUEST_ERROR", attrs...)
 			return nil
 		},

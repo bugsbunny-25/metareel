@@ -160,14 +160,93 @@ func (s *TrackedTitleService) Resolve(ctx context.Context, kind, id string) (rep
 		}
 		return repository.TitleSnapshot{}, ErrTrackedTitleUnknown
 	}
-	if err := s.write.SaveTrackedTitle(ctx, repository.TrackedTitle{
-		Kind: kind, ID: id, Title: d.Title, OriginalTitle: d.OriginalTitle,
-		ReleaseDate: d.ReleaseDate, Year: d.Year, PosterPath: d.PosterPath,
-		Runtime: d.Runtime, NumberOfSeasons: d.NumberOfSeasons, NumberOfEpisodes: d.NumberOfEpisodes,
-	}); err != nil {
+	if err := s.write.SaveTrackedTitle(ctx, trackedTitleFromDetails(kind, id, d)); err != nil {
 		return repository.TitleSnapshot{}, err
 	}
 	return s.read.TitleSnapshot(ctx, kind, id)
+}
+
+// trackedTitleFromDetails is the cached row for a title TMDB returned.
+func trackedTitleFromDetails(kind, id string, d client.TMDBTitleDetails) repository.TrackedTitle {
+	return repository.TrackedTitle{
+		Kind: kind, ID: id, Title: d.Title, OriginalTitle: d.OriginalTitle,
+		ReleaseDate: d.ReleaseDate, Year: d.Year, PosterPath: d.PosterPath,
+		Runtime: d.Runtime, NumberOfSeasons: d.NumberOfSeasons, NumberOfEpisodes: d.NumberOfEpisodes,
+		Genres: d.Genres, OriginCountries: d.OriginCountries, OriginalLanguage: d.OriginalLanguage,
+	}
+}
+
+// trackedTitlesMaxRefresh bounds one refresh run; the rest wait for the next.
+const trackedTitlesMaxRefresh = 1000
+
+// TrackedTitlesReport is the summary of a tracked.titles.refresh run.
+type TrackedTitlesReport struct {
+	Titles   int    `json:"titles"` // cached titles that never charted
+	Due      int    `json:"due"`
+	Fetched  int    `json:"fetched"`
+	Missing  int    `json:"missing"` // unknown to TMDB
+	Failed   int    `json:"failed"`
+	Deferred int    `json:"deferred"` // due, left for the next run
+	Skipped  string `json:"skipped,omitempty"`
+}
+
+// RefreshMetadata fetches the TMDB details of cached titles that never
+// charted and have no genres, countries or language yet (cached before
+// those were stored), so personal stats can count them. force refetches
+// every such title. Charted titles are left to the metadata job.
+func (s *TrackedTitleService) RefreshMetadata(ctx context.Context, force bool, runLog func(level, msg string)) (*TrackedTitlesReport, error) {
+	logf := func(level, format string, args ...any) {
+		if runLog != nil {
+			runLog(level, fmt.Sprintf(format, args...))
+		}
+	}
+	rep := &TrackedTitlesReport{}
+	if !s.tmdb.Enabled() {
+		rep.Skipped = "TMDB_API_KEY is not set"
+		logf("warn", "Tracked titles: skipped, TMDB_API_KEY is not set")
+		return rep, nil
+	}
+	refs, err := s.read.TrackedTitlesToRefresh(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rep.Titles = len(refs)
+	due := make([]repository.TrackedTitleRef, 0, len(refs))
+	for _, r := range refs {
+		if force || r.MissingMetadata {
+			due = append(due, r)
+		}
+	}
+	rep.Due = len(due)
+	if len(due) > trackedTitlesMaxRefresh {
+		rep.Deferred = len(due) - trackedTitlesMaxRefresh
+		due = due[:trackedTitlesMaxRefresh] // missing metadata first, then oldest (query order)
+	}
+	logf("info", "Tracked titles: %d not charted, %d due", rep.Titles, rep.Due)
+	for _, r := range due {
+		if err := ctx.Err(); err != nil {
+			return rep, err
+		}
+		d, err := s.tmdb.TitleDetails(ctx, r.Kind, r.ID)
+		if err != nil {
+			rep.Failed++
+			s.log.Warn("tracked title refresh failed", "kind", r.Kind, "id", r.ID, "err", err)
+			logf("warn", "%s %s: TMDB details failed: %v", r.Kind, r.ID, err)
+			continue
+		}
+		if !d.Found {
+			rep.Missing++
+			logf("warn", "%s %s: not found on TMDB", r.Kind, r.ID)
+			continue
+		}
+		if err := s.write.SaveTrackedTitle(ctx, trackedTitleFromDetails(r.Kind, r.ID, d)); err != nil {
+			return rep, err
+		}
+		rep.Fetched++
+	}
+	logf("info", "Tracked titles: fetched %d, %d not on TMDB, %d failed, %d left for the next run",
+		rep.Fetched, rep.Missing, rep.Failed, rep.Deferred)
+	return rep, nil
 }
 
 // stale reports whether the cached snapshot should be fetched again.
@@ -217,11 +296,7 @@ func (s *TrackedTitleService) ResolveEpisodes(ctx context.Context, tmdbID string
 	if !d.Found {
 		return ErrTrackedTitleUnknown
 	}
-	if err := s.write.SaveTrackedTitle(ctx, repository.TrackedTitle{
-		Kind: "tv", ID: tmdbID, Title: d.Title, OriginalTitle: d.OriginalTitle,
-		ReleaseDate: d.ReleaseDate, Year: d.Year, PosterPath: d.PosterPath,
-		Runtime: d.Runtime, NumberOfSeasons: d.NumberOfSeasons, NumberOfEpisodes: d.NumberOfEpisodes,
-	}); err != nil {
+	if err := s.write.SaveTrackedTitle(ctx, trackedTitleFromDetails("tv", tmdbID, d)); err != nil {
 		return err
 	}
 

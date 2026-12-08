@@ -339,7 +339,7 @@ func registerOpenAPI(e *echo.Echo) {
 	e.GET("/openapi/public.yaml", func(c *echo.Context) error {
 		b, err := openapi.SpecPublicYAML()
 		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]any{"error": "failed to load openapi spec"})
+			return handler.InternalErrorMsg(c, err, "failed to load openapi spec")
 		}
 		openapi.WriteYAML(c.Response(), b)
 		return nil
@@ -347,7 +347,7 @@ func registerOpenAPI(e *echo.Echo) {
 	e.GET("/openapi/admin.yaml", func(c *echo.Context) error {
 		b, err := openapi.SpecAdminYAML()
 		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]any{"error": "failed to load openapi spec"})
+			return handler.InternalErrorMsg(c, err, "failed to load openapi spec")
 		}
 		openapi.WriteYAML(c.Response(), b)
 		return nil
@@ -356,11 +356,11 @@ func registerOpenAPI(e *echo.Echo) {
 	e.GET("/docs", func(c *echo.Context) error {
 		raw, err := openapi.SwaggerUIHTMLPublic()
 		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]any{"error": "failed to load swagger ui"})
+			return handler.InternalErrorMsg(c, err, "failed to load swagger ui")
 		}
 		html, err := openapi.InjectSpecURL(raw, "/openapi/public.yaml")
 		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]any{"error": "failed to render swagger ui"})
+			return handler.InternalErrorMsg(c, err, "failed to render swagger ui")
 		}
 		openapi.WriteHTML(c.Response(), html)
 		return nil
@@ -368,11 +368,11 @@ func registerOpenAPI(e *echo.Echo) {
 	e.GET("/docs/admin", func(c *echo.Context) error {
 		raw, err := openapi.SwaggerUIHTMLAdmin()
 		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]any{"error": "failed to load swagger ui"})
+			return handler.InternalErrorMsg(c, err, "failed to load swagger ui")
 		}
 		html, err := openapi.InjectSpecURL(raw, "/openapi/admin.yaml")
 		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]any{"error": "failed to render swagger ui"})
+			return handler.InternalErrorMsg(c, err, "failed to render swagger ui")
 		}
 		openapi.WriteHTML(c.Response(), html)
 		return nil

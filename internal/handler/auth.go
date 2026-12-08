@@ -56,8 +56,7 @@ func (h *Handler) Authenticate(next echo.HandlerFunc) echo.HandlerFunc {
 			c.Response().Header().Add("WWW-Authenticate", `Bearer realm="metareel"`)
 			return c.JSON(http.StatusUnauthorized, map[string]any{"error": err.Error()})
 		default:
-			h.logger().Error("authenticate request", "err", err)
-			return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+			return InternalError(c, err)
 		}
 	}
 }
@@ -78,8 +77,7 @@ func (h *Handler) AdminAuth(next echo.HandlerFunc) echo.HandlerFunc {
 				signedIn = true
 			case errors.Is(err, service.ErrSessionInvalid):
 			default:
-				h.logger().Error("authenticate admin request", "err", err)
-				return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+				return InternalError(c, err)
 			}
 		}
 		if !h.AdminLoginRequired {
@@ -109,8 +107,7 @@ func (h *Handler) AuthSession(c *echo.Context) error {
 		case err == nil:
 			out["user"] = service.SessionUser{ID: p.ID, Username: p.Name, Role: p.Role}
 		case !errors.Is(err, service.ErrSessionInvalid):
-			h.logger().Error("auth session", "err", err)
-			return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+			return InternalError(c, err)
 		}
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
@@ -201,8 +198,7 @@ func (h *Handler) Login(c *echo.Context) error {
 		c.Response().Header().Set("Retry-After", "60")
 		return c.JSON(http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 	default:
-		h.logger().Error("login", "err", err)
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 	admin := adminClient(c) || req.Client == "admin"
 	c.SetCookie(sessionCookie(r, cookieName(admin), out.Token, out.ExpiresAt))
@@ -235,8 +231,7 @@ func (h *Handler) Probe(c *echo.Context) error {
 		c.Response().Header().Set("Retry-After", "1")
 		return c.JSON(http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 	default:
-		h.logger().Error("probe", "err", err)
-		return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+		return InternalError(c, err)
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.JSON(http.StatusOK, out)
@@ -250,8 +245,7 @@ func (h *Handler) Logout(c *echo.Context) error {
 	admin := adminClient(c)
 	if token := sessionToken(r, admin); token != "" {
 		if err := h.Sessions.Logout(r.Context(), token); err != nil {
-			h.logger().Error("logout", "err", err)
-			return c.JSON(http.StatusInternalServerError, map[string]any{"error": "internal server error"})
+			return InternalError(c, err)
 		}
 	}
 	c.SetCookie(sessionCookie(r, cookieName(admin), "", time.Unix(0, 0)))

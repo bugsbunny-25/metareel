@@ -82,3 +82,35 @@ test('a picture upload goes as its bytes, not as text', async () => {
   expect(new Headers(init?.headers).get('Content-Type')).toBe('image/jpeg');
   expect(Array.from(new Uint8Array(init?.body as ArrayBuffer))).toEqual(Array.from(jpeg));
 });
+
+test("the caller's abort signal reaches fetch and cancels the request", async () => {
+  const ep = new Endpoint(async () => true);
+  ep.configure(PUB, null);
+  const fetch = jest.fn(
+    (_u: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+      }),
+  );
+  const apiFetch = makeApiFetch({ endpoint: ep, token: () => 't', onUnauthorized: jest.fn(), fetch });
+  const ctrl = new AbortController();
+  const pending = apiFetch(request('/api/v1/me/up-next', { signal: ctrl.signal }));
+  ctrl.abort();
+  await expect(pending).rejects.toThrow('Aborted');
+  expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+});
+
+test('a cancelled request on the home URL keeps the home URL and is not retried', async () => {
+  const ep = new Endpoint(async () => true);
+  ep.configure(PUB, HOME);
+  await ep.refresh();
+  const ctrl = new AbortController();
+  const fetch = jest.fn(async () => {
+    ctrl.abort();
+    throw new DOMException('Aborted', 'AbortError');
+  });
+  const apiFetch = makeApiFetch({ endpoint: ep, token: () => 't', onUnauthorized: jest.fn(), fetch });
+  await expect(apiFetch(request('/api/v1/me/up-next', { signal: ctrl.signal }))).rejects.toThrow('Aborted');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(ep.getState().route).toBe('home');
+});
