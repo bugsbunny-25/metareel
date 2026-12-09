@@ -138,12 +138,19 @@ func TestRefreshTrackedTitleMetadataFailures(t *testing.T) {
 	// Not on TMDB (no details): stamped, display data kept, not due again.
 	src.err = nil
 	delete(src.details, "movie/1000")
+	if _, err := db.Exec(`UPDATE tracked_titles SET fetched_at = '2020-01-01 00:00:00' WHERE tmdb_id = '1000'`); err != nil {
+		t.Fatal(err)
+	}
 	if rep, err := titles.RefreshMetadata(ctx, false, nil); err != nil || rep.Missing != 1 {
 		t.Fatalf("missing = %+v, %v", rep, err)
 	}
-	var title string
-	if err := db.QueryRow(`SELECT title FROM tracked_titles WHERE tmdb_id = '1000'`).Scan(&title); err != nil || title != "Kept" {
+	var title, fetchedAt string
+	if err := db.QueryRow(`SELECT title, fetched_at FROM tracked_titles WHERE tmdb_id = '1000'`).Scan(&title, &fetchedAt); err != nil || title != "Kept" {
 		t.Fatalf("title after 404 = %q, %v; want kept", title, err)
+	}
+	// fetched_at is stamped too, so the title stops sorting as the oldest.
+	if fetchedAt <= "2020-01-01 00:00:00" {
+		t.Fatalf("fetched_at after 404 = %q, want stamped now", fetchedAt)
 	}
 	if rep, err := titles.RefreshMetadata(ctx, false, nil); err != nil || rep.Due != 0 {
 		t.Fatalf("after 404 = %+v, %v; want nothing due", rep, err)
