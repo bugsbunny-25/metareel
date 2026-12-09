@@ -265,5 +265,7 @@ file in the working directory is auto-loaded in development.
 
 * Final image: `scratch` + static Go binary + `db/migrations` + CA certs +
   tzdata ≈ **15–20 MB**.
-* `docker-compose.yml` caps the server at **128 MB** and Redis at **160 MB**
-  with an LRU eviction policy; tune via the `deploy.resources.limits` blocks.
+* `docker-compose.yml` caps the server at **512 MB** and Redis at **160 MB**
+  (`maxmemory 128mb`, policy `noeviction`: Redis holds Asynq queues, not a
+  cache, so evicting keys would drop jobs); tune via the `deploy.resources.limits`
+  blocks. Settings come from `.env` (`env_file`); Redis is not published to the host.

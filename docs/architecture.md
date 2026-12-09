@@ -1906,7 +1906,7 @@ metareel/
 ├── .air.run.toml                 # Air run profile (hot reload only)
 ├── .air.debug.toml               # Air debug profile (hot reload + Delve)
 ├── Dockerfile                    # Multi-stage; final stage: scratch + static binary
-├── docker-compose.yml            # server + redis (128 MB / 160 MB memory caps)
+├── docker-compose.yml            # server + redis (512 MB / 160 MB memory caps)
 ├── Makefile                      # All developer workflows
 └── sqlc.yaml                     # sqlc codegen config
 ```
