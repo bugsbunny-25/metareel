@@ -33,6 +33,17 @@ import (
 // SIGTERM triggers a graceful shutdown.
 func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	// --- Database ---------------------------------------------------------
+	// A shared lock on <db>.lock for as long as the server runs: `metareel
+	// restore` takes it exclusively, so it refuses to swap the database under
+	// a running server, and a server can't start in the middle of a restore.
+	unlock, err := repository.LockDatabase(cfg.Database.URL, false)
+	if errors.Is(err, repository.ErrDatabaseInUse) {
+		return fmt.Errorf("a restore is in progress on %s; start the server when it has finished", repository.DatabasePath(cfg.Database.URL))
+	}
+	if err != nil {
+		return fmt.Errorf("lock db: %w", err)
+	}
+	defer unlock()
 	db, err := repository.Open(cfg.Database.URL)
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)

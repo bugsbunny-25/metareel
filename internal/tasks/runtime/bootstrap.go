@@ -37,6 +37,12 @@ type Bootstrap struct {
 	Alerts   *service.AlertService
 }
 
+// NewBackupService builds the backup service from the configuration (the job
+// and the admin API share its settings).
+func NewBackupService(log *slog.Logger, cfg *config.Config) *service.BackupService {
+	return service.NewBackupService(log, cfg.Database.URL, cfg.Discs.MediaDir, cfg.Backup.Dir, cfg.Backup.Keep)
+}
+
 // Deps are built by the server and shared with the task handlers.
 type Deps struct {
 	Asynq   *asynq.Client // enqueues follow-up tasks
@@ -117,7 +123,8 @@ func Build(log *slog.Logger, cfg *config.Config, db *sql.DB, deps Deps) *Bootstr
 		Handle(tasks.TypeVenuesImport, taskhandlers.VenuesImportJob(service.NewVenueImporter(log, client.NewOverpass(cfg.Imports.OverpassURL),
 			repository.NewTrackingRepository(db), timezoneFinder(log), cfg.Imports.VenueCountries).WithHistoric(client.NewWikidataAPI(cfg.HTTP.Timeout)))).
 		Handle(tasks.TypeNotificationsDispatch, taskhandlers.NotificationsDispatchJob(NewPushService(log, db, cfg))).
-		Handle(tasks.TypeMaintenance, taskhandlers.MaintenanceJob(maintenance))
+		Handle(tasks.TypeMaintenance, taskhandlers.MaintenanceJob(maintenance)).
+		Handle(tasks.TypeBackup, taskhandlers.BackupJob(NewBackupService(log, cfg)))
 	if deps.Ratings != nil {
 		jobs.Handle(tasks.TypeRatingsPrewarm, taskhandlers.RatingsPrewarmJob(deps.Ratings, flixRepo))
 	}
