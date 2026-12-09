@@ -1,7 +1,7 @@
 import { Image, type ImageProps } from 'expo-image';
 import { StyleSheet, View } from 'react-native';
 
-import { currentSession, endpoint } from '@/auth/session';
+import { AuthenticatedImage } from '@/components/AuthenticatedImage';
 import { Text } from '@/components/Text';
 import { tmdbImage } from '@/lib/format';
 import { fonts, useTheme } from '@/theme';
@@ -10,20 +10,7 @@ import { caseOf, coverOf, type DiscRelease, imageOf, isBoxSet } from './vocab';
 
 /** A disc picture: served by metareel, so the session token goes with it. Cached for good (the URL is its hash). */
 export function DiscImage({ url, ...rest }: Omit<ImageProps, 'source'> & { url: string }) {
-  const base = endpoint.base();
-  const token = currentSession()?.token;
-  return (
-    <Image
-      source={{
-        uri: `${base}${url}`,
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      }}
-      cachePolicy="disk"
-      transition={120}
-      accessible={false}
-      {...rest}
-    />
-  );
+  return <AuthenticatedImage url={url} transition={120} accessible={false} {...rest} />;
 }
 
 /**

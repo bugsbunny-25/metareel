@@ -1,0 +1,92 @@
+import { act, render, screen } from '@testing-library/react-native';
+import { Text } from 'react-native';
+
+import { AuthenticatedImage } from '@/components/AuthenticatedImage';
+import { FormatLogo } from '@/components/FormatLogo';
+import { Endpoint } from '@/net/endpoint';
+
+type Shown = { uri?: string; cacheKey?: string; headers?: Record<string, string> };
+const mockImages: { source: Shown; onError?: () => void }[] = [];
+jest.mock('expo-image', () => ({
+  Image: (props: { source: Shown; onError?: () => void }) => {
+    mockImages.push(props);
+    return null;
+  },
+}));
+
+let mockVerify: (home: string) => Promise<boolean> = () => Promise.resolve(true);
+const mockEndpoint = new Endpoint((home) => mockVerify(home));
+jest.mock('@/auth/session', () => ({
+  // A getter: the mock is hoisted above mockEndpoint's initialisation.
+  get endpoint() {
+    return mockEndpoint;
+  },
+  useSession: () => ({ status: 'signedIn', session: { token: 'mrs_test' } }),
+}));
+
+const last = () => mockImages[mockImages.length - 1];
+const fallback = <Text>no picture</Text>;
+
+beforeEach(() => {
+  mockImages.length = 0;
+  mockVerify = () => Promise.resolve(true);
+  mockEndpoint.configure(null, null);
+});
+
+describe('AuthenticatedImage', () => {
+  it('renders the fallback, not a "null/…" URL, when signed out', async () => {
+    await render(<AuthenticatedImage url="/api/v1/me/discs/images/abc.jpg" fallback={fallback} />);
+    expect(screen.getByText('no picture')).toBeOnTheScreen();
+    expect(mockImages).toHaveLength(0);
+  });
+
+  it('sends the token and caches by the server path', async () => {
+    mockEndpoint.configure('https://reel.example', null);
+    await render(<AuthenticatedImage url="/api/v1/me/discs/images/abc.jpg" fallback={fallback} />);
+    expect(last().source).toEqual({
+      uri: 'https://reel.example/api/v1/me/discs/images/abc.jpg',
+      cacheKey: '/api/v1/me/discs/images/abc.jpg',
+      headers: { Authorization: 'Bearer mrs_test' },
+    });
+  });
+
+  it('follows the endpoint to the home URL, keeping the cache key', async () => {
+    mockEndpoint.configure('https://reel.example', 'http://192.168.1.5:8080');
+    await render(<AuthenticatedImage url="/x.jpg" />);
+    await act(() => mockEndpoint.refresh());
+    expect(last().source.uri).toBe('http://192.168.1.5:8080/x.jpg');
+    expect(last().source.cacheKey).toBe('/x.jpg');
+  });
+
+  it('hides a failed image until the endpoint changes, then tries again', async () => {
+    mockEndpoint.configure('https://reel.example', 'http://192.168.1.5:8080');
+    await render(<AuthenticatedImage url="/x.jpg" fallback={fallback} />);
+    await act(() => mockEndpoint.refresh());
+    expect(last().source.uri).toBe('http://192.168.1.5:8080/x.jpg');
+
+    await act(async () => last().onError!());
+    expect(screen.getByText('no picture')).toBeOnTheScreen();
+
+    // The home URL stops answering: the next probe moves to the public URL.
+    mockVerify = () => Promise.resolve(false);
+    await act(() => mockEndpoint.refresh());
+    expect(screen.queryByText('no picture')).not.toBeOnTheScreen();
+    expect(last().source.uri).toBe('https://reel.example/x.jpg');
+  });
+});
+
+describe('FormatLogo', () => {
+  it('draws nothing when signed out', async () => {
+    await render(<FormatLogo url="/api/v1/formats/imax/logo" />);
+    expect(mockImages).toHaveLength(0);
+  });
+
+  it('draws nothing after its image fails', async () => {
+    mockEndpoint.configure('https://reel.example', null);
+    await render(<FormatLogo url="/api/v1/formats/imax/logo" />);
+    expect(last().source.uri).toBe('https://reel.example/api/v1/formats/imax/logo');
+    const count = mockImages.length;
+    await act(async () => last().onError!());
+    expect(mockImages).toHaveLength(count);
+  });
+});
