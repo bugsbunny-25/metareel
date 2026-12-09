@@ -43,7 +43,7 @@ type APIKeyService struct {
 	repo *repository.APIKeyRepository
 	now  func() time.Time
 
-	reloadMu   sync.Mutex // serializes reloadKeys
+	reloadMu   sync.Mutex // serializes reloadKeys and reloadSettings
 	mu         sync.RWMutex
 	keysByHash map[string]apiKeyEntry // stored digest -> key
 	// legacyKeys counts keys still stored with a legacy PBKDF2 digest;
@@ -131,6 +131,9 @@ func (s *APIKeyService) reloadKeys(ctx context.Context) error {
 }
 
 func (s *APIKeyService) reloadSettings(ctx context.Context) error {
+	// One reload at a time, so an older read can't overwrite a newer one.
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
 	raw, err := s.repo.ListAppSettings(ctx)
 	if err != nil {
 		return err

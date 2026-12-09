@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"slices"
 	"sync"
 	"time"
@@ -11,11 +12,12 @@ import (
 // limiterStore holds rate limiters by key (a client IP, username, API key)
 // and expires them one by one. An entry left unused until its bucket has
 // refilled completely is indistinguishable from a new one, so it is dropped
-// on the next sweep without loosening any limit. maxEntries caps memory
-// under a flood of distinct keys: past it, entries whose bucket is full are
-// evicted first (least recently used first), since dropping them loosens
-// nothing. Only when every entry is still refilling are the least recently
-// used ones dropped anyway: refusing new keys instead would let one flood of
+// on the next sweep without loosening any limit; so is one whose bucket is
+// full again, however recently it was used. maxEntries caps memory under a
+// flood of distinct keys: past it, entries are evicted fullest bucket first
+// (least recently used first among equals), so a flood of keys that each
+// spent a token or two goes before a caller that spent its whole allowance.
+// New keys are never refused: refusing them instead would let one flood of
 // distinct addresses (an IPv6 /64 is enough) lock every new caller out.
 type limiterStore struct {
 	mu         sync.Mutex
@@ -49,21 +51,41 @@ func (s *limiterStore) getLimit(key string, limit rate.Limit, burst int) *rate.L
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
+	swept := false
 	if !now.Before(s.nextSweep) {
 		s.sweepLocked(now)
+		swept = true
 	}
 	if e, ok := s.entries[key]; ok {
 		e.lastUsed = now
+		// The limits changed (settings reloaded while this caller held the
+		// old ones): apply them, keeping what the bucket has spent.
+		if e.lim.Limit() != limit || e.lim.Burst() != burst {
+			e.lim.SetLimitAt(now, limit)
+			e.lim.SetBurstAt(now, burst)
+			e.idleTTL = refillTime(limit, burst)
+		}
 		return e.lim
 	}
-	s.makeRoomLocked(now)
-	ttl := time.Hour
-	if limit > 0 && limit != rate.Inf {
-		ttl = time.Duration(float64(burst) / float64(limit) * float64(time.Second))
+	if len(s.entries) >= s.maxEntries {
+		if !swept {
+			s.sweepLocked(now)
+		}
+		if len(s.entries) >= s.maxEntries {
+			s.evictLocked(now)
+		}
 	}
 	lim := rate.NewLimiter(limit, burst)
-	s.entries[key] = &limiterEntry{lim: lim, lastUsed: now, idleTTL: ttl}
+	s.entries[key] = &limiterEntry{lim: lim, lastUsed: now, idleTTL: refillTime(limit, burst)}
 	return lim
+}
+
+// refillTime is how long an empty bucket takes to fill completely.
+func refillTime(limit rate.Limit, burst int) time.Duration {
+	if limit > 0 && limit != rate.Inf {
+		return time.Duration(float64(burst) / float64(limit) * float64(time.Second))
+	}
+	return time.Hour
 }
 
 // lookup returns key's limiter without creating one; a missing entry means
@@ -78,49 +100,44 @@ func (s *limiterStore) lookup(key string) (lim *rate.Limiter, found bool) {
 	return nil, false
 }
 
-// makeRoomLocked makes room for one more entry if the store is full, by
-// sweeping and then evicting.
-func (s *limiterStore) makeRoomLocked(now time.Time) {
-	if len(s.entries) < s.maxEntries {
-		return
-	}
-	s.sweepLocked(now)
-	if len(s.entries) >= s.maxEntries {
-		s.evictLocked(now)
-	}
-}
-
-// sweepLocked drops entries idle for at least their refill time.
+// sweepLocked drops entries idle for at least their refill time and those
+// whose bucket is full again: either is the same as a new entry.
 func (s *limiterStore) sweepLocked(now time.Time) {
 	for k, e := range s.entries {
-		if now.Sub(e.lastUsed) >= e.idleTTL {
+		if now.Sub(e.lastUsed) >= e.idleTTL || fillRatio(e.lim, now) >= 1 {
 			delete(s.entries, k)
 		}
 	}
 	s.nextSweep = now.Add(limiterSweepEvery)
 }
 
-// evictLocked drops a tenth of the entries (at least one). Entries whose
-// bucket is full go first, least recently used first: they are
-// indistinguishable from new entries, so no key gains an allowance. Only if
-// there are too few of those are spent ones dropped, least recently used
-// first. A flood of new keys costs one scan per many inserts.
+// fillRatio is the share of the burst a bucket holds at now (1 = full).
+func fillRatio(lim *rate.Limiter, now time.Time) float64 {
+	if lim.Burst() <= 0 {
+		return 1
+	}
+	return lim.TokensAt(now) / float64(lim.Burst())
+}
+
+// evictLocked drops a tenth of the entries (at least one), fullest bucket
+// first and least recently used first among equals. A full bucket is the
+// same as a new entry, so dropping it gives no key an allowance; next go
+// barely used ones (a flood of new keys that each made one request), and
+// spent ones (a caller locked out) go last. A flood of new keys costs one
+// scan per many inserts.
 func (s *limiterStore) evictLocked(now time.Time) {
 	type kv struct {
 		key  string
-		full bool
+		fill float64
 		used time.Time
 	}
 	all := make([]kv, 0, len(s.entries))
 	for k, e := range s.entries {
-		all = append(all, kv{k, e.lim.TokensAt(now) >= float64(e.lim.Burst()), e.lastUsed})
+		all = append(all, kv{k, fillRatio(e.lim, now), e.lastUsed})
 	}
 	slices.SortFunc(all, func(a, b kv) int {
-		if a.full != b.full {
-			if a.full {
-				return -1
-			}
-			return 1
+		if c := cmp.Compare(b.fill, a.fill); c != 0 {
+			return c
 		}
 		return a.used.Compare(b.used)
 	})
