@@ -27,6 +27,9 @@ export async function signIn(username, password) {
 export async function signOut() {
   try {
     await api.logout()
+  } catch (err) {
+    // Offline or the server is down: still sign out here; the cookie expires on its own.
+    console.warn('logout request failed', err)
   } finally {
     endSession()
     // The page may be the last user's own (a watch, a disc); the next one starts at Home.

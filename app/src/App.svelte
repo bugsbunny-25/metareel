@@ -7,6 +7,7 @@
   import { loadReference } from './lib/scope.svelte.js'
   import { library } from './lib/library.svelte.js'
   import { loadPrefs } from './lib/prefs.svelte.js'
+  import { userGeneration } from './lib/user-state.js'
   import { theme, toggleTheme } from './lib/theme.svelte.js'
   import { toasts } from './lib/toast.svelte.js'
   import LogWatch from './components/LogWatch.svelte'
@@ -58,7 +59,10 @@
       bootError = ''
       prefetchPages()
       // Preferences after the reference lists, so a saved country/service pair is checked against them.
-      Promise.all([loadReference().then(loadPrefs), library.load()]).catch((err) => (bootError = err.message))
+      const gen = userGeneration()
+      Promise.all([loadReference().then(loadPrefs), library.load()]).catch((err) => {
+        if (gen === userGeneration()) bootError = err.message
+      })
     })
   })
 

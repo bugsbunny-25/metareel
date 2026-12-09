@@ -4,7 +4,7 @@
 import { SvelteMap } from 'svelte/reactivity'
 import { api } from './api.js'
 import { scope, providerName, countryName } from './scope.svelte.js'
-import { onUserReset } from './user-state.js'
+import { onUserReset, userGeneration } from './user-state.js'
 
 const TTL = 30 * 60 * 1000
 const byCountry = new SvelteMap() // country -> Map("kind:id" -> best entry)
@@ -19,7 +19,9 @@ onUserReset(() => {
 function load(country) {
   const cur = loading.get(country)
   if (cur && Date.now() - cur.at < TTL) return
+  const gen = userGeneration()
   const promise = api.top10Country(country).then((r) => {
+    if (gen !== userGeneration()) return // reset meanwhile: don't refill the next user's cache
     const best = new Map()
     for (const [category, list] of [['movies', r.movies ?? []], ['tv_shows', r.tv_shows ?? []]]) {
       for (const e of list) {
@@ -30,7 +32,9 @@ function load(country) {
       }
     }
     byCountry.set(country, best)
-  }).catch(() => loading.delete(country)) // try again next time a poster asks
+  }).catch(() => {
+    if (gen === userGeneration()) loading.delete(country) // try again next time a poster asks
+  })
   loading.set(country, { at: Date.now(), promise })
 }
 
