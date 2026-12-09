@@ -32,7 +32,7 @@ const ROOT_TITLES: Record<string, string> = {
 };
 
 // Roots with tabs pinned under a standard (opaque) bar: TV and Movies' To
-// watch / Upcoming, You's You / Diary / Library.
+// watch / Upcoming, You's You / Diary / Collection.
 const PINNED = new Set(['tv', 'movies', 'you']);
 
 export default function TabStack() {

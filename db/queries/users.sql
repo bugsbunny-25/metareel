@@ -108,3 +108,25 @@ RETURNING token_hash;
 DELETE FROM sessions
 WHERE user_id = (SELECT u.id FROM users u WHERE u.username = sqlc.arg(username))
   AND sessions.id <> sqlc.arg(keep_id);
+
+-- ListActiveSessionsForUser is ListActiveSessions for one user.
+-- name: ListActiveSessionsForUser :many
+SELECT s.id, s.user_id, u.username, s.created_at, s.last_seen_at, s.expires_at, s.user_agent, s.ip,
+       s.device_name, s.remember_device
+FROM sessions s
+JOIN users u ON u.id = s.user_id
+WHERE s.user_id = sqlc.arg(user_id)
+  AND s.expires_at > datetime('now')
+  AND s.last_seen_at > datetime('now', CASE WHEN s.remember_device THEN CAST(sqlc.arg(device_idle) AS TEXT)
+                                            ELSE CAST(sqlc.arg(idle) AS TEXT) END)
+ORDER BY s.last_seen_at DESC, s.id DESC;
+
+-- DeleteUserSessionByID ends one session only if it belongs to user_id.
+-- name: DeleteUserSessionByID :one
+DELETE FROM sessions WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id)
+RETURNING token_hash;
+
+-- HasLegacySessions reports whether any session still has a token digest
+-- from before the sha256: format (PBKDF2, no prefix).
+-- name: HasLegacySessions :one
+SELECT EXISTS (SELECT 1 FROM sessions WHERE token_hash NOT LIKE 'sha256:%');

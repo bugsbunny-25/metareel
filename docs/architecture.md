@@ -447,7 +447,9 @@ CORS headers are only sent for the public API (the `Skipper` in
 `router.Register`); the admin group runs `handler.SameOriginWrites`, which
 refuses non-GET requests a browser marks as cross-site (`Sec-Fetch-Site`
 other than same-origin / none, or an `Origin` whose host is not the request's
-`Host` / `X-Forwarded-Host`), so pages on other sites can't drive the
+`Host` / `X-Forwarded-Host`, the latter only from `SERVER_TRUSTED_PROXIES`:
+`handler.TrustForwarded`, an `e.Pre` middleware, deletes forwarded host /
+scheme headers from every other peer), so pages on other sites can't drive the
 admin API (open, or signed in with a SameSite=Strict cookie); clients without
 those headers (curl) pass.
 
@@ -966,8 +968,20 @@ The public API accepts an API key or a user's session; `handler.Authenticate`
   cookie, and `AdminAuth` reads only that cookie (or a Bearer session). The
   public and `/me` routes read only `metareel_session`. So the app at `/` and
   the console at `/admin`, same origin, never show each other's sign-in.
+- Token digests (`service/token_hash.go`): API keys and session tokens are
+  256-bit random values, so they are stored as `sha256:` + hex
+  HMAC-SHA256(per-purpose label, token) (`tokenDigest`); a slow KDF adds
+  nothing against brute force there. Passwords keep argon2id. Rows from
+  before this format hold an unprefixed PBKDF2-SHA256 digest
+  (`legacyTokenDigest`, 4096 rounds): API keys found that way are rewritten
+  in the new format on first use (`RehashAPIKey`, in the background); legacy
+  sessions are matched by a fallback query but not rewritten, because a
+  session's probe key derives from its stored digest and the app keeps the
+  one it got at sign-in. The fallback runs only while `HasLegacySessions` says
+  some remain (rechecked after each prune), so it ends by itself within
+  `AUTH_DEVICE_SESSION_TTL`.
 - API keys are looked up in `APIKeyService`'s in-memory digest map (no DB).
-  Sessions are looked up by PBKDF2 digest (`hashToken`, its own salt) in
+  Sessions are looked up by digest in
   `SessionService`, which caches active sessions for 30 s; revocations made
   in the process (logout, password change, disable, role change) drop the
   cache entries at once, ones made by the CLI are seen within 30 s.
@@ -998,7 +1012,26 @@ The public API accepts an API key or a user's session; `handler.Authenticate`
 - Client IP (`c.RealIP()`, used by every rate limit and stored on sessions):
   the connecting address unless `SERVER_TRUSTED_PROXIES` is set, in which case
   `echo.ExtractIPFromXFFHeader` walks `X-Forwarded-For` through only those
-  ranges (loopback and private ranges are not trusted implicitly).
+  ranges (loopback and private ranges are not trusted implicitly). The same
+  list gates `X-Forwarded-Host` / `-Proto` / `Forwarded` (`TrustForwarded`).
+- Rate limiters (public API per key / user / IP, sign-in per IP and per
+  username, probe per IP) live in a `limiterStore`: an entry unused for the
+  time its bucket takes to refill is dropped by a sweep (at most once a
+  minute), which can't loosen a limit. Past 10 000 entries a tenth is
+  evicted: entries whose bucket is full again go first (least recently used
+  first), and spent ones only when there are too few full ones. New keys are
+  never refused, because a flood of distinct addresses (one IPv6 /64) would
+  then lock every new caller out of sign-in or the public API. Username entries are created only by failed logins
+  (`loginFailed`), and `allowLogin` stops at the per-IP limit first, so
+  refused attempts can't crowd them out. Previously the whole map was wiped
+  at 10 000, which let a flood of usernames reset a username's lockout.
+- The session cache can't outlive a revocation: every invalidation bumps a
+  generation counter, `Lookup` caches a row only if none happened while it
+  read it, and revocations forget the cache both before and after the
+  delete.
+- `/me/sessions/:id` (`RevokeForUser`) and the account's session list
+  (`ListForUser`) query with `WHERE user_id = ?`, so the delete itself can't
+  touch another user's session.
 - Users are created by `AUTH_ADMIN_*` on first start (`server.bootstrapAdmin`,
   only while `users` is empty) and managed with `metareel user …`
   (`cmd/server/user.go`) or the console's Users & sessions page.
@@ -1557,7 +1590,7 @@ Added since the diagram below:
 | `tmdb_popularity_history` | TMDB popularity per title per day from the daily exports |
 | `tmdb_release_dates` | Movies' TMDB release dates: earliest date (and note) per country and type 1-6 (premiere, theatrical limited, theatrical, digital, physical, TV), replaced on every details refresh; migration 24 seeded type 4 from `tmdb_titles.digital_release_dates`, which is still written |
 | `tmdb_people`, `tmdb_credits`, `tmdb_titles.credits_fetched_at` | TMDB people (name, profile, known-for department) and their cast / crew credits per title (job, character, billing order, TV episodes), migration 25; read by title credits, people and people analytics |
-| `users`, `sessions` | Accounts that can sign in (argon2id hashes) and their sessions (PBKDF2 token digests) |
+| `users`, `sessions` | Accounts that can sign in (argon2id hashes) and their sessions (SHA-256 token digests; older rows PBKDF2) |
 | `tracked_titles` | On-demand TMDB snapshot (title, year, poster, runtime, season / episode counts; genres, origin countries and original language since migration 45, for stats; `credits_fetched_at` since migration 46) of titles a user tracks. Display only, refreshed after `trackedTitleTTL`. Deliberately NOT `tmdb_titles`: a user can track anything on TMDB, and those rows must never be picked up by the mapping, metadata, credits or ratings jobs. Reads prefer the richer `tmdb_titles` row when the title has charted |
 | `user_titles` | One user's state per title: `status` (watchlist / watching / completed / dropped / on_hold / not_interested, validated in Go), `favorite`, `watchlist_position` / `watchlist_note`, and the roll-up of their watches (`watch_count`, `first_watched_at`, `last_watched_at`, `rating` = the most recent rated watch), recomputed by `RollupUserTitle` on every write |
 | `watch_entries` | One row per watch, so a rewatch is another row with its own rating and tags (`watch_number`, `is_rewatch`). `watch_number` is the watch's place in time among the title's watches (per episode for a show), ordered by `ended_at` then `id`; every write renumbers the title in the same transaction (`rollup` → `RenumberWatches`), and migration 000030 repaired rows numbered by log order. Instants are UTC text in `CURRENT_TIMESTAMP` format; `watched_on` is the frozen local day. `UNIQUE(user_id, client_key)` makes logging idempotent. Episode watches (`subject_kind = episode`) fill the season / episode columns |
@@ -1577,7 +1610,7 @@ Added since the diagram below:
 | `tmdb_titles.distributors` | A film's distributors on Wikidata (P750, English labels, JSON), `distributors_fetched_at` (migration 18); one of the origin signals |
 | `watch_provider_events` | Offers that appeared / disappeared between two TMDB refreshes of a title (`added` / `removed`, `previous_check_at` → `observed_at`), computed in `MetadataRepository.SaveDetails` by diffing the stored providers; a title's first refresh is the baseline (no events) |
 | `users` | Accounts that can sign in (migration 26): username (unique, case-insensitive), argon2id `password_hash` (PHC string), `role` admin / reader (validated in Go), `disabled`, `last_login_at` |
-| `sessions` | Sign-in sessions: PBKDF2 `token_hash` (the token is only given to the client), `expires_at` (absolute), `last_seen_at` (idle timeout; touched at most once a minute), user agent, IP; deleted with their user |
+| `sessions` | Sign-in sessions: `token_hash` (`sha256:…`, or an unprefixed PBKDF2 digest for sessions from before that) (the token is only given to the client), `expires_at` (absolute), `last_seen_at` (idle timeout; touched at most once a minute), user agent, IP; deleted with their user |
 | `data_imports` | Last imported ETag / Last-Modified per file |
 | `task_schedules` (new columns) | `backfill_days`, `recheck_hours`; `task_type` validated in Go |
 | `task_runs` (new columns) | nullable `schedule_id`, `targets_*` counts, `summary` JSON; status adds `partial` |
@@ -1744,7 +1777,7 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `SERVER_READ_TIMEOUT` | `15s` | Time to read a request, body included. Import uploads (15 min), disc picture uploads (10 min) and rankings exports (10 min) get longer, per route (`handler.ExtendDeadlines`) |
 | `SERVER_WRITE_TIMEOUT` | `15s` | Time to write a response; extended on the same routes as the read timeout |
 | `SERVER_SHUTDOWN_TIMEOUT` | `10s` | Graceful shutdown window |
-| `SERVER_TRUSTED_PROXIES` | (empty) | Reverse proxies (IPs/CIDRs, comma separated) whose `X-Forwarded-For` names the client; empty ignores forwarded headers |
+| `SERVER_TRUSTED_PROXIES` | (empty) | Reverse proxies (IPs/CIDRs, comma separated) whose `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` are believed; from other peers (and when empty) forwarded headers are ignored |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 | `LOG_FILE_PATH` | *(empty)* | Also append the JSON log to this file (its directory is created); empty logs to stdout only. In the container use a path under `/app/data`, e.g. `/app/data/metareel.log` |
 | `DATABASE_URL` | `file:./data/metareel.db?...` | SQLite DSN (WAL + busy timeout + FK enforcement). Whatever it says, `repository.Open` turns foreign keys on, raises `busy_timeout` to at least 5000 ms and (writer only, unless the DSN sets `_txlock`) begins write transactions `IMMEDIATE` |
@@ -1906,7 +1939,7 @@ metareel/
 ├── .air.run.toml                 # Air run profile (hot reload only)
 ├── .air.debug.toml               # Air debug profile (hot reload + Delve)
 ├── Dockerfile                    # Multi-stage; final stage: scratch + static binary
-├── docker-compose.yml            # server + redis (128 MB / 160 MB memory caps)
+├── docker-compose.yml            # server + redis (512 MB / 160 MB memory caps)
 ├── Makefile                      # All developer workflows
 └── sqlc.yaml                     # sqlc codegen config
 ```

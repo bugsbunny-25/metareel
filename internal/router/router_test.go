@@ -12,8 +12,12 @@ import (
 )
 
 func newTestEcho() *echo.Echo {
+	return newTestEchoWith(&config.Config{})
+}
+
+func newTestEchoWith(cfg *config.Config) *echo.Echo {
 	e := echo.New()
-	Register(e, &handler.Handler{}, &config.Config{})
+	Register(e, &handler.Handler{}, cfg)
 	return e
 }
 
@@ -64,6 +68,9 @@ func TestAdminRejectsCrossSiteWrites(t *testing.T) {
 		{"Origin": "https://evil.example"},
 		{"Origin": "null"},
 		{"Origin": "http://metareel.lan:5081"},
+		// From a peer that is not a trusted proxy, X-Forwarded-Host is
+		// dropped, so it can't make another origin look like this one.
+		{"Origin": "https://admin.example", "X-Forwarded-Host": "admin.example"},
 	} {
 		if code := do(http.MethodPost, "/api/v1/admin/webhooks/1/rotate-secret", h); code != http.StatusForbidden {
 			t.Errorf("POST with %v = %d, want 403", h, code)
@@ -76,7 +83,6 @@ func TestAdminRejectsCrossSiteWrites(t *testing.T) {
 		{},
 		{"Sec-Fetch-Site": "same-origin", "Origin": "http://metareel.lan:5080"},
 		{"Sec-Fetch-Site": "none"},
-		{"Origin": "https://admin.example", "X-Forwarded-Host": "admin.example"},
 	} {
 		if code := do(http.MethodPost, "/api/v1/admin/webhooks/abc/rotate-secret", h); code == http.StatusForbidden {
 			t.Errorf("POST with %v was refused", h)
@@ -85,5 +91,33 @@ func TestAdminRejectsCrossSiteWrites(t *testing.T) {
 	// Reads are never refused by the guard.
 	if code := do(http.MethodGet, "/api/v1/admin/webhooks/abc/deliveries", map[string]string{"Sec-Fetch-Site": "cross-site"}); code == http.StatusForbidden {
 		t.Error("cross-site GET refused")
+	}
+}
+
+// TestForwardedHostOnlyFromTrustedProxies: X-Forwarded-Host counts for the
+// same-origin check only when the connecting peer is in
+// SERVER_TRUSTED_PROXIES.
+func TestForwardedHostOnlyFromTrustedProxies(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Server.TrustedProxies = []string{"10.0.0.0/8"}
+	e := newTestEchoWith(cfg)
+	do := func(remote string) int {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/webhooks/abc/rotate-secret", nil)
+		req.Host = "metareel:5080"
+		req.RemoteAddr = remote
+		req.Header.Set("Origin", "https://admin.example")
+		req.Header.Set("X-Forwarded-Host", "admin.example")
+		rec := httptest.NewRecorder()
+		func() {
+			defer func() { _ = recover() }() // allowed requests reach handlers with nil services
+			e.ServeHTTP(rec, req)
+		}()
+		return rec.Code
+	}
+	if code := do("10.1.2.3:4567"); code == http.StatusForbidden {
+		t.Error("write via trusted proxy with matching X-Forwarded-Host was refused")
+	}
+	if code := do("192.168.1.7:4567"); code != http.StatusForbidden {
+		t.Errorf("write from untrusted peer with X-Forwarded-Host = %d, want 403", code)
 	}
 }

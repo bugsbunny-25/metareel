@@ -32,6 +32,10 @@ func newAuthEnv(t *testing.T) authEnv {
 }
 
 func newAuthEnvWith(t *testing.T, requireAdminLogin bool) authEnv {
+	return newAuthEnvCfg(t, requireAdminLogin, &config.Config{})
+}
+
+func newAuthEnvCfg(t *testing.T, requireAdminLogin bool, cfg *config.Config) authEnv {
 	t.Helper()
 	ctx := context.Background()
 	db := repotest.Open(t, "../../db/migrations", filepath.Join(tempDBDir(t), "test.db"))
@@ -55,7 +59,7 @@ func newAuthEnvWith(t *testing.T, requireAdminLogin bool) authEnv {
 	}
 	e := echo.New()
 	Register(e, &handler.Handler{APIKeys: keys, Sessions: sessions, Users: users, Auth: service.NewAuthService(keys, sessions),
-		AdminLoginRequired: requireAdminLogin}, &config.Config{})
+		AdminLoginRequired: requireAdminLogin}, cfg)
 	return authEnv{e: e, apiKey: key.Key}
 }
 
@@ -162,12 +166,26 @@ func TestUserAuthAndAPIKeysBothWork(t *testing.T) {
 	}
 }
 
+// The cookie is Secure behind an HTTPS proxy, but X-Forwarded-Proto is
+// believed only from SERVER_TRUSTED_PROXIES.
 func TestSessionCookieSecureBehindHTTPS(t *testing.T) {
-	a := newAuthEnv(t)
-	rec := a.do(http.MethodPost, "/api/v1/auth/login", `{"username":"alice","password":"long enough pw"}`,
-		map[string]string{"X-Forwarded-Proto": "https"})
-	if c := rec.Result().Cookies(); rec.Code != http.StatusOK || len(c) != 1 || !c[0].Secure {
-		t.Fatalf("login behind https proxy: %d cookies %+v", rec.Code, c)
+	login := func(a authEnv) *http.Cookie {
+		t.Helper()
+		rec := a.do(http.MethodPost, "/api/v1/auth/login", `{"username":"alice","password":"long enough pw"}`,
+			map[string]string{"X-Forwarded-Proto": "https"})
+		c := rec.Result().Cookies()
+		if rec.Code != http.StatusOK || len(c) != 1 {
+			t.Fatalf("login: %d cookies %+v", rec.Code, c)
+		}
+		return c[0]
+	}
+	cfg := &config.Config{}
+	cfg.Server.TrustedProxies = []string{"192.0.2.0/24"} // httptest's RemoteAddr
+	if c := login(newAuthEnvCfg(t, false, cfg)); !c.Secure {
+		t.Fatalf("login behind trusted https proxy: cookie %+v, want Secure", c)
+	}
+	if c := login(newAuthEnv(t)); c.Secure {
+		t.Fatalf("login with X-Forwarded-Proto from an untrusted peer: cookie %+v, want not Secure", c)
 	}
 }
 
@@ -420,5 +438,35 @@ func TestTrustedProxiesSetClientIP(t *testing.T) {
 	bad := config.Server{TrustedProxies: []string{"not-an-ip"}}
 	if _, err := bad.TrustedProxyNets(); err == nil {
 		t.Error("TrustedProxyNets accepted a bad value")
+	}
+}
+
+// Admin routes holding accounts, sessions, keys and webhooks are never
+// cacheable and carry no ETag.
+func TestAdminSensitiveRoutesNoStore(t *testing.T) {
+	a := newAuthEnv(t)
+	for _, p := range []string{
+		"/api/v1/admin/users", "/api/v1/admin/sessions", "/api/v1/admin/api-keys",
+		"/api/v1/admin/webhooks", "/api/v1/admin/webhooks/1/deliveries", "/api/v1/admin/webhook-deliveries/1",
+	} {
+		var rec *httptest.ResponseRecorder
+		func() {
+			defer func() { _ = recover() }() // webhooks have no service in this env
+			rec = a.do(http.MethodGet, p, "", nil)
+		}()
+		if rec == nil {
+			continue
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "private, no-store" {
+			t.Errorf("GET %s: Cache-Control = %q, want private, no-store", p, cc)
+		}
+		if et := rec.Header().Get("ETag"); et != "" {
+			t.Errorf("GET %s: ETag = %q, want none", p, et)
+		}
+	}
+	// Shared data on the admin API keeps its ETag.
+	rec := a.do(http.MethodGet, "/api/v1/admin/test", "", nil)
+	if rec.Code != http.StatusOK || rec.Header().Get("ETag") == "" {
+		t.Errorf("admin read route: %d, ETag %q; want an ETag", rec.Code, rec.Header().Get("ETag"))
 	}
 }

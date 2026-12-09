@@ -11,8 +11,6 @@ import (
 	"fmt"
 	"regexp"
 	"time"
-
-	"golang.org/x/time/rate"
 )
 
 // The local-URL probe (docs/mobile-app-plan.md, B4).
@@ -94,10 +92,5 @@ func (s *SessionService) Probe(ctx context.Context, sessionID int64, nonce, ip s
 // A phone probes on launch, network change and foreground, so this is far
 // above normal use.
 func (s *SessionService) allowProbe(ip string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.probeLimits) > 10000 {
-		s.probeLimits = map[string]*rate.Limiter{}
-	}
-	return limiterFor(s.probeLimits, ip, time.Second, 20).Allow()
+	return s.probeLimits.get(ip, time.Second, 20).Allow()
 }

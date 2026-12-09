@@ -10,7 +10,10 @@ info:
     "Authorization: Bearer mrs_..."): 401 without a valid session, 403 for
     other roles. API keys never open the admin API. Without that setting the
     admin API is open (keep it off the public internet). Browser requests that
-    change data must come from the same origin.
+    change data must come from the same origin (X-Forwarded-Host counts only
+    from SERVER_TRUSTED_PROXIES). Users, sessions, api-keys, webhooks and
+    webhook-deliveries responses are sent with Cache-Control "private,
+    no-store" and no ETag.
 servers:
   - url: /
 security:

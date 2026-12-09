@@ -160,6 +160,24 @@ func (q *Queries) DeleteUser(ctx context.Context, username string) (int64, error
 	return result.RowsAffected()
 }
 
+const deleteUserSessionByID = `-- name: DeleteUserSessionByID :one
+DELETE FROM sessions WHERE id = ?1 AND user_id = ?2
+RETURNING token_hash
+`
+
+type DeleteUserSessionByIDParams struct {
+	ID     int64 `json:"id"`
+	UserID int64 `json:"user_id"`
+}
+
+// DeleteUserSessionByID ends one session only if it belongs to user_id.
+func (q *Queries) DeleteUserSessionByID(ctx context.Context, arg DeleteUserSessionByIDParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, deleteUserSessionByID, arg.ID, arg.UserID)
+	var token_hash string
+	err := row.Scan(&token_hash)
+	return token_hash, err
+}
+
 const deleteUserSessions = `-- name: DeleteUserSessions :execrows
 DELETE FROM sessions
 WHERE user_id = (SELECT id FROM users WHERE username = ?1)
@@ -282,6 +300,19 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 	return i, err
 }
 
+const hasLegacySessions = `-- name: HasLegacySessions :one
+SELECT EXISTS (SELECT 1 FROM sessions WHERE token_hash NOT LIKE 'sha256:%')
+`
+
+// HasLegacySessions reports whether any session still has a token digest
+// from before the sha256: format (PBKDF2, no prefix).
+func (q *Queries) HasLegacySessions(ctx context.Context) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasLegacySessions)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listActiveSessions = `-- name: ListActiveSessions :many
 SELECT s.id, s.user_id, u.username, s.created_at, s.last_seen_at, s.expires_at, s.user_agent, s.ip,
        s.device_name, s.remember_device
@@ -322,6 +353,72 @@ func (q *Queries) ListActiveSessions(ctx context.Context, arg ListActiveSessions
 	items := []ListActiveSessionsRow{}
 	for rows.Next() {
 		var i ListActiveSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Username,
+			&i.CreatedAt,
+			&i.LastSeenAt,
+			&i.ExpiresAt,
+			&i.UserAgent,
+			&i.Ip,
+			&i.DeviceName,
+			&i.RememberDevice,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveSessionsForUser = `-- name: ListActiveSessionsForUser :many
+SELECT s.id, s.user_id, u.username, s.created_at, s.last_seen_at, s.expires_at, s.user_agent, s.ip,
+       s.device_name, s.remember_device
+FROM sessions s
+JOIN users u ON u.id = s.user_id
+WHERE s.user_id = ?1
+  AND s.expires_at > datetime('now')
+  AND s.last_seen_at > datetime('now', CASE WHEN s.remember_device THEN CAST(?2 AS TEXT)
+                                            ELSE CAST(?3 AS TEXT) END)
+ORDER BY s.last_seen_at DESC, s.id DESC
+`
+
+type ListActiveSessionsForUserParams struct {
+	UserID     int64  `json:"user_id"`
+	DeviceIdle string `json:"device_idle"`
+	Idle       string `json:"idle"`
+}
+
+type ListActiveSessionsForUserRow struct {
+	ID             int64     `json:"id"`
+	UserID         int64     `json:"user_id"`
+	Username       string    `json:"username"`
+	CreatedAt      time.Time `json:"created_at"`
+	LastSeenAt     time.Time `json:"last_seen_at"`
+	ExpiresAt      time.Time `json:"expires_at"`
+	UserAgent      string    `json:"user_agent"`
+	Ip             string    `json:"ip"`
+	DeviceName     string    `json:"device_name"`
+	RememberDevice bool      `json:"remember_device"`
+}
+
+// ListActiveSessionsForUser is ListActiveSessions for one user.
+func (q *Queries) ListActiveSessionsForUser(ctx context.Context, arg ListActiveSessionsForUserParams) ([]ListActiveSessionsForUserRow, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveSessionsForUser, arg.UserID, arg.DeviceIdle, arg.Idle)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveSessionsForUserRow{}
+	for rows.Next() {
+		var i ListActiveSessionsForUserRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,

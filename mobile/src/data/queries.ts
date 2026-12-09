@@ -270,6 +270,20 @@ export function useServices(country?: string) {
   });
 }
 
+/**
+ * The subscription services in a country, best first (Discover's "Which
+ * services to pay for" on the web): Settings picks the ones you pay for here.
+ */
+export function useRotation(country?: string) {
+  return useQuery({
+    queryKey: ['rotation', country ?? ''],
+    enabled: !!country,
+    staleTime: 6 * 60 * 60_000,
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/discover/{country}/rotation', { params: { path: { country: country! } }, signal })),
+  });
+}
+
 /** Your latest watches of one kind (films or episodes), for the diary's recent rows. */
 export function useRecentWatches(kind: Kind, limit: number) {
   return useQuery({

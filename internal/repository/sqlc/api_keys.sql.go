@@ -114,6 +114,27 @@ func (q *Queries) ListAppSettings(ctx context.Context) ([]AppSetting, error) {
 	return items, nil
 }
 
+const rehashAPIKey = `-- name: RehashAPIKey :execrows
+UPDATE api_keys SET key_hash = ?1
+WHERE id = ?2 AND key_hash = ?3
+`
+
+type RehashAPIKeyParams struct {
+	NewHash string `json:"new_hash"`
+	ID      int64  `json:"id"`
+	OldHash string `json:"old_hash"`
+}
+
+// RehashAPIKey replaces a key's stored digest with one in the current
+// format, only if it still holds the old one.
+func (q *Queries) RehashAPIKey(ctx context.Context, arg RehashAPIKeyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, rehashAPIKey, arg.NewHash, arg.ID, arg.OldHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const renameAPIKey = `-- name: RenameAPIKey :one
 UPDATE api_keys
 SET name = ?

@@ -12,10 +12,12 @@ import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
 import { DetailScreen, Panel } from '@/components/Screen';
 import { PillFill } from '@/components/PillFill';
+import { CurrencyPicker, DefaultCharts, MyServices } from '@/components/PreferenceFields';
+import { SessionList } from '@/components/SessionList';
 import { Text } from '@/components/Text';
 import { tmdbLogo } from '@/components/tmdb-logo';
 import { Toggle } from '@/components/Toggle';
-import { useAccount, usePreferences, useServerVersion } from '@/data/queries';
+import { usePreferences, useServerVersion } from '@/data/queries';
 import { appVersion, useAppUpdate } from '@/data/app-update';
 import { type ArrivalsResult, setWatchlistArrivals } from '@/notifications/push';
 import { setEpisodeReminders, useEpisodeReminders, useReminderStatus } from '@/notifications/reminders';
@@ -27,7 +29,6 @@ import { setThemePreference, type ThemePreference, useThemePreference } from '@/
 export default function Settings() {
   const session = useSignedIn();
   const ep = useEndpointState(endpoint);
-  const account = useAccount();
   const { colors } = useTheme();
   const [home, setHome] = useState(session.home ?? '');
   const [homeError, setHomeError] = useState<string | null>(null);
@@ -77,8 +78,20 @@ export default function Settings() {
         <Button kind="quiet" title="Save" onPress={saveHome} />
       </Panel>
 
+      <Panel title="Default charts">
+        <DefaultCharts />
+      </Panel>
+
+      <Panel title="Services you pay for">
+        <MyServices />
+      </Panel>
+
       <Panel title="Country order">
         <CountryOrder />
+      </Panel>
+
+      <Panel title="Currency">
+        <CurrencyPicker />
       </Panel>
 
       <Panel title="Cinema subscriptions">
@@ -95,13 +108,7 @@ export default function Settings() {
       </Panel>
 
       <Panel title="Where you're signed in">
-        {account.data?.sessions?.map((s) => (
-          <Row
-            key={s.id}
-            label={s.device_name || s.user_agent || 'Browser'}
-            value={s.current ? 'This device' : `Last used ${new Date(s.last_seen_at ?? '').toLocaleDateString()}`}
-          />
-        )) ?? <Text variant="muted">{account.isError ? "Couldn't load sessions." : 'Loading…'}</Text>}
+        <SessionList />
       </Panel>
 
       <Panel title="About">
@@ -246,7 +253,7 @@ function WatchlistArrivals() {
           }}
         />
       </View>
-      {on && !country ? <Text variant="muted">Set your country on the web app&apos;s Settings so the server knows where you watch.</Text> : null}
+      {on && !country ? <Text variant="muted">Pick your country under Default charts so the server knows where you watch.</Text> : null}
       {result && result !== 'failed' && ARRIVAL_NOTES[result] ? <Text variant="muted">{ARRIVAL_NOTES[result]}</Text> : null}
       {result === 'failed' ? <Text variant="muted">Couldn&apos;t change this. It needs a connection to your server.</Text> : null}
       {!prefs.data && prefs.isError ? (

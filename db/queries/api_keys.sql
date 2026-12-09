@@ -34,3 +34,9 @@ SELECT key, value, updated_at FROM app_settings;
 -- name: UpsertAppSetting :exec
 INSERT INTO app_settings (key, value) VALUES (?, ?)
 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP;
+
+-- RehashAPIKey replaces a key's stored digest with one in the current
+-- format, only if it still holds the old one.
+-- name: RehashAPIKey :execrows
+UPDATE api_keys SET key_hash = sqlc.arg(new_hash)
+WHERE id = sqlc.arg(id) AND key_hash = sqlc.arg(old_hash);

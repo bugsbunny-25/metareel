@@ -1,11 +1,13 @@
 services:
+  # Redis holds the Asynq job queues, schedules and locks, not a cache: evicting
+  # a key would silently drop jobs, so it runs with noeviction (writes fail
+  # loudly at maxmemory instead). It is not published to the host; only the
+  # server container reaches it. Add `ports: ["127.0.0.1:6379:6379"]` to debug.
   redis:
     image: redis:8-alpine
     container_name: metareel-redis
     restart: unless-stopped
-    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
-    ports:
-      - "6379:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -26,30 +28,14 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+    # All settings come from .env (copy .env.example). The values below win
+    # over it because they only make sense inside this compose network.
+    env_file:
+      - path: .env
+        required: false
     environment:
       APP_ENV: ${APP_ENV:-production}
-      SERVER_PORT: ${SERVER_PORT:-8080}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      REDIS_ADDR: ${REDIS_ADDR:-redis:6379}
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
-      REDIS_DB: ${REDIS_DB:-0}
-      FLARESOLVERR_URL: ${FLARESOLVERR_URL:-}
-      FLARESOLVERR_MAX_TIMEOUT: ${FLARESOLVERR_MAX_TIMEOUT:-60s}
-      FLARESOLVERR_SESSION: ${FLARESOLVERR_SESSION:-metareel}
-      FLARESOLVERR_SESSION_TTL: ${FLARESOLVERR_SESSION_TTL:-30m}
-      TMDB_API_KEY: ${TMDB_API_KEY:-}
-      MDBLIST_API_KEY: ${MDBLIST_API_KEY:-}
-      RATINGS_TTL: ${RATINGS_TTL:-12h}
-      RATINGS_PREFERRED_PROVIDER: ${RATINGS_PREFERRED_PROVIDER:-justwatch}
-      SCRAPER_MIN_INTERVAL: ${SCRAPER_MIN_INTERVAL:-2s}
-      NETFLIX_TOP10_COUNTRIES: ${NETFLIX_TOP10_COUNTRIES:-}
-      IMDB_DATASET_SCOPE: ${IMDB_DATASET_SCOPE:-known}
-      DOWNLOAD_TIMEOUT: ${DOWNLOAD_TIMEOUT:-10m}
-      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
-      ALERT_WEBHOOK_FORMAT: ${ALERT_WEBHOOK_FORMAT:-json}
-      ALERT_STALE_CHART_HOURS: ${ALERT_STALE_CHART_HOURS:-24}
-      ALERT_COOLDOWN: ${ALERT_COOLDOWN:-12h}
-      RUN_RETENTION_DAYS: ${RUN_RETENTION_DAYS:-90}
+      REDIS_ADDR: redis:6379
     ports:
       - "${SERVER_PORT:-8080}:${SERVER_PORT:-8080}"
     volumes:
@@ -57,7 +43,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 128M
+          memory: 512M
 
 volumes:
   metareel-data:

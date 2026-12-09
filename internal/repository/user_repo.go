@@ -229,6 +229,39 @@ func (r *UserRepository) ListActiveSessions(ctx context.Context, idle SessionIdl
 	return out, nil
 }
 
+// ListActiveSessionsForUser is ListActiveSessions for one user.
+func (r *UserRepository) ListActiveSessionsForUser(ctx context.Context, userID int64, idle SessionIdle) ([]SessionInfo, error) {
+	rows, err := r.q.ListActiveSessionsForUser(ctx, sqlc.ListActiveSessionsForUserParams{
+		UserID: userID, Idle: sqliteOffset(-idle.Default), DeviceIdle: sqliteOffset(-idle.Device),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list user sessions: %w", err)
+	}
+	out := make([]SessionInfo, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, SessionInfo{ID: row.ID, UserID: row.UserID, Username: row.Username, CreatedAt: row.CreatedAt,
+			LastSeenAt: row.LastSeenAt, ExpiresAt: row.ExpiresAt, UserAgent: row.UserAgent, IP: row.Ip,
+			DeviceName: row.DeviceName, RememberDevice: row.RememberDevice})
+	}
+	return out, nil
+}
+
+// DeleteUserSessionByID removes one session if it belongs to userID and
+// returns its token digest; sql.ErrNoRows when there is no such session.
+func (r *UserRepository) DeleteUserSessionByID(ctx context.Context, userID, id int64) (string, error) {
+	return r.q.DeleteUserSessionByID(ctx, sqlc.DeleteUserSessionByIDParams{ID: id, UserID: userID})
+}
+
+// HasLegacySessions reports whether any stored session digest predates the
+// sha256: format.
+func (r *UserRepository) HasLegacySessions(ctx context.Context) (bool, error) {
+	ok, err := r.q.HasLegacySessions(ctx)
+	if err != nil {
+		return false, fmt.Errorf("check legacy sessions: %w", err)
+	}
+	return ok, nil
+}
+
 // DeleteSessionByID removes one session and returns its token digest;
 // sql.ErrNoRows when there is none.
 func (r *UserRepository) DeleteSessionByID(ctx context.Context, id int64) (string, error) {

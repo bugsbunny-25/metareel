@@ -24,7 +24,7 @@ import { useTheme } from '@/theme';
 type DiscSpec = components['schemas']['DiscSpec'];
 
 /**
- * A release in your library, drilled into like the box in your hands: a box
+ * A release in your collection, drilled into like the box in your hands: a box
  * set first lists its discs (or the sets inside it), each disc then shows
  * its specs and what is on it, with the film or show a tap away. A single
  * release shows everything at once. Your copy (price, retailer, date,

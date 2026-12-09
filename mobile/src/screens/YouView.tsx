@@ -18,7 +18,7 @@ import { useTheme } from '@/theme';
 /**
  * You's first page: who you are, your statistics at a glance (streak, shows,
  * episodes, films), this year, whether your cinema plans pay off, your
- * genres, and your shows and films as posters. Library has its own tab.
+ * genres, and your shows and films as posters. Collection has its own tab.
  */
 export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
   const { colors, gutter } = useTheme();

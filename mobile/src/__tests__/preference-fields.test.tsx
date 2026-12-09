@@ -1,0 +1,136 @@
+import { act, render, screen, userEvent } from '@testing-library/react-native';
+
+import { CurrencyPicker, DefaultCharts, MyServices } from '@/components/PreferenceFields';
+
+const mockUpdate = jest.fn();
+const mockSetScope = jest.fn();
+const mockInvalidate = jest.fn();
+let mockOwnScope = false;
+type Prefs = { country?: string; provider?: string; currency?: string; services?: number[] };
+let mockPrefs: Prefs | undefined;
+let mockRotation: { provider_id: number; provider_name: string; logo_path?: string }[] = [];
+
+jest.mock('@/data/preferences', () => ({ updatePreferences: (p: object) => mockUpdate(p) }));
+jest.mock('@/query/client', () => ({ queryClient: { invalidateQueries: (k: object) => mockInvalidate(k) } }));
+jest.mock('@/auth/session', () => ({ api: {} }));
+jest.mock('@/components/ServiceLogo', () => ({ ServiceLogo: () => null }));
+jest.mock('@/data/queries', () => ({
+  usePreferences: () => ({ data: mockPrefs, isError: false, isFetching: false, refetch: jest.fn() }),
+  useRotation: () => ({ data: { services: mockRotation }, isPending: false, isError: false, isFetching: false, refetch: jest.fn() }),
+}));
+jest.mock('@/data/scope', () => ({
+  ...jest.requireActual<typeof import('@/data/scope')>('@/data/scope'),
+  hasOwnScope: () => mockOwnScope,
+  setScope: (s: object) => mockSetScope(s),
+  useChartReference: () => ({
+    data: {
+      countries: [
+        { code: 'US', name: 'United States' },
+        { code: 'IN', name: 'India' },
+      ],
+      providers: [
+        { slug: 'netflix', countries: ['US', 'IN'] },
+        { slug: 'hulu', countries: ['US'] },
+        { slug: 'hotstar', countries: ['IN'] },
+      ],
+    },
+    isError: false,
+    isFetching: false,
+    refetch: jest.fn(),
+  }),
+}));
+jest.mock('expo-sqlite/kv-store', () => ({ getItemSync: () => null, setItemSync: () => {} }));
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockUpdate.mockReset().mockResolvedValue({});
+  mockSetScope.mockClear();
+  mockInvalidate.mockClear();
+  mockOwnScope = false;
+});
+afterEach(() => jest.useRealTimers());
+
+async function press(name: string) {
+  const user = userEvent.setup();
+  await user.press(screen.getByRole('button', { name }));
+  await act(() => jest.runAllTimersAsync());
+}
+
+describe('DefaultCharts', () => {
+  it('saves a new country, keeping the service when it charts there', async () => {
+    mockPrefs = { country: 'US', provider: 'netflix' };
+    await render(<DefaultCharts />);
+    await press('India');
+    expect(mockUpdate).toHaveBeenCalledWith({ country: 'IN', provider: 'netflix' });
+    // This phone follows the preference already, so its own scope isn't written.
+    expect(mockSetScope).not.toHaveBeenCalled();
+  });
+
+  it("takes the country's first service otherwise, and switches a phone that picked its own", async () => {
+    mockPrefs = { country: 'US', provider: 'hulu' };
+    mockOwnScope = true;
+    await render(<DefaultCharts />);
+    await press('India');
+    expect(mockUpdate).toHaveBeenCalledWith({ country: 'IN', provider: 'netflix' });
+    expect(mockSetScope).toHaveBeenCalledWith({ country: 'IN', provider: 'netflix' });
+  });
+
+  it('shows only the services charting in the country', async () => {
+    mockPrefs = { country: 'IN', provider: 'netflix' };
+    await render(<DefaultCharts />);
+    expect(screen.getByRole('button', { name: 'Hotstar' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Hulu' })).not.toBeOnTheScreen();
+  });
+
+  it('says when a save fails', async () => {
+    mockPrefs = { country: 'US', provider: 'netflix' };
+    mockUpdate.mockRejectedValue(new Error('offline'));
+    await render(<DefaultCharts />);
+    await press('India');
+    expect(screen.getByText("Couldn't save: offline")).toBeOnTheScreen();
+  });
+});
+
+describe('MyServices', () => {
+  beforeEach(() => {
+    mockRotation = [
+      { provider_id: 8, provider_name: 'Netflix' },
+      { provider_id: 337, provider_name: 'Disney Plus' },
+    ];
+  });
+
+  it('adds and removes a service, then refreshes the watchlist insights', async () => {
+    mockPrefs = { country: 'US', services: [8] };
+    await render(<MyServices />);
+    expect(screen.getByRole('button', { name: 'Netflix' })).toBeSelected();
+    await press('Disney Plus');
+    expect(mockUpdate).toHaveBeenLastCalledWith({ services: [8, 337] });
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ['watchlist-insights'] });
+    await press('Netflix');
+    expect(mockUpdate).toHaveBeenLastCalledWith({ services: [] });
+  });
+
+  it('asks for a country first', async () => {
+    mockPrefs = {};
+    await render(<MyServices />);
+    expect(screen.getByText('Pick your country above to choose the services you pay for.')).toBeOnTheScreen();
+  });
+});
+
+describe('CurrencyPicker', () => {
+  it('saves a currency, and Automatic clears it', async () => {
+    mockPrefs = { country: 'IN' };
+    await render(<CurrencyPicker />);
+    expect(screen.getByRole('button', { name: 'Automatic (INR)' })).toBeSelected();
+    await press('GBP');
+    expect(mockUpdate).toHaveBeenLastCalledWith({ currency: 'GBP' });
+  });
+
+  it('clears a saved currency and keeps one outside the list', async () => {
+    mockPrefs = { country: 'US', currency: 'NZD' };
+    await render(<CurrencyPicker />);
+    expect(screen.getByRole('button', { name: 'NZD' })).toBeSelected();
+    await press('Automatic (USD)');
+    expect(mockUpdate).toHaveBeenLastCalledWith({ currency: null });
+  });
+});

@@ -178,6 +178,7 @@ func (s *UserService) Delete(ctx context.Context, username string) error {
 	if err := userErr(s.repo.DeleteUser(ctx, username)); err != nil {
 		return err
 	}
+	s.sessions.forgetUser(username) // again: a lookup may have re-cached meanwhile
 	s.log.Info("user deleted", slog.String("username", username))
 	return nil
 }
