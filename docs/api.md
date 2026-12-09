@@ -205,7 +205,8 @@ valid (a wrong key is rejected even when a valid cookie is present).
 - Create, rotate, rename and revoke keys in the admin console under
   **Settings & API keys**. A key is shown once; only a keyed SHA-256 digest of it is stored
   (keys stored by older versions as PBKDF2 digests keep working and are
-  rewritten on first use).
+  rewritten on first use; while any remain, more than 20 unknown keys or
+  session tokens from one client IP in a burst get 429).
   Rotating replaces the secret immediately.
 - Key enforcement can be switched off in the same page (e.g. local dev);
   anonymous requests are then rate limited per client IP. Credentials that are

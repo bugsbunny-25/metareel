@@ -990,8 +990,12 @@ The public API accepts an API key or a user's session; `handler.Authenticate`
   sessions are matched by a fallback query but not rewritten, because a
   session's probe key derives from its stored digest and the app keeps the
   one it got at sign-in. The fallback runs only while `HasLegacySessions` says
-  some remain (rechecked after each prune), so it ends by itself within
-  `AUTH_DEVICE_SESSION_TTL`.
+  some remain (rechecked after each prune and after logging out a legacy
+  session), so it ends by itself within `AUTH_DEVICE_SESSION_TTL`. While
+  legacy keys or sessions remain, a credential matching nothing current costs
+  a PBKDF2 digest, so those are limited per client IP (a burst of 20, then
+  one a second, for keys and sessions each); past that the request gets 429,
+  not 401, so a real client isn't signed out.
 - API keys are looked up in `APIKeyService`'s in-memory digest map (no DB).
   Sessions are looked up by digest in
   `SessionService`, which caches active sessions for 30 s; revocations made

@@ -68,7 +68,10 @@ type SessionService struct {
 	cache     map[string]cachedSession // token digest -> session
 	lastTouch map[int64]time.Time
 	ipLimits  *limiterStore
-	userLimit *limiterStore
+	// legacyLimits throttles, per client IP, the PBKDF2 digests worked out
+	// for tokens that match no current session (see allowLegacy).
+	legacyLimits *limiterStore
+	userLimit    *limiterStore
 	// probeLimits rate limits the local-URL probe per client IP;
 	// probeDecoy answers probes for sessions that don't exist (see Probe).
 	probeLimits *limiterStore
@@ -151,12 +154,13 @@ func NewSessionService(log *slog.Logger, repo *repository.UserRepository, cfg Se
 	}
 	return &SessionService{
 		log: log, repo: repo, cfg: cfg, now: time.Now,
-		cache:       map[string]cachedSession{},
-		lastTouch:   map[int64]time.Time{},
-		ipLimits:    newLimiterStore(maxLimiterEntries),
-		userLimit:   newLimiterStore(maxLimiterEntries),
-		probeLimits: newLimiterStore(maxLimiterEntries),
-		probeDecoy:  newProbeDecoyKey(),
+		cache:        map[string]cachedSession{},
+		lastTouch:    map[int64]time.Time{},
+		ipLimits:     newLimiterStore(maxLimiterEntries),
+		userLimit:    newLimiterStore(maxLimiterEntries),
+		probeLimits:  newLimiterStore(maxLimiterEntries),
+		probeDecoy:   newProbeDecoyKey(),
+		legacyLimits: newLimiterStore(maxLimiterEntries),
 	}
 }
 
@@ -232,6 +236,14 @@ func (s *SessionService) Login(ctx context.Context, in LoginInput) (*LoginResult
 
 // Lookup returns the active session for a token, or ErrSessionInvalid.
 func (s *SessionService) Lookup(ctx context.Context, token string) (repository.SessionRecord, error) {
+	return s.LookupFrom(ctx, token, "")
+}
+
+// LookupFrom is Lookup for a request from client IP ip. A token matching no
+// current session costs a legacy (PBKDF2) digest while legacy sessions
+// remain; past legacyLookupBurst of those per IP it fails with
+// ErrRateLimited instead (429, not 401, so a client keeps its session).
+func (s *SessionService) LookupFrom(ctx context.Context, token, ip string) (repository.SessionRecord, error) {
 	if !looksLikeSessionToken(token) {
 		return repository.SessionRecord{}, ErrSessionInvalid
 	}
@@ -249,6 +261,9 @@ func (s *SessionService) Lookup(ctx context.Context, token string) (repository.S
 
 	rec, err := s.repo.GetActiveSession(ctx, digest, s.cfg.idle())
 	if errors.Is(err, sql.ErrNoRows) && s.legacyPossible(ctx) {
+		if !allowLegacy(s.legacyLimits, ip) {
+			return repository.SessionRecord{}, ErrRateLimited
+		}
 		rec, err = s.repo.GetActiveSession(ctx, legacySessionHash(token), s.cfg.idle())
 	}
 	if err != nil {
@@ -272,16 +287,21 @@ func (s *SessionService) Lookup(ctx context.Context, token string) (repository.S
 	return rec, nil
 }
 
-// Logout ends the session of a token (a no-op for unknown tokens).
-func (s *SessionService) Logout(ctx context.Context, token string) error {
+// Logout ends the session of a token (a no-op for unknown tokens) for a
+// request from client IP ip.
+func (s *SessionService) Logout(ctx context.Context, token, ip string) error {
 	if !looksLikeSessionToken(token) {
 		return nil
 	}
 	digest := hashSessionToken(token)
 	s.forgetDigest(digest)
 	ok, err := s.repo.DeleteSession(ctx, digest)
-	if err == nil && !ok && s.legacyPossible(ctx) {
-		_, err = s.repo.DeleteSession(ctx, legacySessionHash(token))
+	if err == nil && !ok && s.legacyPossible(ctx) && allowLegacy(s.legacyLimits, ip) {
+		var legacyGone bool
+		legacyGone, err = s.repo.DeleteSession(ctx, legacySessionHash(token))
+		if err == nil && legacyGone {
+			s.refreshLegacy(ctx) // that may have been the last one
+		}
 	}
 	s.forgetDigest(digest) // again: a lookup may have re-cached meanwhile
 	return err
@@ -463,6 +483,16 @@ var (
 // tokenDigest).
 func hashSessionToken(token string) string {
 	return tokenDigest(token, sessionDigestLabel)
+}
+
+// legacyLookupBurst is how many legacy (PBKDF2) digests one client IP may
+// have worked out at once for credentials matching nothing current; then
+// one a second. A real client needs one per session cache period at most.
+const legacyLookupBurst = 20
+
+// allowLegacy spends one of ip's legacy digest allowance.
+func allowLegacy(limits *limiterStore, ip string) bool {
+	return limits.get(ip, time.Second, legacyLookupBurst).Allow()
 }
 
 // legacySessionHash is the PBKDF2 digest sessions were stored under before

@@ -119,7 +119,7 @@ func TestProbe(t *testing.T) {
 	}
 
 	// Signing out ends the probe key with the session.
-	if err := f.sessions.Logout(ctx, res.Token); err != nil {
+	if err := f.sessions.Logout(ctx, res.Token, ""); err != nil {
 		t.Fatal(err)
 	}
 	after, err := f.sessions.Probe(ctx, res.SessionID, nonce, "10.1.0.1")

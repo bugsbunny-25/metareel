@@ -55,7 +55,10 @@ func (s *AuthService) Authenticate(ctx context.Context, cred Credentials) (Princ
 	var limiterKey string
 	switch {
 	case apiKey != "":
-		k, ok := s.keys.lookupKey(apiKey)
+		k, ok, err := s.keys.lookupKey(apiKey, cred.ClientIP)
+		if err != nil {
+			return Principal{}, err
+		}
 		if !ok {
 			return Principal{}, ErrAPIKeyInvalid
 		}
@@ -65,7 +68,7 @@ func (s *AuthService) Authenticate(ctx context.Context, cred Credentials) (Princ
 		if s.sessions == nil {
 			return Principal{}, ErrSessionInvalid
 		}
-		sess, err := s.sessions.Lookup(ctx, token)
+		sess, err := s.sessions.LookupFrom(ctx, token, cred.ClientIP)
 		if err != nil {
 			return Principal{}, err
 		}
@@ -84,13 +87,14 @@ func (s *AuthService) Authenticate(ctx context.Context, cred Credentials) (Princ
 }
 
 // AuthenticateSession returns the user of a session token, without the
-// public rate limit (used by the admin API). Errors: ErrSessionInvalid or a
-// database error.
-func (s *AuthService) AuthenticateSession(ctx context.Context, token string) (Principal, error) {
+// public rate limit (used by the admin API), for a request from client IP
+// ip. Errors: ErrSessionInvalid, ErrRateLimited (too many unknown tokens
+// from ip while legacy sessions remain) or a database error.
+func (s *AuthService) AuthenticateSession(ctx context.Context, token, ip string) (Principal, error) {
 	if s.sessions == nil {
 		return Principal{}, ErrSessionInvalid
 	}
-	sess, err := s.sessions.Lookup(ctx, strings.TrimSpace(token))
+	sess, err := s.sessions.LookupFrom(ctx, strings.TrimSpace(token), ip)
 	if err != nil {
 		return Principal{}, err
 	}

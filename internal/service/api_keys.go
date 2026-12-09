@@ -52,7 +52,9 @@ type APIKeyService struct {
 	rehashing  map[int64]bool
 	settings   PublicAPISettings
 	limiters   *limiterStore // by key id, user or client IP
-	lastTouch  map[int64]time.Time
+	// legacyLimits throttles legacy digests per client IP (see allowLegacy).
+	legacyLimits *limiterStore
+	lastTouch    map[int64]time.Time
 }
 
 type apiKeyEntry struct {
@@ -86,14 +88,15 @@ type APIKeySecretResponse struct {
 
 func NewAPIKeyService(log *slog.Logger, repo *repository.APIKeyRepository) *APIKeyService {
 	return &APIKeyService{
-		log:        log,
-		repo:       repo,
-		now:        time.Now,
-		keysByHash: map[string]apiKeyEntry{},
-		settings:   PublicAPISettings{RequireAPIKey: true, RateLimitPerMinute: defaultRateLimitPerMinute},
-		limiters:   newLimiterStore(maxLimiterEntries),
-		lastTouch:  map[int64]time.Time{},
-		rehashing:  map[int64]bool{},
+		log:          log,
+		repo:         repo,
+		now:          time.Now,
+		keysByHash:   map[string]apiKeyEntry{},
+		settings:     PublicAPISettings{RequireAPIKey: true, RateLimitPerMinute: defaultRateLimitPerMinute},
+		limiters:     newLimiterStore(maxLimiterEntries),
+		legacyLimits: newLimiterStore(maxLimiterEntries),
+		lastTouch:    map[int64]time.Time{},
+		rehashing:    map[int64]bool{},
 	}
 }
 
@@ -154,14 +157,20 @@ func (s *APIKeyService) reloadSettings(ctx context.Context) error {
 	return nil
 }
 
-// lookupKey returns the key a raw X-API-Key / Bearer value belongs to.
-func (s *APIKeyService) lookupKey(rawKey string) (apiKeyEntry, bool) {
+// lookupKey returns the key a raw X-API-Key / Bearer value belongs to, for
+// a request from client IP ip. While legacy keys remain, a value matching no
+// current key costs a PBKDF2 digest; past legacyLookupBurst of those per IP
+// it fails with ErrRateLimited.
+func (s *APIKeyService) lookupKey(rawKey, ip string) (apiKeyEntry, bool, error) {
 	digest := hashAPIKey(rawKey)
 	s.mu.RLock()
 	k, ok := s.keysByHash[digest]
 	legacy := s.legacyKeys > 0
 	s.mu.RUnlock()
 	if !ok && legacy {
+		if !allowLegacy(s.legacyLimits, ip) {
+			return apiKeyEntry{}, false, ErrRateLimited
+		}
 		old := legacyAPIKeyHash(rawKey)
 		s.mu.RLock()
 		k, ok = s.keysByHash[old]
@@ -173,7 +182,7 @@ func (s *APIKeyService) lookupKey(rawKey string) (apiKeyEntry, bool) {
 	if ok {
 		s.touch(k.id)
 	}
-	return k, ok
+	return k, ok, nil
 }
 
 // rehash rewrites a key's legacy digest in the current format, in the
