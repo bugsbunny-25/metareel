@@ -19,7 +19,7 @@
   $effect(() => {
     if (!open) return
     const away = (e) => {
-      if (!details.querySelector('summary').contains(e.target) && !details.querySelector('.pop').contains(e.target)) shut()
+      if (!details?.querySelector('summary')?.contains(e.target) && !details?.querySelector('.pop')?.contains(e.target)) shut()
     }
     // click, not pointerdown: closing hides the scrim, and hiding the target of a pointer
     // event while it is being dispatched has crashed Chromium's renderer.
