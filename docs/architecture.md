@@ -1944,7 +1944,7 @@ metareel/
 ├── mobile/                       # Expo / React Native app (own package.json; see mobile/README.md)
 │   ├── src/api/schema.ts         # Generated from internal/openapi/spec/public.yaml
 │   ├── src/theme/tokens.ts       # Generated from app/src/tokens.css
-│   └── plugins/with-home-http.js # HTTP only to the home-network host
+│   └── plugins/with-home-http.js # plain HTTP: local hosts on iOS, any host on Android
 ├── tools/
 │   ├── go.mod                    # Isolated dev tool deps (air, asynqmon, miniredis)
 │   └── cmd/devredis/main.go      # In-process miniredis server for local dev
