@@ -60,9 +60,11 @@ export default function Movies() {
   const prefs = usePreferences();
   const { country } = useScope({ country: prefs.data?.country, provider: prefs.data?.provider });
   const filtering = segment === 'towatch' && onMine === 'on';
-  const insights = useWatchlistInsights(country, filtering);
+  const insights = useWatchlistInsights(country, filtering, 'mine');
+  // Offline with nothing cached the query pauses instead of failing: show that as an error to pull.
+  const insightsOffline = filtering && !insights.data && insights.fetchStatus === 'paused';
   const myServices = insights.data?.my_services?.length ?? 0;
-  const pull = usePullToRefresh(() => Promise.all([list.refetch(), onMine === 'on' ? insights.refetch() : null]));
+  const pull = usePullToRefresh(() => Promise.all([list.refetch(), filtering ? insights.refetch() : null]));
   const split = useMemo(() => {
     const s = moviesSplit(list.data?.titles ?? [], today);
     return { ...s, toWatch: sortToWatch(s.toWatch, sort) };
@@ -115,8 +117,8 @@ export default function Movies() {
         );
       }}
       summary={summary}
-      loading={list.isPending || (filtering && insights.isPending)}
-      error={list.isError || (filtering && insights.isError)}
+      loading={list.isPending || (filtering && insights.isPending && !insightsOffline)}
+      error={list.isError || (filtering && insights.isError) || insightsOffline}
       empty={
         segment === 'upcoming'
           ? 'No films on your watchlist are still to come.'
