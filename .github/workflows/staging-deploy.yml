@@ -21,20 +21,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Deploy placeholder
+        env:
+          IMAGE_REF: ${{ inputs.image_ref }}
         run: |
           echo "TODO: wire this workflow to your staging platform."
-          echo "Requested image: ${{ inputs.image_ref }}"
+          echo "Requested image: $IMAGE_REF"
           echo "Once target is selected, replace this step with deployment commands."
 
-      - name: Smoke test /healthz
+      # Unauthenticated checks only: the repo has no staging API key secret, and
+      # the public API needs a key by default.
+      - name: Smoke test /healthz and /readyz
         if: inputs.base_url != ''
+        env:
+          BASE_URL: ${{ inputs.base_url }}
         run: |
-          curl -fsS "${{ inputs.base_url }}/healthz"
+          curl -fsS "$BASE_URL/healthz"
+          # Database and Redis reachable (503 otherwise).
+          curl -fsS "$BASE_URL/readyz"
 
-      - name: Smoke test /api/v1/test
+      - name: Smoke test the public API is routed
         if: inputs.base_url != ''
+        env:
+          BASE_URL: ${{ inputs.base_url }}
         run: |
-          curl -fsS "${{ inputs.base_url }}/api/v1/test"
+          # 200 when API keys are optional, 401 when one is required (the
+          # default); anything else (404, 5xx, a proxy error page) fails.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/test")
+          echo "/api/v1/test -> $code"
+          case "$code" in
+            200|401) ;;
+            *) exit 1 ;;
+          esac
 
       - name: Smoke tests skipped notice
         if: inputs.base_url == ''

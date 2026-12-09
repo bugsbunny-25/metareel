@@ -1,7 +1,8 @@
 <!-- Discover (#/discover?tab=new|calendar|gems|elsewhere|leaderboard|netflix|trends|services), for
      the country (and, where a tab is per service, the service) picked beside the heading. The rotation
-     response is loaded here and shared: its services group offers into the service you'd pay
-     for, on every tab. Each tab keeps its own filters in the query; switching tabs clears them. -->
+     response is loaded here and shared by the tabs that use it (Episode calendar, Hidden gems,
+     Popular elsewhere: its services group offers into the service you'd pay for; Which services
+     to pay for: the advice itself); the other tabs don't fetch it. Each tab keeps its own filters in the query; switching tabs clears them. -->
 <script>
   import Gems from './discover/Gems.svelte'
   import Elsewhere from './discover/Elsewhere.svelte'
@@ -40,16 +41,23 @@
   const slots = $derived([1, 2, 3, 4].includes(+route.query.slots) ? +route.query.slots : 2)
   const days = $derived([30, 60, 90].includes(+route.query.days) ? +route.query.days : 30)
 
+  const ROTATION_TABS = new Set(['calendar', 'gems', 'elsewhere', 'services'])
+  const needsRotation = $derived(ROTATION_TABS.has(tab))
   let rotation = $state(null)
   let rotationError = $state('')
+  // What the loaded rotation was for, so going back to one of its tabs doesn't fetch it again.
+  let rotationKey = ''
   $effect(() => {
+    if (!needsRotation) return
     const cc = scope.country
     const subscribed = (prefs.values.services ?? []).join(',')
     const params = { slots, days, subscribed: subscribed || undefined }
+    const key = JSON.stringify([cc, params])
+    if (key === rotationKey) return
     const ctrl = new AbortController()
     rotationError = ''
     api.rotation(cc, params, ctrl.signal)
-      .then((r) => (rotation = r))
+      .then((r) => { rotation = r; rotationKey = key })
       .catch((err) => { if (err.name !== 'AbortError') rotationError = err.message })
     return () => ctrl.abort()
   })

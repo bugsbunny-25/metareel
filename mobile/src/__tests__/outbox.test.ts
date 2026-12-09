@@ -20,14 +20,14 @@ test('statuses are classified', () => {
 
 test('items go out in order and leave the queue', async () => {
   const sent: string[] = [];
-  const done: string[] = [];
-  const box = new Outbox(new MemoryStore(), async (o) => (sent.push(o.label), { status: 201 }), Date.now, (o) => done.push(o.label));
+  const done: string[][] = [];
+  const box = new Outbox(new MemoryStore(), async (o) => (sent.push(o.label), { status: 201 }), Date.now, (ops) => done.push(ops.map((o) => o.label)));
   box.enqueue(op('a'));
   box.enqueue(op('b'));
   expect(box.items()).toHaveLength(2);
   await expect(box.flush()).resolves.toEqual({ sent: 2, failed: 0, waiting: 0 });
   expect(sent).toEqual(['a', 'b']);
-  expect(done).toEqual(['a', 'b']);
+  expect(done).toEqual([['a', 'b']]); // one notice per flush, not per item
   expect(box.items()).toHaveLength(0);
 });
 
@@ -169,6 +169,110 @@ test('concurrent flushes share one run, and listeners hear changes', async () =>
   box.enqueue(op('b'));
   box.clear();
   expect(box.items()).toHaveLength(0);
+});
+
+test('a flush that sends nothing tells no one; a failed send is not reported as sent', async () => {
+  let status = 500;
+  const onSent = jest.fn();
+  const box = new Outbox(new MemoryStore(), async () => ({ status }), Date.now, onSent);
+  box.enqueue(op('a'));
+  await box.flush();
+  expect(onSent).not.toHaveBeenCalled();
+  status = 201;
+  box.enqueue(op('b'));
+  await box.flush({ force: true });
+  expect(onSent).toHaveBeenCalledTimes(1);
+  expect(onSent.mock.calls[0][0].map((o: OutboxOp) => o.label)).toEqual(['a', 'b']);
+});
+
+describe('wake-up timer', () => {
+  beforeEach(() => jest.useFakeTimers({ now: 1_000 }));
+  afterEach(() => jest.useRealTimers());
+
+  // An outbox whose wake-up flushes, like the app's.
+  function setup() {
+    let online = false;
+    const sent: string[] = [];
+    const wakes = jest.fn();
+    const box: Outbox = new Outbox(
+      new MemoryStore(),
+      async (o) => {
+        if (!online) throw new TypeError('Network request failed');
+        sent.push(o.label);
+        return { status: 201 };
+      },
+      Date.now,
+      () => {},
+      () => {
+        wakes();
+        void box.flush();
+      },
+    );
+    return { box, sent, wakes, goOnline: () => (online = true) };
+  }
+
+  test('a backed-off item is retried when its backoff ends, with no other event', async () => {
+    const { box, sent, wakes, goOnline } = setup();
+    box.enqueue(op('a'));
+    box.enqueue(op('b'));
+    await box.flush(); // offline: a backs off 15 s
+    goOnline();
+    await jest.advanceTimersByTimeAsync(14_999);
+    expect(wakes).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(wakes).toHaveBeenCalledTimes(1);
+    expect(sent).toEqual(['a', 'b']);
+    expect(box.items()).toHaveLength(0);
+    expect(jest.getTimerCount()).toBe(0); // empty queue: no timer left
+  });
+
+  test('each failure re-arms one timer for the new backoff', async () => {
+    const { box, wakes } = setup();
+    box.enqueue(op('a'));
+    await box.flush();
+    expect(jest.getTimerCount()).toBe(1);
+    await jest.advanceTimersByTimeAsync(15_000); // still offline: attempt 2, 30 s
+    expect(wakes).toHaveBeenCalledTimes(1);
+    expect(box.items()[0].attempts).toBe(2);
+    expect(jest.getTimerCount()).toBe(1);
+    await jest.advanceTimersByTimeAsync(29_999);
+    expect(wakes).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(wakes).toHaveBeenCalledTimes(2);
+  });
+
+  test('a forced flush still sends at once and leaves no stale timer', async () => {
+    const { box, sent, wakes, goOnline } = setup();
+    box.enqueue(op('a'));
+    await box.flush();
+    goOnline();
+    await box.flush({ force: true });
+    expect(sent).toEqual(['a']);
+    expect(jest.getTimerCount()).toBe(0);
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(wakes).not.toHaveBeenCalled();
+  });
+
+  test('cancelWake and clear stop the timer; the next flush sets it again', async () => {
+    const { box, wakes } = setup();
+    box.enqueue(op('a'));
+    await box.flush();
+    box.cancelWake(); // sign-out, or the sync hook unmounting
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(wakes).not.toHaveBeenCalled();
+
+    await box.flush({ force: true });
+    expect(jest.getTimerCount()).toBe(1);
+    box.clear();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test('without onWake no timer is set', async () => {
+    const box = new Outbox(new MemoryStore(), async () => ({ status: 503 }));
+    box.enqueue(op('a'));
+    await box.flush();
+    expect(jest.getTimerCount()).toBe(0);
+  });
 });
 
 describe('watchlistShown', () => {

@@ -64,7 +64,9 @@
   $effect(() => {
     if (route.path === '/login') navigate('/', {})
   })
-  const canUse = $derived(auth.ready && !showLogin)
+  // A failed session check shows an error screen, not the console: every page
+  // would fail anyway, and nothing should poll a server we can't reach.
+  const canUse = $derived(auth.ready && !auth.error && !showLogin)
 
   async function doSignOut() {
     try {
@@ -102,12 +104,30 @@
   const glossaryOpen = $derived(route.query.glossary === '1')
 
   $effect(() => {
-    document.title = showLogin ? 'Sign in · metareel admin' : `${current.label} · metareel admin`
+    document.title = auth.error ? 'Unavailable · metareel admin' : showLogin ? 'Sign in · metareel admin' : `${current.label} · metareel admin`
   })
 </script>
 
 {#if !auth.ready}
   <div class="login-wrap"><span class="spinner" aria-label="Loading"></span></div>
+{:else if auth.error}
+  <main class="login-wrap">
+    <div class="card login-card">
+      <div class="brand login-brand">
+        <div class="brand-mark">m</div>
+        <div>
+          <div class="brand-name">metareel</div>
+          <div class="brand-sub">Streaming charts admin</div>
+        </div>
+      </div>
+      <h1 class="login-title">Can't reach the server</h1>
+      <p class="small muted">The admin console couldn't check your session, so it can't load. The server may be down or restarting.</p>
+      <div class="alert alert-error small" role="alert"><Icon name="alert" size={14} />{auth.error}</div>
+      <button class="btn btn-primary" onclick={loadAuth} disabled={auth.checking}>
+        <Icon name="refresh" size={14} />{auth.checking ? 'Retrying…' : 'Retry'}
+      </button>
+    </div>
+  </main>
 {:else if showLogin}
   <Login />
 {:else}
@@ -136,6 +156,7 @@
       {/each}
     </nav>
     <div class="sidebar-foot">
+      <a class="nav-link" href="/" title="Open the metareel user app"><Icon name="film" /><span>User app</span></a>
       <a class="nav-link" href="/docs" target="_blank" rel="noopener" title="Public API docs"><Icon name="book" /><span>Public API docs</span></a>
       <a class="nav-link" href="/docs/admin" target="_blank" rel="noopener" title="Admin API docs"><Icon name="book" /><span>Admin API docs</span></a>
     </div>

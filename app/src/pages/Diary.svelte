@@ -13,7 +13,8 @@
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { stars, starsLabel } from '../lib/rows.js'
-  import { localDay, addDays, monthLabel, weekdayLabel, dayLabel, clock } from '../lib/dates.js'
+  import { addDays, monthLabel, weekdayLabel, dayLabel, clock } from '../lib/dates.js'
+  import { currentDay } from '../lib/today.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
 
   let { onlog, onconfirm } = $props()
@@ -24,8 +25,8 @@
   const day = $derived(/^\d{4}-\d{2}-\d{2}$/.test(route.query.day ?? '') ? route.query.day : '')
 
   // Year overview: independent of the filters.
-  const today = localDay()
-  const yearStart = `${today.slice(0, 4)}-01-01`
+  const today = $derived(currentDay())
+  const yearStart = $derived(`${today.slice(0, 4)}-01-01`)
   let summary = $state(null)
   let calendar = $state(null)
   $effect(() => {

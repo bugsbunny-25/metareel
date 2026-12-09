@@ -17,6 +17,8 @@
 
   let stats = $state(null)
   let quality = $state(null)
+  let qualityError = $state('')
+  let qualityLoading = $state(false)
   let failures = $state([])
   let error = $state('')
   let loading = $state(false)
@@ -37,11 +39,16 @@
   }
 
   // The data-quality report is heavier; refresh it less often and treat it as optional.
+  // A failure keeps the last good report (if any) and shows an error with Retry.
   async function loadQuality() {
+    qualityLoading = true
     try {
       quality = await getDataQuality()
-    } catch {
-      quality = null
+      qualityError = ''
+    } catch (e) {
+      qualityError = e.message || 'Could not load the data-quality report'
+    } finally {
+      qualityLoading = false
     }
   }
 
@@ -264,7 +271,13 @@
           <Legend series={COVERAGE_SERIES} />
         </div>
         <div class="card-body" style="padding-top:12px">
-          {#if coverageWeeks.length > 1}
+          {#if qualityError && quality === null}
+            <div class="alert alert-error small" role="alert">
+              <Icon name="alert" size={14} />
+              <span class="grow">Couldn't load the data-quality report: {shortError(qualityError)}</span>
+              <button class="btn btn-sm" onclick={loadQuality} disabled={qualityLoading}>{qualityLoading ? 'Retrying…' : 'Retry'}</button>
+            </div>
+          {:else if coverageWeeks.length > 1}
             <LineChart data={coverageWeeks} series={COVERAGE_SERIES} percent height={200} formatLabel={shortDay} labelEvery={Math.max(1, Math.ceil(coverageWeeks.length / 6))} ariaLabel="Weekly share of chart entries with a TMDB or Rotten Tomatoes ID" />
           {:else if quality === null}
             <div class="skeleton" style="height:200px"></div>

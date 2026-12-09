@@ -147,7 +147,8 @@ every check regardless, and if `changes` fails everything runs.
 - `mobile-release.yml`
   - Called by `release.yml` only: the EAS builds for the release's commit.
 - `staging-deploy.yml`
-  - Manual (`workflow_dispatch`) deploy scaffold with smoke-test contract (`/healthz`, `/api/v1/test`)
+  - Manual (`workflow_dispatch`) deploy scaffold with unauthenticated smoke tests: `/healthz`, `/readyz`
+    (database and Redis), and `/api/v1/test` answering 200 or 401 (routed; a key is required by default)
 
 ### Versions
 

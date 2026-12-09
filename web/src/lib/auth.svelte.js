@@ -1,11 +1,14 @@
 // Who is signed in to the admin console, and whether the server requires it.
 // ready: the first /auth/session answer arrived. loginRequired: the server
 // runs with AUTH_REQUIRE_ADMIN_LOGIN, so the console needs an admin session.
+// error: the session check failed (server down or unreachable); App shows an
+// error screen with Retry instead of the console. checking: a check is running.
 import { getAuthSession, login, logout, setUnauthorizedHandler } from './api.js'
 
-export const auth = $state({ ready: false, loginRequired: false, user: null, error: '' })
+export const auth = $state({ ready: false, loginRequired: false, user: null, error: '', checking: false })
 
 export async function loadAuth() {
+  auth.checking = true
   try {
     const s = await getAuthSession()
     auth.loginRequired = s.admin_login_required
@@ -14,6 +17,7 @@ export async function loadAuth() {
   } catch (e) {
     auth.error = e.message
   } finally {
+    auth.checking = false
     auth.ready = true
   }
 }

@@ -783,7 +783,8 @@ so they're sent with `Cache-Control: public, max-age=31536000, immutable`;
 picked up on the next load. A missing `assets/` file is a 404, not
 `index.html`, so a tab still running an older build fails to load an old chunk
 cleanly. The user app loads each page except Home as its own chunk
-(`app/src/lib/pages.svelte.js`), prefetches the rest once signed in, and shows a
+(`app/src/lib/pages.svelte.js`), fetches a page's chunk when you point at, focus
+or touch a link to it (plus Title and Charts when idle after sign-in), and shows a
 "Try again / Reload" message when a chunk can't be fetched.
 
 `filepath.Clean("/"+param)` keeps every lookup inside its app directory (`..`
@@ -1728,13 +1729,13 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `APP_ENV` | `development` | Environment tag |
 | `SERVER_HOST` | `0.0.0.0` | Bind address |
 | `SERVER_PORT` | `8080` | Listen port |
-| `SERVER_READ_TIMEOUT` | `15s` | Echo read timeout |
-| `SERVER_WRITE_TIMEOUT` | `15s` | Echo write timeout |
+| `SERVER_READ_TIMEOUT` | `15s` | Time to read a request, body included. Import uploads (15 min), disc picture uploads (10 min) and rankings exports (10 min) get longer, per route (`handler.ExtendDeadlines`) |
+| `SERVER_WRITE_TIMEOUT` | `15s` | Time to write a response; extended on the same routes as the read timeout |
 | `SERVER_SHUTDOWN_TIMEOUT` | `10s` | Graceful shutdown window |
 | `SERVER_TRUSTED_PROXIES` | (empty) | Reverse proxies (IPs/CIDRs, comma separated) whose `X-Forwarded-For` names the client; empty ignores forwarded headers |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 | `LOG_FILE_PATH` | *(empty)* | Also append the JSON log to this file (its directory is created); empty logs to stdout only. In the container use a path under `/app/data`, e.g. `/app/data/metareel.log` |
-| `DATABASE_URL` | `file:./data/metareel.db?...` | SQLite DSN (WAL + busy timeout + FK enforcement) |
+| `DATABASE_URL` | `file:./data/metareel.db?...` | SQLite DSN (WAL + busy timeout + FK enforcement). Whatever it says, `repository.Open` turns foreign keys on, raises `busy_timeout` to at least 5000 ms and (writer only, unless the DSN sets `_txlock`) begins write transactions `IMMEDIATE` |
 | `DATABASE_MIGRATIONS_DIR` | `db/migrations` | Goose migrations directory |
 | `PUSH_ENABLED` | `false` | Send mobile push notifications (`notifications.dispatch`); off, the job does nothing |
 | `EXPO_ACCESS_TOKEN` | — | Expo access token, only if the Expo project requires one for push (never logged) |
@@ -1907,6 +1908,8 @@ No CGO dependency means the final Docker image is built on `scratch` and is full
 
 **Single SQLite writer connection, separate read pool**
 `SetMaxOpenConns(1)` serializes all writes. Combined with WAL mode (reads don't block the writer), this eliminates `SQLITE_BUSY` under concurrent API + worker load without needing a mutex. Read-only services (charts, top 10, analytics, title overviews, history) use a second handle (`repository.OpenReadOnly`, `DATABASE_READ_CONNS` connections, each `PRAGMA query_only`) so API reads don't queue behind job writes or each other; services that also write (ratings, admin, jobs) stay on the writer. A write through the read pool fails with "readonly database".
+
+Every connection, writer and readers, gets `foreign_keys=1` and a `busy_timeout` of at least 5000 ms from `repository.SafeDSN`, even when a custom `DATABASE_URL` leaves them out or turns them off (a longer timeout in the DSN is kept). The writer also gets `_txlock=immediate`: a transaction takes the write lock at `BEGIN`, where SQLite waits under `busy_timeout`, instead of upgrading a read snapshot on its first write, which fails at once with `SQLITE_BUSY` when another process (the `metareel user` CLI) wrote in between. In process this changes nothing, since the writer is one connection; WAL readers are never blocked by it. `synchronous` and `temp_store` stay as the DSN sets them.
 
 **Asynq over a simpler cron package**
 Asynq gives persistent, Redis-backed job state, retries with backoff, task deduplication, and the `PeriodicTaskManager` which can reload schedules from the DB every minute — meaning schedule changes take effect without a restart.

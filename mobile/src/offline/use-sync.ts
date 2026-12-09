@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { registerBackgroundSync } from './background';
-import { flushOutbox } from './index';
+import { flushOutbox, outbox } from './index';
 
 /** Sends queued writes on launch, on foreground and when the network returns. */
 export function useOutboxSync(signedIn: boolean) {
@@ -21,6 +21,7 @@ export function useOutboxSync(signedIn: boolean) {
     return () => {
       app.remove();
       net.remove();
+      outbox.cancelWake();
     };
   }, [signedIn]);
 }

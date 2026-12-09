@@ -14,7 +14,8 @@
   import { route, setQuery } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import { statusLabel } from '../lib/status.js'
-  import { sinceDay, dayLabel, localDay, hm } from '../lib/dates.js'
+  import { sinceDay, dayLabel, hm } from '../lib/dates.js'
+  import { currentDay } from '../lib/today.svelte.js'
   import { markWatched, unmarkWatched, epCode, EPISODE_TYPE } from '../lib/shows.js'
 
   let { id, onlog, onconfirm } = $props()
@@ -38,7 +39,7 @@
   })
   const reload = () => nonce++
 
-  const today = localDay()
+  const today = $derived(currentDay())
   const aired = (e) => !!e.air_date && e.air_date <= today
   const title = $derived(data?.title ?? {})
   const seasons = $derived(data?.seasons ?? [])

@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { unwrap } from '@/api/client';
 import type { components } from '@/api/schema';
 import { api } from '@/auth/session';
+import { DRAFT_KEY_PREFIX } from '@/auth/user-data';
 import { Button } from '@/components/Button';
 import { Field } from '@/components/Field';
 import { Poster } from '@/components/Poster';
@@ -46,7 +47,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
   const kind = p.kind === 'tv' ? 'tv' : 'movie';
   const season = p.season ? Number(p.season) : null;
   const episode = p.episode ? Number(p.episode) : null;
-  const draftKey = `draft:${kind}:${p.id}:${season ?? ''}:${episode ?? ''}`;
+  const draftKey = `${DRAFT_KEY_PREFIX}${kind}:${p.id}:${season ?? ''}:${episode ?? ''}`;
   const prefs = usePreferences();
   const meta = useMyTitle(kind, p.id, kind === 'movie' && season == null);
   const showing = useNowShowing();

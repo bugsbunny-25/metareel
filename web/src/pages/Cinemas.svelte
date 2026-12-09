@@ -312,7 +312,7 @@
   {#if form && detail}
     <Drawer onclose={() => { screen = null; setQuery({ open: '' }) }}>
       {#snippet header()}
-        <div class="dh">{detail.venue ? detail.venue.name : 'Add a cinema'}</div>
+        <div class="dh" data-dialog-title>{detail.venue ? detail.venue.name : 'Add a cinema'}</div>
         {#if detail.venue}<div class="muted">{detail.watch_count} {detail.watch_count === 1 ? 'watch' : 'watches'} logged here · id {detail.venue.id}</div>{/if}
       {/snippet}
 
