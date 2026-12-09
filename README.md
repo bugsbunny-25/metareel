@@ -33,7 +33,8 @@ app, an admin console, iOS and Android apps, and an API.
 - A watchlist that tells you which titles are charting, streaming now or gone.
 - A diary of every watch: when (to the minute, or just the year), where (cinema
   and screen, streaming service, disc, TV), how (IMAX, Dolby, 70mm, 3D…),
-  rating, tags and notes. Rewatches are their own entries.
+  rating, tags and notes. Rewatches are their own entries. A quick log takes
+  only when, rating, heart and notes; the rest waits under "More details".
 - Shows episode by episode: new series and seasons, up next, continue
   watching, upcoming episodes and reminders.
 - Statistics and a year in review: time watched, streaks, genres, people,
