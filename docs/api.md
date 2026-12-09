@@ -179,7 +179,9 @@ request's 8-second budget come back in English.
 GET responses under `/api/v1` carry an `ETag`; send it back as
 `If-None-Match` to get `304 Not Modified` when nothing changed. The one
 exception is `/api/v1/me/...`: those responses are per-user, so they carry
-`Cache-Control: private, no-store` and no `ETag` instead. `/me/preferences`
+`Cache-Control: private, no-store` and no `ETag` instead, as do the admin
+routes for users, sessions, API keys and webhooks (`/api/v1/admin/users`,
+`/sessions`, `/api-keys`, `/webhooks`, `/webhook-deliveries`). `/me/preferences`
 is the one `/me` route with an `ETag`: it names the stored version for
 `If-Match` on PUT and PATCH, not for caching (`If-None-Match` is ignored there).
 
@@ -201,7 +203,9 @@ valid (a wrong key is rejected even when a valid cookie is present).
 ### API keys
 
 - Create, rotate, rename and revoke keys in the admin console under
-  **Settings & API keys**. A key is shown once; only a PBKDF2-SHA256 digest of it is stored.
+  **Settings & API keys**. A key is shown once; only a keyed SHA-256 digest of it is stored
+  (keys stored by older versions as PBKDF2 digests keep working and are
+  rewritten on first use).
   Rotating replaces the secret immediately.
 - Key enforcement can be switched off in the same page (e.g. local dev);
   anonymous requests are then rate limited per client IP. Credentials that are
@@ -212,7 +216,7 @@ valid (a wrong key is rejected even when a valid cookie is present).
 - `POST /api/v1/auth/login` with `{"username","password"}` returns
   `{token, expires_at, session_id, probe_key, remember_device, user}` and sets the `metareel_session` cookie (HttpOnly,
   SameSite=Strict, `Secure` when the request came over HTTPS, including via a
-  proxy that sets `X-Forwarded-Proto: https`). `POST /api/v1/auth/logout` ends
+  proxy listed in `SERVER_TRUSTED_PROXIES` that sets `X-Forwarded-Proto: https`). `POST /api/v1/auth/logout` ends
   the session; `GET /api/v1/auth/me` says who a request is authenticated as.
   The admin console signs in separately (`?client=admin` on login, logout and
   `/auth/session`) with its own `metareel_admin_session` cookie, the only
@@ -233,7 +237,11 @@ valid (a wrong key is rejected even when a valid cookie is present).
   matches. Rate limited per client IP.
 - Behind a reverse proxy, set `SERVER_TRUSTED_PROXIES` (IPs or CIDR ranges)
   so rate limits see the real client from `X-Forwarded-For`; otherwise every
-  client looks like the proxy and shares one sign-in limit.
+  client looks like the proxy and shares one sign-in limit. `X-Forwarded-Host`
+  and `X-Forwarded-Proto` (and `Forwarded`, `X-Forwarded-Ssl`, …) are also
+  honoured only from those proxies and dropped from any other peer, so a proxy
+  that rewrites `Host` or terminates TLS must be listed for same-origin admin
+  writes and `Secure` cookies to work.
 - Passwords (at least 10 characters) are stored as argon2id hashes. Logins are
   rate limited per client IP (10, then 1 every 6 s) and failed logins per
   username (5, then 1 every 30 s); answers are 429 with `Retry-After`.

@@ -30,8 +30,26 @@ func TestETagCacheControl(t *testing.T) {
 		if got := rec.Header().Get("Cache-Control"); got != tc.want {
 			t.Errorf("handler set %q: Cache-Control = %q, want %q", tc.set, got, tc.want)
 		}
-		if rec.Header().Get("ETag") == "" {
-			t.Errorf("handler set %q: no ETag", tc.set)
+		if hasETag := rec.Header().Get("ETag") != ""; hasETag == (tc.set == "no-store") {
+			t.Errorf("handler set %q: ETag present = %v", tc.set, hasETag)
 		}
+	}
+}
+
+// A NoStore route behind ETag gets no ETag and never a 304.
+func TestETagSkipsNoStore(t *testing.T) {
+	e := echo.New()
+	e.GET("/x", ETag(NoStore(func(c *echo.Context) error {
+		return c.String(http.StatusOK, "secret list")
+	})))
+	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	req.Header.Set("If-None-Match", "*")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != "secret list" {
+		t.Fatalf("status %d body %q, want 200 with the body", rec.Code, rec.Body)
+	}
+	if rec.Header().Get("ETag") != "" || rec.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("headers = %v", rec.Header())
 	}
 }

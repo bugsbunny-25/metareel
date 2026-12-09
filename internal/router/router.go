@@ -35,13 +35,20 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	// Behind a reverse proxy, take the client from X-Forwarded-For, but
 	// only through the configured proxies; otherwise the connecting address
 	// (headers are never trusted by default).
-	if nets, err := cfg.Server.TrustedProxyNets(); err == nil && len(nets) > 0 {
+	// The same list gates X-Forwarded-Host / -Proto (TrustForwarded).
+	// Config.Load has validated the list; a bad one here trusts nothing.
+	nets, err := cfg.Server.TrustedProxyNets()
+	if err != nil {
+		nets = nil
+	}
+	if len(nets) > 0 {
 		opts := []echo.TrustOption{echo.TrustLoopback(false), echo.TrustLinkLocal(false), echo.TrustPrivateNet(false)}
 		for _, n := range nets {
 			opts = append(opts, echo.TrustIPRange(n))
 		}
 		e.IPExtractor = echo.ExtractIPFromXFFHeader(opts...)
 	}
+	e.Pre(handler.TrustForwarded(nets))
 	e.Use(emw.Recover())
 	e.Use(emw.RequestID())
 	e.Use(handler.RequestLogger())
@@ -217,27 +224,29 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	admin.GET("/task-runs/:run_id/logs", h.GetTaskRunLogsByRunID)
 	admin.POST("/task-schedules", h.CreateTaskSchedule)
 	admin.POST("/task-schedules/:id/flixpatrol-targets", h.AddFlixPatrolTargets)
-	admin.GET("/api-keys", h.ListAPIKeys)
-	admin.POST("/api-keys", h.CreateAPIKey)
-	admin.PATCH("/api-keys/:id", h.RenameAPIKey)
-	admin.POST("/api-keys/:id/rotate", h.RotateAPIKey)
-	admin.DELETE("/api-keys/:id", h.DeleteAPIKey)
-	admin.GET("/webhooks", h.ListWebhooks)
-	admin.POST("/webhooks", h.CreateWebhook)
-	admin.PATCH("/webhooks/:id", h.UpdateWebhook)
-	admin.DELETE("/webhooks/:id", h.DeleteWebhook)
-	admin.POST("/webhooks/:id/rotate-secret", h.RotateWebhookSecret)
-	admin.POST("/webhooks/:id/test", h.TestWebhook)
-	admin.GET("/webhooks/:id/deliveries", h.ListWebhookDeliveries)
-	admin.GET("/webhook-deliveries/:id", h.GetWebhookDelivery)
-	admin.POST("/webhook-deliveries/:id/retry", h.RetryWebhookDelivery)
-	admin.GET("/users", h.ListUsers)
-	admin.POST("/users", h.CreateUser)
-	admin.PATCH("/users/:username", h.PatchUser)
-	admin.DELETE("/users/:username", h.DeleteUser)
-	admin.POST("/users/:username/logout", h.LogoutUser)
-	admin.GET("/sessions", h.ListSessions)
-	admin.DELETE("/sessions/:id", h.RevokeSession)
+	// Accounts, sessions, keys and webhooks (secrets, IPs, user agents) must
+	// never sit in a browser or proxy cache: NoStore (ETag stands aside).
+	admin.GET("/api-keys", h.ListAPIKeys, handler.NoStore)
+	admin.POST("/api-keys", h.CreateAPIKey, handler.NoStore)
+	admin.PATCH("/api-keys/:id", h.RenameAPIKey, handler.NoStore)
+	admin.POST("/api-keys/:id/rotate", h.RotateAPIKey, handler.NoStore)
+	admin.DELETE("/api-keys/:id", h.DeleteAPIKey, handler.NoStore)
+	admin.GET("/webhooks", h.ListWebhooks, handler.NoStore)
+	admin.POST("/webhooks", h.CreateWebhook, handler.NoStore)
+	admin.PATCH("/webhooks/:id", h.UpdateWebhook, handler.NoStore)
+	admin.DELETE("/webhooks/:id", h.DeleteWebhook, handler.NoStore)
+	admin.POST("/webhooks/:id/rotate-secret", h.RotateWebhookSecret, handler.NoStore)
+	admin.POST("/webhooks/:id/test", h.TestWebhook, handler.NoStore)
+	admin.GET("/webhooks/:id/deliveries", h.ListWebhookDeliveries, handler.NoStore)
+	admin.GET("/webhook-deliveries/:id", h.GetWebhookDelivery, handler.NoStore)
+	admin.POST("/webhook-deliveries/:id/retry", h.RetryWebhookDelivery, handler.NoStore)
+	admin.GET("/users", h.ListUsers, handler.NoStore)
+	admin.POST("/users", h.CreateUser, handler.NoStore)
+	admin.PATCH("/users/:username", h.PatchUser, handler.NoStore)
+	admin.DELETE("/users/:username", h.DeleteUser, handler.NoStore)
+	admin.POST("/users/:username/logout", h.LogoutUser, handler.NoStore)
+	admin.GET("/sessions", h.ListSessions, handler.NoStore)
+	admin.DELETE("/sessions/:id", h.RevokeSession, handler.NoStore)
 	admin.GET("/watch-formats", h.ListWatchFormatsAdmin)
 	admin.POST("/watch-formats", h.CreateWatchFormat)
 	admin.PATCH("/watch-formats/:id", h.UpdateWatchFormat)

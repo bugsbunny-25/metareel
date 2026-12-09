@@ -58,7 +58,9 @@ func ETag(next echo.HandlerFunc) echo.HandlerFunc {
 		if status == 0 {
 			status = http.StatusOK
 		}
-		if status == http.StatusOK {
+		// A route marked NoStore is never revalidated, so it gets no ETag.
+		noStore := strings.Contains(strings.ToLower(orig.Header().Get("Cache-Control")), "no-store")
+		if status == http.StatusOK && !noStore {
 			sum := sha256.Sum256(rec.buf.Bytes())
 			etag := `"` + hex.EncodeToString(sum[:12]) + `"`
 			h := orig.Header()

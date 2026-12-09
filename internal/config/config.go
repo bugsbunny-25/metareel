@@ -46,7 +46,9 @@ type Server struct {
 	WriteTimeout    time.Duration `env:"SERVER_WRITE_TIMEOUT" envDefault:"15s"`
 	ShutdownTimeout time.Duration `env:"SERVER_SHUTDOWN_TIMEOUT" envDefault:"10s"`
 	// TrustedProxies lists the reverse proxies (IPs or CIDR ranges) whose
-	// X-Forwarded-For header names the real client. Empty: the connecting
+	// X-Forwarded-For header names the real client and whose
+	// X-Forwarded-Host / X-Forwarded-Proto are believed (from any other peer
+	// they are dropped, see handler.TrustForwarded). Empty: the connecting
 	// address is the client, and forwarded headers are ignored. Set it when
 	// the server sits behind a proxy (a public domain), or every client
 	// looks like the proxy and shares one sign-in rate limit.
