@@ -67,7 +67,10 @@ jobs:
               - '{mobile/package.json,mobile/package-lock.json,mobile/app.config.ts,mobile/version.ts,mobile/eas.json,mobile/plugins/**,mobile/modules/**,mobile/assets/**,.github/actions/setup-mobile/**,.github/workflows/mobile.yml}'
               - '!**/*.md'
 
+  # Named so it can be a required check on main (ruleset main-pr): like the
+  # other required jobs it is skipped, and so passes, when mobile/ is untouched.
   checks:
+    name: mobile-checks
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.mobile == 'true') }}
     runs-on: ubuntu-latest

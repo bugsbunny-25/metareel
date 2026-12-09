@@ -1,6 +1,7 @@
 <!-- Per-title menu: set the status, favourite, log a watch, or clear the title's state.
      A disclosure (details/summary) holding real buttons: no custom focus trap needed, and
-     Escape or picking an option closes it. -->
+     Escape, picking an option or a tap outside closes it. On a phone it is a sheet along
+     the bottom of the screen over a scrim. -->
 <script>
   import Icon from './Icon.svelte'
   import { library } from '../lib/library.svelte.js'
@@ -10,8 +11,21 @@
   /** t: a library entry (tmdb_kind, tmdb_id, title, status, favorite, watch_count, poster_path) */
   let { t, onlog, align = 'right' } = $props()
 
-  let details
+  let details = $state(null)
+  let open = $state(false)
   const shut = () => details?.removeAttribute('open')
+
+  // A tap anywhere but the button or the menu closes it (on a phone, the scrim is "anywhere").
+  $effect(() => {
+    if (!open) return
+    const away = (e) => {
+      if (!details?.querySelector('summary')?.contains(e.target) && !details?.querySelector('.pop')?.contains(e.target)) shut()
+    }
+    // click, not pointerdown: closing hides the scrim, and hiding the target of a pointer
+    // event while it is being dispatched has crashed Chromium's renderer.
+    document.addEventListener('click', away, true)
+    return () => document.removeEventListener('click', away, true)
+  })
 
   async function setStatus(status) {
     shut()
@@ -52,9 +66,11 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<details class="menu" bind:this={details} {onkeydown}>
+<details class="menu" bind:this={details} {onkeydown} ontoggle={(e) => (open = e.currentTarget.open)}>
   <summary aria-label="Options for {t.title}" title="Options"><Icon name="more" size={16} /></summary>
+  <div class="scrim" aria-hidden="true"></div>
   <div class="pop" class:left={align === 'left'}>
+    <p class="sheet-title">{t.title}</p>
     <p class="h">Status</p>
     {#each STATUSES as [v, label]}
       <button type="button" aria-pressed={t.status === v} onclick={() => setStatus(v)}>
@@ -78,9 +94,14 @@
   summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .pop { position: absolute; right: 0; top: 38px; z-index: 20; display: grid; gap: 1px; min-width: 220px; padding: 8px; border-radius: 14px; background: var(--bg-surface); box-shadow: 0 18px 50px -12px rgb(0 0 0 / 0.55), 0 0 0 1px var(--border-subtle); }
   .pop.left { right: auto; left: 0; }
-  /* Phones: a sheet along the bottom of the screen, so it never runs off either edge. */
+  .scrim, .sheet-title { display: none; }
+  /* Phones: a sheet along the bottom of the screen, so it never runs off either edge, over a
+     scrim that a tap closes it from. Buttons get a finger-sized height. */
   @media (max-width: 600px) {
-    .pop, .pop.left { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; z-index: 60; }
+    .scrim { display: block; position: fixed; inset: 0; z-index: 59; background: rgb(0 0 0 / 0.5); }
+    .pop, .pop.left { position: fixed; left: 12px; right: 12px; top: auto; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 60; max-height: calc(100dvh - 24px); overflow-y: auto; }
+    .sheet-title { display: block; margin: 4px 8px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 17px/1.25 var(--font-display); }
+    button { min-height: 44px; }
   }
   .h { margin: 2px 8px 4px; color: var(--text-muted); font: 700 11px/1 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; }
   button { display: flex; align-items: center; gap: 10px; padding: 8px; border: 0; border-radius: 8px; background: none; color: var(--text-primary); text-align: left; font: 500 14px/1.2 var(--font-sans); cursor: pointer; }

@@ -7,6 +7,7 @@
   import { loadReference } from './lib/scope.svelte.js'
   import { library } from './lib/library.svelte.js'
   import { loadPrefs } from './lib/prefs.svelte.js'
+  import { userGeneration } from './lib/user-state.js'
   import { theme, toggleTheme } from './lib/theme.svelte.js'
   import { toasts } from './lib/toast.svelte.js'
   import LogWatch from './components/LogWatch.svelte'
@@ -42,13 +43,26 @@
 
   // Once signed in: the pickers' reference lists and the library. Only the user is a
   // dependency; untrack keeps the loaders' own reads from re-running this.
+  // Signed out (or the session ended): close what the shell had open for the last user,
+  // since this component stays mounted and the next sign-in would reopen it.
   $effect(() => {
-    if (!session.user) return
+    if (!session.user) {
+      untrack(() => {
+        logTarget = null
+        confirmRequest = null
+        searchOpen = false
+        bootError = ''
+      })
+      return
+    }
     untrack(() => {
       bootError = ''
       prefetchPages()
       // Preferences after the reference lists, so a saved country/service pair is checked against them.
-      Promise.all([loadReference().then(loadPrefs), library.load()]).catch((err) => (bootError = err.message))
+      const gen = userGeneration()
+      Promise.all([loadReference().then(loadPrefs), library.load()]).catch((err) => {
+        if (gen === userGeneration()) bootError = err.message
+      })
     })
   })
 

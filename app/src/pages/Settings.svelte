@@ -4,7 +4,7 @@
 <script>
   import { api } from '../lib/api.js'
   import { session, signOut } from '../lib/session.svelte.js'
-  import { scope, reference, setScope, providerName } from '../lib/scope.svelte.js'
+  import { scope, reference, setScope, hasOwnScope, providerName } from '../lib/scope.svelte.js'
   import { prefs, savePrefs } from '../lib/prefs.svelte.js'
   import { theme, setTheme } from '../lib/theme.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
@@ -75,8 +75,9 @@
         screen_unit: draft.screen_unit, stale_days: days, countries: draft.countries,
       })
       draft = fromPrefs(v)
-      // Saving the default also switches this device to it.
-      setScope({ country: v.country, provider: v.provider })
+      // Saving the default also switches the current view to it. It stays an account
+      // preference: only a browser that already picked its own scope stores it locally.
+      setScope({ country: v.country, provider: v.provider }, { own: hasOwnScope() })
       toast('Preferences saved.')
     } catch (err) {
       prefsError = sentence(err.message)

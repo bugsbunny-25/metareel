@@ -117,7 +117,7 @@
               <a class="name" href="#/title/movie/{t.tmdb_id}">{t.title}</a>
               <span class="hint">{meta(t)}{#if t.watchlist_note}{' · '}<i>{t.watchlist_note}</i>{/if}</span>
             </div>
-            <button class="btn-secondary sm" onclick={() => log(t)}><Icon name="check" size={14} />Log</button>
+            <button class="btn-secondary sm log" onclick={() => log(t)} aria-label="Log {t.title}"><Icon name="check" size={14} /><span class="label">Log</span></button>
             <TitleMenu {t} {onlog} />
           </li>
         {/each}
@@ -205,8 +205,10 @@
     .tabs { order: 5; flex-basis: 100%; }
     .tabs button { flex: 1; white-space: nowrap; padding: 0 8px; }
     .more { margin-left: 0; order: 5; width: 100%; }
-    .rows li { grid-template-columns: 48px minmax(0, 1fr) auto; }
-    .rows li :global(details) { display: none; }
+    /* Art, title, the Log button (icon only) or countdown, and the options menu (a sheet on phones). */
+    .rows li { grid-template-columns: 48px minmax(0, 1fr) auto auto; gap: 10px; }
+    .rows .log { width: 34px; padding: 0; justify-content: center; }
+    .rows .log .label { display: none; }
   }
   @media (max-width: 760px) {
     /* As many columns as fit, at least 124px (Discover's grid): posters never grow to half the screen. */

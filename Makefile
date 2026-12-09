@@ -18,14 +18,21 @@ DEVREDIS_LOG  := tmp/devredis.log
 ASYNQMON_PID  := tmp/asynqmon.pid
 ASYNQMON_LOG  := tmp/asynqmon.log
 
-# Tool versions (installed via `go install`).
-SQLC_VERSION    := v1.31.1
-GOOSE_VERSION   := v3.30.2
+# Tool versions (installed via `go install`, or run with `go run`).
+SQLC_VERSION        := v1.31.1
+GOOSE_VERSION       := v3.30.2
+GOVULNCHECK_VERSION := v1.10.0
+GOTESTSUM_VERSION   := v1.13.0
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+GOTESTSUM   := gotest.tools/gotestsum@$(GOTESTSUM_VERSION)
 
 GO           ?= go
 DOCKER       ?= docker
 COMPOSE      ?= docker compose
 COVERAGE_FILE ?= coverage.out
+# The module's Go packages. Not ./...: that also walks mobile/node_modules, where
+# some npm packages ship Go sources (flatted/golang). tools/ is its own module.
+GO_PKGS      := ./cmd/... ./internal/...
 REPORT_DIR   ?= tmp/reports
 
 # Pull DB settings from .env if present (for goose CLI commands).
@@ -72,11 +79,11 @@ build: ## Build local binary
 
 .PHONY: test
 test: ## Run tests
-	$(GO) test ./... -race -count=1
+	$(GO) test $(GO_PKGS) -race -count=1
 
 .PHONY: vet
 vet: ## go vet
-	$(GO) vet ./...
+	$(GO) vet $(GO_PKGS)
 
 ## ------- CI Parity (Local + GitHub Actions) -------
 
@@ -87,7 +94,7 @@ tidy-check: ## Fail if go.mod/go.sum are not tidy
 
 .PHONY: test-cover
 test-cover: ## Run tests with race detector + coverage profile
-	$(GO) test ./... -race -covermode=atomic -coverprofile=$(COVERAGE_FILE) -count=1
+	$(GO) test $(GO_PKGS) -race -covermode=atomic -coverprofile=$(COVERAGE_FILE) -count=1
 
 .PHONY: coverage-total
 coverage-total: ## Print total coverage percentage from $(COVERAGE_FILE)
@@ -101,7 +108,7 @@ ci-local: tidy-check vet test-cover ## Run the same core checks as CI go-quality
 
 .PHONY: security-local
 security-local: ## Run govulncheck without requiring a preinstalled binary
-	$(GO) run golang.org/x/vuln/cmd/govulncheck@latest ./...
+	$(GO) run $(GOVULNCHECK) $(GO_PKGS)
 
 .PHONY: codeql-local
 codeql-local: ## Run local CodeQL scan (requires codeql CLI and query packs)
@@ -135,17 +142,17 @@ reports-local: ## Generate local HTML/JUnit/JSON reports under $(REPORT_DIR)
 	echo "==> build"; \
 	$(MAKE) build; \
 	echo "==> tests (junit.xml, test.json, coverage.out)"; \
-	$(GO) run gotest.tools/gotestsum@latest \
+	$(GO) run $(GOTESTSUM) \
 		--format standard-verbose \
 		--junitfile "$(REPORT_DIR)/junit.xml" \
 		--jsonfile "$(REPORT_DIR)/test.json" \
 		-- \
-		./... -race -covermode=atomic -coverprofile="$(REPORT_DIR)/coverage.out" -count=1; \
+		$(GO_PKGS) -race -covermode=atomic -coverprofile="$(REPORT_DIR)/coverage.out" -count=1; \
 	echo "==> coverage html"; \
 	$(GO) tool cover -html="$(REPORT_DIR)/coverage.out" -o "$(REPORT_DIR)/coverage.html"; \
 	echo "==> govulncheck (govulncheck.txt)"; \
 	govuln_status=0; \
-	$(GO) run golang.org/x/vuln/cmd/govulncheck@latest -show verbose ./... 2>&1 | tee "$(REPORT_DIR)/govulncheck.txt" || govuln_status=$$?; \
+	$(GO) run $(GOVULNCHECK) -show verbose $(GO_PKGS) 2>&1 | tee "$(REPORT_DIR)/govulncheck.txt" || govuln_status=$$?; \
 	echo "==> report index (index.html)"; \
 	{ \
 		echo '<!doctype html>'; \
@@ -184,19 +191,19 @@ reports-open: ## Open $(REPORT_DIR)/index.html in your browser
 ci-artifacts: tidy-check vet ## ci-local plus HTML/JUnit/JSON reports under tmp/ci-artifacts (the race tests run once)
 	@mkdir -p tmp/ci-artifacts
 	@set -euo pipefail; \
-	$(GO) run gotest.tools/gotestsum@latest \
+	$(GO) run $(GOTESTSUM) \
 		--format standard-verbose \
 		--junitfile tmp/ci-artifacts/junit.xml \
 		--jsonfile tmp/ci-artifacts/test.json \
 		-- \
-		./... -race -covermode=atomic -coverprofile="$(COVERAGE_FILE)" -count=1; \
+		$(GO_PKGS) -race -covermode=atomic -coverprofile="$(COVERAGE_FILE)" -count=1; \
 	$(GO) tool cover -html="$(COVERAGE_FILE)" -o tmp/ci-artifacts/coverage.html
 
 .PHONY: govulncheck-report
 govulncheck-report: ## govulncheck with the verbose report in tmp/ci-artifacts/govulncheck.txt (fails on findings)
 	@mkdir -p tmp/ci-artifacts
 	@set -euo pipefail; \
-	$(GO) run golang.org/x/vuln/cmd/govulncheck@latest -show verbose ./... 2>&1 | tee tmp/ci-artifacts/govulncheck.txt
+	$(GO) run $(GOVULNCHECK) -show verbose $(GO_PKGS) 2>&1 | tee tmp/ci-artifacts/govulncheck.txt
 
 ## ------- Local Dev Services -------
 

@@ -1,8 +1,10 @@
 name: ci
 
-# Go only: the server, its tests and govulncheck. The jobs run when Go code,
-# the schema/queries or the build tooling change (the UIs are built by
-# container.yml, the mobile app by mobile.yml).
+# The server (its tests and govulncheck) and the two web UIs. The Go jobs run
+# when Go code, the schema/queries or the build tooling change; each UI's build
+# runs when its own directory changes. container.yml also builds the UIs inside
+# the image, but only these jobs show a UI failure on its own, quickly. The
+# mobile app is checked by mobile.yml.
 on:
   pull_request:
     branches: [main]
@@ -45,6 +47,8 @@ jobs:
       pull-requests: read
     outputs:
       go: ${{ steps.filter.outputs.go }}
+      web: ${{ steps.filter.outputs.web }}
+      app: ${{ steps.filter.outputs.app }}
     steps:
       - uses: actions/checkout@v7
         if: github.event_name == 'push'
@@ -57,6 +61,12 @@ jobs:
           filters: |
             go:
               - '{cmd/**,internal/**,db/**,tools/**,go.mod,go.sum,sqlc.yaml,Makefile,.github/workflows/ci.yml}'
+              - '!**/*.md'
+            web:
+              - '{web/**,.github/workflows/ci.yml}'
+              - '!**/*.md'
+            app:
+              - '{app/**,.github/workflows/ci.yml}'
               - '!**/*.md'
 
   go-quality:
@@ -142,3 +152,53 @@ jobs:
           name: govulncheck
           path: tmp/ci-artifacts/govulncheck.txt
           if-no-files-found: error
+
+  # The admin console (web/) and the user app (app/): a clean install and a
+  # production build, on the Node major the Dockerfile builds them with.
+  web-build:
+    name: web-build
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.web == 'true') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+
+  app-build:
+    name: app-build
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app == 'true') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - run: npm ci
+      - run: npm run build

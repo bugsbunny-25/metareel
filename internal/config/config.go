@@ -87,8 +87,10 @@ func (s Server) TrustedProxyNets() ([]*net.IPNet, error) {
 }
 
 type Log struct {
-	Level    string `env:"LOG_LEVEL" envDefault:"info"`
-	FilePath string `env:"LOG_FILE_PATH" envDefault:".data/metareel.log"`
+	Level string `env:"LOG_LEVEL" envDefault:"info"`
+	// FilePath also writes the JSON log to a file; empty logs to stdout only
+	// (the container's only writable directory is /app/data).
+	FilePath string `env:"LOG_FILE_PATH" envDefault:""`
 }
 
 type Database struct {
@@ -100,10 +102,9 @@ type Database struct {
 }
 
 type Redis struct {
-	Addr       string        `env:"REDIS_ADDR" envDefault:"localhost:6379"`
-	Password   string        `env:"REDIS_PASSWORD" envDefault:""`
-	DB         int           `env:"REDIS_DB" envDefault:"0"`
-	DefaultTTL time.Duration `env:"REDIS_DEFAULT_TTL" envDefault:"5m"`
+	Addr     string `env:"REDIS_ADDR" envDefault:"localhost:6379"`
+	Password string `env:"REDIS_PASSWORD" envDefault:""`
+	DB       int    `env:"REDIS_DB" envDefault:"0"`
 }
 
 type Asynq struct {

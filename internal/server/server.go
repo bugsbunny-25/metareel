@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/go-resty/resty/v2"
 	"github.com/hibiken/asynq"
 	"github.com/labstack/echo/v5"
 
@@ -88,7 +89,11 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	asynqClient := asynq.NewClient(redisOpt)
 	defer asynqClient.Close()
 
-	ratings := newRatingsService(log, cfg, db, flixRepo).WithIMDbDataset(importsRepo)
+	// One HTTP client and one TMDB client for every service; the TMDB client is
+	// a stateless wrapper over the HTTP client and the API key.
+	httpClient := client.New(cfg.HTTP)
+	tmdbClient := client.NewTMDB(httpClient, cfg.TMDB.APIKey)
+	ratings := newRatingsService(log, cfg, db, flixRepo, httpClient, tmdbClient).WithIMDbDataset(importsRepo)
 	taskBootstrap := taskruntime.Build(log, cfg, db, taskruntime.Deps{Asynq: asynqClient, Ratings: ratings})
 
 	inspector := asynq.NewInspector(redisOpt)
@@ -131,9 +136,8 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}()
 
 	titlesAdmin := service.NewTitleAdminService(flixRepo, taskBootstrap.Writer).WithMapping(taskBootstrap.Mapping)
-	httpClient := client.New(cfg.HTTP)
 	justWatch := client.NewJustWatchClient(httpClient.GetClient())
-	candidates := service.NewTitleCandidatesService(log, flixRepo, justWatch, client.NewTMDB(httpClient, cfg.TMDB.APIKey), client.NewRottenTomatoes(cfg.HTTP.Timeout))
+	candidates := service.NewTitleCandidatesService(log, flixRepo, justWatch, tmdbClient, client.NewRottenTomatoes(cfg.HTTP.Timeout))
 	apiKeys := service.NewAPIKeyService(log, repository.NewAPIKeyRepository(db))
 	if err := apiKeys.Load(ctx); err != nil {
 		return fmt.Errorf("load api keys: %w", err)
@@ -187,7 +191,6 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	// diary reads use the read-only pool, like the other read services.
 	trackingWrite := repository.NewTrackingRepository(db)
 	trackingRead := repository.NewTrackingRepository(readDB)
-	tmdbClient := client.NewTMDB(httpClient, cfg.TMDB.APIKey)
 	trackedTitles := service.NewTrackedTitleService(log, tmdbClient, trackingWrite, trackingRead)
 	tracking := service.NewTrackingService(log, trackingWrite, trackingRead, trackedTitles).
 		WithPosterColors(service.NewPosterColorService(log, trackingWrite, tmdbClient))
@@ -227,7 +230,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		Releases:   service.NewReleasesService(log, justWatch).WithProviderLogos(providerLogos),
 		Candidates: candidates,
 		ReviewFix: service.NewReviewFixService(log, repository.NewMappingRepository(db), candidates,
-			client.NewTMDB(httpClient, cfg.TMDB.APIKey)),
+			tmdbClient),
 		Netflix:  service.NewNetflixAdminService(log, importsRepo, taskBootstrap.Writer, metadataRepo, taskBootstrap.Metadata, taskBootstrap.Seasons, candidates).WithMapping(taskBootstrap.Mapping),
 		Mapping:  taskBootstrap.Mapping,
 		Stats:    service.NewAdminStatsService(taskScheduleRepo, flixRepo),
@@ -254,7 +257,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		History:        service.NewHistoryService(historyRepo, readMetadataRepo).WithProviderLogos(providerLogos),
 		Calendar:       service.NewCalendarService(episodesRepo),
 		Breakouts:      breakouts,
-		Credits:        service.NewCreditsService(creditsRepo, readMetadataRepo).WithTMDB(client.NewTMDB(httpClient, cfg.TMDB.APIKey)).WithLocalizer(localizer),
+		Credits:        service.NewCreditsService(creditsRepo, readMetadataRepo).WithTMDB(tmdbClient).WithLocalizer(localizer),
 		Discover:       service.NewDiscoverService(repository.NewDiscoverRepository(readDB), analyticsRepo, episodesRepo, readMetadataRepo).WithProviderLogos(providerLogos),
 		ReleaseWindows: releaseWindows,
 		Timeline:       timeline,
@@ -262,7 +265,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		Tracking:       tracking,
 		Imports:        imports,
 		Discs:          discs,
-		Lists:          service.NewTitleListsService(client.NewTMDB(httpClient, cfg.TMDB.APIKey)).WithMetadata(readMetadataRepo),
+		Lists:          service.NewTitleListsService(tmdbClient).WithMetadata(readMetadataRepo),
 		Push:           taskruntime.NewPushService(log, db, cfg),
 		Webhooks:       webhooks,
 		DataQuality: service.NewDataQualityService(flixRepo, repository.NewOpsRepository(db), importsRepo, metadataRepo,
@@ -320,8 +323,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	return nil
 }
 
-func newRatingsService(log *slog.Logger, cfg *config.Config, db *sql.DB, flixRepo *repository.FlixPatrolRepository) *service.RatingsService {
-	httpClient := client.New(cfg.HTTP)
+func newRatingsService(log *slog.Logger, cfg *config.Config, db *sql.DB, flixRepo *repository.FlixPatrolRepository, httpClient *resty.Client, tmdbClient *client.TMDBClient) *service.RatingsService {
 	mdb := client.NewMDBList(cfg.MDBList.APIKey, cfg.HTTP.Timeout)
 	svc := service.NewRatingsService(log,
 		repository.NewRatingsRepository(db),
@@ -329,7 +331,7 @@ func newRatingsService(log *slog.Logger, cfg *config.Config, db *sql.DB, flixRep
 		client.NewJustWatchClient(httpClient.GetClient()),
 		mdb,
 		client.NewRottenTomatoes(cfg.HTTP.Timeout),
-		client.NewTMDB(httpClient, cfg.TMDB.APIKey),
+		tmdbClient,
 		service.RatingsServiceConfig{TTL: cfg.Ratings.TTL, PreferredProvider: cfg.Ratings.PreferredProvider},
 	)
 	log.Info("ratings configured",
