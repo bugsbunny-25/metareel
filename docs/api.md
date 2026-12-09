@@ -103,7 +103,7 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | POST   | `/api/v1/me/shows/:id/watched`              | Mark episodes watched: `scope` = `episode` / `season` / `up_to` / `all` |
 | DELETE | `/api/v1/me/shows/:id/watched`              | Unmark episodes (`scope`, `season`, `episode`, `include_specials`); deletes their watches |
 | GET    | `/api/v1/me/up-next`                        | The next episode to watch of each show in progress (including caught-up shows with new episodes out; excludes on hold, dropped and unwanted) |
-| GET/POST | `/api/v1/me/imports`                      | Your imports; POST uploads a TV Time or Suite export zip as the body (`tz`, `file_name`; 64 MB max; the upload may take up to 15 minutes, past the server's usual 15 s read timeout) and answers 202 while titles are matched to TMDB in the background |
+| GET/POST | `/api/v1/me/imports`                      | Your imports; POST uploads a TV Time or Suite export zip as the body (`tz`, `file_name`; 128 MB max; the upload may take up to 20 minutes, past the server's usual 15 s read timeout) and answers 202 while titles are matched to TMDB in the background |
 | GET/DELETE | `/api/v1/me/imports/:id`                | One import with its progress (`matching` -> `ready` -> `importing` -> `done`); DELETE forgets it, keeping what it wrote |
 | GET    | `/api/v1/me/imports/:id/items`              | Its titles for review (`kind`, `match` = unmatched / matched / skipped / pending, `limit`, `offset`), with TMDB candidates for unmatched ones |
 | PUT    | `/api/v1/me/imports/:id/items/:item_id`     | `{"tmdb_id"}` matches a title by hand, `{"skip": true|false}` leaves it out or puts it back (while `ready`) |

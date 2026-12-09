@@ -1308,7 +1308,7 @@ A user brings their history in from **TV Time** (the GDPR data export, CSV
 files) or **Suite** (its export: `manifest.json`, `movies.ndjson`,
 `shows.ndjson`) under `/api/v1/me/imports`, from the user app's Import page
 (`#/import`). The zip is the request body (the global 1 MB body limit skips
-this one route, which has its own 64 MB limit); the format is worked out from
+this one route, which has its own 128 MB limit and a 20-minute read deadline); the format is worked out from
 the files inside (`parseExport`).
 
 ```mermaid
@@ -1789,7 +1789,7 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `SERVER_READ_TIMEOUT` | `15s` | Time to read a request, body included. Import uploads (15 min), disc picture uploads (10 min) and rankings exports (10 min) get longer, per route (`handler.ExtendDeadlines`) |
 | `SERVER_WRITE_TIMEOUT` | `15s` | Time to write a response; extended on the same routes as the read timeout |
 | `SERVER_SHUTDOWN_TIMEOUT` | `10s` | Graceful shutdown window |
-| `SERVER_TRUSTED_PROXIES` | (empty) | Reverse proxies (IPs/CIDRs, comma separated) whose `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` are believed; from other peers (and when empty) forwarded headers are ignored |
+| `SERVER_TRUSTED_PROXIES` | (empty) | Reverse proxies (IPs/CIDRs, comma separated) whose `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` are believed; from other peers (and when empty) forwarded headers are ignored. While it is empty, the first request carrying such headers logs one warning (header names and peer only) |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 | `LOG_FILE_PATH` | *(empty)* | Also append the JSON log to this file (its directory is created); empty logs to stdout only. In the container use a path under `/app/data`, e.g. `/app/data/metareel.log` |
 | `DATABASE_URL` | `file:./data/metareel.db?...` | SQLite DSN (WAL + busy timeout + FK enforcement). Whatever it says, `repository.Open` turns foreign keys on, raises `busy_timeout` to at least 5000 ms and (writer only, unless the DSN sets `_txlock`) begins write transactions `IMMEDIATE` |

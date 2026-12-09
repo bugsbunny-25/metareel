@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 
 	"github.com/labstack/echo/v5"
 )
@@ -26,11 +28,28 @@ var forwardedHeaders = []string{
 // origin to pass the same-origin check or a scheme it didn't use. Register
 // it with Echo#Pre so it runs before anything reads them. X-Forwarded-For
 // is handled by Echo's IP extractor, which applies the same trust list.
+//
+// With no proxies configured, the first request that carries any of these
+// headers (or X-Forwarded-For) logs one warning per process: the server is
+// probably behind a reverse proxy that isn't listed, so session cookies lose
+// Secure behind a TLS proxy and a Host-rewriting proxy gets 403 on admin
+// writes and sign-in. The warning names the headers and the peer, never
+// their values.
 func TrustForwarded(trusted []*net.IPNet) echo.MiddlewareFunc {
+	return trustForwarded(trusted, warnUntrustedForwarding)
+}
+
+func trustForwarded(trusted []*net.IPNet, warn func(headers []string, peer string)) echo.MiddlewareFunc {
+	var once sync.Once
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			r := c.Request()
 			if !fromTrustedProxy(r, trusted) {
+				if len(trusted) == 0 {
+					if names := presentForwardedHeaders(r.Header); len(names) > 0 {
+						once.Do(func() { warn(names, peerHost(r)) })
+					}
+				}
 				for _, h := range forwardedHeaders {
 					r.Header.Del(h)
 				}
@@ -40,15 +59,37 @@ func TrustForwarded(trusted []*net.IPNet) echo.MiddlewareFunc {
 	}
 }
 
+// presentForwardedHeaders lists which proxy headers the request carries.
+func presentForwardedHeaders(h http.Header) []string {
+	var names []string
+	for _, name := range append([]string{"X-Forwarded-For"}, forwardedHeaders...) {
+		if _, ok := h[http.CanonicalHeaderKey(name)]; ok {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func warnUntrustedForwarding(headers []string, peer string) {
+	slog.Warn("request carries reverse-proxy headers but SERVER_TRUSTED_PROXIES is empty; "+
+		"they are ignored, so behind a TLS proxy session cookies lose Secure and a proxy that rewrites Host "+
+		"gets 403 on sign-in and admin writes. List the proxy in SERVER_TRUSTED_PROXIES (logged once)",
+		"headers", headers, "peer", peer)
+}
+
+func peerHost(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
 func fromTrustedProxy(r *http.Request, trusted []*net.IPNet) bool {
 	if len(trusted) == 0 {
 		return false
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	ip := net.ParseIP(host)
+	ip := net.ParseIP(peerHost(r))
 	if ip == nil {
 		return false
 	}

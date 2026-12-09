@@ -260,7 +260,7 @@
       >
         <input type="file" accept=".zip,application/zip" disabled={uploading} onchange={(e) => upload(e.currentTarget.files?.[0])} />
         <b>{uploading ? 'Reading the export…' : 'Choose an export zip, or drop it here'}</b>
-        <span class="hint">TV Time data export or Suite export · up to 64 MB</span>
+        <span class="hint">TV Time data export or Suite export · up to 128 MB</span>
       </label>
       {#if uploadError}<p class="err" role="alert">{uploadError}</p>{/if}
       <details class="how">

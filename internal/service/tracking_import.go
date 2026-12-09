@@ -38,7 +38,7 @@ const (
 
 const (
 	// MaxImportUploadBytes bounds an uploaded export.
-	MaxImportUploadBytes = 64 << 20
+	MaxImportUploadBytes = 128 << 20
 	// importMatchWorkers is how many titles are matched at once; TMDB
 	// allows far more, but an import is not in a hurry.
 	importMatchWorkers = 4
