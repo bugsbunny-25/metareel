@@ -1038,7 +1038,7 @@ The public API accepts an API key or a user's session; `handler.Authenticate`
 
 ### Admin console sign-in (`handler.AdminAuth`)
 
-With `AUTH_REQUIRE_ADMIN_LOGIN` the admin group (after `SameOriginWrites`)
+With `AUTH_REQUIRE_ADMIN_LOGIN` (default `true`) the admin group (after `SameOriginWrites`)
 needs a session (cookie or `Bearer mrs_…`) of a user with role `admin`:
 401 without one, 403 for readers; API keys are ignored there. Admin requests
 skip the public rate limit (`AuthService.AuthenticateSession`). Without the
@@ -1826,7 +1826,7 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `ALERT_STALE_CHART_HOURS` | `24` | Alert when a scheduled chart's next date has been due this long |
 | `ALERT_COOLDOWN` | `12h` | Minimum time between repeats of one alert |
 | `RUN_RETENTION_DAYS` | `90` | The maintenance job deletes older task runs and logs |
-| `AUTH_REQUIRE_ADMIN_LOGIN` | `false` | Require a signed-in admin for the admin console and `/api/v1/admin` |
+| `AUTH_REQUIRE_ADMIN_LOGIN` | `true` | Require a signed-in admin for the admin console and `/api/v1/admin`; `false` leaves them open (LAN only) |
 | `AUTH_SESSION_TTL` | `720h` | Absolute lifetime of a user's sign-in session |
 | `AUTH_SESSION_IDLE_TIMEOUT` | `168h` | A session unused this long ends (capped at the TTL) |
 | `AUTH_DEVICE_SESSION_TTL` | `4320h` | Absolute lifetime of a "remember this device" session (mobile app) |

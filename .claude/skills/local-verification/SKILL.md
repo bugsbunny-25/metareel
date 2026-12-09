@@ -26,16 +26,19 @@ Never point a test server at `data/metareel.db` itself.
 ```bash
 go -C tools run ./cmd/devredis --addr=127.0.0.1:16379        # spare port, background
 DATABASE_URL="file:$S/test.db?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)" \
-SERVER_PORT=18080 REDIS_ADDR=127.0.0.1:16379 UI_SERVE_STATIC=true UI_STATIC_DIR=web/dist APP_STATIC_DIR=app/dist \
+SERVER_PORT=18080 REDIS_ADDR=127.0.0.1:16379 AUTH_REQUIRE_ADMIN_LOGIN=false UI_SERVE_STATIC=true UI_STATIC_DIR=web/dist APP_STATIC_DIR=app/dist \
 LOG_FILE_PATH=$S/server.log $S/metareel                       # background
 ```
 
-`.env` is loaded too (TMDB key etc.); explicit env vars win. Wait for `curl localhost:18080/healthz`.
+`.env` is loaded too (TMDB key etc.); explicit env vars win. Admin sign-in is on by
+default; `AUTH_REQUIRE_ADMIN_LOGIN=false` keeps the admin copies open for curl checks
+(drop it, or set it to `true`, when the change is about admin sign-in or roles, and sign
+in as an admin from the copy). Wait for `curl localhost:18080/healthz`.
 
 ## 3. Check the API
 
 - Public routes need a key: create one via `POST /api/v1/admin/api-keys {"name":"test"}` and send `X-API-Key`. Verify 401 without it.
-- Admin copies (`/api/v1/admin/...`) need no key.
+- Admin copies (`/api/v1/admin/...`) need no key (and no sign-in with `AUTH_REQUIRE_ADMIN_LOGIN=false`).
 - Cross-check numbers against SQL on the copy (`sqlite3 $S/test.db ...`).
 - Exercise error paths: bad params → 400, unknown ids → 404.
 - Check `$S/server.log` for warnings (migrations applied, `public api access`, errors).
