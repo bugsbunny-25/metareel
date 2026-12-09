@@ -56,7 +56,8 @@ export function CollectionScreen<T, S extends string>({
   summary?: string | null;
   loading?: boolean;
   error?: boolean;
-  empty: string;
+  /** Text, or a whole empty state (e.g. with a button). */
+  empty: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
   banner?: ReactNode;
@@ -210,6 +211,8 @@ export function CollectionScreen<T, S extends string>({
         ListEmptyComponent={
           loading ? (
             <ActivityIndicator color={colors.textMuted} style={{ marginTop: 24 }} />
+          ) : !error && typeof empty !== 'string' ? (
+            <>{empty}</>
           ) : (
             <Text variant="muted" style={{ marginTop: 16 }}>
               {error ? "Couldn't load this. Pull to try again." : empty}

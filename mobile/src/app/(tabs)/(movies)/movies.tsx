@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 
 import type { components } from '@/api/schema';
+import { useSignedIn } from '@/auth/session';
+import { Button } from '@/components/Button';
 import { Countdown, MediaCard, PosterTile, TickButton } from '@/components/Media';
 import { Chip } from '@/components/Chip';
 import { OutboxBanner } from '@/components/OutboxBanner';
 import { Text } from '@/components/Text';
-import { daysUntil, type FilmSort, type Group, hoursText, localDay, moviesSplit, sortToWatch } from '@/data/collections';
-import { useWatchlist } from '@/data/queries';
+import { daysUntil, type FilmSort, type Group, hoursText, localDay, moviesSplit, onMyServices, sortToWatch } from '@/data/collections';
+import { usePreferences, useWatchlist, useWatchlistInsights } from '@/data/queries';
+import { useScope } from '@/data/scope';
 import { CollectionScreen } from '@/layout/CollectionScreen';
 import { useTwoPane } from '@/layout/ListDetail';
 import { openLog, openTitle } from '@/lib/actions';
@@ -37,7 +40,9 @@ const SEGMENTS = [
  * Movies: the films on your watchlist that are out (To watch, in your
  * watchlist order) and those still to come (Upcoming, by month with a
  * countdown). Ticking a film opens the log sheet, so the cinema, formats and
- * money of a watch are kept.
+ * money of a watch are kept. "On my services" narrows To watch to the films
+ * streaming on a service you pay for in your country (the watchlist
+ * insights, fetched only while it's on).
  */
 export default function Movies() {
   const [segment, setSegment] = usePersisted('tabs.movies.segment', 'towatch', ['towatch', 'upcoming']);
@@ -47,30 +52,37 @@ export default function Movies() {
   const view = segment === 'towatch' ? towatchView : upcomingView;
   const setView = segment === 'towatch' ? setTowatchView : setUpcomingView;
   const list = useWatchlist();
-  const pull = usePullToRefresh(() => list.refetch());
   const twoPane = useTwoPane();
   const [selected, setSelected] = useState<string | null>(null);
   const today = localDay();
   const [sort, setSort] = usePersisted<FilmSort>('tabs.movies.sort', 'added', ['added', 'latest', 'earliest']);
+  const [onMine, setOnMine] = usePersisted<'off' | 'on'>('tabs.movies.onmine', 'off', ['off', 'on']);
+  const prefs = usePreferences();
+  const { country } = useScope({ country: prefs.data?.country, provider: prefs.data?.provider });
+  const filtering = segment === 'towatch' && onMine === 'on';
+  const insights = useWatchlistInsights(country, filtering);
+  const myServices = insights.data?.my_services?.length ?? 0;
+  const pull = usePullToRefresh(() => Promise.all([list.refetch(), onMine === 'on' ? insights.refetch() : null]));
   const split = useMemo(() => {
     const s = moviesSplit(list.data?.titles ?? [], today);
     return { ...s, toWatch: sortToWatch(s.toWatch, sort) };
   }, [list.data, today, sort]);
+  const shown = filtering ? onMyServices(split.toWatch, insights.data?.streaming_now ?? []) : split.toWatch;
 
   const groups: Group<Film>[] =
-    segment === 'towatch' ? (split.toWatch.length ? [{ key: 'towatch', title: 'Out now', data: split.toWatch }] : []) : split.upcoming;
+    segment === 'towatch' ? (shown.length ? [{ key: 'towatch', title: filtering ? 'On your services' : 'Out now', data: shown }] : []) : split.upcoming;
 
   const summary = useMemo(() => {
     if (segment === 'towatch') {
-      if (!split.toWatch.length) return null;
-      const mins = split.toWatch.reduce((n, f) => n + (f.runtime ?? 0), 0);
-      return `${split.toWatch.length} ${split.toWatch.length === 1 ? 'film' : 'films'} · ${hoursText(mins)} of watching`;
+      if (!shown.length) return null;
+      const mins = shown.reduce((n, f) => n + (f.runtime ?? 0), 0);
+      return `${shown.length} ${shown.length === 1 ? 'film' : 'films'} · ${hoursText(mins)} of watching${filtering ? ' on your services' : ''}`;
     }
     const all = split.upcoming.flatMap((g) => g.data);
     if (!all.length) return null;
     const next = daysUntil(all[0].release_date!, today);
     return `${all.length} ${all.length === 1 ? 'film' : 'films'} coming · the next in ${next === 1 ? '1 day' : `${next} days`}`;
-  }, [segment, split, today]);
+  }, [segment, split, shown, filtering, today]);
 
   const open = (f: Film) => (twoPane ? setSelected(f.tmdb_id ?? null) : openTitle({ kind: 'movie', id: f.tmdb_id ?? '', title: f.title }));
 
@@ -103,19 +115,32 @@ export default function Movies() {
         );
       }}
       summary={summary}
-      loading={list.isPending}
-      error={list.isError}
-      empty={segment === 'towatch' ? 'No films waiting. Add some to your watchlist from a title page.' : 'No films on your watchlist are still to come.'}
+      loading={list.isPending || (filtering && insights.isPending)}
+      error={list.isError || (filtering && insights.isError)}
+      empty={
+        segment === 'upcoming'
+          ? 'No films on your watchlist are still to come.'
+          : !split.toWatch.length
+            ? 'No films waiting. Add some to your watchlist from a title page.'
+            : filtering && !myServices
+              ? <NoServices onShowAll={() => setOnMine('off')} />
+              : `None of these films is streaming on your services in ${country} right now.`
+      }
       refreshing={pull.refreshing}
       onRefresh={pull.onRefresh}
       banner={
         <>
           <OutboxBanner kinds={['watchlist', 'watch']} />
-          {segment === 'towatch' && split.toWatch.length > 1 ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Sort">
-              {SORTS.map(([v, label]) => (
-                <Chip key={v} label={label} selected={sort === v} onPress={() => setSort(v)} />
-              ))}
+          {segment === 'towatch' && split.toWatch.length ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Chip label="On my services" selected={onMine === 'on'} onPress={() => setOnMine(onMine === 'on' ? 'off' : 'on')} />
+              {split.toWatch.length > 1 ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Sort">
+                  {SORTS.map(([v, label]) => (
+                    <Chip key={v} label={label} selected={sort === v} onPress={() => setSort(v)} />
+                  ))}
+                </View>
+              ) : null}
             </View>
           ) : null}
         </>
@@ -123,6 +148,26 @@ export default function Movies() {
       detail={selected ? <TitleView key={selected} kind="movie" id={selected} embedded /> : null}
       placeholder="Pick a film to see it here."
     />
+  );
+}
+
+/**
+ * "On my services" with no services set. They're picked on the web app for
+ * now (Discover > Which services to pay for); Settings here can't edit them yet.
+ */
+function NoServices({ onShowAll }: { onShowAll: () => void }) {
+  const session = useSignedIn();
+  return (
+    <View style={{ marginTop: 16, gap: 10, alignItems: 'flex-start' }}>
+      <Text variant="heading">Which services do you pay for?</Text>
+      <Text variant="muted">
+        Pick them once on the web app and this shows the films on your watchlist you can watch without paying for anything else.
+      </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Button title="Pick on the web" onPress={() => void Linking.openURL(`${session.server}/#/discover?tab=services`)} />
+        <Button kind="quiet" title="Show every film" onPress={onShowAll} />
+      </View>
+    </View>
   );
 }
 

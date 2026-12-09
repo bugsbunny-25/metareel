@@ -75,6 +75,19 @@ export function useWatchlist() {
   });
 }
 
+/**
+ * What the watchlist is doing in a country: charting, streaming now (every
+ * subscription service, each hit flagged on_my_services) and recently left.
+ */
+export function useWatchlistInsights(country: string, enabled = true) {
+  return useQuery({
+    queryKey: ['watchlist-insights', country],
+    enabled,
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/me/watchlist/insights', { params: { query: { country, services: 'all' } }, signal })),
+  });
+}
+
 /** The diary, newest first, cursor-paged. */
 export function useDiary(limit = 40) {
   return useInfiniteQuery({
