@@ -372,7 +372,6 @@
   .w-date { width: 52px; white-space: nowrap; font-weight: 600; }
   .w-type { width: 92px; }
   .wrap { line-height: 19px; }
-  .pill.strong { color: var(--text-primary); padding: 6px 12px; font-size: 13.5px; }
   .rk { font: 700 17px/1 var(--font-display); }
   .rk.one { color: var(--delta-up); }
 
