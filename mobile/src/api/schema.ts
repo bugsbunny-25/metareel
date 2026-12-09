@@ -1668,7 +1668,7 @@ export interface paths {
         put?: never;
         /**
          * Upload an export to import
-         * @description The body is the export zip as downloaded: TV Time's GDPR data export (CSV files) or a Suite export (manifest.json plus NDJSON). Which one it is is worked out from the files inside. The upload is parsed and staged at once (at most 64 MB); its titles are then matched to TMDB in the background (status "matching", then "ready"). Poll GET /api/v1/me/imports/{id}, review the items, then commit.
+         * @description The body is the export zip as downloaded: TV Time's GDPR data export (CSV files) or a Suite export (manifest.json plus NDJSON). Which one it is is worked out from the files inside. The upload is parsed and staged at once (at most 128 MB); its titles are then matched to TMDB in the background (status "matching", then "ready"). Poll GET /api/v1/me/imports/{id}, review the items, then commit.
          */
         post: operations["uploadImport"];
         delete?: never;
@@ -9091,7 +9091,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["TrackingUnauthorized"];
             403: components["responses"]["TrackingCrossSite"];
-            /** @description The upload is larger than 64 MB */
+            /** @description The upload is larger than 128 MB */
             413: {
                 headers: {
                     [name: string]: unknown;
