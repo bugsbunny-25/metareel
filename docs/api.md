@@ -303,8 +303,8 @@ in three ways worth knowing:
   no-store` and `Vary: Authorization, Cookie`, and no `ETag`.
 - **Anything on TMDB can be tracked.** Titles that never appeared on a chart
   are searched and fetched from TMDB on demand and their display metadata is
-  cached in `tracked_titles` (with genres, countries and language for the
-  stats). That cache is deliberately separate from
+  cached in `tracked_titles` (with genres, countries, language and cast and
+  crew for the stats). That cache is deliberately separate from
   `tmdb_titles`, so user-tracked titles are never picked up by the mapping,
   metadata, credits or ratings jobs.
 
@@ -485,9 +485,10 @@ tracked title counts. A title cached before the cache stored them (TV Time
 imports, for example) contributes nothing until the daily
 `tracked.titles.refresh` job has filled it in, rather than being counted as
 "unknown". **Decades** use the release date, which the cache has always
-stored. The **people** breakdowns need credits,
-which are fetched for charted titles, so they describe the charted part of a
-diary rather than all of it.
+stored. The **people** breakdowns use the credits fetched for charted
+titles, and for the rest the cast and crew cached with the title (fetched in
+the same TMDB request). A title cached before credits were stored counts once
+`tracked.titles.refresh` has filled them in.
 
 **Money** is reported per currency and never converted: there is no rate
 stored to do it honestly with.

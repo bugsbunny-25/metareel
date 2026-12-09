@@ -351,10 +351,11 @@ func (q *Queries) ListTitleCredits(ctx context.Context, arg ListTitleCreditsPara
 const pruneOrphanPeople = `-- name: PruneOrphanPeople :execrows
 DELETE FROM tmdb_people
 WHERE NOT EXISTS (SELECT 1 FROM tmdb_credits c WHERE c.person_id = tmdb_people.person_id)
+  AND NOT EXISTS (SELECT 1 FROM tracked_title_credits c WHERE c.person_id = tmdb_people.person_id)
 `
 
-// People left without any credit (their titles' credits were replaced or
-// the titles deleted).
+// People left without any credit, charted or tracked (their titles'
+// credits were replaced or the titles deleted).
 func (q *Queries) PruneOrphanPeople(ctx context.Context) (int64, error) {
 	result, err := q.db.ExecContext(ctx, pruneOrphanPeople)
 	if err != nil {

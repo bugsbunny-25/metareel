@@ -70,12 +70,13 @@ func TestRefreshTrackedTitleMetadata(t *testing.T) {
 	src.details["movie/27205"] = client.TMDBTitleDetails{Title: "Inception", Runtime: 148,
 		Genres: []string{"Science Fiction"}, OriginalLanguage: "en", Found: true}
 	titles := NewTrackedTitleService(slog.New(slog.NewTextHandler(io.Discard, nil)), src, repository.NewTrackingRepository(db), nil)
+	titles.gap = 0
 	calls := src.calls
 	rep, err := titles.RefreshMetadata(ctx, false, nil)
 	if err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
-	if rep.Titles != 1 || rep.Due != 1 || rep.Fetched != 1 || src.calls-calls != 1 {
+	if rep.Titles != 1 || rep.Due != 1 || rep.Fetched != 1 || rep.Credits != 1 || src.calls-calls != 1 {
 		t.Errorf("report = %+v after %d calls, want the one uncharted title fetched", rep, src.calls-calls)
 	}
 	out, err = s.YearInReview(ctx, alice, 2026)
@@ -98,5 +99,146 @@ func TestRefreshTrackedTitleMetadata(t *testing.T) {
 	src.enabled = false
 	if rep, err = titles.RefreshMetadata(ctx, false, nil); err != nil || rep.Skipped == "" {
 		t.Errorf("refresh without TMDB = %+v, %v; want skipped", rep, err)
+	}
+}
+
+// personNames returns the names in a People ranking.
+func personNames(t *testing.T, out map[string]any) []string {
+	t.Helper()
+	var got []string
+	for _, p := range out["people"].([]repository.PersonStat) {
+		got = append(got, p.Name)
+	}
+	return got
+}
+
+// A title that never charted counts in People stats from the credits
+// tracking cached with it; a charted title whose credits were fetched keeps
+// its chart-side credits, and one whose credits were not falls back.
+func TestStatsPeopleNonChartingTitles(t *testing.T) {
+	s, src, alice, _, db := newTrackingEnvDB(t)
+	ctx := context.Background()
+	src.details["movie/27205"] = client.TMDBTitleDetails{Title: "Inception", Found: true, Credits: &client.TMDBCredits{
+		Cast: []client.TMDBCredit{{PersonID: 6193, Name: "Leonardo DiCaprio", Department: "Acting", Character: "Cobb"}},
+		Crew: []client.TMDBCredit{{PersonID: 525, Name: "Christopher Nolan", Department: "Directing", Job: "Director"},
+			{PersonID: 999, Name: "Grip", Department: "Crew", Job: "Key Grip"}}, // not a kept job
+	}}
+	src.details["movie/155"] = client.TMDBTitleDetails{Title: "The Dark Knight", Found: true, Credits: &client.TMDBCredits{
+		Cast: []client.TMDBCredit{{PersonID: 3894, Name: "Christian Bale", Department: "Acting"}},
+	}}
+	src.details["movie/1124"] = client.TMDBTitleDetails{Title: "The Prestige", Found: true, Credits: &client.TMDBCredits{
+		Cast: []client.TMDBCredit{{PersonID: 3894, Name: "Christian Bale", Department: "Acting"}},
+		Crew: []client.TMDBCredit{{PersonID: 525, Name: "Christopher Nolan", Department: "Directing", Job: "Director"}},
+	}}
+	mustLog(t, s, alice, WatchInput{Kind: "movie", TmdbID: "27205", EndedAt: "2026-03-01T22:00:00Z"})
+	mustLog(t, s, alice, WatchInput{Kind: "movie", TmdbID: "155", EndedAt: "2026-03-02T22:00:00Z"})
+	mustLog(t, s, alice, WatchInput{Kind: "movie", TmdbID: "1124", EndedAt: "2026-03-03T22:00:00Z"})
+
+	// 155 has since charted and the credits job fetched its credits; 1124
+	// charted too, but its credits were not fetched yet.
+	for _, q := range []string{
+		`INSERT INTO tmdb_titles (tmdb_kind, tmdb_id, title, credits_fetched_at) VALUES ('movie', '155', 'The Dark Knight', CURRENT_TIMESTAMP)`,
+		`INSERT INTO tmdb_titles (tmdb_kind, tmdb_id, title) VALUES ('movie', '1124', 'The Prestige')`,
+		`INSERT INTO tmdb_people (person_id, name) VALUES (1810, 'Heath Ledger')`,
+		`INSERT INTO tmdb_credits (tmdb_kind, tmdb_id, person_id, credit_type, job, department, credit_order)
+		 VALUES ('movie', '155', 1810, 'cast', '', 'Acting', 0)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cast, err := s.TopPeople(ctx, alice, "", "", "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Bale counts once (The Prestige, from tracking), not for The Dark
+	// Knight, whose chart-side credits list only Ledger.
+	got := personNames(t, cast)
+	want := []string{"Christian Bale", "Heath Ledger", "Leonardo DiCaprio"}
+	if len(got) != len(want) {
+		t.Fatalf("cast = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("cast = %v, want %v", got, want)
+		}
+	}
+	for _, p := range cast["people"].([]repository.PersonStat) {
+		if p.Titles != 1 {
+			t.Errorf("%s titles = %d, want 1", p.Name, p.Titles)
+		}
+	}
+	directors, err := s.TopPeople(ctx, alice, "", "", "Director", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps := directors["people"].([]repository.PersonStat); len(ps) != 1 || ps[0].Name != "Christopher Nolan" || ps[0].Titles != 2 {
+		t.Errorf("directors = %+v, want Nolan on 2 titles", ps)
+	}
+	if grips, err := s.TopPeople(ctx, alice, "", "", "Key Grip", 10); err != nil || len(grips["people"].([]repository.PersonStat)) != 0 {
+		t.Errorf("key grips = %v, %v; want none (job not kept)", grips, err)
+	}
+
+	// Pruning keeps people only tracked titles credit.
+	n, err := repository.NewCreditsRepository(db).PruneOrphanPeople(ctx)
+	if err != nil || n != 0 {
+		t.Errorf("pruned %d, %v; want 0", n, err)
+	}
+}
+
+// The refresh job backfills credits of rows cached before credits were
+// stored (one request brings details and credits), and their people then
+// count in People stats.
+func TestRefreshTrackedTitleCredits(t *testing.T) {
+	s, src, alice, _, db := newTrackingEnvDB(t)
+	ctx := context.Background()
+	src.details["movie/27205"] = client.TMDBTitleDetails{Title: "Inception", Genres: []string{"Action"}, Found: true}
+	src.details["tv/1396"] = client.TMDBTitleDetails{Title: "Breaking Bad", Genres: []string{"Drama"}, Found: true}
+	mustLog(t, s, alice, WatchInput{Kind: "movie", TmdbID: "27205", EndedAt: "2026-03-01T22:00:00Z"})
+	if _, err := s.titles.Resolve(ctx, "tv", "1396"); err != nil {
+		t.Fatal(err)
+	}
+	// Both cached before credits were stored; genres are already there.
+	if _, err := db.Exec(`UPDATE tracked_titles SET credits_fetched_at = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	src.details["movie/27205"] = client.TMDBTitleDetails{Title: "Inception", Genres: []string{"Action"}, Found: true,
+		Credits: &client.TMDBCredits{Cast: []client.TMDBCredit{{PersonID: 6193, Name: "Leonardo DiCaprio", Department: "Acting"}}}}
+	src.details["tv/1396"] = client.TMDBTitleDetails{Title: "Breaking Bad", Genres: []string{"Drama"}, Found: true,
+		Credits: &client.TMDBCredits{Crew: []client.TMDBCredit{{PersonID: 66633, Name: "Vince Gilligan", Department: "Writing", Job: "Creator"}}}}
+
+	titles := NewTrackedTitleService(slog.New(slog.NewTextHandler(io.Discard, nil)), src, repository.NewTrackingRepository(db), nil)
+	titles.gap = 0
+	calls := src.calls
+	rep, err := titles.RefreshMetadata(ctx, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Due != 2 || rep.Fetched != 2 || rep.Credits != 2 || src.calls-calls != 2 {
+		t.Fatalf("report = %+v after %d calls, want 2 due, fetched with credits in one call each", rep, src.calls-calls)
+	}
+	var stored int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM tracked_title_credits`).Scan(&stored); err != nil || stored != 2 {
+		t.Fatalf("stored credits = %d, %v; want 2", stored, err)
+	}
+	cast, err := s.TopPeople(ctx, alice, "", "", "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := personNames(t, cast); len(got) != 1 || got[0] != "Leonardo DiCaprio" {
+		t.Errorf("cast = %v, want [Leonardo DiCaprio]", got)
+	}
+
+	// Filled: nothing due, even for a title TMDB lists no credits for.
+	src.details["movie/27205"] = client.TMDBTitleDetails{Title: "Inception", Genres: []string{"Action"}, Found: true}
+	if rep, err = titles.RefreshMetadata(ctx, true, nil); err != nil || rep.Due != 2 {
+		t.Fatalf("forced refresh = %+v, %v; want 2 due", rep, err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM tracked_title_credits`).Scan(&stored); err != nil || stored != 1 {
+		t.Errorf("stored credits after refetch = %d, %v; want 1 (Inception's replaced by none)", stored, err)
+	}
+	if rep, err = titles.RefreshMetadata(ctx, false, nil); err != nil || rep.Due != 0 {
+		t.Errorf("refresh after filling = %+v, %v; want nothing due", rep, err)
 	}
 }
