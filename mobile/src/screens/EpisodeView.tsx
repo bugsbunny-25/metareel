@@ -9,6 +9,7 @@ import { Top10Badge } from '@/components/Top10Badge';
 import { providerName } from '@/data/scope';
 import { useTop10Of } from '@/data/top10now';
 import { Panel } from '@/components/Screen';
+import { LoadError } from '@/components/LoadError';
 import { Text } from '@/components/Text';
 import { episodeBadge, localDay } from '@/data/collections';
 import { useEpisode } from '@/data/queries';
@@ -80,8 +81,11 @@ export function EpisodeView({
         alignSelf: 'center',
       }}
     >
-      {q.isPending ? <ActivityIndicator color={colors.textMuted} /> : null}
-      {q.isError ? <Text variant="muted">Couldn&apos;t load this episode. It needs a connection.</Text> : null}
+      {!q.data && (q.isError || q.fetchStatus === 'paused') ? (
+        <LoadError message="Couldn't load this episode. It needs a connection." busy={q.isFetching} onRetry={() => q.refetch()} />
+      ) : q.isPending ? (
+        <ActivityIndicator color={colors.textMuted} />
+      ) : null}
       {d && e ? (
         <>
           <View style={[styles.still, { borderRadius: radius.hero, borderCurve: 'continuous', backgroundColor: colors.bgSurface }]}>

@@ -92,11 +92,14 @@ export function apiImageRequest(path: string, bytes: ArrayBuffer, contentType: s
 
 /**
  * Unwraps an openapi-fetch result: the data, or an ApiError with the server's
- * message. A 204 (or any empty OK response) has no data, so it unwraps to
- * undefined rather than failing: a delete that worked must not say it didn't.
+ * message. A 204 or 205 has no data, so it unwraps to undefined rather than
+ * failing: a delete that worked must not say it didn't. Any other success
+ * with no body (a captive portal or a broken proxy answering 200) is an
+ * error, not undefined data.
  */
 export function unwrap<T>(r: { data?: T; error?: unknown; response: Response }): T {
-  if (r.error !== undefined || (r.data === undefined && !r.response.ok)) {
+  const emptyOk = r.response.status === 204 || r.response.status === 205;
+  if (r.error !== undefined || (r.data === undefined && (!r.response.ok || !emptyOk))) {
     const msg =
       typeof r.error === 'object' && r.error && 'error' in r.error ? String((r.error as { error: unknown }).error) : r.response.statusText;
     throw new ApiError(r.response.status, msg || `HTTP ${r.response.status}`);

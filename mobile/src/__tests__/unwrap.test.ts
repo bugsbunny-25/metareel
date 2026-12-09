@@ -12,6 +12,10 @@ describe('unwrap', () => {
     expect(unwrap({ data: undefined, response: res(204) })).toBeUndefined();
   });
 
+  it('throws on an empty 200 (a captive portal or broken proxy)', () => {
+    expect(() => unwrap({ data: undefined, response: res(200, 'OK') })).toThrow(ApiError);
+  });
+
   it("throws the server's message", () => {
     expect(() => unwrap({ error: { error: 'watch not found' }, response: res(404, 'Not Found') })).toThrow(new ApiError(404, 'watch not found'));
   });

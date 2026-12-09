@@ -2,7 +2,7 @@ import { render, screen, userEvent } from '@testing-library/react-native';
 
 import { SearchResults } from '@/screens/SearchResults';
 
-type Query = { data?: object; isFetching: boolean; isError: boolean; isSuccess: boolean; refetch: () => Promise<void> };
+type Query = { data?: object; isFetching: boolean; isError: boolean; isSuccess: boolean; fetchStatus?: 'idle' | 'fetching' | 'paused'; refetch: () => Promise<void> };
 const idle = (): Query => ({ data: undefined, isFetching: false, isError: false, isSuccess: false, refetch: jest.fn(() => Promise.resolve()) });
 let mockSearch: Query;
 let mockLookup: Query;
@@ -70,6 +70,15 @@ describe('search result states', () => {
     await user.press(screen.getByRole('button', { name: 'Try again' }));
     expect(mockLookup.refetch).toHaveBeenCalledTimes(1);
     expect(mockSearch.refetch).not.toHaveBeenCalled();
+  });
+
+  it('says an offline (paused) search needs a connection instead of showing nothing', async () => {
+    mockSearch = { ...idle(), fetchStatus: 'paused' };
+    const user = userEvent.setup();
+    await render(<SearchResults q="alien" onPick={jest.fn()} />);
+    expect(screen.getByText('Search needs a connection.')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(mockSearch.refetch).toHaveBeenCalledTimes(1);
   });
 
   it('says when a link matches no title', async () => {

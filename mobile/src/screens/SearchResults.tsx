@@ -58,7 +58,9 @@ export function SearchResults({
         ? (lookup.data?.items ?? []).map((i) => ({ tmdb_kind: i.kind, tmdb_id: i.tmdb_id, title: `Found: ${i.kind} ${i.tmdb_id}`, linked: true }))
         : (search.data?.results ?? []);
   const busy = search.isFetching || lookup.isFetching;
-  const failed = ref ? lookup.isError : search.isError;
+  // Offline with nothing to show the query pauses rather than failing: say so too.
+  const active = ref ? lookup : search;
+  const failed = ref?.type !== 'tmdb' && !active.data && (active.isError || active.fetchStatus === 'paused');
   // What's on the watchlist now: the server's list, then any change still queued.
   const watchlist = useWatchlist();
   const outboxItems = useOutbox();
