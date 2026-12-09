@@ -65,7 +65,8 @@ func TestLimiterStoreSweepsRefilledBuckets(t *testing.T) {
 		s.lookup("refilled") // keeps lastUsed fresh
 		s.lookup("spent")
 	}
-	mustGet(t, s, "trigger", time.Hour, 1) // 100s on: sweeps
+	now = now.Add(limiterFreshGrace)       // past the grace a fresh entry gets
+	mustGet(t, s, "trigger", time.Hour, 1) // ~100s on: sweeps
 	if _, found := s.lookup("refilled"); found {
 		t.Fatal("refilled bucket was kept")
 	}
@@ -163,5 +164,31 @@ func TestLoginLockoutSurvivesUsernameFlood(t *testing.T) {
 	}
 	if _, err := f.sessions.Login(ctx, LoginInput{Username: "alice", Password: "long enough pw", IP: "10.9.3.1"}); !errors.Is(err, ErrLoginRateLimited) {
 		t.Fatalf("alice after flood: err = %v, want ErrLoginRateLimited", err)
+	}
+}
+
+// A sweep run by one caller's get must not drop an entry another caller just
+// got and has not yet spent from (its bucket is still full): that token
+// would be spent on a limiter nobody looks up again.
+func TestLimiterSweepKeepsFreshEntry(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	s := newLimiterStore(100)
+	s.now = func() time.Time { return now }
+	a := s.get("a", time.Minute, 1) // not yet spent: full bucket
+	now = now.Add(10 * time.Millisecond)
+	s.nextSweep = now // the next get sweeps
+	s.get("b", time.Minute, 1)
+	if !a.Allow() {
+		t.Fatal("first request refused")
+	}
+	if s.get("a", time.Minute, 1).Allow() {
+		t.Fatal("second request allowed: the fresh entry was swept before its caller spent from it")
+	}
+	// A full bucket past the grace period is still swept (same as a new entry).
+	now = now.Add(2 * limiterFreshGrace)
+	s.nextSweep = now
+	s.get("c", time.Minute, 1)
+	if _, ok := s.lookup("b"); ok {
+		t.Fatal("full entry past the grace period kept")
 	}
 }

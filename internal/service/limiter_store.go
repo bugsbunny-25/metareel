@@ -100,11 +100,20 @@ func (s *limiterStore) lookup(key string) (lim *rate.Limiter, found bool) {
 	return nil, false
 }
 
+// limiterFreshGrace is how long after its last get an entry with a full
+// bucket is kept by a sweep. get hands the limiter out before its caller
+// calls Allow (outside the store's lock), so a just-created or just-fetched
+// entry is still full when a concurrent get sweeps; dropping it then would
+// let that caller spend a token on a limiter nobody looks up again.
+const limiterFreshGrace = time.Second
+
 // sweepLocked drops entries idle for at least their refill time and those
-// whose bucket is full again: either is the same as a new entry.
+// whose bucket is full again (past limiterFreshGrace): either is the same
+// as a new entry.
 func (s *limiterStore) sweepLocked(now time.Time) {
 	for k, e := range s.entries {
-		if now.Sub(e.lastUsed) >= e.idleTTL || fillRatio(e.lim, now) >= 1 {
+		idle := now.Sub(e.lastUsed)
+		if idle >= e.idleTTL || (idle >= limiterFreshGrace && fillRatio(e.lim, now) >= 1) {
 			delete(s.entries, k)
 		}
 	}
@@ -112,11 +121,13 @@ func (s *limiterStore) sweepLocked(now time.Time) {
 }
 
 // fillRatio is the share of the burst a bucket holds at now (1 = full).
+// Burst is read once: settings may change it concurrently.
 func fillRatio(lim *rate.Limiter, now time.Time) float64 {
-	if lim.Burst() <= 0 {
+	burst := lim.Burst()
+	if burst <= 0 {
 		return 1
 	}
-	return lim.TokensAt(now) / float64(lim.Burst())
+	return lim.TokensAt(now) / float64(burst)
 }
 
 // evictLocked drops a tenth of the entries (at least one), fullest bucket
