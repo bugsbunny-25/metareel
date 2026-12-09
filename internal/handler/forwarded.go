@@ -34,7 +34,7 @@ var forwardedHeaders = []string{
 // With no proxies configured, the first request that carries any of these
 // headers (or X-Forwarded-For) logs one warning per process: the server is
 // probably behind a reverse proxy that isn't listed, so session cookies lose
-// Secure behind a TLS proxy and a Host-rewriting proxy gets 403 on admin
+// Secure behind a TLS proxy, and a TLS or Host-rewriting proxy gets 403 on admin
 // writes and sign-in. The warning names the headers and the peer, never
 // their values.
 func TrustForwarded(trusted []*net.IPNet) echo.MiddlewareFunc {
@@ -83,18 +83,36 @@ func presentForwardedHeaders(h http.Header) []string {
 	return names
 }
 
-// forwardedValue is the first value of a (trusted) X-Forwarded-Host or
+// forwardedValue is the leftmost value of a (trusted) X-Forwarded-Host or
 // X-Forwarded-Proto header: proxies that append make it a comma-separated
-// list, and the first entry describes the client's own request. Untrusted
-// requests never reach here with one (TrustForwarded strips them).
+// list, possibly over several header lines, and the first entry describes
+// the client's own request. Blank entries are skipped. Untrusted requests
+// never reach here with one (TrustForwarded strips them), but a trusted
+// proxy must overwrite or strip the client's own copies, or the leftmost
+// value is whatever the client sent.
 func forwardedValue(h http.Header, name string) string {
-	v, _, _ := strings.Cut(h.Get(name), ",")
-	return strings.TrimSpace(v)
+	for _, line := range h.Values(name) {
+		for v := range strings.SplitSeq(line, ",") {
+			if v = strings.TrimSpace(v); v != "" {
+				return v
+			}
+		}
+	}
+	return ""
+}
+
+// effectiveScheme is the scheme the client used: https over TLS, or when a
+// trusted proxy says so with X-Forwarded-Proto; http otherwise.
+func effectiveScheme(r *http.Request) string {
+	if r.TLS != nil || strings.EqualFold(forwardedValue(r.Header, "X-Forwarded-Proto"), "https") {
+		return "https"
+	}
+	return "http"
 }
 
 func warnUntrustedForwarding(headers []string, peer string) {
 	slog.Warn("request carries reverse-proxy headers but SERVER_TRUSTED_PROXIES is empty; "+
-		"they are ignored, so behind a TLS proxy session cookies lose Secure and a proxy that rewrites Host "+
+		"they are ignored, so behind a TLS proxy session cookies lose Secure, and a TLS proxy or one that rewrites Host "+
 		"gets 403 on sign-in and admin writes. List the proxy in SERVER_TRUSTED_PROXIES (logged once)",
 		"headers", headers, "peer", peer)
 }

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"crypto/tls"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -102,19 +103,25 @@ func TestTrustForwardedWarnsOnce(t *testing.T) {
 }
 
 // A trusted proxy chain may append to X-Forwarded-Host / -Proto; the first
-// entry is the client's request. Host names compare case-insensitively and
-// an Origin must be http(s).
+// entry is the client's request. Host names compare case-insensitively, and
+// the Origin's scheme must be the request's (TLS or X-Forwarded-Proto).
 func TestSameOriginWritesForwardedHost(t *testing.T) {
 	for _, tc := range []struct {
-		name, host, fwd, origin string
-		want                    int
+		name, host, fwd, proto, origin string
+		tls                            bool
+		want                           int
 	}{
-		{"same host", "metareel.lan", "", "http://metareel.lan", http.StatusOK},
-		{"host case differs", "Metareel.LAN", "", "http://metareel.lan", http.StatusOK},
-		{"forwarded host", "backend:8080", "media.example.com", "https://media.example.com", http.StatusOK},
-		{"appended forwarded hosts", "backend:8080", "media.example.com, backend:8080", "https://media.example.com", http.StatusOK},
-		{"other origin", "backend:8080", "media.example.com", "https://evil.example", http.StatusForbidden},
-		{"non-http origin", "metareel.lan", "", "ftp://metareel.lan", http.StatusForbidden},
+		{"same host", "metareel.lan", "", "", "http://metareel.lan", false, http.StatusOK},
+		{"host case differs", "Metareel.LAN", "", "", "http://metareel.lan", false, http.StatusOK},
+		{"forwarded host", "backend:8080", "media.example.com", "https", "https://media.example.com", false, http.StatusOK},
+		{"appended forwarded hosts", "backend:8080", "media.example.com, backend:8080", "https, http", "https://media.example.com", false, http.StatusOK},
+		{"other origin", "backend:8080", "media.example.com", "https", "https://evil.example", false, http.StatusForbidden},
+		{"non-http origin", "metareel.lan", "", "", "ftp://metareel.lan", false, http.StatusForbidden},
+		{"https origin over plain http", "metareel.lan", "", "", "https://metareel.lan", false, http.StatusForbidden},
+		{"http origin over TLS", "metareel.lan", "", "", "http://metareel.lan", true, http.StatusForbidden},
+		{"https origin over TLS", "metareel.lan", "", "", "https://metareel.lan", true, http.StatusOK},
+		{"http origin behind an https proxy", "backend:8080", "media.example.com", "https", "http://media.example.com", false, http.StatusForbidden},
+		{"scheme case differs", "metareel.lan", "", "", "HTTP://metareel.lan", false, http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := echo.New()
@@ -125,12 +132,52 @@ func TestSameOriginWritesForwardedHost(t *testing.T) {
 			if tc.fwd != "" {
 				req.Header.Set("X-Forwarded-Host", tc.fwd)
 			}
+			if tc.proto != "" {
+				req.Header.Set("X-Forwarded-Proto", tc.proto)
+			}
+			if tc.tls {
+				req.TLS = &tls.ConnectionState{}
+			}
 			rec := httptest.NewRecorder()
 			e.ServeHTTP(rec, req)
 			if rec.Code != tc.want {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
 			}
 		})
+	}
+}
+
+// forwardedValue takes the leftmost non-blank entry across every header
+// line, so a blank first line (or entry) can't hide the real value.
+func TestForwardedValueSkipsBlankEntries(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		lines []string
+		want  string
+	}{
+		{"none", nil, ""},
+		{"one", []string{"https"}, "https"},
+		{"list", []string{" https , http"}, "https"},
+		{"blank first line", []string{"", "https"}, "https"},
+		{"blank first entry", []string{" , https"}, "https"},
+		{"leftmost across lines", []string{"a.example", "b.example, c.example"}, "a.example"},
+		{"all blank", []string{"", " , "}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := http.Header{}
+			for _, l := range tc.lines {
+				h.Add("X-Forwarded-Proto", l)
+			}
+			if got := forwardedValue(h, "X-Forwarded-Proto"); got != tc.want {
+				t.Fatalf("forwardedValue(%q) = %q, want %q", tc.lines, got, tc.want)
+			}
+		})
+	}
+	req := httptest.NewRequest(http.MethodPost, "/", nil)
+	req.Header.Add("X-Forwarded-Proto", "")
+	req.Header.Add("X-Forwarded-Proto", "https")
+	if !sessionCookie(req, "s", "v", time.Time{}).Secure {
+		t.Fatal("cookie not Secure when the first X-Forwarded-Proto line is blank")
 	}
 }
 

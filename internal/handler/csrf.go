@@ -15,7 +15,9 @@ import (
 // with no preflight, e.g. a bodiless POST). Browsers mark the origin with
 // Sec-Fetch-Site and Origin; clients that send neither (curl, scripts) are
 // allowed. Behind a reverse proxy that rewrites Host, X-Forwarded-Host is
-// compared instead.
+// compared instead. The origin's scheme must match the request's
+// (effectiveScheme), so a plain-http page on the same host can't write to
+// an https deployment.
 func SameOriginWrites(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		r := c.Request()
@@ -35,7 +37,7 @@ func SameOriginWrites(next echo.HandlerFunc) echo.HandlerFunc {
 			}
 			// Host names compare case-insensitively; an origin is http(s).
 			u, err := url.Parse(origin)
-			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !strings.EqualFold(u.Host, host) {
+			if err != nil || !strings.EqualFold(u.Scheme, effectiveScheme(r)) || !strings.EqualFold(u.Host, host) {
 				return c.JSON(http.StatusForbidden, map[string]any{"error": "cross-site requests to the admin API are not allowed"})
 			}
 		} else if origin == "null" {
