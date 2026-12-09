@@ -12,6 +12,7 @@
   import { prefs } from '../lib/prefs.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import { localDay, fromUTC, zonedInput, zonedToDate, browserZone } from '../lib/dates.js'
+  import { currentDay } from '../lib/today.svelte.js'
   import { toMinor, fromMinor, currencyFor, remember, recall } from '../lib/money.js'
   import RatingInput from './RatingInput.svelte'
   import Poster from './Poster.svelte'
@@ -167,7 +168,7 @@
   // Your cinema subscriptions. A new log at a cinema of the plan's chain starts covered by it.
   let subs = $state([])
   $effect(() => { if (target) api.subscriptions().then((r) => (subs = r.subscriptions ?? [])).catch(() => (subs = [])) })
-  const today = localDay()
+  const today = $derived(currentDay())
   // Plans you had on the watch's day (a run covering it), plus the one already picked.
   const onDay = (s, day) => (s.periods?.length ? s.periods : [{ started_on: s.started_on, ended_on: s.ended_on }])
     .some((p) => p.started_on <= day && (!p.ended_on || p.ended_on >= day))
@@ -325,9 +326,9 @@
           {#if f.precision === 'minute'}
             <label>Finished watching<input type="datetime-local" bind:value={f.minute} required max={zonedInput(new Date(), zone)} /></label>
           {:else if f.precision === 'day'}
-            <label>Day<input type="date" bind:value={f.day} required max={localDay()} /></label>
+            <label>Day<input type="date" bind:value={f.day} required max={today} /></label>
           {:else if f.precision === 'month'}
-            <label>Month<input type="month" bind:value={f.month} required max={localDay().slice(0, 7)} /></label>
+            <label>Month<input type="month" bind:value={f.month} required max={today.slice(0, 7)} /></label>
           {:else}
             <label>Year<input type="number" bind:value={f.year} required min="1900" max={new Date().getFullYear()} /></label>
           {/if}

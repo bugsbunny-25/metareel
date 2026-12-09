@@ -8,7 +8,7 @@
   import { scope } from '../lib/scope.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import { toMinor, fromMinor, currencyFor, fractionDigits } from '../lib/money.js'
-  import { localDay } from '../lib/dates.js'
+  import { currentDay } from '../lib/today.svelte.js'
 
   let { onconfirm } = $props()
 
@@ -31,7 +31,7 @@
   }
   load()
 
-  const today = localDay()
+  const today = $derived(currentDay())
   const fmt = (minor, cur) => {
     try {
       return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur }).format(minor / 10 ** fractionDigits(cur))

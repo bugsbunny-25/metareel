@@ -10,7 +10,8 @@
   import { route, setQuery } from '../lib/router.svelte.js'
   import { remembered } from '../lib/remember.svelte.js'
   import { tabScroll } from '../lib/tab-scroll.js'
-  import { localDay, daysUntil, dayLabel, hm } from '../lib/dates.js'
+  import { daysUntil, dayLabel, hm } from '../lib/dates.js'
+  import { currentDay } from '../lib/today.svelte.js'
 
   let { onlog } = $props()
 
@@ -29,7 +30,7 @@
     })
   }
 
-  const today = localDay()
+  const today = $derived(currentDay())
   const movies = $derived.by(() => {
     const all = [...library.byKey.values()].filter((t) => t.tmdb_kind === 'movie')
     const out = (t) => !t.release_date || t.release_date <= today

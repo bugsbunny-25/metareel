@@ -9,7 +9,8 @@
   import { library } from '../../lib/library.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
-  import { localDay, addDays, dayLabel, weekdayLabel } from '../../lib/dates.js'
+  import { addDays, dayLabel, weekdayLabel } from '../../lib/dates.js'
+  import { currentDay } from '../../lib/today.svelte.js'
   import { votes } from '../../lib/services.js'
 
   let { country, provider } = $props()
@@ -27,7 +28,7 @@
     const ctrl = new AbortController()
     data = null
     error = ''
-    const today = localDay()
+    const today = currentDay()
     const req = w === 'new'
       ? api.newOnService(cc, svc, { from: addDays(today, -(n - 1)), to: today }, ctrl.signal)
       : api.upcomingOnService(cc, svc, {}, ctrl.signal)
@@ -56,7 +57,7 @@
   let shownDays = $state(6)
   $effect(() => { when; kind; days; showSeen; provider; country; shownDays = 6 })
 
-  const today = localDay()
+  const today = $derived(currentDay())
   const dayHead = (d) => {
     if (!d) return 'Date not announced'
     if (d === today) return 'Today'

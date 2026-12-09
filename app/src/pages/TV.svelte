@@ -13,7 +13,8 @@
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
-  import { ago, sinceDay, daysUntil, dayLabel, weekdayLabel, localDay, addDays, hm } from '../lib/dates.js'
+  import { ago, sinceDay, daysUntil, dayLabel, weekdayLabel, addDays, hm } from '../lib/dates.js'
+  import { currentDay } from '../lib/today.svelte.js'
   import { markWatched, epCode, EPISODE_TYPE } from '../lib/shows.js'
   import { remembered } from '../lib/remember.svelte.js'
   import { tabScroll } from '../lib/tab-scroll.js'
@@ -105,7 +106,7 @@
   const toCatchUp = $derived([...byStage.new_episodes, ...inProgress].reduce((n, s) => n + s.remaining_episodes, 0))
   const minutesLeft = $derived([...byStage.new_episodes, ...inProgress].reduce((n, s) => n + s.minutes_left, 0))
 
-  const today = localDay()
+  const today = $derived(currentDay())
   const soon = $derived((upcoming?.episodes ?? []).filter((e) => daysUntil(e.air_date, today) <= 7))
 
   // Upcoming, grouped by day, with a binge drop of one show folded into one line.

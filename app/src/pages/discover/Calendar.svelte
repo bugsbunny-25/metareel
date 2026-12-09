@@ -11,7 +11,8 @@
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry } from '../../lib/scope.svelte.js'
   import { servicesOf } from '../../lib/services.js'
-  import { localDay, addDays, dayLabel, weekdayLabel } from '../../lib/dates.js'
+  import { addDays, dayLabel, weekdayLabel } from '../../lib/dates.js'
+  import { currentDay } from '../../lib/today.svelte.js'
   import { toast } from '../../lib/toast.svelte.js'
 
   let { country, families } = $props()
@@ -27,7 +28,7 @@
     const ctrl = new AbortController()
     data = null
     error = ''
-    const from = localDay()
+    const from = currentDay()
     api.calendar(cc, { from, to: addDays(from, n - 1) }, ctrl.signal)
       .then((d) => (data = d))
       .catch((err) => { if (err.name !== 'AbortError') error = err.message })
@@ -61,7 +62,7 @@
     return [...m].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([label, value]) => ({ label, value }))
   })
 
-  const today = localDay()
+  const today = $derived(currentDay())
   const dayHead = (d) => (d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : `${weekdayLabel(d)} ${dayLabel(d)}`)
   const eps = (it) => {
     const e = (it.episodes ?? []).map((x) => x.episode_number).sort((a, b) => a - b)

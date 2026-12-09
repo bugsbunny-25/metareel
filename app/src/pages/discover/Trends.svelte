@@ -10,7 +10,8 @@
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
   import { seriesPath } from '../../lib/viz.js'
-  import { localDay, addDays, dayLabel } from '../../lib/dates.js'
+  import { addDays, dayLabel } from '../../lib/dates.js'
+  import { currentDay } from '../../lib/today.svelte.js'
 
   let { country, provider } = $props()
 
@@ -19,7 +20,7 @@
 
   let genres = $state(null), decay = $state(null), lag = $state(null), origins = $state(null)
   $effect(() => {
-    const cc = country, from = addDays(localDay(), -range), p = svc ? provider : undefined
+    const cc = country, from = addDays(currentDay(), -range), p = svc ? provider : undefined
     const ctrl = new AbortController()
     genres = decay = lag = origins = null
     const load = (name, params, set) => api.analytics(name, params, ctrl.signal).then(set).catch((err) => { if (err.name !== 'AbortError') set({ failed: err.message }) })

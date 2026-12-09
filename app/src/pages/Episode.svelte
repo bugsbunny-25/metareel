@@ -12,7 +12,8 @@
   import { scope, providerName, countryName } from '../lib/scope.svelte.js'
   import { api } from '../lib/api.js'
   import { posterSrc, stars, starsLabel } from '../lib/rows.js'
-  import { localDay, dayLabel, clock } from '../lib/dates.js'
+  import { dayLabel, clock } from '../lib/dates.js'
+  import { currentDay } from '../lib/today.svelte.js'
   import { markWatched, epCode, EPISODE_TYPE } from '../lib/shows.js'
   import { toast } from '../lib/toast.svelte.js'
 
@@ -44,7 +45,7 @@
 
   const e = $derived(data?.episode ?? null)
   const title = $derived(data?.show?.title ?? '')
-  const today = localDay()
+  const today = $derived(currentDay())
   const aired = $derived(!!e?.air_date && e.air_date <= today)
   const watches = $derived(data?.watches ?? [])
   const still = $derived(e?.still_path ? `https://image.tmdb.org/t/p/w1280${e.still_path}` : null)
