@@ -783,7 +783,8 @@ so they're sent with `Cache-Control: public, max-age=31536000, immutable`;
 picked up on the next load. A missing `assets/` file is a 404, not
 `index.html`, so a tab still running an older build fails to load an old chunk
 cleanly. The user app loads each page except Home as its own chunk
-(`app/src/lib/pages.svelte.js`), prefetches the rest once signed in, and shows a
+(`app/src/lib/pages.svelte.js`), fetches a page's chunk when you point at, focus
+or touch a link to it (plus Title and Charts when idle after sign-in), and shows a
 "Try again / Reload" message when a chunk can't be fetched.
 
 `filepath.Clean("/"+param)` keeps every lookup inside its app directory (`..`
