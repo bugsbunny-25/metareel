@@ -151,6 +151,15 @@ type Querier interface {
 	EnsureTmdbTitle(ctx context.Context, arg EnsureTmdbTitleParams) error
 	// EnsureUserTitle creates an empty state row so a watch can roll up into it.
 	EnsureUserTitle(ctx context.Context, arg EnsureUserTitleParams) error
+	ExportDiscs(ctx context.Context, userID int64) ([]ExportDiscsRow, error)
+	ExportPreferences(ctx context.Context, userID int64) (string, error)
+	ExportSubscriptions(ctx context.Context, userID int64) ([]ExportSubscriptionsRow, error)
+	ExportTags(ctx context.Context, userID int64) ([]ExportTagsRow, error)
+	ExportTitles(ctx context.Context, userID int64) ([]ExportTitlesRow, error)
+	// Personal export (GET /api/v1/me/export): everything one user entered.
+	// Every query is scoped by user_id; shared rows (titles, venues, disc
+	// releases) are read only through the user's own rows.
+	ExportWatches(ctx context.Context, userID int64) ([]ExportWatchesRow, error)
 	// Runs still "started" long after the task timeout were interrupted (e.g. the
 	// server restarted mid-run); asynq retries the task as a new run.
 	FailStaleTaskRuns(ctx context.Context, olderThan string) (int64, error)
