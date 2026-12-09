@@ -316,7 +316,7 @@ function CinemaFields({ f, set }: { f: LogForm; set: Set }) {
  * with none, it says where plans are added (the web's Settings), so a
  * covered ticket can be marked once there is one.
  */
-function PlanPicker({ f, set }: { f: LogForm; set: Set }) {
+export function PlanPicker({ f, set }: { f: LogForm; set: Set }) {
   const subs = useSubscriptions();
   const { colors } = useTheme();
   const day = formDay(f);
