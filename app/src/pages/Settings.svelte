@@ -114,7 +114,7 @@
   async function endSession(s) {
     try {
       await api.endSession(s.id)
-      toast(`Signed out ${device(s.user_agent).name}.`)
+      toast(`Signed out ${device(s).name}.`)
       nonce++
     } catch (err) {
       toast(err.message, 'error')
@@ -123,7 +123,7 @@
   function endOthers() {
     onconfirm({
       title: 'Sign out everywhere else?',
-      body: `This signs out ${others.length} other ${others.length === 1 ? 'session' : 'sessions'}, including apps like tides that use your account. You stay signed in here.`,
+      body: `This signs out ${others.length} other ${others.length === 1 ? 'session' : 'sessions'}, including other apps signed in to your account. You stay signed in here.`,
       confirm: 'Sign out others',
       run: async () => {
         const r = await api.endOtherSessions()
@@ -133,8 +133,14 @@
     })
   }
 
-  /** "Chrome on macOS" from a user agent; apps that aren't browsers show their own name. */
-  function device(ua = '') {
+  /** A session's label: the name the device gave at sign-in (device_name), else "Chrome on macOS"
+      from its user agent; apps that aren't browsers show their own name. The icon follows the agent. */
+  function device(s) {
+    const d = agent(s.user_agent ?? '')
+    const named = s.device_name?.trim()
+    return named ? { ...d, name: named } : d
+  }
+  function agent(ua) {
     if (!ua) return { name: 'Unknown device', kind: 'other' }
     const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
       : /CrOS/.test(ua) ? 'ChromeOS' : /Mac OS X|Macintosh/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : ''
@@ -287,7 +293,7 @@
     {:else}
       <ul class="sessions">
         {#each account.sessions as s (s.id)}
-          {@const d = device(s.user_agent)}
+          {@const d = device(s)}
           <li class:current={s.current}>
             <span class="dev" aria-hidden="true">{d.kind === 'phone' ? '▯' : d.kind === 'app' ? '◇' : '▭'}</span>
             <div class="sbody">
