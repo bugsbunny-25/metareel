@@ -288,7 +288,10 @@ func (s *SessionService) LookupFrom(ctx context.Context, token, ip string) (repo
 }
 
 // Logout ends the session of a token (a no-op for unknown tokens) for a
-// request from client IP ip.
+// request from client IP ip. A token matching no current-format session
+// costs a legacy digest while legacy sessions remain; past the per-IP
+// allowance it fails with ErrRateLimited and nothing is deleted, so the
+// caller must not report the session as ended.
 func (s *SessionService) Logout(ctx context.Context, token, ip string) error {
 	if !looksLikeSessionToken(token) {
 		return nil
@@ -296,11 +299,15 @@ func (s *SessionService) Logout(ctx context.Context, token, ip string) error {
 	digest := hashSessionToken(token)
 	s.forgetDigest(digest)
 	ok, err := s.repo.DeleteSession(ctx, digest)
-	if err == nil && !ok && s.legacyPossible(ctx) && allowLegacy(s.legacyLimits, ip) {
-		var legacyGone bool
-		legacyGone, err = s.repo.DeleteSession(ctx, legacySessionHash(token))
-		if err == nil && legacyGone {
-			s.refreshLegacy(ctx) // that may have been the last one
+	if err == nil && !ok && s.legacyPossible(ctx) {
+		if !allowLegacy(s.legacyLimits, ip) {
+			err = ErrRateLimited
+		} else {
+			var legacyGone bool
+			legacyGone, err = s.repo.DeleteSession(ctx, legacySessionHash(token))
+			if err == nil && legacyGone {
+				s.refreshLegacy(ctx) // that may have been the last one
+			}
 		}
 	}
 	s.forgetDigest(digest) // again: a lookup may have re-cached meanwhile
@@ -315,6 +322,7 @@ func (s *SessionService) RevokeUser(ctx context.Context, username string) (int64
 	if err != nil {
 		return 0, err
 	}
+	s.afterBulkDelete(ctx, n)
 	if n > 0 {
 		s.log.Info("sessions revoked", slog.String("username", username), slog.Int64("sessions", n))
 	}
@@ -327,7 +335,26 @@ func (s *SessionService) RevokeUserExcept(ctx context.Context, username string, 
 	s.forgetUser(username)
 	n, err := s.repo.DeleteUserSessionsExcept(ctx, username, keepID)
 	s.forgetUser(username) // again: a lookup may have re-cached meanwhile
+	if err == nil {
+		s.afterBulkDelete(ctx, n)
+	}
 	return n, err
+}
+
+// afterBulkDelete rechecks for legacy sessions after n sessions were
+// deleted at once: they may have included the last legacy ones.
+func (s *SessionService) afterBulkDelete(ctx context.Context, n int64) {
+	if n > 0 && s.legacy.Load() != legacyNone {
+		s.refreshLegacy(ctx)
+	}
+}
+
+// afterDelete rechecks for legacy sessions when the deleted session had a
+// legacy digest (it may have been the last one).
+func (s *SessionService) afterDelete(ctx context.Context, digest string) {
+	if isLegacyDigest(digest) {
+		s.refreshLegacy(ctx)
+	}
 }
 
 // SessionResponse is an active session as listed in the admin API.
@@ -372,6 +399,7 @@ func (s *SessionService) Revoke(ctx context.Context, id int64) error {
 		return fmt.Errorf("revoke session: %w", err)
 	}
 	s.forgetSession(id, digest)
+	s.afterDelete(ctx, digest)
 	return nil
 }
 
@@ -529,12 +557,21 @@ func (s *SessionService) refreshLegacy(ctx context.Context) bool {
 		s.log.Warn("checking for legacy sessions failed", slog.Any("err", err))
 		return true // try the fallback; the state stays unknown
 	}
-	if has {
-		s.legacy.Store(legacyPresent)
-	} else {
-		s.legacy.Store(legacyNone)
+	next := legacyPresent
+	if !has {
+		next = legacyNone
 	}
-	return has
+	// legacyNone is terminal (no legacy digest is ever written again), so a
+	// check that read an older "present" can't overwrite a newer "none".
+	for {
+		cur := s.legacy.Load()
+		if cur == legacyNone {
+			return false
+		}
+		if cur == next || s.legacy.CompareAndSwap(cur, next) {
+			return has
+		}
+	}
 }
 
 // CheckPassword verifies a signed-in user's password without starting a
@@ -592,5 +629,6 @@ func (s *SessionService) RevokeForUser(ctx context.Context, userID, id int64) er
 		return fmt.Errorf("revoke session: %w", err)
 	}
 	s.forgetSession(id, digest)
+	s.afterDelete(ctx, digest)
 	return nil
 }

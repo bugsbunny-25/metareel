@@ -177,6 +177,19 @@ paths:
       responses:
         "204":
           description: Signed out
+        "429":
+          description: >
+            Too many unknown session tokens from this client IP while sessions
+            stored in the old (PBKDF2) format remain. Nothing was ended and the
+            cookie is kept (the session may still be valid); retry after
+            Retry-After seconds.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/auth/session:
     get:
       operationId: authSession
@@ -221,7 +234,11 @@ paths:
         "429":
           description: >
             Too many unknown session tokens from this client IP while sessions
-            stored in the old (PBKDF2) format remain; retry shortly.
+            stored in the old (PBKDF2) format remain; retry after Retry-After
+            seconds.
+          headers:
+            Retry-After:
+              schema: { type: integer }
           content:
             application/json:
               schema:
