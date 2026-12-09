@@ -1733,6 +1733,7 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `SERVER_SHUTDOWN_TIMEOUT` | `10s` | Graceful shutdown window |
 | `SERVER_TRUSTED_PROXIES` | (empty) | Reverse proxies (IPs/CIDRs, comma separated) whose `X-Forwarded-For` names the client; empty ignores forwarded headers |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
+| `LOG_FILE_PATH` | *(empty)* | Also append the JSON log to this file (its directory is created); empty logs to stdout only. In the container use a path under `/app/data`, e.g. `/app/data/metareel.log` |
 | `DATABASE_URL` | `file:./data/metareel.db?...` | SQLite DSN (WAL + busy timeout + FK enforcement) |
 | `DATABASE_MIGRATIONS_DIR` | `db/migrations` | Goose migrations directory |
 | `PUSH_ENABLED` | `false` | Send mobile push notifications (`notifications.dispatch`); off, the job does nothing |
@@ -1743,7 +1744,6 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `REDIS_ADDR` | `localhost:6379` | Redis address |
 | `REDIS_PASSWORD` | _(empty)_ | Redis auth password |
 | `REDIS_DB` | `0` | Redis logical DB index |
-| `REDIS_DEFAULT_TTL` | `5m` | Default cache TTL |
 | `ASYNQ_QUEUE` | `default` | Asynq queue name |
 | `ASYNQ_CONCURRENCY` | `10` | Asynq worker goroutine count |
 | `HTTP_CLIENT_TIMEOUT` | `20s` | Resty request timeout |
