@@ -232,7 +232,7 @@ never hand-edit `ios/` or `android/`.
 | Fold and posture | `modules/fold-info` (local module) | Native module | Android 11+, iOS 27.1+. |
 | Background refresh | `expo-background-task` | Yes | Flush the outbox, refresh widgets, reschedule episode reminders. |
 | Secure storage | `expo-secure-store` | Yes | Keychain / Keystore for the session token. |
-| Home-network HTTP | Custom config plugin (`plugins/with-local-http`) | Yes | iOS: `NSAppTransportSecurity` → `NSAllowsLocalNetworking`, plus `NSLocalNetworkUsageDescription`. Android: a network security config allowing cleartext **only** for the configured home host(s), not app-wide. |
+| Home-network HTTP | Custom config plugin (`plugins/with-home-http`) | Yes | iOS: `NSAppTransportSecurity` → `NSAllowsLocalNetworking`, plus `NSLocalNetworkUsageDescription`. Android: cleartext permitted for any host (decided 2026-12-09, so public APKs work with any `http://` home server without baking a hostname in). |
 
 ### Notifications
 
@@ -357,9 +357,9 @@ updates, and is verified on a DB copy per `local-verification`.
     both paths.
   - The bearer token is **never sent** to the home URL before verification, so
     an impostor answering `homelab.local` on someone else's Wi-Fi learns nothing.
-  - Cleartext is allowed only for that host (Android network security config)
-    and local networking (iOS `NSAllowsLocalNetworking`); iOS asks once for
-    Local Network permission.
+  - Android permits cleartext to any host (so no hostname is baked into
+    public APKs); iOS allows only local networking (`NSAllowsLocalNetworking`)
+    and asks once for Local Network permission.
   - Accepted risk: on the home network the token travels unencrypted. Anyone
     able to sniff your home Wi-Fi could reuse it until it's revoked. The toggle
     is off by default.
