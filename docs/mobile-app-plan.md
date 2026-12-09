@@ -123,18 +123,17 @@ Rules that make fold/unfold and resizing seamless:
 
 ### Hinge and posture
 
-- **`expo-hinge`** gives the hinge **status** (closed, partially open, fully
-  open) and **angle**: Android 11+ via Jetpack WindowManager `FoldingFeature`
-  + the hinge angle sensor; iOS 27.1+ via `UIHingeInteraction` (the iPhone Duo).
-  `useHinge()` re-renders on change.
-- The docs don't show the hinge **bounds and orientation** (where the fold
-  line is, horizontal or vertical) or **occlusion**. Tabletop posture needs
-  them. **Custom:** a small local Expo module (`modules/fold-info`, ~100 lines
-  of Kotlin) wrapping `WindowInfoTracker.windowLayoutInfo` → `FoldingFeature`
-  `bounds`, `orientation`, `isSeparating`, `occlusionType`. On iOS the same
-  module reads UIKit's reserved regions (`UIView.reservedRegions(kind:
-  .division)`, iOS 27.1+), which give the fold's frame while the iPhone Duo
-  is partially folded; it is re-read on every `UIHingeInteraction` update.
+- **`modules/fold-info`** (a small local Expo module, our own) gives the
+  fold's **bounds, orientation, state (flat or half-opened), whether it
+  separates** the window and **occlusion**, which tabletop posture needs.
+  Android 11+: Jetpack WindowManager's `WindowInfoTracker.windowLayoutInfo` →
+  `FoldingFeature`. iOS 27.1+ (the iPhone Duo): UIKit's reserved regions
+  (`UIView.reservedRegions(kind: .division)`), which give the fold's frame
+  while the device is partially folded, re-read on every `UIHingeInteraction`
+  update. `useFold()` re-renders on change. The hinge **angle** isn't read:
+  the layouts only need where the fold is and whether it is half open.
+  (`expo-hinge`, which gave status and angle, was dropped on 2026-12-09:
+  nothing used it.)
 - Posture use is deliberately small: (1) in a two-pane layout, put the pane
   split on the hinge when it separates; (2) a tabletop layout for "Now showing"
   and the log sheet on a half-open device.
@@ -230,7 +229,7 @@ never hand-edit `ios/` or `android/`.
 | Live Activity | `expo-widgets` (`createLiveActivity`, `.start(props, url)`) | Same plugin | iOS only. |
 | Android "Now showing" | **Custom** local Expo module (`modules/now-showing`, Kotlin) | Module | An ongoing, promoted progress notification (Android 16 progress-style "live update" where available, a standard ongoing notification with a progress bar on older versions) with a "Log it" action. `expo-notifications` doesn't cover progress-style ongoing notifications. |
 | Location | `expo-location` | Yes (permission strings) | **Foreground only.** No background location or geofencing. |
-| Hinge | `expo-hinge` (+ `modules/fold-info`) | Native module | Android 11+, iOS 27.1+. |
+| Fold and posture | `modules/fold-info` (local module) | Native module | Android 11+, iOS 27.1+. |
 | Background refresh | `expo-background-task` | Yes | Flush the outbox, refresh widgets, reschedule episode reminders. |
 | Secure storage | `expo-secure-store` | Yes | Keychain / Keystore for the session token. |
 | Home-network HTTP | Custom config plugin (`plugins/with-local-http`) | Yes | iOS: `NSAppTransportSecurity` → `NSAllowsLocalNetworking`, plus `NSLocalNetworkUsageDescription`. Android: a network security config allowing cleartext **only** for the configured home host(s), not app-wide. |
@@ -432,7 +431,7 @@ of the typing. "S" ≈ ½–1 day, "M" ≈ 2–3 days.
 | **2. App foundation** | Scaffold `mobile/`, config plugins (incl. `with-local-http`), fonts, theme generator, API types, sign-in + secure store + endpoint switching, TanStack Query + SQLite persistence, adaptive shell (headless tabs as bar/rail), B5 poster colour, first TestFlight build and first GitHub Release APK, EAS Update channels, CI. | 6–8 | Sign in on the iOS simulator (via TestFlight-equivalent build) and Android emulator; switches between home and public URL; shell resizes on fold/unfold without losing state. |
 | **3. Core phone flows** | Tonight with Top 10 rail, quick log, full log sheet (venue nearby, formats, money, subscription covered), outbox + offline banner, Up next + Show ticks, Watchlist, Diary, Title (lean), Search, Subscriptions, Settings (sessions, update check). | 10–14 | Maestro: sign in → airplane mode → quick log → online → entry on the web Diary exactly once. |
 
-| **4. Large screens & foldables** | List–detail on medium/expanded, rail, side-panel log sheet, `expo-hinge` + `fold-info`, tabletop layout, iPhone Duo pass, multi-window/freeform, iPad pass. | 4–6 | §2 test matrix passes; no state loss on fold/unfold mid-log. |
+| **4. Large screens & foldables** | List–detail on medium/expanded, rail, side-panel log sheet, `fold-info`, tabletop layout, iPhone Duo pass, multi-window/freeform, iPad pass. | 4–6 | §2 test matrix passes; no state loss on fold/unfold mid-log. |
 | **5. Share sheet** | `expo-sharing` receive on both platforms, resolve screen, B11 Letterboxd. | 2–4 | Shared Netflix, IMDb and Letterboxd links resolve or fall back to search. |
 | **6. Notifications** | 6a: local episode reminders + background task. 6b: B7–B10, Firebase project, Expo push, permission UX, settings switches. | 2 + 4–5 | A watchlist title arriving on one of your services notifies once and deep-links to the title. |
 | **7. Widgets & "Now showing"** | B6 glance, Up next + Break-even widgets (iOS, then Android), lock-screen accessory, iOS Live Activity, Android `now-showing` module. | 6–9 | Widgets update after a log and after a background refresh; "Now showing" ends with a pre-filled log on both platforms. |
@@ -479,7 +478,8 @@ rail) and to give the log sheet a tabletop layout (title and artwork above the
 fold, form below). Checked on the Pixel 9 Pro Fold emulator: unfolded, half
 open at 90°, tabletop in landscape. iOS: the iPhone Duo's fold position isn't
 exposed (only `expo-hinge`'s status/angle), so the iOS split is the
-size-class one. Density changes still recreate the activity (see section 2).
+size-class one. (Later: `fold-info` reads the iPhone Duo's division region on
+iOS 27.1+, and `expo-hinge` was removed on 2026-12-09.) Density changes still recreate the activity (see section 2).
 
 **Phase 5 status (2026-11-14):** metareel is a share target on both
 platforms (`expo-sharing`: iOS share extension for one URL or text, Android
@@ -567,7 +567,7 @@ Phases 5–7 are independent and can be reordered.
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| `expo-widgets`, `expo-hinge`, `@expo/ui` are young APIs; Android widgets support only a Compose subset | Rework on SDK upgrades | Keep widgets small and isolated; check release status at phase 7. |
+| `expo-widgets`, `@expo/ui` are young APIs; Android widgets support only a Compose subset | Rework on SDK upgrades | Keep widgets small and isolated; check release status at phase 7. |
 | No physical devices | Performance, GPS-indoors and OEM issues found late | Long-list profiling on the emulator; Samsung Remote Test Lab spot checks; quick fixes via EAS Update. |
 | Home-network HTTP | Token visible on the home LAN | Off by default, verified before use, only for the configured host; revoke the device session if in doubt. |
 | Public server + 180-day sessions | A stolen phone keeps access longer | Revocable device sessions with names; rate-limited login; sign-out removes push devices (cascade). |

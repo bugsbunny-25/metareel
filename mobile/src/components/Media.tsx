@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { type Href, Link } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useTop10Of } from '@/data/top10now';
 import { tmdbImage } from '@/lib/format';
@@ -10,6 +10,9 @@ import { onArtwork, useTheme } from '@/theme';
 import { Icon } from './Icon';
 import { CHROME_MAX_SCALE, Text } from './Text';
 import { Top10Badge } from './Top10Badge';
+
+/** Font scale from which text counts as large (iOS XXXL is 1.35, the accessibility sizes 1.65 up). */
+const LARGE_TEXT_SCALE = 1.3;
 
 // The pieces the TV and Movies tabs are built from: an artwork-led card for
 // the list view, a poster tile for the grid, a countdown and a tick.
@@ -111,6 +114,10 @@ export function PosterTile({
   const { colors } = useTheme();
   const top = useTop10Of(kind, tmdbId);
   const uri = tmdbImage(poster, width > 120 ? 'w342' : 'w185');
+  // The tile is a fixed width: at accessibility text sizes the title gets a
+  // second line, and the text stops growing at CHROME_MAX_SCALE, so a title
+  // is never cut to a letter or two.
+  const titleLines = useWindowDimensions().fontScale > LARGE_TEXT_SCALE ? 2 : 1;
   const tile = (
     <Pressable
       onPress={onPress}
@@ -134,7 +141,7 @@ export function PosterTile({
         {uri ? (
           <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} accessible={false} />
         ) : (
-          <Text variant="caption" style={{ textAlign: 'center', padding: 6 }}>
+          <Text variant="caption" style={{ textAlign: 'center', padding: 6 }} numberOfLines={6} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
             {title}
           </Text>
         )}
@@ -153,11 +160,11 @@ export function PosterTile({
       </View>
       {percent != null ? <ProgressBar percent={percent} /> : null}
       <View>
-        <Text variant="label" numberOfLines={1}>
+        <Text variant="label" numberOfLines={titleLines} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
           {title}
         </Text>
         {caption ? (
-          <Text variant="caption" numberOfLines={1} style={{ color: colors.accentYours }}>
+          <Text variant="caption" numberOfLines={titleLines} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={{ color: colors.accentYours }}>
             {caption}
           </Text>
         ) : null}
