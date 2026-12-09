@@ -55,4 +55,9 @@ test('parseItem', () => {
   expect(parseItem('')).toBeNull();
   expect(parseItem('42')).toBeNull();
   expect(parseItem('{"label":"no path"}')).toBeNull();
+  const item = JSON.parse(good('a')) as Record<string, unknown>;
+  expect(parseItem(JSON.stringify({ ...item, method: 'GET' }))).toBeNull();
+  expect(parseItem(JSON.stringify({ ...item, status: 'sent' }))).toBeNull();
+  expect(parseItem(JSON.stringify({ ...item, attempts: '1' }))).toBeNull();
+  expect(parseItem(JSON.stringify({ ...item, nextAttemptAt: null }))).toBeNull();
 });

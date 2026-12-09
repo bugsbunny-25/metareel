@@ -51,11 +51,21 @@ export class SQLiteStore implements OutboxStore {
   }
 }
 
-/** A stored item, or null when the row isn't one (corrupt or truncated JSON). */
+const METHODS: unknown[] = ['POST', 'PUT', 'DELETE'];
+const STATUSES: unknown[] = ['pending', 'failed'];
+
+/**
+ * A stored item, or null when the row isn't one (corrupt or truncated JSON,
+ * or fields the outbox can't send or schedule: a bad method or status, or
+ * attempts / nextAttemptAt that aren't numbers).
+ */
 export function parseItem(raw: string): Omit<OutboxItem, 'id'> | null {
   try {
     const v: unknown = JSON.parse(raw);
-    if (!v || typeof v !== 'object' || typeof (v as { path?: unknown }).path !== 'string') return null;
+    if (!v || typeof v !== 'object') return null;
+    const o = v as Record<string, unknown>;
+    if (typeof o.path !== 'string' || !METHODS.includes(o.method) || !STATUSES.includes(o.status)) return null;
+    if (!Number.isFinite(o.attempts) || !Number.isFinite(o.nextAttemptAt)) return null;
     return v as Omit<OutboxItem, 'id'>;
   } catch {
     return null;
