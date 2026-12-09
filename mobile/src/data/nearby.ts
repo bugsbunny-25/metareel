@@ -3,6 +3,7 @@ import Storage from 'expo-sqlite/kv-store';
 
 import { unwrap } from '@/api/client';
 import { api } from '@/auth/session';
+import { NEARBY_CACHE_KEY } from '@/auth/user-data';
 
 export type NearbyVenue = {
   id: number;
@@ -23,7 +24,7 @@ export type NearbyVenue = {
 // basement with GPS but no data the list is ranked locally instead. The
 // position goes to your own server only, is not stored there, and is not
 // kept here beyond that cached list.
-const CACHE_KEY = 'nearby.cache';
+const CACHE_KEY = NEARBY_CACHE_KEY;
 const RADIUS_KM = 30;
 
 type Cache = { lat: number; lon: number; at: number; venues: NearbyVenue[] };

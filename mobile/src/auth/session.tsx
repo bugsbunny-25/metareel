@@ -7,9 +7,9 @@ import { AppState, type NativeEventSubscription } from 'react-native';
 import { makeApi, makeApiFetch } from '@/api/client';
 import { Endpoint } from '@/net/endpoint';
 import { ensureLocalNetworkAccess } from '@/net/local-network';
-import { clearQueryCache } from '@/query/client';
 
 import { verifyHomeServer } from './probe';
+import { clearUserData } from './user-data';
 
 /** What the app keeps after signing in (in the Keychain / Keystore). */
 export type StoredSession = {
@@ -199,7 +199,7 @@ async function signOutLocally(notice?: string) {
   if (state.status !== 'signedIn') return;
   setState({ status: 'signedOut', notice });
   endpoint.configure(null, null);
-  await Promise.allSettled([persist(null), clearQueryCache()]);
+  await Promise.allSettled([persist(null), clearUserData()]);
 }
 
 /** Ends the session on the server (best effort) and forgets it here. */
