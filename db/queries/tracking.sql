@@ -29,13 +29,28 @@ ON CONFLICT(tmdb_kind, tmdb_id) DO UPDATE SET
     fetched_at = CURRENT_TIMESTAMP;
 
 -- ListTrackedTitlesToRefresh lists the cached titles that are not in
--- tmdb_titles (charted titles get their metadata there), those without
--- genres first (cached before genres were stored), then the oldest.
+-- tmdb_titles (charted titles get their metadata and credits there), those
+-- without genres or credits first (cached before those were stored), then
+-- the oldest.
 -- name: ListTrackedTitlesToRefresh :many
-SELECT c.tmdb_kind, c.tmdb_id, CAST(c.genres IS NULL AS INTEGER) AS missing_metadata
+SELECT c.tmdb_kind, c.tmdb_id, CAST(c.genres IS NULL AS INTEGER) AS missing_metadata,
+       CAST(c.credits_fetched_at IS NULL AS INTEGER) AS missing_credits
 FROM tracked_titles c
 WHERE NOT EXISTS (SELECT 1 FROM tmdb_titles t WHERE t.tmdb_kind = c.tmdb_kind AND t.tmdb_id = c.tmdb_id)
-ORDER BY missing_metadata DESC, c.fetched_at, c.tmdb_kind, c.tmdb_id;
+ORDER BY (c.genres IS NULL OR c.credits_fetched_at IS NULL) DESC, c.fetched_at, c.tmdb_kind, c.tmdb_id;
+
+-- name: DeleteTrackedTitleCredits :exec
+DELETE FROM tracked_title_credits WHERE tmdb_kind = sqlc.arg(tmdb_kind) AND tmdb_id = sqlc.arg(tmdb_id);
+
+-- name: InsertTrackedTitleCredit :exec
+INSERT INTO tracked_title_credits (tmdb_kind, tmdb_id, person_id, credit_type, job, department, character, credit_order, episodes)
+VALUES (sqlc.arg(tmdb_kind), sqlc.arg(tmdb_id), sqlc.arg(person_id), sqlc.arg(credit_type), sqlc.arg(job), sqlc.arg(department),
+        sqlc.narg(character), sqlc.arg(credit_order), sqlc.narg(episodes))
+ON CONFLICT(tmdb_kind, tmdb_id, credit_type, job, person_id) DO NOTHING;
+
+-- name: SetTrackedTitleCreditsFetched :exec
+UPDATE tracked_titles SET credits_fetched_at = CURRENT_TIMESTAMP
+WHERE tmdb_kind = sqlc.arg(tmdb_kind) AND tmdb_id = sqlc.arg(tmdb_id);
 
 -- GetTitleSnapshot returns one title for display, preferring the rich
 -- tmdb_titles row of a charted title over the on-demand tracked_titles cache.

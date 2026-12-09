@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
@@ -212,7 +213,12 @@ type TMDBTitleDetails struct {
 	Genres           []string
 	OriginCountries  []string
 	OriginalLanguage string
-	Found            bool // false when TMDB has no such title (404)
+	// Credits are the title's cast and crew, fetched in the same request
+	// (append_to_response=credits, or aggregate_credits for TV) so personal
+	// People stats cover titles that never charted. nil when the response
+	// carried no credits block (then stored credits are kept).
+	Credits *TMDBCredits
+	Found   bool // false when TMDB has no such title (404)
 }
 
 // TitleDetails fetches the display metadata of one TMDB movie or TV show.
@@ -251,11 +257,21 @@ func (c *TMDBClient) TitleDetails(ctx context.Context, kind, tmdbID string) (TMD
 			AirDate      string `json:"air_date"`
 			EpisodeCount int    `json:"episode_count"`
 		} `json:"seasons"`
+		// Appended credits: movies as credits {cast, crew}; TV as the show's
+		// created_by plus aggregate_credits (every season).
+		Credits          *tmdbMovieCredits         `json:"credits"`
+		CreatedBy        []tmdbPerson              `json:"created_by"`
+		AggregateCredits *tmdbShowAggregateCredits `json:"aggregate_credits"`
 	}
+	appends := "credits"
+	if kind == "tv" {
+		appends = "aggregate_credits"
+	}
+	// A long-running show's aggregate credits can be large; 8 MB is plenty.
 	resp, err := c.http.R().
 		SetContext(ctx).
-		SetQueryParams(map[string]string{"api_key": c.apiKey}).
-		SetResult(&out).
+		SetQueryParams(map[string]string{"api_key": c.apiKey, "append_to_response": appends}).
+		SetResponseBodyLimit(8 << 20).
 		Get(fmt.Sprintf("https://api.themoviedb.org/3/%s/%s", kind, tmdbID))
 	if err != nil {
 		return TMDBTitleDetails{}, fmt.Errorf("tmdb %s title details: %w", kind, redactErr(err))
@@ -265,6 +281,9 @@ func (c *TMDBClient) TitleDetails(ctx context.Context, kind, tmdbID string) (TMD
 	}
 	if resp.IsError() {
 		return TMDBTitleDetails{}, fmt.Errorf("tmdb %s title details status %d", kind, resp.StatusCode())
+	}
+	if err := json.Unmarshal(resp.Body(), &out); err != nil {
+		return TMDBTitleDetails{}, fmt.Errorf("tmdb %s title details: decode: %w", kind, err)
 	}
 	d := TMDBTitleDetails{
 		Title: out.Title, OriginalTitle: out.OriginalTitle, ReleaseDate: out.ReleaseDate,
@@ -290,6 +309,12 @@ func (c *TMDBClient) TitleDetails(ctx context.Context, kind, tmdbID string) (TMD
 			d.Seasons = append(d.Seasons, TMDBSeason{
 				Number: s.Number, Name: s.Name, AirDate: s.AirDate, EpisodeCount: s.EpisodeCount})
 		}
+	}
+	switch {
+	case kind == "movie" && out.Credits != nil:
+		d.Credits = out.Credits.toCredits()
+	case kind == "tv" && out.AggregateCredits != nil:
+		d.Credits = (&tmdbTVCredits{CreatedBy: out.CreatedBy, AggregateCredits: out.AggregateCredits}).toCredits()
 	}
 	if len(d.ReleaseDate) != 10 {
 		d.ReleaseDate = ""

@@ -614,6 +614,13 @@ func TestStatsEndpoints(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"country":"IN"`) {
 		t.Fatalf("insights: %d %s", rec.Code, rec.Body)
 	}
+	// No services set, so "streaming now" falls back to every service.
+	if !strings.Contains(rec.Body.String(), `"streaming_services":"all"`) || !strings.Contains(rec.Body.String(), `"my_services":[]`) {
+		t.Errorf("insights without services: %s", rec.Body)
+	}
+	if rec := a.do(http.MethodGet, "/api/v1/me/watchlist/insights?country=IN&services=yours", "", alice); rec.Code != http.StatusBadRequest {
+		t.Errorf("services=yours: %d, want 400", rec.Code)
+	}
 
 	// Stats are per-user and never cached.
 	for _, path := range []string{"/api/v1/me/stats/summary", "/api/v1/me/stats/year", "/api/v1/me/watchlist/insights?country=IN"} {

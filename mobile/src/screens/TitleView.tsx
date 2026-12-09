@@ -1,6 +1,7 @@
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
+import { LoadError } from '@/components/LoadError';
 import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { useMyTitle, usePreferences, useTitleOverview } from '@/data/queries';
@@ -60,6 +61,13 @@ export function TitleView({ kind: k, id, embedded }: { kind: string; id: string;
       </Hero>
 
       {overview.isLoading ? <ActivityIndicator color={colors.textMuted} /> : null}
+      {!overview.data && (overview.isError || overview.fetchStatus === 'paused') ? (
+        <LoadError
+          message={title ? "Couldn't load this title's details. They need a connection." : "Couldn't load this title. It needs a connection."}
+          busy={overview.isFetching}
+          onRetry={() => Promise.all([overview.refetch(), mine.refetch()])}
+        />
+      ) : null}
       <Scores overview={overview.data} />
       <Top10Graph kind={kind} id={id} />
 

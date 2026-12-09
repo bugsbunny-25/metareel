@@ -28,6 +28,20 @@ export function useRootScroll(): { contentInsetAdjustmentBehavior?: 'automatic';
 }
 
 /**
+ * Side insets for a tab root's content. Tab roots get none from their stack,
+ * so content pads both sides itself (a landscape camera cutout or Dynamic
+ * Island, iPhone Duo's control strip). Android's navigation rail (medium and
+ * expanded windows) already pads the left side, so content adds the left
+ * inset only beside iOS's tab bar or Android's bottom bar.
+ */
+export function useRootSideInsets(): { left: number; right: number } {
+  const insets = useSafeAreaInsets();
+  const compact = useWindowClass() === 'compact';
+  const rail = !nativeRootHeader && !compact;
+  return { left: rail ? 0 : insets.left, right: insets.right };
+}
+
+/**
  * Scroll props for a detail shown beside a list (two panes). On iOS the
  * system insets it below the tab root's bar, which can be the see-through
  * large-title bar it would otherwise sit under (iPhone Duo open, iPad);

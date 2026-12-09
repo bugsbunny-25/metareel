@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useWindowClass } from '@/layout/window-class';
 import { useTheme } from '@/theme';
 
 import { Segmented } from './CollectionScreen';
-import { nativeRootHeader, type RootAction, RootActions, RootTitle } from './root-header';
+import { nativeRootHeader, type RootAction, RootActions, RootTitle, useRootSideInsets } from './root-header';
 
 /**
  * A tab root with its own tabs pinned under the title (You: You / Diary /
@@ -31,14 +31,17 @@ export function TabbedRoot<S extends string>({
 }) {
   const { colors, gutter } = useTheme();
   const insets = useSafeAreaInsets();
+  const side = useRootSideInsets();
   const pad = useWindowClass() === 'compact' ? gutter.compact : 24;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bgCanvas }}>
+    // The side insets pad the tabs and the page under them alike, so neither
+    // runs under a landscape notch or Dynamic Island; the page sees them as
+    // used up, so a ListDetail in it (Diary) doesn't pad them again.
+    <View style={{ flex: 1, backgroundColor: colors.bgCanvas, paddingLeft: side.left, paddingRight: side.right }}>
       <View
         style={{
           paddingTop: nativeRootHeader ? 4 : insets.top + 12,
           paddingHorizontal: pad,
-          paddingRight: pad + (nativeRootHeader ? 0 : insets.right),
           gap: 10,
         }}
       >
@@ -52,7 +55,9 @@ export function TabbedRoot<S extends string>({
         )}
         <Segmented segments={segments} value={segment} onChange={onSegment} />
       </View>
-      <View style={{ flex: 1 }}>{children}</View>
+      <SafeAreaInsetsContext.Provider value={{ ...insets, left: 0, right: 0 }}>
+        <View style={{ flex: 1 }}>{children}</View>
+      </SafeAreaInsetsContext.Provider>
     </View>
   );
 }

@@ -122,6 +122,7 @@ type Querier interface {
 	DeleteTitleRatingSourcesByProvider(ctx context.Context, arg DeleteTitleRatingSourcesByProviderParams) error
 	DeleteTmdbWatchProviders(ctx context.Context, arg DeleteTmdbWatchProvidersParams) error
 	DeleteTrackedSeason(ctx context.Context, arg DeleteTrackedSeasonParams) error
+	DeleteTrackedTitleCredits(ctx context.Context, arg DeleteTrackedTitleCreditsParams) error
 	DeleteUser(ctx context.Context, username string) (int64, error)
 	DeleteUserDevice(ctx context.Context, arg DeleteUserDeviceParams) (int64, error)
 	DeleteUserImport(ctx context.Context, arg DeleteUserImportParams) (int64, error)
@@ -245,6 +246,7 @@ type Querier interface {
 	InsertTitleLink(ctx context.Context, arg InsertTitleLinkParams) error
 	InsertTitleRatingSource(ctx context.Context, arg InsertTitleRatingSourceParams) error
 	InsertTmdbWatchProvider(ctx context.Context, arg InsertTmdbWatchProviderParams) error
+	InsertTrackedTitleCredit(ctx context.Context, arg InsertTrackedTitleCreditParams) error
 	InsertUserImportItem(ctx context.Context, arg InsertUserImportItemParams) error
 	InsertUserPreferencesIfAbsent(ctx context.Context, arg InsertUserPreferencesIfAbsentParams) (int64, error)
 	InsertWatchEntry(ctx context.Context, arg InsertWatchEntryParams) (int64, error)
@@ -586,8 +588,9 @@ type Querier interface {
 	// date the title has been on the chart up to and including ranked_on.
 	ListTop10ByProvider(ctx context.Context, arg ListTop10ByProviderParams) ([]ListTop10ByProviderRow, error)
 	// ListTrackedTitlesToRefresh lists the cached titles that are not in
-	// tmdb_titles (charted titles get their metadata there), those without
-	// genres first (cached before genres were stored), then the oldest.
+	// tmdb_titles (charted titles get their metadata and credits there), those
+	// without genres or credits first (cached before those were stored), then
+	// the oldest.
 	ListTrackedTitlesToRefresh(ctx context.Context) ([]ListTrackedTitlesToRefreshRow, error)
 	// Report rows of Netflix originals not linked to a Netflix Top 10 title.
 	ListUnlinkedNetflixOriginals(ctx context.Context) ([]ListUnlinkedNetflixOriginalsRow, error)
@@ -663,8 +666,8 @@ type Querier interface {
 	// NextActiveUserImport is the oldest import with background work left.
 	NextActiveUserImport(ctx context.Context) (UserImport, error)
 	NextWatchlistPosition(ctx context.Context, userID int64) (int64, error)
-	// People left without any credit (their titles' credits were replaced or
-	// the titles deleted).
+	// People left without any credit, charted or tracked (their titles'
+	// credits were replaced or the titles deleted).
 	PruneOrphanPeople(ctx context.Context) (int64, error)
 	// Deletes finished deliveries older than a window ('-30 days').
 	PruneWebhookDeliveries(ctx context.Context, window string) (int64, error)
@@ -739,6 +742,7 @@ type Querier interface {
 	SetNetflixSeasonNetflixID(ctx context.Context, arg SetNetflixSeasonNetflixIDParams) error
 	SetNetflixTitleNetflixID(ctx context.Context, arg SetNetflixTitleNetflixIDParams) error
 	SetTrackedEpisodesFetched(ctx context.Context, tmdbID string) error
+	SetTrackedTitleCreditsFetched(ctx context.Context, arg SetTrackedTitleCreditsFetchedParams) error
 	SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) (int64, error)
 	SetUserImportStatus(ctx context.Context, arg SetUserImportStatusParams) error
 	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) (int64, error)
@@ -778,7 +782,10 @@ type Querier interface {
 	StatsSpendByVenue(ctx context.Context, arg StatsSpendByVenueParams) ([]StatsSpendByVenueRow, error)
 	// StatsTopPeople ranks the people behind what a user watched. job '' counts
 	// cast; any other value matches that crew job (Director, Screenplay, ...).
-	// Only titles metareel has credits for can appear.
+	// Credits come from tmdb_credits (charted titles); a title whose chart-side
+	// credits were never fetched (most often one that never charted) falls back
+	// to what tracking cached in tracked_title_credits. Each branch yields one
+	// row per watch and matching credit, as a single join would.
 	StatsTopPeople(ctx context.Context, arg StatsTopPeopleParams) ([]StatsTopPeopleRow, error)
 	// Aggregates over one user's watch log: totals, the calendar, time of day,
 	// ratings against the crowd, spend, formats, and what their watchlist is
@@ -871,6 +878,8 @@ type Querier interface {
 	// this is what has already gone, not what is leaving soon.
 	WatchlistRecentlyLeft(ctx context.Context, arg WatchlistRecentlyLeftParams) ([]WatchlistRecentlyLeftRow, error)
 	// WatchlistStreamingNow finds watchlist titles available in a country.
+	// provider_ids is a JSON array of TMDB provider IDs to keep (the services
+	// the user pays for, each with its plans), or '' for every provider.
 	WatchlistStreamingNow(ctx context.Context, arg WatchlistStreamingNowParams) ([]WatchlistStreamingNowRow, error)
 	// Share of chart entries whose title has a TMDB ID, per ISO week, from a date on.
 	WeeklyMappingCoverage(ctx context.Context, since string) ([]WeeklyMappingCoverageRow, error)

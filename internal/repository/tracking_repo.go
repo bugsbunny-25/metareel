@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/bugsbunny-25/metareel/internal/client"
 	"github.com/bugsbunny-25/metareel/internal/repository/sqlc"
 )
 
@@ -50,6 +51,15 @@ type TrackedTitle struct {
 	Genres           []string // stored as a JSON array, [] when none
 	OriginCountries  []string
 	OriginalLanguage string
+	// Credits are the cast and key crew to store with the title (already
+	// filtered); nil keeps the stored ones and leaves credits_fetched_at
+	// alone, an empty value stores none and marks them fetched.
+	Credits *TrackedCredits
+}
+
+// TrackedCredits are the cast and crew stored for a tracked title.
+type TrackedCredits struct {
+	Cast, Crew []client.TMDBCredit
 }
 
 // TrackedTitleRef is a cached title the refresh job may fetch again.
@@ -57,6 +67,7 @@ type TrackedTitleRef struct {
 	Kind            string
 	ID              string
 	MissingMetadata bool // cached before genres, countries and language were stored
+	MissingCredits  bool // cached before credits were stored
 }
 
 // TitleSnapshot is what the API shows for a title: the rich tmdb_titles row
@@ -87,9 +98,16 @@ func (r *TrackingRepository) SavePosterColor(ctx context.Context, posterPath, co
 	return r.q.SavePosterColor(ctx, sqlc.SavePosterColorParams{PosterPath: posterPath, Color: color})
 }
 
-// SaveTrackedTitle caches a title's display metadata.
+// SaveTrackedTitle caches a title's display metadata and, when given, its
+// credits, in one transaction.
 func (r *TrackingRepository) SaveTrackedTitle(ctx context.Context, t TrackedTitle) error {
-	err := r.q.UpsertTrackedTitle(ctx, sqlc.UpsertTrackedTitleParams{
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := r.q.WithTx(tx)
+	err = q.UpsertTrackedTitle(ctx, sqlc.UpsertTrackedTitleParams{
 		TmdbKind:         t.Kind,
 		TmdbID:           t.ID,
 		Title:            t.Title,
@@ -109,11 +127,48 @@ func (r *TrackingRepository) SaveTrackedTitle(ctx context.Context, t TrackedTitl
 	if err != nil {
 		return fmt.Errorf("cache tracked title %s/%s: %w", t.Kind, t.ID, err)
 	}
+	if t.Credits != nil {
+		if err := saveTrackedCredits(ctx, q, t.Kind, t.ID, *t.Credits); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// saveTrackedCredits replaces a tracked title's credits and marks them
+// fetched. People are shared with the chart-side credits (tmdb_people).
+func saveTrackedCredits(ctx context.Context, q *sqlc.Queries, kind, id string, c TrackedCredits) error {
+	if err := q.DeleteTrackedTitleCredits(ctx, sqlc.DeleteTrackedTitleCreditsParams{TmdbKind: kind, TmdbID: id}); err != nil {
+		return fmt.Errorf("delete credits of tracked %s/%s: %w", kind, id, err)
+	}
+	save := func(creditType string, list []client.TMDBCredit) error {
+		for _, x := range list {
+			if err := q.UpsertPerson(ctx, sqlc.UpsertPersonParams{PersonID: int64(x.PersonID), Name: x.Name,
+				ProfilePath: nullIfEmpty(x.ProfilePath), KnownFor: nullIfEmpty(x.KnownFor)}); err != nil {
+				return fmt.Errorf("save person %d: %w", x.PersonID, err)
+			}
+			if err := q.InsertTrackedTitleCredit(ctx, sqlc.InsertTrackedTitleCreditParams{TmdbKind: kind, TmdbID: id,
+				PersonID: int64(x.PersonID), CreditType: creditType, Job: x.Job, Department: x.Department,
+				Character: nullIfEmpty(x.Character), CreditOrder: int64(x.Order), Episodes: nullIfZero(x.Episodes)}); err != nil {
+				return fmt.Errorf("save credit of tracked %s/%s: %w", kind, id, err)
+			}
+		}
+		return nil
+	}
+	if err := save(CreditCast, c.Cast); err != nil {
+		return err
+	}
+	if err := save(CreditCrew, c.Crew); err != nil {
+		return err
+	}
+	if err := q.SetTrackedTitleCreditsFetched(ctx, sqlc.SetTrackedTitleCreditsFetchedParams{TmdbKind: kind, TmdbID: id}); err != nil {
+		return fmt.Errorf("mark credits fetched of tracked %s/%s: %w", kind, id, err)
+	}
 	return nil
 }
 
 // TrackedTitlesToRefresh lists the cached titles that are not charted,
-// those missing genres first, then the oldest.
+// those missing genres or credits first, then the oldest.
 func (r *TrackingRepository) TrackedTitlesToRefresh(ctx context.Context) ([]TrackedTitleRef, error) {
 	rows, err := r.q.ListTrackedTitlesToRefresh(ctx)
 	if err != nil {
@@ -121,7 +176,8 @@ func (r *TrackingRepository) TrackedTitlesToRefresh(ctx context.Context) ([]Trac
 	}
 	out := make([]TrackedTitleRef, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, TrackedTitleRef{Kind: row.TmdbKind, ID: row.TmdbID, MissingMetadata: row.MissingMetadata == 1})
+		out = append(out, TrackedTitleRef{Kind: row.TmdbKind, ID: row.TmdbID, MissingMetadata: row.MissingMetadata == 1,
+			MissingCredits: row.MissingCredits == 1})
 	}
 	return out, nil
 }

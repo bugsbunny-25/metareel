@@ -1776,12 +1776,6 @@
    "url": "https://github.com/expo/expo"
   },
   {
-   "name": "expo-hinge",
-   "version": "58.0.2",
-   "license": "MIT",
-   "url": "https://github.com/expo/expo"
-  },
-  {
    "name": "expo-image",
    "version": "58.0.19",
    "license": "MIT",

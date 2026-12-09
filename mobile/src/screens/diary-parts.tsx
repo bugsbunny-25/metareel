@@ -92,7 +92,7 @@ export function TotalRow({ label, total, thisYear }: { label: string; total?: nu
   const { colors } = useTheme();
   return (
     <View style={[styles.total, { borderTopColor: colors.borderSubtle }]}>
-      <Text style={{ flex: 1, fontSize: 17 }}>{label}</Text>
+      <Text style={{ flexGrow: 1, fontSize: 17 }}>{label}</Text>
       <Text variant="muted" num style={{ fontSize: 16 }}>
         {total ?? '–'}
         {thisYear != null ? ` / ${thisYear} this year` : ''}
@@ -163,7 +163,8 @@ const styles = StyleSheet.create({
   chartRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   bars: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
   barSlot: { flex: 1, justifyContent: 'flex-end' },
-  total: { flexDirection: 'row', alignItems: 'center', minHeight: 52, borderTopWidth: StyleSheet.hairlineWidth },
+  // Wraps the count under the label when large text leaves no room beside it.
+  total: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, minHeight: 52, borderTopWidth: StyleSheet.hairlineWidth },
   band: { paddingVertical: 10, marginTop: 8, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, borderRadius: 10, borderCurve: 'continuous' },
   dayBox: { width: 48, height: 48, borderWidth: 1, borderRadius: 6, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },

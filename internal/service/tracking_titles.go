@@ -49,13 +49,14 @@ type TrackedTitleService struct {
 	write *repository.TrackingRepository
 	read  *repository.TrackingRepository
 	now   func() time.Time
+	gap   time.Duration // between TMDB requests of a refresh run
 }
 
 func NewTrackedTitleService(log *slog.Logger, tmdb titleSource, write, read *repository.TrackingRepository) *TrackedTitleService {
 	if read == nil {
 		read = write
 	}
-	return &TrackedTitleService{log: log, tmdb: tmdb, write: write, read: read, now: time.Now}
+	return &TrackedTitleService{log: log, tmdb: tmdb, write: write, read: read, now: time.Now, gap: creditsGap}
 }
 
 // TitleSearchResult is one TMDB search hit.
@@ -166,14 +167,21 @@ func (s *TrackedTitleService) Resolve(ctx context.Context, kind, id string) (rep
 	return s.read.TitleSnapshot(ctx, kind, id)
 }
 
-// trackedTitleFromDetails is the cached row for a title TMDB returned.
+// trackedTitleFromDetails is the cached row for a title TMDB returned, with
+// the same cast and crew selection the chart-side credits job keeps, so
+// People stats treat both alike.
 func trackedTitleFromDetails(kind, id string, d client.TMDBTitleDetails) repository.TrackedTitle {
-	return repository.TrackedTitle{
+	t := repository.TrackedTitle{
 		Kind: kind, ID: id, Title: d.Title, OriginalTitle: d.OriginalTitle,
 		ReleaseDate: d.ReleaseDate, Year: d.Year, PosterPath: d.PosterPath,
 		Runtime: d.Runtime, NumberOfSeasons: d.NumberOfSeasons, NumberOfEpisodes: d.NumberOfEpisodes,
 		Genres: d.Genres, OriginCountries: d.OriginCountries, OriginalLanguage: d.OriginalLanguage,
 	}
+	if d.Credits != nil {
+		cast, crew := keepCredits(d.Credits)
+		t.Credits = &repository.TrackedCredits{Cast: cast, Crew: crew}
+	}
+	return t
 }
 
 // trackedTitlesMaxRefresh bounds one refresh run; the rest wait for the next.
@@ -187,13 +195,16 @@ type TrackedTitlesReport struct {
 	Missing  int    `json:"missing"` // unknown to TMDB
 	Failed   int    `json:"failed"`
 	Deferred int    `json:"deferred"` // due, left for the next run
+	Credits  int    `json:"credits"`  // titles whose cast and crew were stored
 	Skipped  string `json:"skipped,omitempty"`
 }
 
 // RefreshMetadata fetches the TMDB details of cached titles that never
-// charted and have no genres, countries or language yet (cached before
-// those were stored), so personal stats can count them. force refetches
-// every such title. Charted titles are left to the metadata job.
+// charted and have no genres, countries, language or credits yet (cached
+// before those were stored), so personal stats, People included, can count
+// them. One request per title brings both (credits are appended to the
+// details). force refetches every such title. Charted titles are left to
+// the metadata and credits jobs.
 func (s *TrackedTitleService) RefreshMetadata(ctx context.Context, force bool, runLog func(level, msg string)) (*TrackedTitlesReport, error) {
 	logf := func(level, format string, args ...any) {
 		if runLog != nil {
@@ -213,19 +224,24 @@ func (s *TrackedTitleService) RefreshMetadata(ctx context.Context, force bool, r
 	rep.Titles = len(refs)
 	due := make([]repository.TrackedTitleRef, 0, len(refs))
 	for _, r := range refs {
-		if force || r.MissingMetadata {
+		if force || r.MissingMetadata || r.MissingCredits {
 			due = append(due, r)
 		}
 	}
 	rep.Due = len(due)
 	if len(due) > trackedTitlesMaxRefresh {
 		rep.Deferred = len(due) - trackedTitlesMaxRefresh
-		due = due[:trackedTitlesMaxRefresh] // missing metadata first, then oldest (query order)
+		due = due[:trackedTitlesMaxRefresh] // missing metadata or credits first, then oldest (query order)
 	}
 	logf("info", "Tracked titles: %d not charted, %d due", rep.Titles, rep.Due)
-	for _, r := range due {
+	for i, r := range due {
 		if err := ctx.Err(); err != nil {
 			return rep, err
+		}
+		if i > 0 && s.gap > 0 {
+			if err := sleepCtx(ctx, s.gap); err != nil {
+				return rep, err
+			}
 		}
 		d, err := s.tmdb.TitleDetails(ctx, r.Kind, r.ID)
 		if err != nil {
@@ -239,13 +255,17 @@ func (s *TrackedTitleService) RefreshMetadata(ctx context.Context, force bool, r
 			logf("warn", "%s %s: not found on TMDB", r.Kind, r.ID)
 			continue
 		}
-		if err := s.write.SaveTrackedTitle(ctx, trackedTitleFromDetails(r.Kind, r.ID, d)); err != nil {
+		row := trackedTitleFromDetails(r.Kind, r.ID, d)
+		if err := s.write.SaveTrackedTitle(ctx, row); err != nil {
 			return rep, err
 		}
 		rep.Fetched++
+		if row.Credits != nil {
+			rep.Credits++
+		}
 	}
-	logf("info", "Tracked titles: fetched %d, %d not on TMDB, %d failed, %d left for the next run",
-		rep.Fetched, rep.Missing, rep.Failed, rep.Deferred)
+	logf("info", "Tracked titles: fetched %d (%d with credits), %d not on TMDB, %d failed, %d left for the next run",
+		rep.Fetched, rep.Credits, rep.Missing, rep.Failed, rep.Deferred)
 	return rep, nil
 }
 

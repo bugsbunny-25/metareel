@@ -63,3 +63,52 @@ func TestTMDBCredits(t *testing.T) {
 		t.Fatal("bad kind accepted")
 	}
 }
+
+// Tracking's details call carries the credits in the same request.
+func TestTMDBTitleDetailsCredits(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		appends := r.URL.Query().Get("append_to_response")
+		switch r.URL.Path {
+		case "/3/movie/1":
+			if appends != "credits" {
+				t.Errorf("movie append = %q", appends)
+			}
+			fmt.Fprint(w, `{"title": "Project Hail Mary", "release_date": "2026-03-20",
+			  "credits": {"cast": [{"id": 10, "name": "Ryan Gosling", "character": "Ryland Grace", "order": 0}],
+			    "crew": [{"id": 20, "name": "Phil Lord", "department": "Directing", "job": "Director"}]}}`)
+		case "/3/movie/2":
+			fmt.Fprint(w, `{"title": "No credits block"}`)
+		case "/3/tv/3":
+			if appends != "aggregate_credits" {
+				t.Errorf("tv append = %q", appends)
+			}
+			fmt.Fprint(w, `{"name": "BEEF", "first_air_date": "2023-04-06", "created_by": [{"id": 30, "name": "Lee Sung Jin"}],
+			  "aggregate_credits": {"cast": [{"id": 40, "name": "Steven Yeun", "order": 0, "total_episode_count": 10,
+			    "roles": [{"character": "Danny Cho", "episode_count": 10}]}], "crew": []}}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	base, _ := url.Parse(srv.URL)
+	c := NewTMDB(resty.New().SetTransport(toServer{base}), "k")
+	ctx := context.Background()
+
+	m, err := c.TitleDetails(ctx, "movie", "1")
+	if err != nil || !m.Found || m.Credits == nil {
+		t.Fatalf("movie = %+v, %v", m, err)
+	}
+	if len(m.Credits.Cast) != 1 || m.Credits.Cast[0].Character != "Ryland Grace" || len(m.Credits.Crew) != 1 || m.Credits.Crew[0].Job != "Director" {
+		t.Fatalf("movie credits = %+v", m.Credits)
+	}
+	if none, err := c.TitleDetails(ctx, "movie", "2"); err != nil || !none.Found || none.Credits != nil {
+		t.Fatalf("no credits block = %+v, %v; want nil credits", none, err)
+	}
+	tv, err := c.TitleDetails(ctx, "tv", "3")
+	if err != nil || tv.Credits == nil {
+		t.Fatalf("tv = %+v, %v", tv, err)
+	}
+	if len(tv.Credits.Cast) != 1 || tv.Credits.Cast[0].Episodes != 10 || len(tv.Credits.Crew) != 1 || tv.Credits.Crew[0].Job != "Creator" {
+		t.Fatalf("tv credits = %+v", tv.Credits)
+	}
+}

@@ -2,6 +2,14 @@ import { Text as RNText, type TextProps } from 'react-native';
 
 import { tabularNums, useTheme } from '@/theme';
 
+/**
+ * The largest Dynamic Type / font scale for text in fixed-size chrome (tab and
+ * rail labels, pinned tabs, chips, pills and badges, badges over artwork), so
+ * the largest accessibility sizes don't clip it or push it out of its box.
+ * Body text is never capped.
+ */
+export const CHROME_MAX_SCALE = 1.5;
+
 type Variant = 'display' | 'title' | 'heading' | 'body' | 'label' | 'muted' | 'caption';
 
 /** Text in the Screening Room type: Source Serif for names, Source Sans for data. */

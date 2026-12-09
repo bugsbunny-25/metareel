@@ -134,7 +134,8 @@ export const api = {
   clearTitle: (kind, id) => request('DELETE', `/me/titles/${kind}/${id}`),
   addToWatchlist: (kind, id) => request('PUT', `/me/watchlist/${kind}/${id}`, { body: {} }),
   removeFromWatchlist: (kind, id) => request('DELETE', `/me/watchlist/${kind}/${id}`),
-  watchlistInsights: (country, days, signal) => request('GET', `/me/watchlist/insights${qs({ country, days })}`, { signal }),
+  // services=all: every subscription service, each hit flagged on_my_services (the page shows both).
+  watchlistInsights: (country, days, signal) => request('GET', `/me/watchlist/insights${qs({ country, days, services: 'all' })}`, { signal }),
 
   // The diary: one row per watch, newest local day first, cursor-paged.
   diary: ({ kind, rated, from, to, cursor, limit = 60 } = {}, signal) =>

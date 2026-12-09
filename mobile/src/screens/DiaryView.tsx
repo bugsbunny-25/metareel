@@ -93,7 +93,7 @@ export function DiaryView() {
   return (
     <ListDetail
       list={list}
-      detail={selected ? <WatchView key={selected} id={String(selected)} embedded /> : null}
+      detail={selected ? <WatchView key={selected} id={String(selected)} embedded onDeleted={() => setSelected(null)} /> : null}
       placeholder={<Placeholder text="Pick a watch to see it here." />}
     />
   );

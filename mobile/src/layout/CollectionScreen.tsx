@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { Placeholder } from '@/components/Placeholder';
-import { Text } from '@/components/Text';
+import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import type { Group } from '@/data/collections';
 import { chunk } from '@/lib/chunk';
 import { useTheme } from '@/theme';
@@ -56,7 +56,8 @@ export function CollectionScreen<T, S extends string>({
   summary?: string | null;
   loading?: boolean;
   error?: boolean;
-  empty: string;
+  /** Text, or a whole empty state (e.g. with a button). */
+  empty: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
   banner?: ReactNode;
@@ -182,7 +183,7 @@ export function CollectionScreen<T, S extends string>({
             style={styles.sectionHead}
           >
             <View style={[styles.sectionPill, { backgroundColor: colors.bgElevated }]}>
-              <Text variant="caption" style={styles.sectionText}>
+              <Text variant="caption" style={styles.sectionText} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
                 {section.title}
               </Text>
               {section.collapsible ? (
@@ -210,6 +211,8 @@ export function CollectionScreen<T, S extends string>({
         ListEmptyComponent={
           loading ? (
             <ActivityIndicator color={colors.textMuted} style={{ marginTop: 24 }} />
+          ) : !error && typeof empty !== 'string' ? (
+            <>{empty}</>
           ) : (
             <Text variant="muted" style={{ marginTop: 16 }}>
               {error ? "Couldn't load this. Pull to try again." : empty}
@@ -237,7 +240,11 @@ export function Segmented<S extends string>({ segments, value, onChange }: { seg
             accessibilityState={{ selected: on }}
             style={[styles.segment, { borderBottomColor: on ? colors.textPrimary : 'transparent' }]}
           >
-            <Text variant="label" style={{ color: on ? colors.textPrimary : colors.textMuted, fontSize: 15, letterSpacing: 0.4, textTransform: 'uppercase' }}>
+            <Text
+              variant="label"
+              maxFontSizeMultiplier={CHROME_MAX_SCALE}
+              style={{ color: on ? colors.textPrimary : colors.textMuted, fontSize: 15, letterSpacing: 0.4, textTransform: 'uppercase' }}
+            >
               {s.label}
             </Text>
           </Pressable>

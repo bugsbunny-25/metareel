@@ -90,12 +90,16 @@ export function apiImageRequest(path: string, bytes: ArrayBuffer, contentType: s
   return new Request(PLACEHOLDER + path, { method: 'POST', headers: { 'Content-Type': contentType }, body: bytes });
 }
 
-/** Unwraps an openapi-fetch result: the data, or an ApiError with the server's message. */
+/**
+ * Unwraps an openapi-fetch result: the data, or an ApiError with the server's
+ * message. A 204 (or any empty OK response) has no data, so it unwraps to
+ * undefined rather than failing: a delete that worked must not say it didn't.
+ */
 export function unwrap<T>(r: { data?: T; error?: unknown; response: Response }): T {
-  if (r.error !== undefined || r.data === undefined) {
+  if (r.error !== undefined || (r.data === undefined && !r.response.ok)) {
     const msg =
       typeof r.error === 'object' && r.error && 'error' in r.error ? String((r.error as { error: unknown }).error) : r.response.statusText;
     throw new ApiError(r.response.status, msg || `HTTP ${r.response.status}`);
   }
-  return r.data;
+  return r.data as T;
 }

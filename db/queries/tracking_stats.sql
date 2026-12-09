@@ -165,21 +165,39 @@ ORDER BY watches DESC, display_title COLLATE NOCASE;
 
 -- StatsTopPeople ranks the people behind what a user watched. job '' counts
 -- cast; any other value matches that crew job (Director, Screenplay, ...).
--- Only titles metareel has credits for can appear.
+-- Credits come from tmdb_credits (charted titles); a title whose chart-side
+-- credits were never fetched (most often one that never charted) falls back
+-- to what tracking cached in tracked_title_credits. Each branch yields one
+-- row per watch and matching credit, as a single join would.
 -- name: StatsTopPeople :many
 SELECT
     p.person_id, p.name, CAST(COALESCE(p.profile_path, '') AS TEXT) AS profile_path,
-    CAST(COUNT(DISTINCT w.tmdb_kind || ':' || w.tmdb_id) AS INTEGER) AS titles,
+    CAST(COUNT(DISTINCT x.tmdb_kind || ':' || x.tmdb_id) AS INTEGER) AS titles,
     CAST(COUNT(*) AS INTEGER) AS watches
-FROM watch_entries w
-JOIN tmdb_credits cr ON cr.tmdb_kind = w.tmdb_kind AND cr.tmdb_id = w.tmdb_id
-JOIN tmdb_people p ON p.person_id = cr.person_id
-WHERE w.user_id = sqlc.arg(user_id)
-  AND (CAST(sqlc.arg(kind) AS TEXT) = '' OR w.tmdb_kind = CAST(sqlc.arg(kind) AS TEXT))
-  AND ((CAST(sqlc.arg(job) AS TEXT) = '' AND cr.credit_type = 'cast')
-       OR (CAST(sqlc.arg(job) AS TEXT) <> '' AND cr.job = CAST(sqlc.arg(job) AS TEXT)))
-  AND (CAST(sqlc.arg(from_day) AS TEXT) = '' OR w.watched_on >= CAST(sqlc.arg(from_day) AS TEXT))
-  AND (CAST(sqlc.arg(to_day) AS TEXT) = '' OR w.watched_on <= CAST(sqlc.arg(to_day) AS TEXT))
+FROM (
+    SELECT w.tmdb_kind, w.tmdb_id, cr.person_id
+    FROM watch_entries w
+    JOIN tmdb_credits cr ON cr.tmdb_kind = w.tmdb_kind AND cr.tmdb_id = w.tmdb_id
+    WHERE w.user_id = sqlc.arg(user_id)
+      AND (CAST(sqlc.arg(kind) AS TEXT) = '' OR w.tmdb_kind = CAST(sqlc.arg(kind) AS TEXT))
+      AND ((CAST(sqlc.arg(job) AS TEXT) = '' AND cr.credit_type = 'cast')
+           OR (CAST(sqlc.arg(job) AS TEXT) <> '' AND cr.job = CAST(sqlc.arg(job) AS TEXT)))
+      AND (CAST(sqlc.arg(from_day) AS TEXT) = '' OR w.watched_on >= CAST(sqlc.arg(from_day) AS TEXT))
+      AND (CAST(sqlc.arg(to_day) AS TEXT) = '' OR w.watched_on <= CAST(sqlc.arg(to_day) AS TEXT))
+    UNION ALL
+    SELECT w.tmdb_kind, w.tmdb_id, cr.person_id
+    FROM watch_entries w
+    JOIN tracked_title_credits cr ON cr.tmdb_kind = w.tmdb_kind AND cr.tmdb_id = w.tmdb_id
+    WHERE w.user_id = sqlc.arg(user_id)
+      AND (CAST(sqlc.arg(kind) AS TEXT) = '' OR w.tmdb_kind = CAST(sqlc.arg(kind) AS TEXT))
+      AND ((CAST(sqlc.arg(job) AS TEXT) = '' AND cr.credit_type = 'cast')
+           OR (CAST(sqlc.arg(job) AS TEXT) <> '' AND cr.job = CAST(sqlc.arg(job) AS TEXT)))
+      AND (CAST(sqlc.arg(from_day) AS TEXT) = '' OR w.watched_on >= CAST(sqlc.arg(from_day) AS TEXT))
+      AND (CAST(sqlc.arg(to_day) AS TEXT) = '' OR w.watched_on <= CAST(sqlc.arg(to_day) AS TEXT))
+      AND NOT EXISTS (SELECT 1 FROM tmdb_titles t WHERE t.tmdb_kind = w.tmdb_kind AND t.tmdb_id = w.tmdb_id
+                        AND t.credits_fetched_at IS NOT NULL)
+) x
+JOIN tmdb_people p ON p.person_id = x.person_id
 GROUP BY p.person_id, p.name, profile_path
 ORDER BY titles DESC, watches DESC, p.name COLLATE NOCASE
 LIMIT sqlc.arg(limit);
@@ -284,6 +302,8 @@ ORDER BY best_rank, ranked_on DESC
 LIMIT sqlc.arg(limit);
 
 -- WatchlistStreamingNow finds watchlist titles available in a country.
+-- provider_ids is a JSON array of TMDB provider IDs to keep (the services
+-- the user pays for, each with its plans), or '' for every provider.
 -- name: WatchlistStreamingNow :many
 SELECT
     u.tmdb_kind, u.tmdb_id,
@@ -300,6 +320,8 @@ WHERE u.user_id = sqlc.arg(user_id)
   AND u.status = 'watchlist'
   AND wp.country = CAST(sqlc.arg(country) AS TEXT)
   AND (CAST(sqlc.arg(monetization) AS TEXT) = '' OR wp.monetization = sqlc.arg(monetization))
+  AND (CAST(sqlc.arg(provider_ids) AS TEXT) = ''
+       OR wp.provider_id IN (SELECT CAST(j.value AS INTEGER) FROM json_each(sqlc.arg(provider_ids)) j))
 ORDER BY display_title COLLATE NOCASE, wp.provider_name
 LIMIT sqlc.arg(limit);
 

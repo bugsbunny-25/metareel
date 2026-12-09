@@ -68,6 +68,9 @@ func (f *fakeTitleSource) TitleDetails(_ context.Context, kind, id string) (clie
 	if !ok {
 		return client.TMDBTitleDetails{}, nil // Found false: TMDB 404
 	}
+	if d.Found && d.Credits == nil {
+		d.Credits = &client.TMDBCredits{} // the real client always appends credits
+	}
 	return d, nil
 }
 

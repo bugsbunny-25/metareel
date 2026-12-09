@@ -165,7 +165,7 @@ metadata and where to watch instead of a 404.
 | `netflix.titles.match` | `NetflixImporter.RunMatch` | Netflix title matching backlog (or `title_ids`), Netflix IDs of up to 200 more titles, then seasons |
 | `imdb.ratings.import` | `IMDbImporter` | IMDb `title.ratings.tsv.gz`; known IDs also go to `imdb_rating_history` when changed |
 | `notifications.dispatch` | `PushService.Run` | Mobile push notifications (see [Push notifications](#push-notifications-servicepush_notifygo)); hourly, does nothing unless `PUSH_ENABLED` |
-| `tracked.titles.refresh` | `TrackedTitleService.RefreshMetadata` | Genres, origin countries and original language of `tracked_titles` rows that never charted and were cached without them (`genres IS NULL`), via `TitleDetails`; 1,000 a run; force refetches every uncharted row. Charted titles get theirs in `tmdb_titles` from the metadata job |
+| `tracked.titles.refresh` | `TrackedTitleService.RefreshMetadata` | Genres, origin countries, original language and credits of `tracked_titles` rows that never charted and were cached without them (`genres IS NULL` or `credits_fetched_at IS NULL`), via `TitleDetails` (credits appended, one request per title, 250 ms apart); 1,000 a run; force refetches every uncharted row. Charted titles get theirs in `tmdb_titles` / `tmdb_credits` from the metadata and credits jobs |
 | `venues.import` | `VenueImporter` | Cinemas from OpenStreetMap (see [Cinema import](#cinema-import-servicevenue_importgo)); run by hand, no schedule |
 | `tmdb.credits.refresh` | `CreditsRefresher` | `tmdb_people` + `tmdb_credits` of every TMDB title: `/movie/{id}/credits`, or `/tv/{id}?append_to_response=aggregate_credits` (with `created_by` as Creator); keeps the top 25 cast and the jobs in `creditJobs` (TV: 10 per job by episodes); never-fetched first, again after 60 days (`tmdb_titles.credits_fetched_at`), 1,000 a run, 250 ms apart; each title replaced in one transaction |
 | `tmdb.episodes.refresh` | `EpisodesRefresher` | `tmdb_episodes` of TV shows with a stored TMDB season list: seasons aired in the last 3 years, undated and the latest (`append_to_response=season/N`, 20 per request, 250 ms apart); due daily when an episode airs within -14..+60 days or a season starts within 30 days, weekly for returning statuses, else monthly (`tmdb_titles.episodes_fetched_at`); each fetched season replaced in one transaction |
@@ -173,7 +173,7 @@ metadata and where to watch instead of a 404.
 | `netflix.engagement.import` | `NetflixEngagementImporter` | "What We Watched" `.xlsx` reports from `app_settings` `netflix.engagement.urls` (defaults in code; a run's `url` adds one), parsed by `internal/xlsx`; each period replaced in one transaction, rows linked by name to Netflix Top 10 titles / season titles |
 | `tmdb.popularity.import` | `TMDBPopularityImporter` | TMDB daily ID exports (`movie_ids_MM_DD_YYYY.json.gz`, `tv_series_ids_…`): popularity of known TMDB titles into `tmdb_popularity_history`; yesterday's file until today's is out |
 | `mapping.refresh` | `TitleMappingService.Refresh` | Queued by the mapping writer after mapping changes, and by `TitleFactsService` (`MappingWriter.QueueRefresh`) for chart rows without TMDB details (payload: `tmdb_refs`, `netflix_title_ids`; not unique): TMDB details (skipped if fetched within 24 h and an IMDb ID is known) + Wikidata IDs (titles never looked up; the metadata job rechecks the rest) of the TMDB titles now mapped to, seasons of the Netflix titles that changed or sit on those TMDB titles, ranking season tags. Run by hand (empty payload) it first runs a mapping sync |
-| `maintenance` | `MaintenanceService` | Retention, stale-chart alerts, deletes `tmdb_people` without any `tmdb_credits` left and expired / idle `sessions`, `PRAGMA optimize` |
+| `maintenance` | `MaintenanceService` | Retention, stale-chart alerts, deletes `tmdb_people` without any `tmdb_credits` or `tracked_title_credits` left and expired / idle `sessions`, `PRAGMA optimize` |
 
 FlixPatrol fetches from every job go through one `flixpatrol.SerialFetcher`:
 one page at a time, `SCRAPER_MIN_INTERVAL` apart.
@@ -1058,9 +1058,14 @@ read-only pool, like the other read services.
 `TrackedTitleService` searches TMDB (`/search/movie`, `/search/tv`) and
 resolves a `(kind, id)` on demand: it serves the stored snapshot while it is
 fresh, else fetches `TitleDetails` and caches it in `tracked_titles`, genres,
-origin countries and original language included, for personal stats. The
-`tracked.titles.refresh` job (`RefreshMetadata`) backfills rows cached before
-those were stored (`genres IS NULL`; `[]` means TMDB lists none). A TMDB
+origin countries and original language included, for personal stats.
+`TitleDetails` appends the credits (`append_to_response=credits`, or
+`aggregate_credits` for TV with `created_by` as Creator), so the same request
+fills `tracked_title_credits` with the `keepCredits` selection the chart-side
+credits job uses, in the same transaction. The `tracked.titles.refresh` job
+(`RefreshMetadata`) backfills rows cached before those were stored
+(`genres IS NULL`, `credits_fetched_at IS NULL`; `[]` or no credit rows means
+TMDB lists none). A TMDB
 404 becomes `ErrTrackedTitleUnknown` (HTTP 404), so a mistyped id cannot be
 stored; a TMDB outage falls back to the cached snapshot, and with no
 `TMDB_API_KEY` tracking keeps working with empty metadata instead of failing.
@@ -1225,7 +1230,10 @@ through the read-only pool.
   time, 12 weekly (Monday-start) and monthly trends plus every year, the day
   of the week, ratings, genres by titles, binges (most episodes of one show
   on one local day) and streaks. Actors and directors come from
-  `StatsTopPeople`, now filtered by kind. For shows it adds stages (the
+  `StatsTopPeople`, now filtered by kind. It reads `tmdb_credits`, and for a
+  title whose chart-side credits were never fetched (`tmdb_titles` row
+  missing or `credits_fetched_at` NULL) `tracked_title_credits`, so titles
+  that never charted count too. For shows it adds stages (the
   queue's `stageOf`), time left (aired, unseen episodes of shows being
   watched, stalled or not started), upcoming runtime by month for six
   months, and a catch-up date from the last eight weeks' pace.
@@ -1239,7 +1247,10 @@ through the read-only pool.
   `tmdb_watch_providers` and `watch_provider_events`. These are read-only
   joins by `(tmdb_kind, tmdb_id)`; tracking still holds no foreign key into
   the chart domain. `watch_provider_events` records changes already observed,
-  so there is no "leaving soon" to offer -- only what has gone.
+  so there is no "leaving soon" to offer -- only what has gone. "Streaming
+  now" is narrowed to the user's `services` preference (widened to each
+  service's plans and channels with the provider families Discover's
+  rotation uses) unless they have none or ask for `services=all`.
 
 Not yet available: the Letterboxd import. Venue data is entered by
 hand or by outside id for now; a bulk seed from Overture or Foursquare OS
@@ -1547,12 +1558,13 @@ Added since the diagram below:
 | `tmdb_release_dates` | Movies' TMDB release dates: earliest date (and note) per country and type 1-6 (premiere, theatrical limited, theatrical, digital, physical, TV), replaced on every details refresh; migration 24 seeded type 4 from `tmdb_titles.digital_release_dates`, which is still written |
 | `tmdb_people`, `tmdb_credits`, `tmdb_titles.credits_fetched_at` | TMDB people (name, profile, known-for department) and their cast / crew credits per title (job, character, billing order, TV episodes), migration 25; read by title credits, people and people analytics |
 | `users`, `sessions` | Accounts that can sign in (argon2id hashes) and their sessions (PBKDF2 token digests) |
-| `tracked_titles` | On-demand TMDB snapshot (title, year, poster, runtime, season / episode counts; genres, origin countries and original language since migration 45, for stats) of titles a user tracks. Display only, refreshed after `trackedTitleTTL`. Deliberately NOT `tmdb_titles`: a user can track anything on TMDB, and those rows must never be picked up by the mapping, metadata, credits or ratings jobs. Reads prefer the richer `tmdb_titles` row when the title has charted |
+| `tracked_titles` | On-demand TMDB snapshot (title, year, poster, runtime, season / episode counts; genres, origin countries and original language since migration 45, for stats; `credits_fetched_at` since migration 46) of titles a user tracks. Display only, refreshed after `trackedTitleTTL`. Deliberately NOT `tmdb_titles`: a user can track anything on TMDB, and those rows must never be picked up by the mapping, metadata, credits or ratings jobs. Reads prefer the richer `tmdb_titles` row when the title has charted |
 | `user_titles` | One user's state per title: `status` (watchlist / watching / completed / dropped / on_hold / not_interested, validated in Go), `favorite`, `watchlist_position` / `watchlist_note`, and the roll-up of their watches (`watch_count`, `first_watched_at`, `last_watched_at`, `rating` = the most recent rated watch), recomputed by `RollupUserTitle` on every write |
 | `watch_entries` | One row per watch, so a rewatch is another row with its own rating and tags (`watch_number`, `is_rewatch`). `watch_number` is the watch's place in time among the title's watches (per episode for a show), ordered by `ended_at` then `id`; every write renumbers the title in the same transaction (`rollup` → `RenumberWatches`), and migration 000030 repaired rows numbered by log order. Instants are UTC text in `CURRENT_TIMESTAMP` format; `watched_on` is the frozen local day. `UNIQUE(user_id, client_key)` makes logging idempotent. Episode watches (`subject_kind = episode`) fill the season / episode columns |
 | `user_imports`, `user_import_items`, `watch_entries.import_id` | Imports from TV Time and Suite (migration 42): the staged import (`status` matching / ready / importing / done / undone / failed, the user's `tz`, a parse summary) and one item per title (the export's data as JSON, the TMDB match and how it was made, candidates, episodes matched, the write's result and the title state it replaced). `watch_entries.import_id` marks the watches an import wrote so it can be undone |
 | `disc_releases`, `disc_release_titles`, `disc_release_images`, `disc_copies`, `disc_barcode_lookups` | Physical media (migration 43). Releases are shared reference data (one per barcode; `parent_id` makes box-set parts; discs and special features as JSON), their TMDB titles (with an optional season) and pictures (files under `MEDIA_DIR`, named by content hash); copies are per user (price in minor units + currency, retailer, purchase date, condition). Barcode service answers are cached per barcode, misses included |
 | `user_tags`, `watch_entry_tags` | A user's tags (unique per user, `NOCASE`) attached per watch, not per title |
+| `tracked_title_credits` | Cast and key crew of tracked titles (migration 46), same columns as `tmdb_credits` and the same `tmdb_people`; references `tracked_titles` because `tmdb_credits` references `tmdb_titles`, which tracked-only titles must stay out of. Read only by personal People stats, as the fallback for titles without chart-side credits |
 | `tracked_episodes`, `tracked_titles.episodes_fetched_at` | Every season's episodes of a tracked show (migration 28), fetched on demand. Separate from `tmdb_episodes`, which `tmdb.episodes.refresh` fills with recent / upcoming / latest seasons only: that is right for the calendar but cannot answer "have I seen all of season 2". Carries TMDB's episode ID, which survives renumbering |
 | `user_titles.episodes_watched` | Distinct episodes of a show seen at least once, so progress ignores rewatches; maintained by `RollupUserTitle` next to `watch_count` |
 | `watch_formats`, `watch_entry_formats` | The premium-format taxonomy admins maintain (migration 29), seeded with 19 rows. `category` (brand / projection / sound / motion / dimension) separates the independent axes a cinema format mixes, which is what keeps "all my 70mm screenings" answerable. Rows are deactivated, never deleted, because watches reference them for good |

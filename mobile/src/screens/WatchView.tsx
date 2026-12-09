@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 
-import { unwrap } from '@/api/client';
+import { ApiError, unwrap } from '@/api/client';
 import type { components } from '@/api/schema';
 import { api } from '@/auth/session';
 import { Button } from '@/components/Button';
@@ -11,6 +11,7 @@ import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
 import { FormatLogo } from '@/components/FormatLogo';
+import { LoadError } from '@/components/LoadError';
 import { useMyTitle, useSubscriptions, useWatch } from '@/data/queries';
 import { openEpisode, openTitle } from '@/lib/actions';
 import { episodeCode, formatMoney, starText } from '@/lib/format';
@@ -42,8 +43,12 @@ export function watchedText(e: { ended_at?: string; tz?: string | null; time_pre
   }
 }
 
-/** One watch from the diary: what, when, where; edit or delete it. */
-export function WatchView({ id, embedded }: { id: string; embedded?: boolean }) {
+/**
+ * One watch from the diary: what, when, where; edit or delete it. Beside the
+ * diary (`embedded`), a delete calls `onDeleted` so the list clears its
+ * selection; on its own screen it goes back.
+ */
+export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: boolean; onDeleted?: () => void }) {
   const { colors, gutter } = useTheme();
   const detail = useDetailScroll(embedded);
   const w = useWatch(Number(id));
@@ -53,7 +58,8 @@ export function WatchView({ id, embedded }: { id: string; embedded?: boolean }) 
     mutationFn: async () => unwrap(await api.DELETE('/api/v1/me/watches/{id}', { params: { path: { id: Number(id) } } })),
     onSuccess: () => {
       void queryClient.invalidateQueries();
-      router.back();
+      if (onDeleted) onDeleted();
+      else if (!embedded) router.back();
     },
     onError: () => Alert.alert("Couldn't delete", 'Deleting needs a connection. Try again when you are online.'),
   });
@@ -90,7 +96,15 @@ export function WatchView({ id, embedded }: { id: string; embedded?: boolean }) 
       contentContainerStyle={{ padding: gutter.compact, paddingTop: detail.paddingTop ?? gutter.compact, gap: 16 }}
     >
       {!e ? (
-        <ActivityIndicator color={colors.textMuted} />
+        w.isError || w.fetchStatus === 'paused' ? (
+          w.error instanceof ApiError && w.error.status === 404 ? (
+            <Text variant="muted">This watch isn&apos;t in your diary any more.</Text>
+          ) : (
+            <LoadError message="Couldn't load this watch. It needs a connection." busy={w.isFetching} onRetry={() => w.refetch()} />
+          )
+        ) : (
+          <ActivityIndicator color={colors.textMuted} />
+        )
       ) : (
         <>
           <TitleRow

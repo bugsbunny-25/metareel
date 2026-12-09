@@ -2,12 +2,14 @@ package service
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/bugsbunny-25/metareel/internal/repository"
+	"github.com/bugsbunny-25/metareel/internal/scraper/flixpatrol"
 )
 
 const (
@@ -218,13 +220,35 @@ func (s *TrackingService) YearInReview(ctx context.Context, userID int64, year i
 	}, nil
 }
 
+// Which services "Streaming now" covers in WatchlistInsights.
+const (
+	// StreamingMine: the services the user pays for (preferences), or every
+	// subscription service when they have set none.
+	StreamingMine = "mine"
+	// StreamingAll: every subscription service in the country.
+	StreamingAll = "all"
+)
+
 // WatchlistInsights is what a user's watchlist is doing in metareel's own
 // data: what has charted, what they can watch now, and what has gone.
+//
+// services picks what "streaming now" means: StreamingMine (the default,
+// "") is the services the user pays for, falling back to every subscription
+// service when they have set none; StreamingAll is every one. The response
+// says which applied (streaming_services), and each hit whether it is on one
+// of the user's services, so a client can ask for all and still filter.
 //
 // "Leaving soon" is not among them: metareel records availability changes it
 // has observed, not departures a service has scheduled, so the honest
 // version of that question is what has already left.
-func (s *TrackingService) WatchlistInsights(ctx context.Context, userID int64, country string, days int64) (map[string]any, error) {
+func (s *TrackingService) WatchlistInsights(ctx context.Context, userID int64, country string, days int64, services string) (map[string]any, error) {
+	switch services {
+	case "":
+		services = StreamingMine
+	case StreamingMine, StreamingAll:
+	default:
+		return nil, &ValidationError{Message: "services must be mine or all"}
+	}
 	if country == "" {
 		return nil, &ValidationError{Message: "country is required, e.g. US or IN"}
 	}
@@ -244,9 +268,28 @@ func (s *TrackingService) WatchlistInsights(ctx context.Context, userID int64, c
 	if err != nil {
 		return nil, err
 	}
-	streaming, err := s.read.WatchlistStreamingNow(ctx, userID, country, "flatrate", maxInsightRows)
+	prefs, _, err := s.preferences(ctx, userID)
 	if err != nil {
 		return nil, err
+	}
+	mine := serviceProviderIDs(prefs.Services)
+	if len(mine) == 0 {
+		services = StreamingAll // nothing to narrow to
+	}
+	var only []int64
+	if services == StreamingMine {
+		only = mine
+	}
+	streaming, err := s.read.WatchlistStreamingNow(ctx, userID, country, "flatrate", only, maxInsightRows)
+	if err != nil {
+		return nil, err
+	}
+	for i := range streaming {
+		streaming[i].OnMyServices = slices.Contains(mine, streaming[i].ProviderID)
+	}
+	myServices := prefs.Services
+	if myServices == nil {
+		myServices = []int64{}
 	}
 	left, err := s.read.WatchlistRecentlyLeft(ctx, userID, country,
 		repository.FormatTimestamp(since), maxInsightRows)
@@ -256,7 +299,33 @@ func (s *TrackingService) WatchlistInsights(ctx context.Context, userID int64, c
 	return map[string]any{
 		"country": country, "days": days,
 		"charting": charting, "streaming_now": streaming, "recently_left": left,
+		"streaming_services": services, "my_services": myServices,
 	}, nil
+}
+
+// serviceProviderIDs widens the services a user pays for to every TMDB
+// provider ID of each (its plans and channels, e.g. Netflix Standard with
+// Ads for Netflix), the grouping Discover's rotation uses.
+func serviceProviderIDs(services []int64) []int64 {
+	var out []int64
+	add := func(id int64) {
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	for _, id := range services {
+		add(id)
+		for slug, ids := range providerOffers {
+			if flixpatrol.IsStore(flixpatrol.Provider(slug)) || !slices.Contains(ids, id) {
+				continue
+			}
+			for _, other := range ids {
+				add(other)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // TopPeople ranks the people behind what a user watched.

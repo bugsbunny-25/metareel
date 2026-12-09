@@ -6,6 +6,7 @@ import { unwrap } from '@/api/client';
 import type { components } from '@/api/schema';
 import { api } from '@/auth/session';
 import { Icon } from '@/components/Icon';
+import { LoadError } from '@/components/LoadError';
 import { Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
 import { useMyTitle, useTitleSearch, useWatchlist } from '@/data/queries';
@@ -57,6 +58,7 @@ export function SearchResults({
         ? (lookup.data?.items ?? []).map((i) => ({ tmdb_kind: i.kind, tmdb_id: i.tmdb_id, title: `Found: ${i.kind} ${i.tmdb_id}`, linked: true }))
         : (search.data?.results ?? []);
   const busy = search.isFetching || lookup.isFetching;
+  const failed = ref ? lookup.isError : search.isError;
   // What's on the watchlist now: the server's list, then any change still queued.
   const watchlist = useWatchlist();
   const outboxItems = useOutbox();
@@ -73,10 +75,21 @@ export function SearchResults({
       ListHeaderComponent={
         busy ? (
           <ActivityIndicator color={colors.textMuted} style={{ marginVertical: 8 }} />
-        ) : search.isError ? (
-          <Text variant="muted">Search needs a connection.</Text>
+        ) : failed ? (
+          <LoadError
+            message={ref ? "Couldn't look up this link. It needs a connection." : 'Search needs a connection.'}
+            onRetry={() => (ref ? lookup.refetch() : search.refetch())}
+          />
         ) : !q.trim() ? (
           <DiscoverRails onPick={onPick} />
+        ) : undefined
+      }
+      ListEmptyComponent={
+        // Only once a search has answered: not while it runs, fails or waits for typing.
+        !busy && !failed && q.trim() && (ref ? lookup.isSuccess : search.isSuccess) ? (
+          <Text variant="muted" style={{ marginTop: 8 }}>
+            {ref ? 'metareel couldn’t find a title for this link.' : `No titles match “${q.trim()}”.`}
+          </Text>
         ) : undefined
       }
       renderItem={({ item: r }) => {

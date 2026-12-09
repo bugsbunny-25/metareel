@@ -2422,7 +2422,7 @@ export interface paths {
         };
         /**
          * What your watchlist is doing in metareel's chart and availability data
-         * @description The join that only works because the charts and the watchlist live in one database: which of the titles you mean to watch have charted, which you can stream now, and which have come off a service. "Leaving soon" is deliberately absent: metareel records availability changes it has observed, not departures a service has scheduled, so the honest version of that question is what has already gone.
+         * @description The join that only works because the charts and the watchlist live in one database: which of the titles you mean to watch have charted, which you can stream now, and which have come off a service. "Streaming now" means the services you pay for (the `services` preference, each with its plans and channels) once you have set any, and every subscription service in the country until then; `services=all` asks for every one. `streaming_services` says which applied and each hit's `on_my_services` whether it is one of yours. "Leaving soon" is deliberately absent: metareel records availability changes it has observed, not departures a service has scheduled, so the honest version of that question is what has already gone.
          */
         get: operations["getWatchlistInsights"];
         put?: never;
@@ -2967,11 +2967,20 @@ export interface components {
                 best_rank?: number;
                 ranked_on?: string;
             }[];
-            /** @description Watchlist titles on a subscription service in that country now. */
+            /**
+             * @description Which services streaming_now covers: mine (the services you pay for) or all (every subscription service in the country: asked for, or you have set no services).
+             * @enum {string}
+             */
+            streaming_services?: "mine" | "all";
+            /** @description The services you pay for (TMDB provider IDs, the services preference); empty when none are set. */
+            my_services?: number[];
+            /** @description Watchlist titles on a subscription service in that country now (see streaming_services). */
             streaming_now?: {
                 tmdb_kind?: string;
                 tmdb_id?: string;
                 title?: string;
+                /** @description The provider is one of your services (or one of its plans) */
+                on_my_services?: boolean;
                 provider_id?: number;
                 provider_name?: string;
                 monetization?: string;
@@ -10474,6 +10483,8 @@ export interface operations {
                 country: string;
                 /** @description How far back to look */
                 days?: number;
+                /** @description Which services streaming_now covers: mine (yours, or every one when you have set none) or all */
+                services?: "mine" | "all";
             };
             header?: never;
             path?: never;

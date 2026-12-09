@@ -91,6 +91,20 @@ func (q *Queries) DeleteEmptyUserTitle(ctx context.Context, arg DeleteEmptyUserT
 	return result.RowsAffected()
 }
 
+const deleteTrackedTitleCredits = `-- name: DeleteTrackedTitleCredits :exec
+DELETE FROM tracked_title_credits WHERE tmdb_kind = ?1 AND tmdb_id = ?2
+`
+
+type DeleteTrackedTitleCreditsParams struct {
+	TmdbKind string `json:"tmdb_kind"`
+	TmdbID   string `json:"tmdb_id"`
+}
+
+func (q *Queries) DeleteTrackedTitleCredits(ctx context.Context, arg DeleteTrackedTitleCreditsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteTrackedTitleCredits, arg.TmdbKind, arg.TmdbID)
+	return err
+}
+
 const deleteUserTag = `-- name: DeleteUserTag :execrows
 DELETE FROM user_tags WHERE id = ?1 AND user_id = ?2
 `
@@ -463,6 +477,40 @@ func (q *Queries) GetWatchEntryByClientKey(ctx context.Context, arg GetWatchEntr
 	return i, err
 }
 
+const insertTrackedTitleCredit = `-- name: InsertTrackedTitleCredit :exec
+INSERT INTO tracked_title_credits (tmdb_kind, tmdb_id, person_id, credit_type, job, department, character, credit_order, episodes)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+        ?7, ?8, ?9)
+ON CONFLICT(tmdb_kind, tmdb_id, credit_type, job, person_id) DO NOTHING
+`
+
+type InsertTrackedTitleCreditParams struct {
+	TmdbKind    string         `json:"tmdb_kind"`
+	TmdbID      string         `json:"tmdb_id"`
+	PersonID    int64          `json:"person_id"`
+	CreditType  string         `json:"credit_type"`
+	Job         string         `json:"job"`
+	Department  string         `json:"department"`
+	Character   sql.NullString `json:"character"`
+	CreditOrder int64          `json:"credit_order"`
+	Episodes    sql.NullInt64  `json:"episodes"`
+}
+
+func (q *Queries) InsertTrackedTitleCredit(ctx context.Context, arg InsertTrackedTitleCreditParams) error {
+	_, err := q.db.ExecContext(ctx, insertTrackedTitleCredit,
+		arg.TmdbKind,
+		arg.TmdbID,
+		arg.PersonID,
+		arg.CreditType,
+		arg.Job,
+		arg.Department,
+		arg.Character,
+		arg.CreditOrder,
+		arg.Episodes,
+	)
+	return err
+}
+
 const insertUserPreferencesIfAbsent = `-- name: InsertUserPreferencesIfAbsent :execrows
 INSERT INTO user_preferences (user_id, data, updated_at)
 VALUES (?1, ?2, CURRENT_TIMESTAMP)
@@ -617,21 +665,24 @@ func (q *Queries) ListTagsForWatchEntries(ctx context.Context, arg ListTagsForWa
 }
 
 const listTrackedTitlesToRefresh = `-- name: ListTrackedTitlesToRefresh :many
-SELECT c.tmdb_kind, c.tmdb_id, CAST(c.genres IS NULL AS INTEGER) AS missing_metadata
+SELECT c.tmdb_kind, c.tmdb_id, CAST(c.genres IS NULL AS INTEGER) AS missing_metadata,
+       CAST(c.credits_fetched_at IS NULL AS INTEGER) AS missing_credits
 FROM tracked_titles c
 WHERE NOT EXISTS (SELECT 1 FROM tmdb_titles t WHERE t.tmdb_kind = c.tmdb_kind AND t.tmdb_id = c.tmdb_id)
-ORDER BY missing_metadata DESC, c.fetched_at, c.tmdb_kind, c.tmdb_id
+ORDER BY (c.genres IS NULL OR c.credits_fetched_at IS NULL) DESC, c.fetched_at, c.tmdb_kind, c.tmdb_id
 `
 
 type ListTrackedTitlesToRefreshRow struct {
 	TmdbKind        string `json:"tmdb_kind"`
 	TmdbID          string `json:"tmdb_id"`
 	MissingMetadata int64  `json:"missing_metadata"`
+	MissingCredits  int64  `json:"missing_credits"`
 }
 
 // ListTrackedTitlesToRefresh lists the cached titles that are not in
-// tmdb_titles (charted titles get their metadata there), those without
-// genres first (cached before genres were stored), then the oldest.
+// tmdb_titles (charted titles get their metadata and credits there), those
+// without genres or credits first (cached before those were stored), then
+// the oldest.
 func (q *Queries) ListTrackedTitlesToRefresh(ctx context.Context) ([]ListTrackedTitlesToRefreshRow, error) {
 	rows, err := q.db.QueryContext(ctx, listTrackedTitlesToRefresh)
 	if err != nil {
@@ -641,7 +692,12 @@ func (q *Queries) ListTrackedTitlesToRefresh(ctx context.Context) ([]ListTracked
 	items := []ListTrackedTitlesToRefreshRow{}
 	for rows.Next() {
 		var i ListTrackedTitlesToRefreshRow
-		if err := rows.Scan(&i.TmdbKind, &i.TmdbID, &i.MissingMetadata); err != nil {
+		if err := rows.Scan(
+			&i.TmdbKind,
+			&i.TmdbID,
+			&i.MissingMetadata,
+			&i.MissingCredits,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1083,6 +1139,21 @@ type SaveUserPreferencesParams struct {
 
 func (q *Queries) SaveUserPreferences(ctx context.Context, arg SaveUserPreferencesParams) error {
 	_, err := q.db.ExecContext(ctx, saveUserPreferences, arg.UserID, arg.Data)
+	return err
+}
+
+const setTrackedTitleCreditsFetched = `-- name: SetTrackedTitleCreditsFetched :exec
+UPDATE tracked_titles SET credits_fetched_at = CURRENT_TIMESTAMP
+WHERE tmdb_kind = ?1 AND tmdb_id = ?2
+`
+
+type SetTrackedTitleCreditsFetchedParams struct {
+	TmdbKind string `json:"tmdb_kind"`
+	TmdbID   string `json:"tmdb_id"`
+}
+
+func (q *Queries) SetTrackedTitleCreditsFetched(ctx context.Context, arg SetTrackedTitleCreditsFetchedParams) error {
+	_, err := q.db.ExecContext(ctx, setTrackedTitleCreditsFetched, arg.TmdbKind, arg.TmdbID)
 	return err
 }
 

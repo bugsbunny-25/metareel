@@ -9,6 +9,7 @@ import { Button } from '@/components/Button';
 import { CountryOrder } from '@/components/CountryOrder';
 import { Field } from '@/components/Field';
 import { Icon } from '@/components/Icon';
+import { LoadError } from '@/components/LoadError';
 import { DetailScreen, Panel } from '@/components/Screen';
 import { PillFill } from '@/components/PillFill';
 import { Text } from '@/components/Text';
@@ -219,7 +220,8 @@ function WatchlistArrivals() {
   const on = prefs.data?.notify_watchlist_arrivals === true;
   const country = prefs.data?.country;
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<ArrivalsResult | null>(null);
+  // 'failed': the change didn't reach the server (or the device couldn't register).
+  const [result, setResult] = useState<ArrivalsResult | 'failed' | null>(null);
   return (
     <>
       <View style={styles.row}>
@@ -238,14 +240,18 @@ function WatchlistArrivals() {
             try {
               setResult(await setWatchlistArrivals(v));
             } catch {
-              setResult(null);
+              setResult('failed');
             }
             setBusy(false);
           }}
         />
       </View>
       {on && !country ? <Text variant="muted">Set your country on the web app&apos;s Settings so the server knows where you watch.</Text> : null}
-      {result && ARRIVAL_NOTES[result] ? <Text variant="muted">{ARRIVAL_NOTES[result]}</Text> : null}
+      {result && result !== 'failed' && ARRIVAL_NOTES[result] ? <Text variant="muted">{ARRIVAL_NOTES[result]}</Text> : null}
+      {result === 'failed' ? <Text variant="muted">Couldn&apos;t change this. It needs a connection to your server.</Text> : null}
+      {!prefs.data && prefs.isError ? (
+        <LoadError message="Couldn't load your notification settings." busy={prefs.isFetching} onRetry={() => prefs.refetch()} />
+      ) : null}
       {result === 'blocked' ? (
         <>
           <Text variant="muted">Notifications are off for metareel. Allow them in the system settings, then turn this on.</Text>

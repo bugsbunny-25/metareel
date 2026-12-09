@@ -5,7 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Sty
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
 import { Panel } from '@/components/Screen';
-import { Text } from '@/components/Text';
+import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { useDiscs } from '@/discs/data';
 import { DiscCase, DiscSpine } from '@/discs/parts';
 import { CASE, type DiscCopy, HIGHLIGHT, isBoxSet, label, MEDIA_FORMATS, type MediaFormat } from '@/discs/vocab';
@@ -241,7 +241,7 @@ function PulledOut({ copy }: { copy: DiscCopy }) {
         {r.highlights.length ? (
           <View style={styles.badges}>
             {r.highlights.slice(0, 3).map((h) => (
-              <Text key={h} style={[styles.badge, { backgroundColor: colors.bgSurface }]}>
+              <Text key={h} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.badge, { backgroundColor: colors.bgSurface }]}>
                 {HIGHLIGHT[h]}
               </Text>
             ))}

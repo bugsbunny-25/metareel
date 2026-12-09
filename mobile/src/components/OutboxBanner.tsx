@@ -58,5 +58,5 @@ export function OutboxBanner({ kinds }: { kinds?: OutboxKind[] }) {
 const styles = StyleSheet.create({
   box: { padding: 14, gap: 4 },
   actions: { flexDirection: 'row', gap: 20, marginTop: 4 },
-  action: { minHeight: 32, justifyContent: 'center' },
+  action: { minHeight: 44, justifyContent: 'center' },
 });

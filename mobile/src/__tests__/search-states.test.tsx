@@ -1,0 +1,80 @@
+import { render, screen, userEvent } from '@testing-library/react-native';
+
+import { SearchResults } from '@/screens/SearchResults';
+
+type Query = { data?: object; isFetching: boolean; isError: boolean; isSuccess: boolean; refetch: () => Promise<void> };
+const idle = (): Query => ({ data: undefined, isFetching: false, isError: false, isSuccess: false, refetch: jest.fn(() => Promise.resolve()) });
+let mockSearch: Query;
+let mockLookup: Query;
+
+jest.mock('expo-haptics', () => ({ selectionAsync: () => Promise.resolve() }));
+jest.mock('@/lib/actions', () => ({ setWatchlist: jest.fn() }));
+jest.mock('@/auth/session', () => ({ api: { GET: jest.fn() } }));
+jest.mock('@/screens/DiscoverRails', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { DiscoverRails: () => <Text>Discover</Text> };
+});
+jest.mock('@/data/queries', () => ({
+  useTitleSearch: () => mockSearch,
+  useWatchlist: () => ({ data: undefined }),
+  useMyTitle: () => ({ data: undefined }),
+}));
+jest.mock('@/offline', () => ({ useOutbox: () => [], watchlistShown: () => false }));
+jest.mock('@tanstack/react-query', () => ({ useQuery: () => mockLookup }));
+jest.mock('@/components/TitleRow', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { TitleRow: ({ title }: { title: string }) => <Text>{title}</Text> };
+});
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockSearch = idle();
+  mockLookup = idle();
+});
+afterEach(() => jest.useRealTimers());
+
+describe('search result states', () => {
+  it('shows Discover before anything is typed, and no empty message', async () => {
+    await render(<SearchResults q="" onPick={jest.fn()} />);
+    expect(screen.getByText('Discover')).toBeOnTheScreen();
+    expect(screen.queryByText(/No titles match/)).not.toBeOnTheScreen();
+  });
+
+  it('says when a search finds nothing', async () => {
+    mockSearch = { ...idle(), data: { results: [] }, isSuccess: true };
+    await render(<SearchResults q=" zzqx " onPick={jest.fn()} />);
+    expect(screen.getByText('No titles match “zzqx”.')).toBeOnTheScreen();
+  });
+
+  it('shows no empty message while the search runs', async () => {
+    mockSearch = { ...idle(), data: { results: [] }, isSuccess: true, isFetching: true };
+    await render(<SearchResults q="zzqx" onPick={jest.fn()} />);
+    expect(screen.queryByText(/No titles match/)).not.toBeOnTheScreen();
+  });
+
+  it('says a failed search failed and retries it', async () => {
+    mockSearch = { ...idle(), isError: true };
+    const user = userEvent.setup();
+    await render(<SearchResults q="alien" onPick={jest.fn()} />);
+    expect(screen.getByText('Search needs a connection.')).toBeOnTheScreen();
+    expect(screen.queryByText(/No titles match/)).not.toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(mockSearch.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a failed link lookup failed and retries the lookup', async () => {
+    mockLookup = { ...idle(), isError: true };
+    const user = userEvent.setup();
+    await render(<SearchResults q="tt0078748" onPick={jest.fn()} />);
+    expect(screen.getByText("Couldn't look up this link. It needs a connection.")).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(mockLookup.refetch).toHaveBeenCalledTimes(1);
+    expect(mockSearch.refetch).not.toHaveBeenCalled();
+  });
+
+  it('says when a link matches no title', async () => {
+    mockLookup = { ...idle(), data: { items: [] }, isSuccess: true };
+    await render(<SearchResults q="tt0078748" onPick={jest.fn()} />);
+    expect(screen.getByText('metareel couldn’t find a title for this link.')).toBeOnTheScreen();
+  });
+});

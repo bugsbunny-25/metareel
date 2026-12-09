@@ -603,6 +603,19 @@ type TrackedTitle struct {
 	Genres            sql.NullString `json:"genres"`
 	OriginCountries   sql.NullString `json:"origin_countries"`
 	OriginalLanguage  sql.NullString `json:"original_language"`
+	CreditsFetchedAt  sql.NullString `json:"credits_fetched_at"`
+}
+
+type TrackedTitleCredit struct {
+	TmdbKind    string         `json:"tmdb_kind"`
+	TmdbID      string         `json:"tmdb_id"`
+	PersonID    int64          `json:"person_id"`
+	CreditType  string         `json:"credit_type"`
+	Job         string         `json:"job"`
+	Department  string         `json:"department"`
+	Character   sql.NullString `json:"character"`
+	CreditOrder int64          `json:"credit_order"`
+	Episodes    sql.NullInt64  `json:"episodes"`
 }
 
 type User struct {

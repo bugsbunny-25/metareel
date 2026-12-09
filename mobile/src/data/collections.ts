@@ -167,3 +167,16 @@ export function sortToWatch(films: Tracked[], by: FilmSort): Tracked[] {
     })
     .map(({ f }) => f);
 }
+
+/**
+ * The films streaming on one of the user's services, in the order given:
+ * streamingNow is the watchlist insights' streaming_now (each hit flagged
+ * on_my_services).
+ */
+export function onMyServices<F extends { tmdb_id?: string }>(
+  films: F[],
+  streamingNow: { tmdb_kind?: string; tmdb_id?: string; on_my_services?: boolean }[],
+): F[] {
+  const mine = new Set(streamingNow.filter((h) => h.on_my_services && h.tmdb_kind === 'movie').map((h) => h.tmdb_id));
+  return films.filter((f) => mine.has(f.tmdb_id));
+}

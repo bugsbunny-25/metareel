@@ -138,7 +138,7 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | GET    | `/api/v1/me/stats/spend`                    | Money per currency, per cinema, per format |
 | GET    | `/api/v1/me/stats/people`                   | Top cast or crew (`job=Director`, `limit`) |
 | GET    | `/api/v1/me/stats/detailed`                 | Everything about your shows or films (`kind=tv\|movie`, empty for both): time, trends, top titles, streak, genres, people, binges; for shows also stages, time left, upcoming and a catch-up date |
-| GET    | `/api/v1/me/watchlist/insights`             | What your watchlist is doing on the charts and on streaming (`country`, `days`) |
+| GET    | `/api/v1/me/watchlist/insights`             | What your watchlist is doing on the charts and on streaming (`country`, `days`, `services=mine\|all`) |
 | GET    | `/admin` (and `/admin/...`)                 | The admin console SPA from `web/dist/` (`UI_STATIC_DIR`) |
 | GET    | `/` (and any unmatched path)                | The user app SPA from `app/dist/` (`APP_STATIC_DIR`); redirects to `/admin/` when the app isn't built |
 
@@ -303,8 +303,8 @@ in three ways worth knowing:
   no-store` and `Vary: Authorization, Cookie`, and no `ETag`.
 - **Anything on TMDB can be tracked.** Titles that never appeared on a chart
   are searched and fetched from TMDB on demand and their display metadata is
-  cached in `tracked_titles` (with genres, countries and language for the
-  stats). That cache is deliberately separate from
+  cached in `tracked_titles` (with genres, countries, language and cast and
+  crew for the stats). That cache is deliberately separate from
   `tmdb_titles`, so user-tracked titles are never picked up by the mapping,
   metadata, credits or ratings jobs.
 
@@ -485,9 +485,10 @@ tracked title counts. A title cached before the cache stored them (TV Time
 imports, for example) contributes nothing until the daily
 `tracked.titles.refresh` job has filled it in, rather than being counted as
 "unknown". **Decades** use the release date, which the cache has always
-stored. The **people** breakdowns need credits,
-which are fetched for charted titles, so they describe the charted part of a
-diary rather than all of it.
+stored. The **people** breakdowns use the credits fetched for charted
+titles, and for the rest the cast and crew cached with the title (fetched in
+the same TMDB request). A title cached before credits were stored counts once
+`tracked.titles.refresh` has filled them in.
 
 **Money** is reported per currency and never converted: there is no rate
 stored to do it honestly with.
@@ -498,6 +499,15 @@ stored to do it honestly with.
 because the charts and your watchlist live in one database: which of the
 titles you mean to watch have **charted**, which you can **stream now**, and
 which have **come off** a service.
+
+"Stream now" means **your services**: the ones in your `services`
+preference (Settings, or Discover's "which services to pay for"), each with
+its plans and channels, so Netflix includes "Netflix Standard with Ads".
+Until you set any it falls back to every subscription service in the
+country. `streaming_services` says which applied (`mine` or `all`),
+`my_services` lists yours, and each `streaming_now` hit has
+`on_my_services`; `services=all` asks for every service (still flagged), so
+a client can show both counts from one request.
 
 "Leaving soon" is deliberately not there. metareel records availability
 changes it has observed, not departures a service has scheduled, so the
