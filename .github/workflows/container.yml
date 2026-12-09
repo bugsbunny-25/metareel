@@ -120,11 +120,16 @@ jobs:
             } >> "$GITHUB_OUTPUT"
           fi
 
+      # Nothing is pushed until the image has passed Trivy: every event first
+      # builds linux/amd64 into the runner's Docker (load), scans that, and
+      # only then does main or a release build and push the multi-arch image.
+      # The push build reuses this one's layers from the builder's cache, and
+      # takes the same build args, so the pushed amd64 image is the one scanned.
+      #
       # Layer cache in the Actions cache: every build reads it, only main
       # writes it (PRs and releases can't write a cache main would read, and
       # a cache written from a PR must never reach a published image).
-      - name: Build image for PR
-        if: github.event_name == 'pull_request'
+      - name: Build image for the scan (linux/amd64, not pushed)
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -132,8 +137,21 @@ jobs:
           push: false
           load: true
           tags: metareel:ci-${{ github.sha }}
+          build-args: |
+            VERSION=${{ inputs.version || (github.event_name == 'pull_request' && 'dev' || 'main') }}
+            REVISION=${{ github.sha }}
           platforms: linux/amd64
           cache-from: type=gha,scope=image
+
+      - name: Trivy scan (before anything is pushed)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: metareel:ci-${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: "1"
 
       # main and releases publish linux/arm64 too. The build stages run on the
       # runner's platform, so this reuses them and only cross-compiles the
@@ -149,7 +167,7 @@ jobs:
           platforms: linux/arm64
           cache-from: type=gha,scope=image
 
-      - name: Build and push image
+      - name: Build and push image (after the scan passed)
         if: github.event_name != 'pull_request'
         id: build_push
         uses: docker/build-push-action@v7
@@ -164,28 +182,6 @@ jobs:
           platforms: linux/amd64,linux/arm64
           cache-from: type=gha,scope=image
           cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,scope=image,mode=max' || '' }}
-
-      - name: Trivy scan (PR image)
-        if: github.event_name == 'pull_request'
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: image
-          image-ref: metareel:ci-${{ github.sha }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          format: table
-          exit-code: "1"
-
-      - name: Trivy scan (published image)
-        if: github.event_name != 'pull_request'
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: image
-          image-ref: ${{ steps.meta.outputs.image_name }}@${{ steps.build_push.outputs.digest }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          format: table
-          exit-code: "1"
 
       - name: Generate SBOM (published image)
         if: github.event_name != 'pull_request'
