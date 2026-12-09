@@ -163,7 +163,7 @@
   },
   {
    "name": "@babel/parser",
-   "version": "7.29.17",
+   "version": "7.29.18",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -427,13 +427,13 @@
   },
   {
    "name": "@babel/traverse",
-   "version": "7.29.17",
+   "version": "7.29.18",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
   {
    "name": "@babel/types",
-   "version": "7.29.17",
+   "version": "7.29.18",
    "license": "MIT",
    "url": "https://github.com/babel/babel"
   },
@@ -847,26 +847,14 @@
   },
   {
    "name": "@react-native/codegen",
-   "version": "0.88.1",
-   "license": "MIT",
-   "url": "https://github.com/react/react-native"
-  },
-  {
-   "name": "@react-native/codegen",
    "version": "0.88.2",
    "license": "MIT",
    "url": "https://github.com/react/react-native"
   },
   {
    "name": "@react-native/community-cli-plugin",
-   "version": "0.88.1",
+   "version": "0.88.2",
    "license": "MIT",
-   "url": "https://github.com/react/react-native"
-  },
-  {
-   "name": "@react-native/debugger-frontend",
-   "version": "0.88.1",
-   "license": "BSD-3-Clause",
    "url": "https://github.com/react/react-native"
   },
   {
@@ -877,19 +865,7 @@
   },
   {
    "name": "@react-native/debugger-shell",
-   "version": "0.88.1",
-   "license": "MIT",
-   "url": "https://github.com/react/react-native"
-  },
-  {
-   "name": "@react-native/debugger-shell",
    "version": "0.88.2",
-   "license": "MIT",
-   "url": "https://github.com/react/react-native"
-  },
-  {
-   "name": "@react-native/dev-middleware",
-   "version": "0.88.1",
    "license": "MIT",
    "url": "https://github.com/react/react-native"
   },
@@ -901,7 +877,7 @@
   },
   {
    "name": "@react-native/gradle-plugin",
-   "version": "0.88.1",
+   "version": "0.88.2",
    "license": "MIT",
    "url": "https://github.com/react/react-native"
   },
@@ -925,7 +901,7 @@
   },
   {
    "name": "@react-native/virtualized-lists",
-   "version": "0.88.1",
+   "version": "0.88.2",
    "license": "MIT",
    "url": "https://github.com/react/react-native"
   },
@@ -1306,12 +1282,6 @@
    "version": "5.0.13",
    "license": "MIT",
    "url": "https://github.com/juliangruber/brace-expansion"
-  },
-  {
-   "name": "braces",
-   "version": "3.0.3",
-   "license": "MIT",
-   "url": "https://github.com/micromatch/braces"
   },
   {
    "name": "browserslist",
@@ -1974,12 +1944,6 @@
    "url": "https://github.com/kitten/fetch-nodeshim"
   },
   {
-   "name": "fill-range",
-   "version": "7.1.1",
-   "license": "MIT",
-   "url": "https://github.com/jonschlinkert/fill-range"
-  },
-  {
    "name": "finalhandler",
    "version": "1.1.2",
    "license": "MIT",
@@ -1999,7 +1963,7 @@
   },
   {
    "name": "flow-estree",
-   "version": "0.331.0",
+   "version": "0.336.0",
    "license": "MIT",
    "url": "https://github.com/facebook/flow"
   },
@@ -2017,7 +1981,7 @@
   },
   {
    "name": "flow-parser",
-   "version": "0.331.0",
+   "version": "0.336.0",
    "license": "MIT",
    "url": "https://github.com/facebook/flow"
   },
@@ -2152,12 +2116,6 @@
    "version": "3.0.0",
    "license": "MIT",
    "url": "https://github.com/sindresorhus/is-fullwidth-code-point"
-  },
-  {
-   "name": "is-number",
-   "version": "7.0.0",
-   "license": "MIT",
-   "url": "https://github.com/jonschlinkert/is-number"
   },
   {
    "name": "is-wsl",
@@ -2311,7 +2269,7 @@
   },
   {
    "name": "metro",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2323,7 +2281,7 @@
   },
   {
    "name": "metro-babel-transformer",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2335,7 +2293,7 @@
   },
   {
    "name": "metro-cache",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2347,7 +2305,7 @@
   },
   {
    "name": "metro-cache-key",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2359,7 +2317,7 @@
   },
   {
    "name": "metro-config",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2371,7 +2329,7 @@
   },
   {
    "name": "metro-core",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2383,7 +2341,7 @@
   },
   {
    "name": "metro-file-map",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2395,7 +2353,7 @@
   },
   {
    "name": "metro-minify-terser",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2407,19 +2365,13 @@
   },
   {
    "name": "metro-resolver",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
   {
    "name": "metro-resolver",
    "version": "0.88.1",
-   "license": "MIT",
-   "url": "https://github.com/react/metro"
-  },
-  {
-   "name": "metro-runtime",
-   "version": "0.87.1",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2437,7 +2389,7 @@
   },
   {
    "name": "metro-source-map",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2449,7 +2401,7 @@
   },
   {
    "name": "metro-symbolicate",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2461,7 +2413,7 @@
   },
   {
    "name": "metro-transform-plugins",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2473,7 +2425,7 @@
   },
   {
    "name": "metro-transform-worker",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2482,12 +2434,6 @@
    "version": "0.88.1",
    "license": "MIT",
    "url": "https://github.com/react/metro"
-  },
-  {
-   "name": "micromatch",
-   "version": "4.0.8",
-   "license": "MIT",
-   "url": "https://github.com/micromatch/micromatch"
   },
   {
    "name": "mime",
@@ -2611,7 +2557,7 @@
   },
   {
    "name": "ob1",
-   "version": "0.87.1",
+   "version": "0.87.3",
    "license": "MIT",
    "url": "https://github.com/react/metro"
   },
@@ -2803,7 +2749,7 @@
   },
   {
    "name": "react-native",
-   "version": "0.88.1",
+   "version": "0.88.2",
    "license": "MIT",
    "url": "https://github.com/react/react-native"
   },
@@ -3192,12 +3138,6 @@
    "url": "https://github.com/SuperchupuDev/tinyglobby"
   },
   {
-   "name": "to-regex-range",
-   "version": "5.0.1",
-   "license": "MIT",
-   "url": "https://github.com/micromatch/to-regex-range"
-  },
-  {
    "name": "toidentifier",
    "version": "1.0.1",
    "license": "MIT",
@@ -3350,6 +3290,12 @@
   {
    "name": "ws",
    "version": "7.5.14",
+   "license": "MIT",
+   "url": "https://github.com/websockets/ws"
+  },
+  {
+   "name": "ws",
+   "version": "7.5.15",
    "license": "MIT",
    "url": "https://github.com/websockets/ws"
   },
