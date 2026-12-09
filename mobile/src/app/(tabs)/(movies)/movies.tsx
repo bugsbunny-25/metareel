@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { router } from 'expo-router';
+import { View } from 'react-native';
 
 import type { components } from '@/api/schema';
-import { useSignedIn } from '@/auth/session';
 import { Button } from '@/components/Button';
 import { Countdown, MediaCard, PosterTile, TickButton } from '@/components/Media';
 import { Chip } from '@/components/Chip';
@@ -151,20 +151,16 @@ export default function Movies() {
   );
 }
 
-/**
- * "On my services" with no services set. They're picked on the web app for
- * now (Discover > Which services to pay for); Settings here can't edit them yet.
- */
+/** "On my services" with no services set: they're picked in Settings (or on the web's Discover). */
 function NoServices({ onShowAll }: { onShowAll: () => void }) {
-  const session = useSignedIn();
   return (
     <View style={{ marginTop: 16, gap: 10, alignItems: 'flex-start' }}>
       <Text variant="heading">Which services do you pay for?</Text>
       <Text variant="muted">
-        Pick them once on the web app and this shows the films on your watchlist you can watch without paying for anything else.
+        Pick them once in Settings and this shows the films on your watchlist you can watch without paying for anything else.
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Button title="Pick on the web" onPress={() => void Linking.openURL(`${session.server}/#/discover?tab=services`)} />
+        <Button title="Pick in Settings" onPress={() => router.push('/settings')} />
         <Button kind="quiet" title="Show every film" onPress={onShowAll} />
       </View>
     </View>

@@ -12,6 +12,7 @@ import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
 import { DetailScreen, Panel } from '@/components/Screen';
 import { PillFill } from '@/components/PillFill';
+import { CurrencyPicker, DefaultCharts, MyServices } from '@/components/PreferenceFields';
 import { SessionList } from '@/components/SessionList';
 import { Text } from '@/components/Text';
 import { tmdbLogo } from '@/components/tmdb-logo';
@@ -77,8 +78,20 @@ export default function Settings() {
         <Button kind="quiet" title="Save" onPress={saveHome} />
       </Panel>
 
+      <Panel title="Default charts">
+        <DefaultCharts />
+      </Panel>
+
+      <Panel title="Services you pay for">
+        <MyServices />
+      </Panel>
+
       <Panel title="Country order">
         <CountryOrder />
+      </Panel>
+
+      <Panel title="Currency">
+        <CurrencyPicker />
       </Panel>
 
       <Panel title="Cinema subscriptions">
@@ -240,7 +253,7 @@ function WatchlistArrivals() {
           }}
         />
       </View>
-      {on && !country ? <Text variant="muted">Set your country on the web app&apos;s Settings so the server knows where you watch.</Text> : null}
+      {on && !country ? <Text variant="muted">Pick your country under Default charts so the server knows where you watch.</Text> : null}
       {result && result !== 'failed' && ARRIVAL_NOTES[result] ? <Text variant="muted">{ARRIVAL_NOTES[result]}</Text> : null}
       {result === 'failed' ? <Text variant="muted">Couldn&apos;t change this. It needs a connection to your server.</Text> : null}
       {!prefs.data && prefs.isError ? (

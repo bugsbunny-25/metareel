@@ -32,6 +32,9 @@ export function setScope(patch: Partial<Scope>) {
   listeners.forEach((l) => l());
 }
 
+/** Whether this phone has picked its own chart country or service (else it follows your preferences). */
+export const hasOwnScope = () => !!(saved.country || saved.provider);
+
 export function useScope(defaults: Partial<Scope>): Scope {
   const s = useSyncExternalStore(
     (l) => {

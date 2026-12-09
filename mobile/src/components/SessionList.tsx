@@ -12,6 +12,13 @@ import { queryClient } from '@/query/client';
 import { useTheme } from '@/theme';
 
 const plural = (n: number) => `${n} ${n === 1 ? 'session' : 'sessions'}`;
+/** Signs one other session out, or (others) every session but this one. */
+async function endSessions(which: number | 'others'): Promise<{ ended?: number } | undefined> {
+  if (which === 'others') return unwrap(await api.DELETE('/api/v1/me/sessions'));
+  unwrap(await api.DELETE('/api/v1/me/sessions/{id}', { params: { path: { id: which } } }));
+  return undefined;
+}
+const errorText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'It needs a connection to your server.');
 const day = (ts?: string) => (ts ? new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 /**
@@ -30,17 +37,14 @@ export function SessionList() {
   async function run(which: number | 'others', done: (r?: { ended?: number }) => string) {
     setEnding(which);
     try {
-      const r =
-        which === 'others'
-          ? unwrap(await api.DELETE('/api/v1/me/sessions'))
-          : unwrap(await api.DELETE('/api/v1/me/sessions/{id}', { params: { path: { id: which } } }));
+      const r = await endSessions(which);
       await queryClient.invalidateQueries({ queryKey: ['account'] });
-      Alert.alert(done(r as { ended?: number } | undefined));
+      Alert.alert(done(r));
     } catch (e) {
-      Alert.alert("Couldn't sign it out", e instanceof Error && e.message ? e.message : 'It needs a connection to your server.');
-    } finally {
-      setEnding(null);
+      Alert.alert("Couldn't sign it out", errorText(e));
     }
+    // After the try, not in a finally: the React Compiler skips a function with one.
+    setEnding(null);
   }
 
   const endOne = (s: (typeof sessions)[number]) =>
