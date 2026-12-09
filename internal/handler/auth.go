@@ -20,6 +20,7 @@ const (
 	// /admin, or the other way round, and signing out of one keeps the other.
 	AdminSessionCookie = "metareel_admin_session"
 	principalKey       = "metareel.principal"
+	adminAPIKey        = "metareel.admin_api"
 )
 
 // adminClient reports whether an /auth request is the admin console's
@@ -68,6 +69,7 @@ func (h *Handler) Authenticate(next echo.HandlerFunc) echo.HandlerFunc {
 func (h *Handler) AdminAuth(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		r := c.Request()
+		c.Set(adminAPIKey, true)
 		signedIn := false
 		if token := sessionToken(r, true); token != "" && h.Auth != nil {
 			p, err := h.Auth.AuthenticateSession(r.Context(), token)
@@ -112,6 +114,12 @@ func (h *Handler) AuthSession(c *echo.Context) error {
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.JSON(http.StatusOK, out)
+}
+
+// isAdminAPI reports whether the request came through the admin API (AdminAuth).
+func isAdminAPI(c *echo.Context) bool {
+	v, _ := c.Get(adminAPIKey).(bool)
+	return v
 }
 
 // PrincipalFrom returns who made a request that passed Authenticate.

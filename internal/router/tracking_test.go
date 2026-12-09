@@ -82,6 +82,9 @@ func newTrackingEnv(t *testing.T) trackingEnv {
 			t.Fatal(err)
 		}
 	}
+	if _, err := users.Create(ctx, "root", "long enough pw", service.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
 
 	repo := repository.NewTrackingRepository(db)
 	titles := service.NewTrackedTitleService(log, stubTMDB{}, repo, repo)

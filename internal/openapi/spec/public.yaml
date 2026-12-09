@@ -3784,7 +3784,9 @@ paths:
       description: >
         Venues are shared reference data rather than per-user rows: a cinema
         is a place, not an opinion, and one row per cinema is what keeps a
-        diary from filling with near-duplicates.
+        diary from filling with near-duplicates. Anyone signed in may add
+        one; only the user who added it, or an admin, may change it
+        (can_edit).
       security:
         - BearerSession: []
         - SessionCookie: []
@@ -3926,6 +3928,7 @@ paths:
               schema: { $ref: "#/components/schemas/VenuePage" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/VenueForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     delete:
       operationId: deleteVenue
@@ -3940,6 +3943,7 @@ paths:
       responses:
         "204": { description: Deleted }
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/VenueForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           description: Watches happened at this cinema
@@ -3976,6 +3980,7 @@ paths:
               schema: { $ref: "#/components/schemas/VenueAlias" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/VenueForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /api/v1/me/venues/{id}/aliases/{alias_id}:
@@ -3992,6 +3997,7 @@ paths:
       responses:
         "204": { description: Deleted }
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/VenueForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /api/v1/me/venues/{id}/screens:
@@ -4021,6 +4027,7 @@ paths:
               schema: { $ref: "#/components/schemas/VenueScreen" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/VenueForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /api/v1/me/venues/{id}/screens/{screen_id}:
@@ -4047,6 +4054,7 @@ paths:
               schema: { $ref: "#/components/schemas/VenueScreen" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/VenueForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     delete:
       operationId: deleteScreen
@@ -4058,6 +4066,7 @@ paths:
       responses:
         "204": { description: Deleted }
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/VenueForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /api/v1/me/stats/summary:
@@ -4699,6 +4708,16 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
           example: { error: preferences changed since they were read }
+    VenueForbidden:
+      description: >
+        Not your cinema: only the user who added it (created_by) or an admin
+        may change or delete a cinema and its screens and former names;
+        cinemas with no creator (imported, or older than ownership) are
+        admin-only. Also returned for a write from another site.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     TrackingCrossSite:
       description: >
         A write from another site. Tracking writes are authenticated by the
@@ -5353,10 +5372,11 @@ components:
         status: { type: string, enum: [open, closed, renamed, rebuilt] }
         replaced_by_venue_id: { type: integer, format: int64, nullable: true, description: The cinema that took this one's place }
         note: { type: string, nullable: true }
-        created_by: { type: integer, format: int64, nullable: true }
+        created_by: { type: integer, format: int64, nullable: true, description: The user who added it; absent for imported cinemas and those added before ownership (admin-only) }
         created_at: { type: string }
         updated_at: { type: string }
         screen_count: { type: integer }
+        can_edit: { type: boolean, description: "Whether you may change or delete this cinema, its screens and former names: you added it, or you are an admin. Clients hide edit and delete otherwise." }
     VenueInput:
       type: object
       required: [name]

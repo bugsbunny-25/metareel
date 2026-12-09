@@ -1874,7 +1874,9 @@ paths:
       summary: Search cinemas (console Cinemas page)
       description: >
         The admin copy of GET /api/v1/me/venues: the same shared venue list
-        users add cinemas to while logging a watch.
+        users add cinemas to while logging a watch. The admin API may change
+        any cinema (can_edit is always true here), including those no user
+        owns; a cinema added here with no signed-in admin has no created_by.
       parameters:
         - { name: q, in: query, required: false, schema: { type: string }, description: Name or city }
         - { name: country, in: query, required: false, schema: { type: string } }

@@ -77,7 +77,7 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | PATCH  | `/api/v1/admin/netflix/seasons/:id`         | Set a Netflix season title's season number by hand (`{"season_number": 2}`) or hand it back (`{"auto": true}`) |
 | GET/POST/PATCH | `/api/v1/admin/watch-formats[/:id]`  | The premium-format taxonomy (console: Premium formats): cinema axes (`brand`, `projection`, `sound`, `motion`, `dimension`) plus home media (`disc`: DVD, Blu-ray, 4K UHD Blu-ray; `label`: Criterion, Arrow…). A format is retired with `active: false`, never deleted. `logo_display` is `original` or `mono` (clients draw a dark logo white). Logos are uploaded in the console (one at a time, or in bulk as `<slug>.<ext>` files: PNG, SVG, WebP, JPEG or GIF, at most 512 KB) and stored in the database; they are trademarks, so they are not kept in the repo |
 | POST   | `/api/v1/admin/venues/:id/merge`            | Merge a duplicate cinema into another (`{"into": id}`): watches, screens, former names and outside ids move, its name becomes a former name, it is deleted |
-| GET/POST/PUT/DELETE | `/api/v1/admin/venues[/:id[/screens[/:screen_id]\|/aliases[/:alias_id]]]` | Cinemas for the console's Cinemas page: search, add, correct, close (status `closed`), delete one nobody watched at; screens and former names. The same handlers as `/api/v1/me/venues` |
+| GET/POST/PUT/DELETE | `/api/v1/admin/venues[/:id[/screens[/:screen_id]\|/aliases[/:alias_id]]]` | Cinemas for the console's Cinemas page: search, add, correct, close (status `closed`), delete one nobody watched at; screens and former names. The same handlers as `/api/v1/me/venues`; the admin API may change any cinema |
 | PUT/DELETE | `/api/v1/admin/watch-formats/:id/logo`   | Upload a format's logo (raw image body: PNG, JPEG, WebP or GIF ≤ 4096 px a side, or an SVG of drawing elements only; ≤ 512 KB; type taken from the bytes) or remove it |
 | GET/POST/PATCH/DELETE | `/api/v1/admin/webhooks[/:id[/test\|/rotate-secret\|/deliveries]]`, `/api/v1/admin/webhook-deliveries/:id[/retry]` | Outbound webhooks (see [Webhooks](#webhooks)) |
 | GET    | `/api/v1/me/titles/search?q=&kind=`         | Search TMDB for anything to track (not only titles metareel has charted); needs a signed-in user |
@@ -122,12 +122,12 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | GET    | `/api/v1/disc-images/:name`                 | A stored picture (`<sha256>[_thumb].jpg|png`, the URLs in `images[]`). Signed-in users only; cacheable for good (`private, immutable`) |
 | GET    | `/api/v1/me/formats`                        | The premium formats a watch can carry (IMAX, Dolby Cinema, 4DX, 70mm, Atmos…), each with a versioned `logo_url` once it has a logo |
 | GET    | `/api/v1/formats/:slug/logo`                | A format's logo image (use the format's `logo_url`; cached for a year at its current `?v=`, served with a sandboxing CSP) |
-| GET/POST | `/api/v1/me/venues`                       | Search cinemas (`q`: every word in the name, chain, city, address or postcode, e.g. `pvr mumbai` or `amc 10036`; `country`, `include_closed`); add one |
+| GET/POST | `/api/v1/me/venues`                       | Search cinemas (`q`: every word in the name, chain, city, address or postcode, e.g. `pvr mumbai` or `amc 10036`; `country`, `include_closed`); add one (you become its owner). Every venue carries `can_edit` |
 | GET    | `/api/v1/me/venues/nearby`                  | Cinemas near `lat`/`lon` (`radius_km` default 10, max 100; `limit`; `include_closed`), nearest first with `distance_m`; ones you watched at win ties within 250 m. The position is never stored and is redacted in the request log |
-| GET/PUT/DELETE | `/api/v1/me/venues/:id`             | One cinema with its screens, former names and outside ids; delete is refused while watches point at it |
-| POST/DELETE | `/api/v1/me/venues/:id/aliases[/:alias_id]` | Record or remove a name a cinema used to have |
-| POST   | `/api/v1/me/venues/:id/screens`             | Add an auditorium (size, seats, aspect ratio) |
-| PUT/DELETE | `/api/v1/me/venues/:id/screens/:screen_id` | Edit or remove an auditorium |
+| GET/PUT/DELETE | `/api/v1/me/venues/:id`             | One cinema with its screens, former names and outside ids; change or delete only one you added (admins: any), else 403; delete is refused while watches point at it |
+| POST/DELETE | `/api/v1/me/venues/:id/aliases[/:alias_id]` | Record or remove a name a cinema used to have (owner or admin) |
+| POST   | `/api/v1/me/venues/:id/screens`             | Add an auditorium (size, seats, aspect ratio; owner or admin) |
+| PUT/DELETE | `/api/v1/me/venues/:id/screens/:screen_id` | Edit or remove an auditorium (owner or admin) |
 | GET/POST | `/api/v1/me/subscriptions`                | Your cinema subscriptions (plan, chain, price per month or year with its `prices` over time, `periods` it ran: cancel and resubscribe leaves an unbilled gap) and well-known plans; add one |
 | PUT/DELETE | `/api/v1/me/subscriptions/:id`          | Replace (e.g. end, resubscribe, change the price) or delete a plan; deleting keeps its watches, uncovered |
 | GET    | `/api/v1/me/subscriptions/savings`          | Per plan: bills paid (at the price then, none in gaps) against covered tickets' face value (or your usual ticket price), extras, savings, break-even, month by month; and what a plan would have to cost at chains you paid at |
@@ -432,7 +432,11 @@ deleted, so a watch logged with one keeps its meaning.
 
 **Venues and screens.** Cinemas are shared reference data, not per-user rows:
 a cinema is a place, not an opinion, and one row per cinema is what keeps a
-diary from filling with near-duplicates. Screen geometry (size, seats, aspect
+diary from filling with near-duplicates. Anyone signed in may add a cinema;
+only the user who added it (`created_by`) or an admin may change or delete it
+and its screens and former names (403 otherwise). Imported cinemas and those
+added before this rule have no owner, so they are admin-only. Each venue
+carries `can_edit` so clients can hide what the caller may not do. Screen geometry (size, seats, aspect
 ratio) belongs to the **screen**, so it is entered once and screens can be
 compared; a watch that names a screen inherits it.
 

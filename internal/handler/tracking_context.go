@@ -33,7 +33,7 @@ func (h *Handler) ListVenues(c *echo.Context) error {
 	if err != nil {
 		return badRequest(c, err)
 	}
-	out, err := h.Tracking.ListVenues(c.Request().Context(), c.QueryParam("q"), c.QueryParam("country"),
+	out, err := h.Tracking.ListVenues(c.Request().Context(), venueEditor(c), c.QueryParam("q"), c.QueryParam("country"),
 		isTrue(c.QueryParam("include_closed")), limit, offset)
 	return h.writeTracking(c, http.StatusOK, out, err)
 }
@@ -60,9 +60,22 @@ func (h *Handler) NearbyVenues(c *echo.Context) error {
 	if err != nil {
 		return badRequest(c, err)
 	}
-	out, err := h.Tracking.NearbyVenues(c.Request().Context(), userID(c), lat, lon, radius, limit,
+	out, err := h.Tracking.NearbyVenues(c.Request().Context(), venueEditor(c), lat, lon, radius, limit,
 		isTrue(c.QueryParam("include_closed")))
 	return h.writeTracking(c, http.StatusOK, out, err)
+}
+
+// venueEditor is the caller as far as venue changes go: the signed-in user,
+// allowed to change any venue with the admin role or through the admin API
+// (which AdminAuth guards; with AUTH_REQUIRE_ADMIN_LOGIN=false it is open).
+func venueEditor(c *echo.Context) service.VenueEditor {
+	p, _ := PrincipalFrom(c)
+	ed := service.VenueEditor{Admin: isAdminAPI(c)}
+	if p.Kind == service.PrincipalUser {
+		ed.UserID = p.ID
+		ed.Admin = ed.Admin || p.Role == service.RoleAdmin
+	}
+	return ed
 }
 
 // requiredFloat parses a finite decimal query value.
@@ -80,7 +93,7 @@ func (h *Handler) GetVenue(c *echo.Context) error {
 	if err != nil {
 		return badRequest(c, err)
 	}
-	out, err := h.Tracking.GetVenue(c.Request().Context(), id)
+	out, err := h.Tracking.GetVenue(c.Request().Context(), venueEditor(c), id)
 	return h.writeTracking(c, http.StatusOK, out, err)
 }
 
@@ -90,7 +103,7 @@ func (h *Handler) CreateVenue(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
 	}
-	out, err := h.Tracking.CreateVenue(c.Request().Context(), userID(c), req)
+	out, err := h.Tracking.CreateVenue(c.Request().Context(), venueEditor(c), req)
 	return h.writeTracking(c, http.StatusCreated, out, err)
 }
 
@@ -104,7 +117,7 @@ func (h *Handler) UpdateVenue(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
 	}
-	out, err := h.Tracking.UpdateVenue(c.Request().Context(), id, req)
+	out, err := h.Tracking.UpdateVenue(c.Request().Context(), venueEditor(c), id, req)
 	return h.writeTracking(c, http.StatusOK, out, err)
 }
 
@@ -115,7 +128,7 @@ func (h *Handler) DeleteVenue(c *echo.Context) error {
 	if err != nil {
 		return badRequest(c, err)
 	}
-	if err := h.Tracking.DeleteVenue(c.Request().Context(), id); err != nil {
+	if err := h.Tracking.DeleteVenue(c.Request().Context(), venueEditor(c), id); err != nil {
 		return h.writeTracking(c, http.StatusOK, nil, err)
 	}
 	return c.NoContent(http.StatusNoContent)
@@ -153,7 +166,7 @@ func (h *Handler) AddVenueAlias(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
 	}
-	out, err := h.Tracking.AddVenueAlias(c.Request().Context(), id, req.Name, req.FromDate, req.ToDate)
+	out, err := h.Tracking.AddVenueAlias(c.Request().Context(), venueEditor(c), id, req.Name, req.FromDate, req.ToDate)
 	return h.writeTracking(c, http.StatusCreated, out, err)
 }
 
@@ -167,7 +180,7 @@ func (h *Handler) DeleteVenueAlias(c *echo.Context) error {
 	if err != nil {
 		return badRequest(c, err)
 	}
-	if err := h.Tracking.DeleteVenueAlias(c.Request().Context(), venueID, aliasID); err != nil {
+	if err := h.Tracking.DeleteVenueAlias(c.Request().Context(), venueEditor(c), venueID, aliasID); err != nil {
 		return h.writeTracking(c, http.StatusOK, nil, err)
 	}
 	return c.NoContent(http.StatusNoContent)
@@ -183,7 +196,7 @@ func (h *Handler) CreateScreen(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
 	}
-	out, err := h.Tracking.CreateScreen(c.Request().Context(), id, req)
+	out, err := h.Tracking.CreateScreen(c.Request().Context(), venueEditor(c), id, req)
 	return h.writeTracking(c, http.StatusCreated, out, err)
 }
 
@@ -197,7 +210,7 @@ func (h *Handler) UpdateScreen(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
 	}
-	out, err := h.Tracking.UpdateScreen(c.Request().Context(), venueID, screenID, req)
+	out, err := h.Tracking.UpdateScreen(c.Request().Context(), venueEditor(c), venueID, screenID, req)
 	return h.writeTracking(c, http.StatusOK, out, err)
 }
 
@@ -207,7 +220,7 @@ func (h *Handler) DeleteScreen(c *echo.Context) error {
 	if err != nil {
 		return badRequest(c, err)
 	}
-	if err := h.Tracking.DeleteScreen(c.Request().Context(), venueID, screenID); err != nil {
+	if err := h.Tracking.DeleteScreen(c.Request().Context(), venueEditor(c), venueID, screenID); err != nil {
 		return h.writeTracking(c, http.StatusOK, nil, err)
 	}
 	return c.NoContent(http.StatusNoContent)

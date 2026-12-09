@@ -336,6 +336,9 @@ type Venue struct {
 	CreatedAt         string   `json:"created_at"`
 	UpdatedAt         string   `json:"updated_at"`
 	ScreenCount       int64    `json:"screen_count"`
+	// CanEdit says whether the caller may change or delete this cinema (set
+	// by the service per request: its creator or an admin).
+	CanEdit bool `json:"can_edit"`
 }
 
 // CreateVenue adds a cinema and returns its id.

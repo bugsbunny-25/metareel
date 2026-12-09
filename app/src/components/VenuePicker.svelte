@@ -1,6 +1,8 @@
 <!-- Pick the cinema (and screen) a watch happened at, from the shared venue list, or add one.
      Venues are shared reference data, so a cinema added here is there for everyone; the diary
-     snapshots its name and city, so a later rename never rewrites a past watch. -->
+     snapshots its name and city, so a later rename never rewrites a past watch. Only the user
+     who added a cinema (or an admin) can change it, so "Add a screen" shows only when the
+     venue says can_edit. -->
 <script>
   import { untrack } from 'svelte'
   import { api } from '../lib/api.js'
@@ -16,6 +18,7 @@
   let adding = $state(false)
   let draft = $state({ name: '', city: '', postcode: '', country: '', timezone: '' })
   let screens = $state([])
+  let canEdit = $state(false)
   let addingScreen = $state(false)
   let screenName = $state('')
   let busy = $state(false)
@@ -39,16 +42,18 @@
   // A chosen venue's screens.
   $effect(() => {
     const id = venue?.id
-    if (!id) { screens = []; return }
+    if (!id) { screens = []; canEdit = false; return }
     const ctrl = new AbortController()
+    canEdit = false
     api.venue(id, ctrl.signal)
       .then((r) => {
         screens = r.screens ?? []
+        canEdit = r.venue?.can_edit === true
         // Recent picks and past watches don't carry the zone; the venue record does.
         const tz = r.venue?.timezone ?? null
         if (tz && untrack(() => venue?.id === id && !venue.timezone)) venue = { ...untrack(() => venue), timezone: tz }
       })
-      .catch(() => (screens = []))
+      .catch(() => { screens = []; canEdit = false })
     return () => ctrl.abort()
   })
 
@@ -118,10 +123,10 @@
       }}>
         <option value="">Not sure</option>
         {#each screens as s (s.id)}<option value={s.id}>{s.name}{s.seats ? ` · ${s.seats} seats` : ''}</option>{/each}
-        <option value="+">Add a screen…</option>
+        {#if canEdit}<option value="+">Add a screen…</option>{/if}
       </select>
     </label>
-    {#if addingScreen}
+    {#if addingScreen && canEdit}
       <div class="inline">
         <input bind:value={screenName} placeholder="e.g. Audi 3, IMAX" aria-label="New screen name" maxlength="80"
           onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addScreen() } }} />
@@ -138,7 +143,7 @@
       </div>
       <label>Country<input bind:value={draft.country} maxlength="2" placeholder="US" class="cc" /></label>
       <label>Time zone<input bind:value={draft.timezone} placeholder="Europe/London" maxlength="64" /></label>
-      <p class="hint">Cinemas are shared with everyone on this metareel. The time zone files a watch under the right day when you're travelling.</p>
+      <p class="hint">Cinemas are shared with everyone on this metareel; only you (or an admin) can change one you add. The time zone files a watch under the right day when you're travelling.</p>
       <div class="inline end">
         <button type="button" class="link" onclick={() => (adding = false)}>Cancel</button>
         <button type="button" class="btn-secondary sm" disabled={busy} onclick={create}>{busy ? 'Adding…' : 'Add cinema'}</button>

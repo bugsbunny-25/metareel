@@ -15,7 +15,10 @@ import (
 //
 // Venues are shared reference data, not per-user rows: a cinema is a place,
 // not an opinion, and one row per cinema is what keeps a diary from filling
-// with near-duplicates. Any signed-in user may add or correct one.
+// with near-duplicates. Any signed-in user may add one; only the user who
+// added it (venues.created_by) or an admin may change or delete it, so
+// imported cinemas and those from before ownership (created_by NULL) are
+// admin-only. See VenueEditor.
 type VenueInput struct {
 	Name              string   `json:"name"`
 	Chain             *string  `json:"chain"`
@@ -53,8 +56,36 @@ type ScreenInput struct {
 	Note          *string  `json:"note"`
 }
 
+// ErrVenueNotYours refuses a change to a cinema the caller did not add.
+var ErrVenueNotYours = errors.New("only the user who added this cinema, or an admin, can change it")
+
+// VenueEditor is who is asking to change venues: a user (UserID, 0 for none)
+// and whether they may change any venue (the admin role, or the admin API).
+type VenueEditor struct {
+	UserID int64
+	Admin  bool
+}
+
+// CanEdit reports whether e may change or delete v.
+func (e VenueEditor) CanEdit(v repository.Venue) bool {
+	return e.Admin || (e.UserID > 0 && v.CreatedBy != nil && *v.CreatedBy == e.UserID)
+}
+
+// editableVenue loads a venue the editor may change: sql.ErrNoRows when it
+// does not exist, ErrVenueNotYours when it is someone else's.
+func (s *TrackingService) editableVenue(ctx context.Context, ed VenueEditor, id int64) (repository.Venue, error) {
+	v, err := s.write.Venue(ctx, id)
+	if err != nil {
+		return repository.Venue{}, err
+	}
+	if !ed.CanEdit(v) {
+		return repository.Venue{}, ErrVenueNotYours
+	}
+	return v, nil
+}
+
 // ListVenues searches the shared venue list.
-func (s *TrackingService) ListVenues(ctx context.Context, query, country string, includeClosed bool, limit, offset int64) (map[string]any, error) {
+func (s *TrackingService) ListVenues(ctx context.Context, ed VenueEditor, query, country string, includeClosed bool, limit, offset int64) (map[string]any, error) {
 	if country != "" && !countryRe.MatchString(country) {
 		return nil, &ValidationError{Message: "country must be a 2-letter ISO 3166-1 code"}
 	}
@@ -71,15 +102,19 @@ func (s *TrackingService) ListVenues(ctx context.Context, query, country string,
 	if err != nil {
 		return nil, err
 	}
+	for i := range venues {
+		venues[i].CanEdit = ed.CanEdit(venues[i])
+	}
 	return map[string]any{"venues": venues, "limit": limit, "offset": offset}, nil
 }
 
 // GetVenue returns a cinema with its screens, former names and outside ids.
-func (s *TrackingService) GetVenue(ctx context.Context, id int64) (map[string]any, error) {
+func (s *TrackingService) GetVenue(ctx context.Context, ed VenueEditor, id int64) (map[string]any, error) {
 	venue, err := s.read.Venue(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	venue.CanEdit = ed.CanEdit(venue)
 	screens, err := s.read.VenueScreens(ctx, id)
 	if err != nil {
 		return nil, err
@@ -103,8 +138,9 @@ func (s *TrackingService) GetVenue(ctx context.Context, id int64) (map[string]an
 }
 
 // CreateVenue adds a cinema, or returns the one already stored under the
-// same outside id so the same place is not added twice.
-func (s *TrackingService) CreateVenue(ctx context.Context, userID int64, in VenueInput) (map[string]any, error) {
+// same outside id so the same place is not added twice. The caller becomes
+// its owner (created_by).
+func (s *TrackingService) CreateVenue(ctx context.Context, ed VenueEditor, in VenueInput) (map[string]any, error) {
 	venue, err := s.venueFrom(in, repository.Venue{Status: "open"})
 	if err != nil {
 		return nil, err
@@ -116,19 +152,19 @@ func (s *TrackingService) CreateVenue(ctx context.Context, userID int64, in Venu
 			return nil, err
 		}
 	}
-	id, err := s.write.CreateVenue(ctx, venue, userID)
+	id, err := s.write.CreateVenue(ctx, venue, ed.UserID)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.saveRefs(ctx, id, in.Refs); err != nil {
 		return nil, err
 	}
-	return s.GetVenue(ctx, id)
+	return s.GetVenue(ctx, ed, id)
 }
 
-// UpdateVenue corrects a cinema.
-func (s *TrackingService) UpdateVenue(ctx context.Context, id int64, in VenueInput) (map[string]any, error) {
-	current, err := s.write.Venue(ctx, id)
+// UpdateVenue corrects a cinema the editor may change.
+func (s *TrackingService) UpdateVenue(ctx context.Context, ed VenueEditor, id int64, in VenueInput) (map[string]any, error) {
+	current, err := s.editableVenue(ctx, ed, id)
 	if err != nil {
 		return nil, err
 	}
@@ -150,12 +186,15 @@ func (s *TrackingService) UpdateVenue(ctx context.Context, id int64, in VenueInp
 	if err := s.saveRefs(ctx, id, in.Refs); err != nil {
 		return nil, err
 	}
-	return s.GetVenue(ctx, id)
+	return s.GetVenue(ctx, ed, id)
 }
 
 // DeleteVenue removes a cinema no watch points at. One that is in use is
 // closed instead, so the diary keeps its meaning.
-func (s *TrackingService) DeleteVenue(ctx context.Context, id int64) error {
+func (s *TrackingService) DeleteVenue(ctx context.Context, ed VenueEditor, id int64) error {
+	if _, err := s.editableVenue(ctx, ed, id); err != nil {
+		return err
+	}
 	n, err := s.write.VenueWatchCount(ctx, id)
 	if err != nil {
 		return err
@@ -192,7 +231,7 @@ func (s *TrackingService) MergeVenues(ctx context.Context, from, into int64) (ma
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.GetVenue(ctx, into)
+	out, err := s.GetVenue(ctx, VenueEditor{Admin: true}, into)
 	if err != nil {
 		return nil, err
 	}
@@ -201,8 +240,8 @@ func (s *TrackingService) MergeVenues(ctx context.Context, from, into int64) (ma
 }
 
 // AddVenueAlias records a name a cinema used to have.
-func (s *TrackingService) AddVenueAlias(ctx context.Context, venueID int64, name string, from, to *string) (repository.VenueAlias, error) {
-	if _, err := s.write.Venue(ctx, venueID); err != nil {
+func (s *TrackingService) AddVenueAlias(ctx context.Context, ed VenueEditor, venueID int64, name string, from, to *string) (repository.VenueAlias, error) {
+	if _, err := s.editableVenue(ctx, ed, venueID); err != nil {
 		return repository.VenueAlias{}, err
 	}
 	name = strings.TrimSpace(name)
@@ -219,7 +258,10 @@ func (s *TrackingService) AddVenueAlias(ctx context.Context, venueID int64, name
 }
 
 // DeleteVenueAlias removes a former name.
-func (s *TrackingService) DeleteVenueAlias(ctx context.Context, venueID, id int64) error {
+func (s *TrackingService) DeleteVenueAlias(ctx context.Context, ed VenueEditor, venueID, id int64) error {
+	if _, err := s.editableVenue(ctx, ed, venueID); err != nil {
+		return err
+	}
 	ok, err := s.write.DeleteVenueAlias(ctx, venueID, id)
 	if err != nil {
 		return err
@@ -231,8 +273,8 @@ func (s *TrackingService) DeleteVenueAlias(ctx context.Context, venueID, id int6
 }
 
 // CreateScreen adds an auditorium to a cinema.
-func (s *TrackingService) CreateScreen(ctx context.Context, venueID int64, in ScreenInput) (repository.VenueScreen, error) {
-	if _, err := s.write.Venue(ctx, venueID); err != nil {
+func (s *TrackingService) CreateScreen(ctx context.Context, ed VenueEditor, venueID int64, in ScreenInput) (repository.VenueScreen, error) {
+	if _, err := s.editableVenue(ctx, ed, venueID); err != nil {
 		return repository.VenueScreen{}, err
 	}
 	screen, err := s.screenFrom(in)
@@ -248,7 +290,10 @@ func (s *TrackingService) CreateScreen(ctx context.Context, venueID int64, in Sc
 }
 
 // UpdateScreen edits an auditorium.
-func (s *TrackingService) UpdateScreen(ctx context.Context, venueID, id int64, in ScreenInput) (repository.VenueScreen, error) {
+func (s *TrackingService) UpdateScreen(ctx context.Context, ed VenueEditor, venueID, id int64, in ScreenInput) (repository.VenueScreen, error) {
+	if _, err := s.editableVenue(ctx, ed, venueID); err != nil {
+		return repository.VenueScreen{}, err
+	}
 	screen, err := s.screenFrom(in)
 	if err != nil {
 		return repository.VenueScreen{}, err
@@ -265,7 +310,10 @@ func (s *TrackingService) UpdateScreen(ctx context.Context, venueID, id int64, i
 }
 
 // DeleteScreen removes an auditorium.
-func (s *TrackingService) DeleteScreen(ctx context.Context, venueID, id int64) error {
+func (s *TrackingService) DeleteScreen(ctx context.Context, ed VenueEditor, venueID, id int64) error {
+	if _, err := s.editableVenue(ctx, ed, venueID); err != nil {
+		return err
+	}
 	ok, err := s.write.DeleteVenueScreen(ctx, venueID, id)
 	if err != nil {
 		return err

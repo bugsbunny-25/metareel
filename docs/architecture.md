@@ -677,6 +677,18 @@ closed_on), its refs move unless the kept venue has one of that source,
 `replaced_by_venue_id` pointers move, empty fields are filled from it, and it
 is deleted. Watches keep their `venue_name_at_watch`.
 
+## Venue ownership (`service/tracking_venues.go`)
+
+Venues are shared, but changes are owned: `CreateVenue` records the caller in
+`venues.created_by`, and every change (venue, screens, former names, delete)
+goes through `editableVenue`, which allows it for that user or an admin and
+returns `ErrVenueNotYours` (403) otherwise. The handler builds the
+`service.VenueEditor` from the principal: admin role, or any request through
+the admin API (`AdminAuth` marks it), may change every venue. Venue reads set
+`can_edit` per caller so `app/` hides "Add a screen" on someone else's cinema.
+Imported venues and rows from before ownership have `created_by` NULL and are
+admin-only; deleting a user sets it NULL (`ON DELETE SET NULL`).
+
 ## Cinema subscriptions (`service/tracking_subscriptions.go`)
 
 `cinema_subscriptions` (migration 35) holds a user's plans: name, chain,
@@ -1601,7 +1613,7 @@ Added since the diagram below:
 | `tracked_episodes`, `tracked_titles.episodes_fetched_at` | Every season's episodes of a tracked show (migration 28), fetched on demand. Separate from `tmdb_episodes`, which `tmdb.episodes.refresh` fills with recent / upcoming / latest seasons only: that is right for the calendar but cannot answer "have I seen all of season 2". Carries TMDB's episode ID, which survives renumbering |
 | `user_titles.episodes_watched` | Distinct episodes of a show seen at least once, so progress ignores rewatches; maintained by `RollupUserTitle` next to `watch_count` |
 | `watch_formats`, `watch_entry_formats` | The premium-format taxonomy admins maintain (migration 29), seeded with 19 rows. `category` (brand / projection / sound / motion / dimension) separates the independent axes a cinema format mixes, which is what keeps "all my 70mm screenings" answerable. Rows are deactivated, never deleted, because watches reference them for good |
-| `venues`, `venue_aliases`, `venue_refs`, `venue_screens` | Cinemas as shared reference data, their former names, their ids in outside catalogues (`google_place_id`, `osm_id`, `wikidata_id`, `fsq_id`, `overture_id`) and their auditoriums. Screen geometry lives on the screen, normalised to metres (`width_m`) so screens compare; `effective_from` / `effective_to` cover a retrofit |
+| `venues`, `venue_aliases`, `venue_refs`, `venue_screens` | Cinemas as shared reference data (`created_by` = the user who added one, who may change it with admins; NULL for imports and older rows, which are admin-only: `service.VenueEditor`), their former names, their ids in outside catalogues (`google_place_id`, `osm_id`, `wikidata_id`, `fsq_id`, `overture_id`) and their auditoriums. Screen geometry lives on the screen, normalised to metres (`width_m`) so screens compare; `effective_from` / `effective_to` cover a retrofit |
 | `watch_entries` (context columns) | Where and how a watch happened: venue and screen plus a snapshot of the venue's name and city on the night, seat, screening type, money in minor units with an ISO 4217 currency, streaming provider, physical media and edition, dimension / resolution / HDR / audio, and both aspect ratios as written and as numbers |
 | `tmdb_episodes`, `tmdb_titles.episodes_fetched_at` | TV episodes per show / season / episode: name, air date (TMDB's, NULL = TBA), `episode_type` (standard / finale / mid_season), runtime (migration 23); read by the episode calendar and release patterns |
 | `tmdb_titles.enwiki_title`, `wikipedia_pageviews` | English Wikipedia article from Wikidata (sitelink, looked up monthly by `titles.metadata`, migration 20) and its daily user pageviews per project |
