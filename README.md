@@ -61,7 +61,12 @@ app, an admin console, iOS and Android apps, and an API.
   [release](https://github.com/bugsbunny-25/metareel/releases); iOS ships
   through TestFlight.
 - **Admin console** at `/admin`: data health, title mapping fixes, schedules,
-  users, API keys, cinemas and premium formats.
+  users, API keys, cinemas, premium formats and backups.
+
+**Your data stays yours**
+- Backups: `metareel backup` (or a button in the admin console, or a schedule)
+  writes one archive with the database and the disc pictures, leaving out data
+  that is downloaded again; `metareel restore` puts one back.
 
 **For your own tools**
 - A public REST API (API key or user session) with OpenAPI docs at `/docs`,

@@ -26,6 +26,51 @@ on demand from Data health or `POST /api/v1/admin/jobs/:type/run`.
 | `mapping.refresh` | — (queued) | Follows up every mapping change (matches, fixes, remaps, shared mappings): TMDB details and Wikidata IDs of the TMDB titles now mapped to, season numbers. Also queued when a chart response has rows without TMDB details (`facts_status: pending`; each title at most once per 30 minutes). Run by hand, it first recomputes every linked title's mapping. |
 | `notifications.dispatch` | hourly at :15 | Mobile push notifications: a title on someone's watchlist arriving on one of their streaming services in their country (they opt in on the phone), once per title, through Expo's push service. Does nothing unless `PUSH_ENABLED=true` (optional `EXPO_ACCESS_TOKEN`); the first run only starts following provider changes. |
 | `maintenance` | 02:00 | Run retention (`RUN_RETENTION_DAYS`), stale-chart alerts, deletes TMDB people left without credits (charted or tracked), SQLite optimize. |
+| `backup.create` | — (by hand, or add a schedule) | A backup archive in `BACKUP_DIR`: the database copied with `VACUUM INTO` (consistent, while the server runs) with the cache tables emptied, plus every file in `MEDIA_DIR`. Keeps the newest `BACKUP_KEEP`. Also `metareel backup`, and the console's Settings → Backups. See [Backup and restore](#backup-and-restore). |
+
+### Backup and restore
+
+`metareel backup` (or the `backup.create` job, or Settings → Backups in the
+console) writes `BACKUP_DIR/metareel-backup-<UTC time>.tar.gz`:
+
+| Entry | What |
+|---|---|
+| `manifest.json` | Format, time, app version, schema version (highest migration), the tables left empty, sizes |
+| `metareel.db` | The whole database as one consistent snapshot (`VACUUM INTO` on a connection of its own, so the server keeps working), compacted, rollback-journal mode |
+| `media/…` | Every file under `MEDIA_DIR` (disc pictures) |
+
+Emptied in the copy, because a job fills them again and nothing depends on
+their rows: `imdb_ratings` (IMDb's dataset; its `data_imports` marker is
+removed too, so the next `imdb.ratings.import` downloads it), `task_run_logs`
+(job log lines; the runs stay) and `poster_colors` (recomputed when needed).
+Everything else is kept: user data, mappings and everything history-like that
+can't be fetched again (rankings, rating / popularity history, pageviews,
+provider changes). `tmdb_watch_providers` stays although it is re-fetched,
+because it is the baseline the next metadata run diffs against: empty, every
+offer would be recorded (and pushed) as newly arrived.
+
+`BACKUP_KEEP` (default 7) archives are kept; older ones are deleted after each
+backup. The archives sit next to the data by default (`./data/backups`): copy
+them elsewhere (the console's Download button, or `GET
+/api/v1/admin/backups/:name`) for a backup that survives the disk.
+
+Restore runs only from the command line, with the server stopped:
+
+```bash
+docker compose stop metareel
+docker compose run --rm metareel restore /app/data/backups/metareel-backup-20261210T030000Z.tar.gz
+docker compose start metareel
+```
+
+It refuses while a server is running on the database (the server holds a
+shared lock on `<db>.lock`; restore needs it exclusively, and a server can't
+start mid-restore), and refuses an archive from a newer schema than the binary.
+It unpacks and checks the archive (paths, manifest, `PRAGMA quick_check`)
+beside the files it replaces, then swaps them in by rename: the current
+database (with its `-wal` / `-shm`) becomes `metareel.db.pre-restore-<time>`
+and `MEDIA_DIR` becomes `media.pre-restore-<time>`. Delete those when the
+restored data looks right, or move them back to undo. The next start applies
+newer migrations, and the next IMDb import refills its ratings.
 
 ### TMDB mapping
 

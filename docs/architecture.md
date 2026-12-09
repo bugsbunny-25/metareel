@@ -113,6 +113,7 @@ sequenceDiagram
     main->>config: Load() — parse env / .env file
     main->>server: Run(ctx, cfg, log)
 
+    server->>SQLite: repository.LockDatabase(DSN, shared) — <db>.lock; `metareel restore` needs it exclusively
     server->>SQLite: repository.Open(DSN)\nSetMaxOpenConns(1) — serialize writes
     server->>Goose: repository.Migrate() — apply pending goose migrations
     server->>Redis: asynq.NewClient(redisOpt)
@@ -174,6 +175,7 @@ metadata and where to watch instead of a 404.
 | `tmdb.popularity.import` | `TMDBPopularityImporter` | TMDB daily ID exports (`movie_ids_MM_DD_YYYY.json.gz`, `tv_series_ids_…`): popularity of known TMDB titles into `tmdb_popularity_history`; yesterday's file until today's is out |
 | `mapping.refresh` | `TitleMappingService.Refresh` | Queued by the mapping writer after mapping changes, and by `TitleFactsService` (`MappingWriter.QueueRefresh`) for chart rows without TMDB details (payload: `tmdb_refs`, `netflix_title_ids`; not unique): TMDB details (skipped if fetched within 24 h and an IMDb ID is known) + Wikidata IDs (titles never looked up; the metadata job rechecks the rest) of the TMDB titles now mapped to, seasons of the Netflix titles that changed or sit on those TMDB titles, ranking season tags. Run by hand (empty payload) it first runs a mapping sync |
 | `maintenance` | `MaintenanceService` | Retention, stale-chart alerts, deletes `tmdb_people` without any `tmdb_credits` or `tracked_title_credits` left and expired / idle `sessions`, `PRAGMA optimize` |
+| `backup.create` | `BackupService` | `VACUUM INTO` on a connection of its own (one read transaction: consistent, doesn't hold the writer) into a work dir inside `BACKUP_DIR`; empties `BackupCacheTables` (`imdb_ratings`, `task_run_logs`, `poster_colors`) and the `imdb.ratings` import marker, `VACUUM`; tars `manifest.json` + `metareel.db` + `MEDIA_DIR` (gzip), renames it into place, deletes archives beyond `BACKUP_KEEP`. Same code as `metareel backup`; restore is `service.Restore`, CLI only (see [data.md](data.md#backup-and-restore)) |
 
 FlixPatrol fetches from every job go through one `flixpatrol.SerialFetcher`:
 one page at a time, `SCRAPER_MIN_INTERVAL` apart.
@@ -1830,6 +1832,8 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `RATINGS_PREFERRED_PROVIDER` | `justwatch` | `justwatch` or `mdblist`: wins when both have an IMDb / RT value |
 | `MDBLIST_API_KEY` | _(empty)_ | Enables MDBList as a ratings provider |
 | `MEDIA_DIR` | `./data/media` | Where disc pictures are stored (`discs/` below it); keep it on the same volume as the database and back both up |
+| `BACKUP_DIR` | `./data/backups` | Where `metareel backup` and the `backup.create` job write archives (database without cache tables + `MEDIA_DIR`) |
+| `BACKUP_KEEP` | `7` | Archives kept in `BACKUP_DIR`; older ones are deleted after each backup (0 keeps all) |
 | `BARCODE_LOOKUP_ENABLED` | `true` | Look scanned disc barcodes up on UPCitemdb |
 | `UPCITEMDB_API_KEY` | _(empty)_ | UPCitemdb paid plan; without it the free trial endpoint (about 100 lookups a day) is used |
 | `SCRAPER_MIN_INTERVAL` | `2s` | Minimum gap between FlixPatrol page fetches across all jobs |
