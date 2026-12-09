@@ -68,6 +68,8 @@ app, an admin console, iOS and Android apps, and an API.
 - Backups: `metareel backup` (or a button in the admin console, or a schedule)
   writes one archive with the database and the disc pictures, leaving out data
   that is downloaded again; `metareel restore` puts one back.
+- Export everything you entered (watches, watchlist, ratings, tags, cinema
+  plans, discs) as JSON or CSV, or as Letterboxd import files.
 
 **For your own tools**
 - A public REST API (API key or user session) with OpenAPI docs at `/docs`,

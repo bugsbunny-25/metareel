@@ -1308,6 +1308,29 @@ hand or by outside id for now; a bulk seed from Overture or Foursquare OS
 Places, and Wikidata enrichment for historic cinemas, would land on the
 existing schema without changing it.
 
+### Personal export (`service/export.go`)
+
+`GET /api/v1/me/export` on the `/me` group (`RequireUser` + `NoStore`, no
+ETag). `ExportRepository` reads only rows with the caller's `user_id`
+(`db/queries/export.sql`): watches (with title, year, IMDb ID, tags and format
+slugs as JSON arrays, the plan's name), `user_titles` (status, title rating,
+favourite, watchlist order and note), tags with their watch counts, cinema
+subscriptions with periods and prices, disc copies with their release and its
+TMDB titles, and the preferences document. Shared rows (titles, releases) are
+reached only through the user's own. The handler builds the file in memory
+(personal data is small) so a failure is a 500, not half a download:
+
+- `json`: one `PersonalExport` document.
+- `csv`: a zip of `watches`, `titles`, `watchlist`, `tags`, `subscriptions`,
+  `discs` CSVs and a README (units: half-stars, minor units, UTC).
+- `letterboxd`: a zip in Letterboxd's import format (`tmdbID`, `imdbID`,
+  `Title`, `Year`, `WatchedDate`, `Rating` 0.5–5, `Rewatch`, `Tags`; every
+  field quoted, quotes backslash-escaped as its importer reads them): the film
+  diary (month / year precision watches get no `WatchedDate`), films rated
+  without a watch, and the film watchlist. TV is left out (Letterboxd has none)
+  and so are notes (private here, public as a review there). Files are split
+  into parts under 950 kB, each with the header (the importer's limit is 1 MB).
+
 ### Imports (`service/tracking_import*.go`)
 
 A user brings their history in from **TV Time** (the GDPR data export, CSV
