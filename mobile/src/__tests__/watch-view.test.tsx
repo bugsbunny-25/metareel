@@ -58,7 +58,7 @@ async function deleteWatch(user: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => {
   jest.useFakeTimers();
   mockBack.mockClear();
-  mockDelete.mockReset().mockResolvedValue({ data: {}, response: { ok: true, status: 204 } });
+  mockDelete.mockReset().mockResolvedValue({ data: undefined, response: { ok: true, status: 204 } }); // openapi-fetch's 204
   mockRefetch.mockClear();
 });
 afterEach(() => jest.useRealTimers());
