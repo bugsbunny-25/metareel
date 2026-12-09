@@ -12,11 +12,11 @@ private const val FOLD_CHANGE = "foldChange"
 
 /**
  * Where the fold is, for layouts that put a split on the hinge or use the
- * tabletop posture (docs/mobile-app-plan.md, section 2). expo-hinge reports
- * the hinge's status and angle; this adds the FoldingFeature's bounds (in dp,
- * relative to the app's window), orientation, whether it separates the window
- * into two areas, and whether it occludes content. Null while the window
- * doesn't span a fold (a phone, the outer screen of a closed device).
+ * tabletop posture (docs/mobile-app-plan.md, section 2), from Jetpack
+ * WindowManager: the FoldingFeature's bounds (in dp, relative to the app's
+ * window), orientation, state (flat or half-opened), whether it separates
+ * the window into two areas, and whether it occludes content. Null while the
+ * window doesn't span a fold (a phone, the outer screen of a closed device).
  */
 class FoldInfoModule : Module() {
   private var job: Job? = null
