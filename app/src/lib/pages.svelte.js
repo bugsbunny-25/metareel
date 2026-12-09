@@ -1,6 +1,7 @@
 // Lazily loaded pages: each gets its own chunk, so the first load only fetches the
-// shell and Home. Once signed in, the rest are fetched in the background
-// (prefetchPages), so moving between pages doesn't wait on the network.
+// shell and Home. A page's chunk is fetched in the background as soon as you point at,
+// focus or touch a link to it (prefetchLink), and once signed in the one or two pages
+// you're most likely to open next are fetched when the browser is idle (prefetchLikely).
 const loaders = {
   charts: () => import('../pages/Charts.svelte'),
   title: () => import('../pages/Title.svelte'),
@@ -59,8 +60,35 @@ export function retryPage(name) {
   start(name)
 }
 
-/** Fetch every page's chunk when the browser is idle. */
-export function prefetchPages() {
+// Which page a path shows: fixed paths, then the ones with ids. Anything else is 'missing'.
+const PATHS = { '/': 'home', '/charts': 'charts', '/discover': 'discover', '/tv': 'tv', '/movies': 'movies', '/watchlist': 'watchlist', '/library': 'library', '/diary': 'diary', '/you': 'you', '/you/stats': 'statsDetailed', '/stats': 'stats', '/settings': 'settings', '/import': 'import', '/collection': 'collection' }
+const PATTERNS = [
+  ['title', /^\/title\/(movie|tv)\/(\d+)$/],
+  ['show', /^\/show\/(\d+)$/],
+  ['person', /^\/person\/(\d+)$/],
+  ['episode', /^\/episode\/(\d+)\/(\d+)\/(\d+)$/],
+  ['watch', /^\/watch\/(\d+)$/],
+  ['disc', /^\/collection\/(\d+)$/],
+]
+
+/** The page name for a route path ("/title/movie/603" → "title"). */
+export function pageFor(path) {
+  return PATHS[path] ?? PATTERNS.find(([, re]) => re.test(path))?.[0] ?? 'missing'
+}
+
+/** Fetch the chunk of the page an in-app link (href="#/…") opens, quietly. */
+export function prefetchLink(href) {
+  if (!href?.startsWith('#/')) return
+  const name = pageFor(href.slice(1).split('?')[0])
+  if (loaders[name] && !failed[name]) start(name, true)
+}
+
+// From Home, most visits go to a title (the Top 10 and rows are posters) or to the charts.
+const LIKELY = ['title', 'charts']
+
+/** When the browser is idle, fetch the pages most likely to be opened next (not on Save-Data). */
+export function prefetchLikely() {
+  if (navigator.connection?.saveData) return
   const idle = window.requestIdleCallback ?? ((cb) => setTimeout(cb, 1500))
-  idle(() => Object.keys(loaders).forEach((name) => start(name, true)))
+  idle(() => LIKELY.forEach((name) => start(name, true)))
 }

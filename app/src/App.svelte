@@ -17,7 +17,7 @@
   import Login from './pages/Login.svelte'
   import Home from './pages/Home.svelte'
   import LazyPage from './components/LazyPage.svelte'
-  import { prefetchPages } from './lib/pages.svelte.js'
+  import { pageFor, prefetchLink, prefetchLikely } from './lib/pages.svelte.js'
 
   let logTarget = $state(null)
   let confirmRequest = $state(null)
@@ -33,6 +33,11 @@
       e.preventDefault()
       searchOpen = true
     }
+  }
+  // Pointing at, focusing or touching an in-app link fetches its page's chunk, so the click
+  // usually finds it loaded (pages.svelte.js). One listener covers the nav and every page.
+  function onLinkIntent(e) {
+    if (session.user) prefetchLink(e.target.closest?.('a[href^="#/"]')?.getAttribute('href'))
   }
   const mac = /Mac|iPhone|iPad/.test(navigator.platform)
   const onconfirm = (r) => (confirmRequest = r)
@@ -57,7 +62,7 @@
     }
     untrack(() => {
       bootError = ''
-      prefetchPages()
+      prefetchLikely()
       // Preferences after the reference lists, so a saved country/service pair is checked against them.
       const gen = userGeneration()
       Promise.all([loadReference().then(loadPrefs), library.load()]).catch((err) => {
@@ -66,14 +71,14 @@
     })
   })
 
+  // The ids in each route (pageFor in pages.svelte.js decides which page it is).
   const titleMatch = $derived(route.path.match(/^\/title\/(movie|tv)\/(\d+)$/))
   const showMatch = $derived(route.path.match(/^\/show\/(\d+)$/))
   const personMatch = $derived(route.path.match(/^\/person\/(\d+)$/))
   const episodeMatch = $derived(route.path.match(/^\/episode\/(\d+)\/(\d+)\/(\d+)$/))
   const watchMatch = $derived(route.path.match(/^\/watch\/(\d+)$/))
   const discMatch = $derived(route.path.match(/^\/collection\/(\d+)$/))
-  const PAGES = { '/': 'home', '/charts': 'charts', '/discover': 'discover', '/tv': 'tv', '/movies': 'movies', '/watchlist': 'watchlist', '/library': 'library', '/diary': 'diary', '/you': 'you', '/you/stats': 'statsDetailed', '/stats': 'stats', '/settings': 'settings', '/import': 'import', '/collection': 'collection' }
-  const page = $derived(PAGES[route.path] ?? (titleMatch ? 'title' : showMatch ? 'show' : personMatch ? 'person' : episodeMatch ? 'episode' : watchMatch ? 'watch' : discMatch ? 'disc' : 'missing'))
+  const page = $derived(pageFor(route.path))
   // Up next became TV and Movies (as on mobile); old links still land on the right one.
   $effect(() => {
     if (route.path === '/up-next') navigate(route.query.tab === 'movies' ? '/movies' : '/tv')
@@ -105,6 +110,7 @@
 </script>
 
 <svelte:window onkeydown={onWindowKey} />
+<svelte:document onpointerover={onLinkIntent} onfocusin={onLinkIntent} ontouchstart={onLinkIntent} />
 
 {#if !session.ready}
   <div class="boot" aria-busy="true" aria-label="Loading"></div>
