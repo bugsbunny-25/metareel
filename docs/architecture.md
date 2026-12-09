@@ -1017,9 +1017,17 @@ The public API accepts an API key or a user's session; `handler.Authenticate`
 - Rate limiters (public API per key / user / IP, sign-in per IP and per
   username, probe per IP) live in a `limiterStore`: an entry unused for the
   time its bucket takes to refill is dropped by a sweep (at most once a
-  minute), which can't loosen a limit; past 10 000 entries the least recently
-  used tenth is evicted. Previously the whole map was wiped at 10 000, which
-  let a flood of usernames reset a username's failed-login lockout.
+  minute), which can't loosen a limit. Past 10 000 entries, only entries
+  whose bucket is full again are evicted (least recently used first); when
+  none is, new keys are refused (429), never given a fresh allowance by
+  dropping a spent one. Username entries are created only by failed logins
+  (`loginFailed`), and `allowLogin` stops at the per-IP limit first, so
+  refused attempts can't crowd them out. Previously the whole map was wiped
+  at 10 000, which let a flood of usernames reset a username's lockout.
+- The session cache can't outlive a revocation: every invalidation bumps a
+  generation counter, `Lookup` caches a row only if none happened while it
+  read it, and revocations forget the cache both before and after the
+  delete.
 - `/me/sessions/:id` (`RevokeForUser`) and the account's session list
   (`ListForUser`) query with `WHERE user_id = ?`, so the delete itself can't
   touch another user's session.

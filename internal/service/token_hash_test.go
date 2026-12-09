@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -174,5 +175,42 @@ func TestSessionsScopedToUser(t *testing.T) {
 	}
 	if _, err := f.sessions.Lookup(ctx, b.Token); !errors.Is(err, ErrSessionInvalid) {
 		t.Fatalf("bob's revoked session: err = %v", err)
+	}
+}
+
+// A revocation racing concurrent lookups never leaves the session cached:
+// once RevokeUser returns, the token is refused.
+func TestRevokeRacingLookupDoesNotRecache(t *testing.T) {
+	ctx := context.Background()
+	f := newAuthFixture(t)
+	if _, err := f.users.Create(ctx, "alice", "long enough pw", RoleReader); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 20 {
+		res, err := f.sessions.Login(ctx, LoginInput{Username: "alice", Password: "long enough pw", IP: fmt.Sprint("10.0.5.", i)})
+		if err != nil {
+			t.Fatalf("login %d: %v", i, err)
+		}
+		stop := make(chan struct{})
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					_, _ = f.sessions.Lookup(ctx, res.Token)
+				}
+			}
+		}()
+		if _, err := f.sessions.RevokeUser(ctx, "alice"); err != nil {
+			t.Fatal(err)
+		}
+		close(stop)
+		<-done
+		if _, err := f.sessions.Lookup(ctx, res.Token); !errors.Is(err, ErrSessionInvalid) {
+			t.Fatalf("iteration %d: revoked session still valid: %v", i, err)
+		}
 	}
 }

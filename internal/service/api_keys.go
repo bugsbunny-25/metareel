@@ -43,6 +43,7 @@ type APIKeyService struct {
 	repo *repository.APIKeyRepository
 	now  func() time.Time
 
+	reloadMu   sync.Mutex // serializes reloadKeys
 	mu         sync.RWMutex
 	keysByHash map[string]apiKeyEntry // stored digest -> key
 	// legacyKeys counts keys still stored with a legacy PBKDF2 digest;
@@ -105,6 +106,10 @@ func (s *APIKeyService) Load(ctx context.Context) error {
 }
 
 func (s *APIKeyService) reloadKeys(ctx context.Context) error {
+	// One reload at a time, so an older read can't overwrite a newer one
+	// (and bring back a key deleted in between).
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
 	keys, err := s.repo.ListAPIKeys(ctx)
 	if err != nil {
 		return err
@@ -213,14 +218,17 @@ func (s *APIKeyService) rehash(id int64, oldDigest, newDigest string) {
 // client IP).
 func (s *APIKeyService) allow(limiterKey string) error {
 	settings := s.Settings()
-	if settings.RateLimitPerMinute > 0 && !s.limiter(limiterKey, settings.RateLimitPerMinute).Allow() {
+	if settings.RateLimitPerMinute > 0 && !s.allowN(limiterKey, settings.RateLimitPerMinute) {
 		return ErrRateLimited
 	}
 	return nil
 }
 
-func (s *APIKeyService) limiter(key string, perMinute int) *rate.Limiter {
-	return s.limiters.getLimit(key, rate.Limit(float64(perMinute)/60), max(perMinute/4, 10))
+// allowN spends one request of a caller's per-minute allowance; false when
+// over the limit or when the limiter store is full (fail closed).
+func (s *APIKeyService) allowN(key string, perMinute int) bool {
+	l, ok := s.limiters.getLimit(key, rate.Limit(float64(perMinute)/60), max(perMinute/4, 10))
+	return ok && l.Allow()
 }
 
 // touch records last use at most once per apiKeyTouchInterval per key.

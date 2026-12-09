@@ -92,5 +92,6 @@ func (s *SessionService) Probe(ctx context.Context, sessionID int64, nonce, ip s
 // A phone probes on launch, network change and foreground, so this is far
 // above normal use.
 func (s *SessionService) allowProbe(ip string) bool {
-	return s.probeLimits.get(ip, time.Second, 20).Allow()
+	l, ok := s.probeLimits.get(ip, time.Second, 20)
+	return ok && l.Allow()
 }

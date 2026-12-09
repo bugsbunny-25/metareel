@@ -12,8 +12,9 @@ import (
 // and expires them one by one. An entry left unused until its bucket has
 // refilled completely is indistinguishable from a new one, so it is dropped
 // on the next sweep without loosening any limit. maxEntries caps memory
-// under a flood of distinct keys: past it, the least recently used entries
-// are evicted (only then can a limit restart early, for the idlest keys).
+// under a flood of distinct keys: past it, entries whose bucket is full are
+// evicted (least recently used first); if none is, new keys are refused
+// rather than letting any limit restart early.
 type limiterStore struct {
 	mu         sync.Mutex
 	now        func() time.Time
@@ -36,13 +37,15 @@ func newLimiterStore(maxEntries int) *limiterStore {
 }
 
 // get returns the limiter for key, creating one that refills one token per
-// every with the given burst.
-func (s *limiterStore) get(key string, every time.Duration, burst int) *rate.Limiter {
+// every with the given burst. ok is false when the store is full of entries
+// still refilling: callers must then refuse the request (fail closed), since
+// dropping one of them would hand its key a fresh allowance.
+func (s *limiterStore) get(key string, every time.Duration, burst int) (lim *rate.Limiter, ok bool) {
 	return s.getLimit(key, rate.Every(every), burst)
 }
 
 // getLimit is get with the rate given as events per second.
-func (s *limiterStore) getLimit(key string, limit rate.Limit, burst int) *rate.Limiter {
+func (s *limiterStore) getLimit(key string, limit rate.Limit, burst int) (*rate.Limiter, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
@@ -51,13 +54,10 @@ func (s *limiterStore) getLimit(key string, limit rate.Limit, burst int) *rate.L
 	}
 	if e, ok := s.entries[key]; ok {
 		e.lastUsed = now
-		return e.lim
+		return e.lim, true
 	}
-	if len(s.entries) >= s.maxEntries {
-		s.sweepLocked(now)
-		if len(s.entries) >= s.maxEntries {
-			s.evictLocked()
-		}
+	if !s.roomLocked(now) {
+		return nil, false
 	}
 	ttl := time.Hour
 	if limit > 0 && limit != rate.Inf {
@@ -65,7 +65,33 @@ func (s *limiterStore) getLimit(key string, limit rate.Limit, burst int) *rate.L
 	}
 	lim := rate.NewLimiter(limit, burst)
 	s.entries[key] = &limiterEntry{lim: lim, lastUsed: now, idleTTL: ttl}
-	return lim
+	return lim, true
+}
+
+// lookup returns key's limiter without creating one; a missing entry means
+// a full bucket. hasRoom reports whether a new entry could be added.
+func (s *limiterStore) lookup(key string) (lim *rate.Limiter, found, hasRoom bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	if e, ok := s.entries[key]; ok {
+		e.lastUsed = now
+		return e.lim, true, true
+	}
+	return nil, false, s.roomLocked(now)
+}
+
+// roomLocked makes room for one more entry if the store is full, by
+// sweeping and then evicting entries whose bucket is already full again.
+func (s *limiterStore) roomLocked(now time.Time) bool {
+	if len(s.entries) < s.maxEntries {
+		return true
+	}
+	s.sweepLocked(now)
+	if len(s.entries) >= s.maxEntries {
+		s.evictLocked(now)
+	}
+	return len(s.entries) < s.maxEntries
 }
 
 // sweepLocked drops entries idle for at least their refill time.
@@ -78,20 +104,24 @@ func (s *limiterStore) sweepLocked(now time.Time) {
 	s.nextSweep = now.Add(limiterSweepEvery)
 }
 
-// evictLocked drops the least recently used tenth of the entries (at least
-// one), so a flood of new keys costs one scan per many inserts.
-func (s *limiterStore) evictLocked() {
+// evictLocked drops up to a tenth of the entries (at least one), least
+// recently used first, but only ones whose bucket is full: those are
+// indistinguishable from new entries, so no key gains an allowance. A
+// flood of new keys costs one scan per many inserts.
+func (s *limiterStore) evictLocked(now time.Time) {
 	type kv struct {
 		key  string
 		used time.Time
 	}
-	all := make([]kv, 0, len(s.entries))
+	full := make([]kv, 0, len(s.entries))
 	for k, e := range s.entries {
-		all = append(all, kv{k, e.lastUsed})
+		if e.lim.TokensAt(now) >= float64(e.lim.Burst()) {
+			full = append(full, kv{k, e.lastUsed})
+		}
 	}
-	slices.SortFunc(all, func(a, b kv) int { return a.used.Compare(b.used) })
-	n := max(len(all)/10, 1)
-	for _, e := range all[:n] {
+	slices.SortFunc(full, func(a, b kv) int { return a.used.Compare(b.used) })
+	n := min(len(full), max(len(s.entries)/10, 1))
+	for _, e := range full[:n] {
 		delete(s.entries, e.key)
 	}
 }

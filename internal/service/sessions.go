@@ -76,6 +76,10 @@ type SessionService struct {
 	// legacy tracks whether sessions with a legacy (PBKDF2) digest may
 	// remain (legacyUnknown / legacyPresent / legacyNone).
 	legacy atomic.Int32
+	// revGen counts cache invalidations (guarded by mu). Lookup caches a
+	// row only if none happened while it read the row, so a revocation that
+	// races a lookup can't leave the revoked session cached.
+	revGen uint64
 }
 
 type cachedSession struct {
@@ -236,6 +240,7 @@ func (s *SessionService) Lookup(ctx context.Context, token string) (repository.S
 
 	s.mu.Lock()
 	c, hit := s.cache[digest]
+	gen := s.revGen
 	s.mu.Unlock()
 	if hit && now.Sub(c.loadedAt) < sessionCacheTTL && now.Before(c.rec.ExpiresAt) {
 		s.touch(c.rec.ID)
@@ -256,10 +261,12 @@ func (s *SessionService) Lookup(ctx context.Context, token string) (repository.S
 		return repository.SessionRecord{}, fmt.Errorf("look up session: %w", err)
 	}
 	s.mu.Lock()
-	if len(s.cache) > 10000 {
-		s.cache = map[string]cachedSession{}
+	if s.revGen == gen {
+		if len(s.cache) > 10000 {
+			s.cache = map[string]cachedSession{}
+		}
+		s.cache[digest] = cachedSession{rec: rec, loadedAt: now}
 	}
-	s.cache[digest] = cachedSession{rec: rec, loadedAt: now}
 	s.mu.Unlock()
 	s.touch(rec.ID)
 	return rec, nil
@@ -271,13 +278,12 @@ func (s *SessionService) Logout(ctx context.Context, token string) error {
 		return nil
 	}
 	digest := hashSessionToken(token)
-	s.mu.Lock()
-	delete(s.cache, digest)
-	s.mu.Unlock()
+	s.forgetDigest(digest)
 	ok, err := s.repo.DeleteSession(ctx, digest)
 	if err == nil && !ok && s.legacyPossible(ctx) {
 		_, err = s.repo.DeleteSession(ctx, legacySessionHash(token))
 	}
+	s.forgetDigest(digest) // again: a lookup may have re-cached meanwhile
 	return err
 }
 
@@ -285,6 +291,7 @@ func (s *SessionService) Logout(ctx context.Context, token string) error {
 func (s *SessionService) RevokeUser(ctx context.Context, username string) (int64, error) {
 	s.forgetUser(username)
 	n, err := s.repo.DeleteUserSessions(ctx, username)
+	s.forgetUser(username) // again: a lookup may have re-cached meanwhile
 	if err != nil {
 		return 0, err
 	}
@@ -298,7 +305,9 @@ func (s *SessionService) RevokeUser(ctx context.Context, username string) (int64
 // that changed the password).
 func (s *SessionService) RevokeUserExcept(ctx context.Context, username string, keepID int64) (int64, error) {
 	s.forgetUser(username)
-	return s.repo.DeleteUserSessionsExcept(ctx, username, keepID)
+	n, err := s.repo.DeleteUserSessionsExcept(ctx, username, keepID)
+	s.forgetUser(username) // again: a lookup may have re-cached meanwhile
+	return n, err
 }
 
 // SessionResponse is an active session as listed in the admin API.
@@ -352,6 +361,7 @@ func (s *SessionService) Revoke(ctx context.Context, id int64) error {
 func (s *SessionService) forgetSession(id int64, digest string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.revGen++
 	delete(s.cache, digest)
 	for k, c := range s.cache {
 		if c.rec.ID == id {
@@ -360,10 +370,19 @@ func (s *SessionService) forgetSession(id int64, digest string) {
 	}
 }
 
+// forgetDigest drops one cached session by token digest.
+func (s *SessionService) forgetDigest(digest string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.revGen++
+	delete(s.cache, digest)
+}
+
 // forgetUser drops a user's cached sessions so the next request rereads them.
 func (s *SessionService) forgetUser(username string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.revGen++
 	for k, c := range s.cache {
 		if strings.EqualFold(c.rec.Username, username) {
 			delete(s.cache, k)
@@ -383,14 +402,25 @@ func (s *SessionService) PruneExpired(ctx context.Context) (int64, error) {
 // allowLogin rate limits login attempts: every attempt per client IP, and
 // failed attempts per username (see loginFailed).
 func (s *SessionService) allowLogin(ip, username string) bool {
-	ipOK := s.ipLimits.get(ip, 6*time.Second, 10).Allow()
-	userOK := s.userLimit.get(strings.ToLower(username), 30*time.Second, 5).Tokens() >= 1
-	return ipOK && userOK
+	ipLim, ok := s.ipLimits.get(ip, 6*time.Second, 10)
+	if !ok || !ipLim.Allow() {
+		return false
+	}
+	// Only failed attempts create a username entry (loginFailed), so
+	// attempts refused above can't be used to push others out. If the store
+	// has no room left, failures couldn't be counted: refuse.
+	userLim, found, hasRoom := s.userLimit.lookup(strings.ToLower(username))
+	if found {
+		return userLim.Tokens() >= 1
+	}
+	return hasRoom
 }
 
 // loginFailed spends one of the username's failed-attempt allowance.
 func (s *SessionService) loginFailed(username string) {
-	s.userLimit.get(strings.ToLower(username), 30*time.Second, 5).Allow()
+	if l, ok := s.userLimit.get(strings.ToLower(username), 30*time.Second, 5); ok {
+		l.Allow()
+	}
 }
 
 // maxLimiterEntries caps each rate limiter store (see limiterStore).

@@ -241,7 +241,9 @@ valid (a wrong key is rejected even when a valid cookie is present).
   and `X-Forwarded-Proto` (and `Forwarded`, `X-Forwarded-Ssl`, …) are also
   honoured only from those proxies and dropped from any other peer, so a proxy
   that rewrites `Host` or terminates TLS must be listed for same-origin admin
-  writes and `Secure` cookies to work.
+  writes and `Secure` cookies to work. List only the proxy's own address, not
+  a whole LAN or Docker network: any client inside a listed range can set
+  these headers, including `X-Forwarded-For` to dodge per-IP sign-in limits.
 - Passwords (at least 10 characters) are stored as argon2id hashes. Logins are
   rate limited per client IP (10, then 1 every 6 s) and failed logins per
   username (5, then 1 every 30 s); answers are 429 with `Retry-After`.
