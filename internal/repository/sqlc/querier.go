@@ -652,6 +652,10 @@ type Querier interface {
 	MarkTmdbOffersFetched(ctx context.Context, arg MarkTmdbOffersFetchedParams) error
 	// Records a Wikidata lookup (found or not), creating the row if needed.
 	MarkTmdbTitleWikidataFetched(ctx context.Context, arg MarkTmdbTitleWikidataFetchedParams) error
+	// MarkTrackedTitleNotOnTMDB stamps a title TMDB no longer knows (404) as
+	// refreshed, keeping what was cached for display, so the refresh job stops
+	// asking for it every run. A forced refresh still tries it.
+	MarkTrackedTitleNotOnTMDB(ctx context.Context, arg MarkTrackedTitleNotOnTMDBParams) error
 	MarkUserImportCommitted(ctx context.Context, id int64) error
 	MarkUserImportUndone(ctx context.Context, id int64) error
 	// A failed attempt: retried after the backoff (a datetime modifier such as

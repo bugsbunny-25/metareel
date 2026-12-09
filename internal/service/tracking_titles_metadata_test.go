@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"testing"
@@ -99,6 +101,52 @@ func TestRefreshTrackedTitleMetadata(t *testing.T) {
 	src.enabled = false
 	if rep, err = titles.RefreshMetadata(ctx, false, nil); err != nil || rep.Skipped == "" {
 		t.Errorf("refresh without TMDB = %+v, %v; want skipped", rep, err)
+	}
+}
+
+// A title TMDB no longer has (404) is stamped and not asked for again; a run
+// where every request fails is an error, and a run of failures stops early.
+func TestRefreshTrackedTitleMetadataFailures(t *testing.T) {
+	s, src, alice, _, db := newTrackingEnvDB(t)
+	ctx := context.Background()
+	for i := range 25 {
+		src.details[fmt.Sprint("movie/", 1000+i)] = client.TMDBTitleDetails{Title: "Film", Found: true}
+		mustLog(t, s, alice, WatchInput{Kind: "movie", TmdbID: fmt.Sprint(1000 + i), EndedAt: "2026-03-01T22:00:00Z"})
+	}
+	if _, err := db.Exec(`UPDATE tracked_titles SET title = 'Kept', genres = NULL, origin_countries = NULL, credits_fetched_at = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	titles := NewTrackedTitleService(slog.New(slog.NewTextHandler(io.Discard, nil)), src, repository.NewTrackingRepository(db), nil)
+	titles.gap = 0
+
+	// TMDB down: the run stops after creditsMaxFailStreak and reports it.
+	src.err = errors.New("tmdb: 503")
+	calls := src.calls
+	rep, err := titles.RefreshMetadata(ctx, false, nil)
+	if err == nil || rep.Failed != creditsMaxFailStreak || src.calls-calls != creditsMaxFailStreak {
+		t.Fatalf("all failing = %+v after %d calls, %v; want an error after %d", rep, src.calls-calls, err, creditsMaxFailStreak)
+	}
+
+	// A few failures and nothing else is still an error.
+	if _, err := db.Exec(`DELETE FROM tracked_titles WHERE tmdb_id != '1000'`); err != nil {
+		t.Fatal(err)
+	}
+	if rep, err := titles.RefreshMetadata(ctx, false, nil); err == nil || rep.Failed != 1 {
+		t.Fatalf("one failing = %+v, %v; want an error", rep, err)
+	}
+
+	// Not on TMDB (no details): stamped, display data kept, not due again.
+	src.err = nil
+	delete(src.details, "movie/1000")
+	if rep, err := titles.RefreshMetadata(ctx, false, nil); err != nil || rep.Missing != 1 {
+		t.Fatalf("missing = %+v, %v", rep, err)
+	}
+	var title string
+	if err := db.QueryRow(`SELECT title FROM tracked_titles WHERE tmdb_id = '1000'`).Scan(&title); err != nil || title != "Kept" {
+		t.Fatalf("title after 404 = %q, %v; want kept", title, err)
+	}
+	if rep, err := titles.RefreshMetadata(ctx, false, nil); err != nil || rep.Due != 0 {
+		t.Fatalf("after 404 = %+v, %v; want nothing due", rep, err)
 	}
 }
 
