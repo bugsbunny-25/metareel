@@ -1,5 +1,9 @@
 // One-line confirmations ("Added to your watchlist"), announced to screen readers.
+import { onUserReset } from './user-state.js'
+
 export const toasts = $state({ items: [] })
+// A confirmation can name the last user's titles.
+onUserReset(() => toasts.items.splice(0))
 
 let next = 1
 export function toast(text, kind = 'ok') {

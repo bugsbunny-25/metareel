@@ -1,5 +1,6 @@
 // Money is stored in minor units (cents, paise) with an ISO 4217 code, so it is never a float.
 // These convert what a person types ("12.50") to and from minor units for a currency.
+import { onUserReset } from './user-state.js'
 
 const digitsCache = new Map()
 /** Fraction digits a currency uses: 2 for USD, 0 for JPY, 3 for KWD. */
@@ -36,6 +37,14 @@ const EURO = new Set(['DE', 'FR', 'ES', 'IT', 'NL', 'IE', 'BE', 'AT', 'PT', 'FI'
 
 /** A sensible currency for a country, for prefilling. */
 export const currencyFor = (country) => BY_COUNTRY[country] ?? (EURO.has(country) ? 'EUR' : 'USD')
+
+// Choices remembered from the last log are the signed-in user's (recent cinemas,
+// currency), so a sign-out forgets them.
+onUserReset(() => {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('metareel.log.')) localStorage.removeItem(k)
+  } catch { /* storage off */ }
+})
 
 /** Remembered choices from the last log (per browser; convenience only). */
 export function remember(key, value) {

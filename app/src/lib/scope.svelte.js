@@ -1,5 +1,6 @@
 // The country and service every chart screen reads, remembered per browser.
 import { api } from './api.js'
+import { onUserReset } from './user-state.js'
 
 const KEY = 'metareel.scope'
 
@@ -12,20 +13,30 @@ function saved() {
 }
 
 const initial = saved()
+const FALLBACK = { country: 'US', provider: 'netflix' }
+let own = !!initial.country
 /** Whether this browser has a country of its own; if not, the user's saved default applies. */
-export const hasSavedScope = !!initial.country
-export const scope = $state({ country: initial.country ?? 'US', provider: initial.provider ?? 'netflix' })
+export const hasOwnScope = () => own
+export const scope = $state({ country: initial.country ?? FALLBACK.country, provider: initial.provider ?? FALLBACK.provider })
+
+// A scope that came from the signed-out user's preferences goes back to the default.
+onUserReset(() => {
+  if (!own) Object.assign(scope, FALLBACK)
+})
 
 /** Reference data for the pickers: countries that have charts, and each service's countries. */
 export const reference = $state({ loaded: false, countries: [], providers: [] })
 
-export function setScope(patch) {
+/** own: false applies a scope (the user's saved default) without making it this browser's choice. */
+export function setScope(patch, { own: mine = true } = {}) {
   Object.assign(scope, patch)
   // Keep the pair valid: a service must chart in the chosen country.
   const p = reference.providers.find((x) => x.slug === scope.provider)
   if (p && !p.countries.includes(scope.country)) {
     scope.provider = reference.providers.find((x) => x.countries.includes(scope.country))?.slug ?? scope.provider
   }
+  if (!mine) return
+  own = true
   try {
     localStorage.setItem(KEY, JSON.stringify({ country: scope.country, provider: scope.provider }))
   } catch {

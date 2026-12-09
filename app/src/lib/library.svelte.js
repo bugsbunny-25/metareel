@@ -3,6 +3,7 @@
 // write updates it from the server's reply.
 import { SvelteMap } from 'svelte/reactivity'
 import { api } from './api.js'
+import { onUserReset, userGeneration } from './user-state.js'
 
 export const libKey = (kind, id) => `${kind}:${id}`
 
@@ -11,6 +12,7 @@ class Library {
   loaded = $state(false)
 
   async load() {
+    const gen = userGeneration()
     const all = []
     for (let offset = 0; ; ) {
       const page = await api.myTitles(offset)
@@ -18,9 +20,15 @@ class Library {
       offset += page.titles.length
       if (!page.titles.length || offset >= page.total) break
     }
+    if (gen !== userGeneration()) return // signed out meanwhile
     this.byKey.clear()
     for (const t of all) this.byKey.set(libKey(t.tmdb_kind, t.tmdb_id), t)
     this.loaded = true
+  }
+
+  reset() {
+    this.byKey.clear()
+    this.loaded = false
   }
 
   get(kind, id) {
@@ -78,3 +86,4 @@ class Library {
 }
 
 export const library = new Library()
+onUserReset(() => library.reset())

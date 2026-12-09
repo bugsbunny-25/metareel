@@ -1,6 +1,8 @@
 // Who is signed in. The app needs a user: tracking routes refuse anything else,
 // and the chart routes accept the same session cookie.
 import { api, setUnauthorizedHandler } from './api.js'
+import { resetUserState } from './user-state.js'
+import { navigate } from './router.svelte.js'
 
 export const session = $state({ ready: false, user: null, error: '' })
 
@@ -26,11 +28,22 @@ export async function signOut() {
   try {
     await api.logout()
   } finally {
-    session.user = null
+    endSession()
+    // The page may be the last user's own (a watch, a disc); the next one starts at Home.
+    // A session that merely expires keeps its URL, so signing back in returns there.
+    navigate('/')
   }
 }
 
-// A 401 from a data route means the session ended; show the sign-in screen.
-setUnauthorizedHandler(() => {
+// Clearing the user unmounts the signed-in shell (and with it every page's own state);
+// resetUserState empties the module-level stores the shell doesn't own.
+function endSession() {
   session.user = null
+  resetUserState()
+}
+
+// A 401 from a data route means the session ended (expired or revoked): show the
+// sign-in screen, and forget that user's data as on a sign-out.
+setUnauthorizedHandler(() => {
+  if (session.user) endSession()
 })

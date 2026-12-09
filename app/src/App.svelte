@@ -42,8 +42,18 @@
 
   // Once signed in: the pickers' reference lists and the library. Only the user is a
   // dependency; untrack keeps the loaders' own reads from re-running this.
+  // Signed out (or the session ended): close what the shell had open for the last user,
+  // since this component stays mounted and the next sign-in would reopen it.
   $effect(() => {
-    if (!session.user) return
+    if (!session.user) {
+      untrack(() => {
+        logTarget = null
+        confirmRequest = null
+        searchOpen = false
+        bootError = ''
+      })
+      return
+    }
     untrack(() => {
       bootError = ''
       prefetchPages()

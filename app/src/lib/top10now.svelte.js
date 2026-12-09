@@ -4,10 +4,17 @@
 import { SvelteMap } from 'svelte/reactivity'
 import { api } from './api.js'
 import { scope, providerName, countryName } from './scope.svelte.js'
+import { onUserReset } from './user-state.js'
 
 const TTL = 30 * 60 * 1000
 const byCountry = new SvelteMap() // country -> Map("kind:id" -> best entry)
 const loading = new Map() // country -> { at, promise }
+// Chart data isn't per user, but the next user may be in another country and have other
+// access; start them fresh rather than on the last user's cached charts.
+onUserReset(() => {
+  byCountry.clear()
+  loading.clear()
+})
 
 function load(country) {
   const cur = loading.get(country)
