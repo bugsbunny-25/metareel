@@ -12,7 +12,7 @@ import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
 import { DetailScreen, Panel } from '@/components/Screen';
 import { PillFill } from '@/components/PillFill';
-import { CurrencyPicker, DefaultCharts, MyServices } from '@/components/PreferenceFields';
+import { CurrencyPicker, DefaultCharts, MyServices, ScreenUnitPicker, StaleDays } from '@/components/PreferenceFields';
 import { SessionList } from '@/components/SessionList';
 import { Text } from '@/components/Text';
 import { tmdbLogo } from '@/components/tmdb-logo';
@@ -92,6 +92,14 @@ export default function Settings() {
 
       <Panel title="Currency">
         <CurrencyPicker />
+      </Panel>
+
+      <Panel title="Screen sizes">
+        <ScreenUnitPicker />
+      </Panel>
+
+      <Panel title="Haven’t watched in a while">
+        <StaleDays />
       </Panel>
 
       <Panel title="Cinema subscriptions">

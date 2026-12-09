@@ -1,12 +1,12 @@
 import { act, render, screen, userEvent } from '@testing-library/react-native';
 
-import { CurrencyPicker, DefaultCharts, MyServices } from '@/components/PreferenceFields';
+import { CurrencyPicker, DefaultCharts, MyServices, parseStaleDays, ScreenUnitPicker, StaleDays } from '@/components/PreferenceFields';
 
 const mockUpdate = jest.fn();
 const mockSetScope = jest.fn();
 const mockInvalidate = jest.fn();
 let mockOwnScope = false;
-type Prefs = { country?: string; provider?: string; currency?: string; services?: number[] };
+type Prefs = { country?: string; provider?: string; currency?: string; services?: number[]; screen_unit?: 'm' | 'ft'; stale_days?: number };
 let mockPrefs: Prefs | undefined;
 let mockRotation: { provider_id: number; provider_name: string; logo_path?: string }[] = [];
 
@@ -132,5 +132,49 @@ describe('CurrencyPicker', () => {
     expect(screen.getByRole('button', { name: 'NZD' })).toBeSelected();
     await press('Automatic (USD)');
     expect(mockUpdate).toHaveBeenLastCalledWith({ currency: null });
+  });
+});
+
+describe('ScreenUnitPicker', () => {
+  it('defaults to metres and saves feet', async () => {
+    mockPrefs = {};
+    await render(<ScreenUnitPicker />);
+    expect(screen.getByRole('button', { name: 'Metres' })).toBeSelected();
+    await press('Feet');
+    expect(mockUpdate).toHaveBeenLastCalledWith({ screen_unit: 'ft' });
+  });
+});
+
+describe('StaleDays', () => {
+  it('shows the saved days (30 when unset) and saves a new value, then refreshes the shows', async () => {
+    mockPrefs = {};
+    await render(<StaleDays />);
+    const input = screen.getByLabelText("Haven't watched in a while, in days");
+    expect(input).toHaveDisplayValue('30');
+    const user = userEvent.setup();
+    await user.clear(input);
+    await user.type(input, '45');
+    await press('Save');
+    expect(mockUpdate).toHaveBeenLastCalledWith({ stale_days: 45 });
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ['shows'] });
+  });
+
+  it('refuses days outside 7 to 365 without saving', async () => {
+    mockPrefs = { stale_days: 60 };
+    await render(<StaleDays />);
+    const input = screen.getByLabelText("Haven't watched in a while, in days");
+    expect(input).toHaveDisplayValue('60');
+    const user = userEvent.setup();
+    await user.clear(input);
+    await user.type(input, '3');
+    await press('Save');
+    expect(screen.getByText('Pick between 7 and 365 days.')).toBeOnTheScreen();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('parses whole days in range only', () => {
+    expect(parseStaleDays(' 7 ')).toBe(7);
+    expect(parseStaleDays('365')).toBe(365);
+    for (const bad of ['', '6', '366', '1.5', '-10', 'abc']) expect(parseStaleDays(bad)).toBeNull();
   });
 });
