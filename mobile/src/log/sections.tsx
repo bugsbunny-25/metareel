@@ -312,9 +312,9 @@ function CinemaFields({ f, set }: { f: LogForm; set: Set }) {
 }
 
 /**
- * Your cinema plans that ran on the watch's day. Always shown at a cinema,
- * with a way to add one when there is none, so a covered ticket can always
- * be marked.
+ * Your cinema plans that ran on the watch's day. Always shown at a cinema;
+ * with none, it says where plans are added (the web's Settings), so a
+ * covered ticket can be marked once there is one.
  */
 function PlanPicker({ f, set }: { f: LogForm; set: Set }) {
   const subs = useSubscriptions();
@@ -338,15 +338,21 @@ function PlanPicker({ f, set }: { f: LogForm; set: Set }) {
             />
           ))}
         </Wrap>
-      ) : subs.data ? (
+      ) : subs.data?.subscriptions?.length ? (
         <Pressable onPress={() => router.push('/subscriptions')} accessibilityRole="link" style={[styles.empty, { backgroundColor: colors.bgElevated }]}>
           <Text variant="muted" style={{ flex: 1 }}>
-            {(subs.data.subscriptions ?? []).length
-              ? 'None of your plans ran on this day.'
-              : 'No cinema plans yet. Add one (A-List, Unlimited…) to track what it saves you.'}
+            None of your plans ran on this day.
           </Text>
           <Text variant="label">Plans</Text>
         </Pressable>
+      ) : subs.data ? (
+        // Plans are added on the web: a plan has runs and dated prices, more
+        // than this sheet edits. No link, since the app has nowhere to add one.
+        <View style={[styles.empty, { backgroundColor: colors.bgElevated }]}>
+          <Text variant="muted" style={{ flex: 1 }}>
+            No cinema plans yet. Add yours (A-List, Unlimited…) on the web, under Settings → Cinema subscriptions, to track what it saves you.
+          </Text>
+        </View>
       ) : null}
     </Section>
   );
