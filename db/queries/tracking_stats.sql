@@ -302,6 +302,8 @@ ORDER BY best_rank, ranked_on DESC
 LIMIT sqlc.arg(limit);
 
 -- WatchlistStreamingNow finds watchlist titles available in a country.
+-- provider_ids is a JSON array of TMDB provider IDs to keep (the services
+-- the user pays for, each with its plans), or '' for every provider.
 -- name: WatchlistStreamingNow :many
 SELECT
     u.tmdb_kind, u.tmdb_id,
@@ -318,6 +320,8 @@ WHERE u.user_id = sqlc.arg(user_id)
   AND u.status = 'watchlist'
   AND wp.country = CAST(sqlc.arg(country) AS TEXT)
   AND (CAST(sqlc.arg(monetization) AS TEXT) = '' OR wp.monetization = sqlc.arg(monetization))
+  AND (CAST(sqlc.arg(provider_ids) AS TEXT) = ''
+       OR wp.provider_id IN (SELECT CAST(j.value AS INTEGER) FROM json_each(sqlc.arg(provider_ids)) j))
 ORDER BY display_title COLLATE NOCASE, wp.provider_name
 LIMIT sqlc.arg(limit);
 

@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/bugsbunny-25/metareel/internal/repository"
@@ -308,11 +310,11 @@ func TestWatchlistInsightsValidation(t *testing.T) {
 	s, _, alice, _ := newTrackingEnv(t)
 	ctx := context.Background()
 	for _, country := range []string{"", "India"} {
-		if _, err := s.WatchlistInsights(ctx, alice, country, 30); err == nil {
+		if _, err := s.WatchlistInsights(ctx, alice, country, 30, ""); err == nil {
 			t.Errorf("country %q was accepted", country)
 		}
 	}
-	out, err := s.WatchlistInsights(ctx, alice, "in", 30)
+	out, err := s.WatchlistInsights(ctx, alice, "in", 30, "")
 	if err != nil {
 		t.Fatalf("insights: %v", err)
 	}
@@ -337,7 +339,7 @@ func TestWatchlistInsightsFindCharts(t *testing.T) {
 		t.Fatalf("watchlist: %v", err)
 	}
 
-	out, err := s.WatchlistInsights(ctx, alice, "IN", 365)
+	out, err := s.WatchlistInsights(ctx, alice, "IN", 365, "")
 	if err != nil {
 		t.Fatalf("insights: %v", err)
 	}
@@ -347,12 +349,75 @@ func TestWatchlistInsightsFindCharts(t *testing.T) {
 	}
 
 	// Bob has not watchlisted it, so he sees nothing.
-	out, err = s.WatchlistInsights(ctx, bob, "IN", 365)
+	out, err = s.WatchlistInsights(ctx, bob, "IN", 365, "")
 	if err != nil {
 		t.Fatalf("bob insights: %v", err)
 	}
 	if got := out["charting"].([]repository.ChartHit); len(got) != 0 {
 		t.Errorf("bob sees %d charting titles, want 0", len(got))
+	}
+}
+
+// "Streaming now" is the services the user pays for once they have set any
+// (each with its plans), every subscription service until then, and every
+// one on request; each hit says whether it is on one of theirs.
+func TestWatchlistInsightsOnMyServices(t *testing.T) {
+	s, _, alice, _, db := newTrackingEnvDB(t)
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO tmdb_titles (tmdb_kind, tmdb_id, title) VALUES ('movie', '1', 'On Netflix'), ('movie', '2', 'On Hulu'), ('movie', '3', 'Rent only');
+		INSERT INTO tmdb_watch_providers (tmdb_kind, tmdb_id, country, monetization, provider_id, provider_name)
+		VALUES ('movie', '1', 'US', 'flatrate', 1796, 'Netflix Standard with Ads'),
+		       ('movie', '2', 'US', 'flatrate', 15, 'Hulu'),
+		       ('movie', '3', 'US', 'rent', 8, 'Netflix')`); err != nil {
+		t.Fatalf("seed offers: %v", err)
+	}
+	for _, id := range []string{"1", "2", "3"} {
+		if _, err := s.SetTitleState(ctx, alice, "movie", id, TitleStateInput{Status: new(StatusWatchlist)}); err != nil {
+			t.Fatalf("watchlist %s: %v", id, err)
+		}
+	}
+	titles := func(services string) ([]string, map[string]any) {
+		t.Helper()
+		out, err := s.WatchlistInsights(ctx, alice, "US", 30, services)
+		if err != nil {
+			t.Fatalf("insights %q: %v", services, err)
+		}
+		var got []string
+		for _, h := range out["streaming_now"].([]repository.StreamingHit) {
+			got = append(got, fmt.Sprintf("%s:%v", h.Title, h.OnMyServices))
+		}
+		return got, out
+	}
+
+	// No services set: every subscription service, none of them "mine".
+	got, out := titles("")
+	if out["streaming_services"] != StreamingAll || len(out["my_services"].([]int64)) != 0 ||
+		!slices.Equal(got, []string{"On Hulu:false", "On Netflix:false"}) {
+		t.Fatalf("no services: %v %v %v", out["streaming_services"], out["my_services"], got)
+	}
+
+	// Netflix (8) set: the ads plan (1796) counts as Netflix; Hulu drops out.
+	if _, err := s.SetPreferences(ctx, alice, Preferences{Services: []int64{8}}); err != nil {
+		t.Fatalf("prefs: %v", err)
+	}
+	got, out = titles("")
+	if out["streaming_services"] != StreamingMine || !slices.Equal(out["my_services"].([]int64), []int64{8}) ||
+		!slices.Equal(got, []string{"On Netflix:true"}) {
+		t.Fatalf("mine: %v %v %v", out["streaming_services"], out["my_services"], got)
+	}
+	if got2, _ := titles(StreamingMine); !slices.Equal(got2, got) {
+		t.Errorf("services=mine %v differs from the default %v", got2, got)
+	}
+
+	// services=all: everything again, flagged.
+	got, out = titles(StreamingAll)
+	if out["streaming_services"] != StreamingAll || !slices.Equal(got, []string{"On Hulu:false", "On Netflix:true"}) {
+		t.Fatalf("all: %v %v", out["streaming_services"], got)
+	}
+
+	if _, err := s.WatchlistInsights(ctx, alice, "US", 30, "yours"); err == nil {
+		t.Error("services=yours was accepted")
 	}
 }
 

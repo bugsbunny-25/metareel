@@ -4254,6 +4254,11 @@ paths:
         The join that only works because the charts and the watchlist live in
         one database: which of the titles you mean to watch have charted,
         which you can stream now, and which have come off a service.
+        "Streaming now" means the services you pay for (the `services`
+        preference, each with its plans and channels) once you have set
+        any, and every subscription service in the country until then;
+        `services=all` asks for every one. `streaming_services` says which
+        applied and each hit's `on_my_services` whether it is one of yours.
         "Leaving soon" is deliberately absent: metareel records availability
         changes it has observed, not departures a service has scheduled, so
         the honest version of that question is what has already gone.
@@ -4263,6 +4268,7 @@ paths:
       parameters:
         - { name: country, in: query, required: true, schema: { type: string }, description: ISO 3166-1 alpha-2 }
         - { name: days, in: query, required: false, schema: { type: integer, default: 30, maximum: 365 }, description: How far back to look }
+        - { name: services, in: query, required: false, schema: { type: string, enum: [mine, all], default: mine }, description: "Which services streaming_now covers: mine (yours, or every one when you have set none) or all" }
       responses:
         "200":
           description: Watchlist crossovers
@@ -5258,15 +5264,27 @@ components:
               category: { type: string }
               best_rank: { type: integer }
               ranked_on: { type: string }
+        streaming_services:
+          type: string
+          enum: [mine, all]
+          description: >
+            Which services streaming_now covers: mine (the services you pay
+            for) or all (every subscription service in the country: asked
+            for, or you have set no services).
+        my_services:
+          type: array
+          description: The services you pay for (TMDB provider IDs, the services preference); empty when none are set.
+          items: { type: integer, format: int64 }
         streaming_now:
           type: array
-          description: Watchlist titles on a subscription service in that country now.
+          description: Watchlist titles on a subscription service in that country now (see streaming_services).
           items:
             type: object
             properties:
               tmdb_kind: { type: string }
               tmdb_id: { type: string }
               title: { type: string }
+              on_my_services: { type: boolean, description: "The provider is one of your services (or one of its plans)" }
               provider_id: { type: integer }
               provider_name: { type: string }
               monetization: { type: string }

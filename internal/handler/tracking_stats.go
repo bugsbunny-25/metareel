@@ -71,7 +71,7 @@ func (h *Handler) GetStatsYear(c *echo.Context) error {
 	return h.writeTracking(c, http.StatusOK, out, err)
 }
 
-// GetWatchlistInsights: GET /api/v1/me/watchlist/insights?country=&days=
+// GetWatchlistInsights: GET /api/v1/me/watchlist/insights?country=&days=&services=mine|all
 // What the watchlist is doing in metareel's own chart and availability data.
 func (h *Handler) GetWatchlistInsights(c *echo.Context) error {
 	days, err := optionalInt(c.QueryParam("days"), "days")
@@ -79,6 +79,6 @@ func (h *Handler) GetWatchlistInsights(c *echo.Context) error {
 		return badRequest(c, err)
 	}
 	out, err := h.Tracking.WatchlistInsights(c.Request().Context(), userID(c),
-		strings.TrimSpace(c.QueryParam("country")), days)
+		strings.TrimSpace(c.QueryParam("country")), days, strings.TrimSpace(c.QueryParam("services")))
 	return h.writeTracking(c, http.StatusOK, out, err)
 }

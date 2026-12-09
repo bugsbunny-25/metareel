@@ -1050,14 +1050,17 @@ WHERE u.user_id = ?1
   AND u.status = 'watchlist'
   AND wp.country = CAST(?2 AS TEXT)
   AND (CAST(?3 AS TEXT) = '' OR wp.monetization = ?3)
+  AND (CAST(?4 AS TEXT) = ''
+       OR wp.provider_id IN (SELECT CAST(j.value AS INTEGER) FROM json_each(?4) j))
 ORDER BY display_title COLLATE NOCASE, wp.provider_name
-LIMIT ?4
+LIMIT ?5
 `
 
 type WatchlistStreamingNowParams struct {
 	UserID       int64  `json:"user_id"`
 	Country      string `json:"country"`
 	Monetization string `json:"monetization"`
+	ProviderIds  string `json:"provider_ids"`
 	Limit        int64  `json:"limit"`
 }
 
@@ -1074,11 +1077,14 @@ type WatchlistStreamingNowRow struct {
 }
 
 // WatchlistStreamingNow finds watchlist titles available in a country.
+// provider_ids is a JSON array of TMDB provider IDs to keep (the services
+// the user pays for, each with its plans), or ” for every provider.
 func (q *Queries) WatchlistStreamingNow(ctx context.Context, arg WatchlistStreamingNowParams) ([]WatchlistStreamingNowRow, error) {
 	rows, err := q.db.QueryContext(ctx, watchlistStreamingNow,
 		arg.UserID,
 		arg.Country,
 		arg.Monetization,
+		arg.ProviderIds,
 		arg.Limit,
 	)
 	if err != nil {

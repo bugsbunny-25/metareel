@@ -1247,7 +1247,10 @@ through the read-only pool.
   `tmdb_watch_providers` and `watch_provider_events`. These are read-only
   joins by `(tmdb_kind, tmdb_id)`; tracking still holds no foreign key into
   the chart domain. `watch_provider_events` records changes already observed,
-  so there is no "leaving soon" to offer -- only what has gone.
+  so there is no "leaving soon" to offer -- only what has gone. "Streaming
+  now" is narrowed to the user's `services` preference (widened to each
+  service's plans and channels with the provider families Discover's
+  rotation uses) unless they have none or ask for `services=all`.
 
 Not yet available: the Letterboxd import. Venue data is entered by
 hand or by outside id for now; a bulk seed from Overture or Foursquare OS

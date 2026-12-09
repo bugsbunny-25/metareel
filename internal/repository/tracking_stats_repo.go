@@ -379,12 +379,24 @@ type StreamingHit struct {
 	LogoPath string `json:"logo_path,omitempty"`
 	// URL is the service's own page for the title (JustWatch), when known.
 	URL string `json:"url,omitempty"`
+	// OnMyServices: the provider is one of the services the user pays for
+	// (set by the service layer).
+	OnMyServices bool `json:"on_my_services"`
 }
 
-// WatchlistStreamingNow finds watchlist titles available in a country.
-func (r *TrackingRepository) WatchlistStreamingNow(ctx context.Context, userID int64, country, monetization string, limit int64) ([]StreamingHit, error) {
+// WatchlistStreamingNow finds watchlist titles available in a country,
+// only on providerIDs when there are any.
+func (r *TrackingRepository) WatchlistStreamingNow(ctx context.Context, userID int64, country, monetization string, providerIDs []int64, limit int64) ([]StreamingHit, error) {
+	ids := ""
+	if len(providerIDs) > 0 {
+		b, err := json.Marshal(providerIDs)
+		if err != nil {
+			return nil, fmt.Errorf("watchlist streaming now: %w", err)
+		}
+		ids = string(b)
+	}
 	rows, err := r.q.WatchlistStreamingNow(ctx, sqlc.WatchlistStreamingNowParams{
-		UserID: userID, Country: country, Monetization: monetization, Limit: limit})
+		UserID: userID, Country: country, Monetization: monetization, ProviderIds: ids, Limit: limit})
 	if err != nil {
 		return nil, fmt.Errorf("watchlist streaming now: %w", err)
 	}

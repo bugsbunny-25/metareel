@@ -878,6 +878,8 @@ type Querier interface {
 	// this is what has already gone, not what is leaving soon.
 	WatchlistRecentlyLeft(ctx context.Context, arg WatchlistRecentlyLeftParams) ([]WatchlistRecentlyLeftRow, error)
 	// WatchlistStreamingNow finds watchlist titles available in a country.
+	// provider_ids is a JSON array of TMDB provider IDs to keep (the services
+	// the user pays for, each with its plans), or '' for every provider.
 	WatchlistStreamingNow(ctx context.Context, arg WatchlistStreamingNowParams) ([]WatchlistStreamingNowRow, error)
 	// Share of chart entries whose title has a TMDB ID, per ISO week, from a date on.
 	WeeklyMappingCoverage(ctx context.Context, since string) ([]WeeklyMappingCoverageRow, error)
