@@ -67,7 +67,7 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | GET    | `/api/v1/titles/new/:country/:service`      | Titles added to a service per day, live from JustWatch (`from`, `to` default last 7 days; `type`) |
 | GET    | `/api/v1/titles/upcoming/:country/:service` | Titles announced for a service, live from JustWatch (`from`, `to`, `type`) |
 | GET    | `/api/v1/services/:country`                 | JustWatch service codes in a country (for `:service`), each with its `tmdb_provider_id`, TMDB `logo_path` (the stored one, else from TMDB's watch provider list, so every service TMDB has a logo for has one), JustWatch's `icon_url` (full URL; the fallback for services without `logo_path`) and, for charted services, `chart_provider` |
-| GET/POST/PATCH/DELETE | `/api/v1/admin/...`           | Admin API (admin sign-in with `AUTH_REQUIRE_ADMIN_LOGIN`): schedules, runs, stats, API keys, users (`/users`, `/users/:username`, `/users/:username/logout`) and sessions (`/sessions`, `DELETE /sessions/:id`), settings, title corrections (`PATCH /api/v1/admin/titles/:id`, `POST .../rematch`), `POST /jobs/:type/run`, `POST /backfill`, `GET /data-quality`, `GET /task-types`, and admin copies of the read routes above |
+| GET/POST/PATCH/DELETE | `/api/v1/admin/...`           | Admin API (admin sign-in unless `AUTH_REQUIRE_ADMIN_LOGIN=false`): schedules, runs, stats, API keys, users (`/users`, `/users/:username`, `/users/:username/logout`) and sessions (`/sessions`, `DELETE /sessions/:id`), settings, title corrections (`PATCH /api/v1/admin/titles/:id`, `POST .../rematch`), `POST /jobs/:type/run`, `POST /backfill`, `GET /data-quality`, `GET /task-types`, and admin copies of the read routes above |
 | GET/PATCH/POST | `/api/v1/admin/netflix/titles[/:id[/rematch\|/candidates]]` | Netflix official Top 10 titles: list (`q`, `kind`, `match_status`, `missing=tmdb\|season`, `flag=cross_kind\|linked`, `sort`), detail with season titles, weeks and linked FlixPatrol titles, fix by hand (`tmdb_kind` + `tmdb_id`, or an IMDb / Wikidata ID resolved to TMDB), rematch, candidate search |
 | GET/POST | `/api/v1/admin/mappings[/sync\|/:kind/:id[/remap]]` | The TMDB-keyed mapping: every TMDB title with all its IDs and the FlixPatrol / Netflix titles mapped to it (`q`, `kind`, `flag=conflict\|cross_kind\|both\|netflix_only\|flixpatrol_only\|manual`); `sync` recomputes links now; `remap` moves everything on a TMDB title to another (by TMDB, IMDb or Wikidata ID) |
 | GET    | `/api/v1/admin/mappings/review/:subject/:id/suggestions` | Other TMDB titles a queued mapping could be, ranked (name, kind, release year against the first chart, an offer on the charted service), for the queue's one-click fix |
@@ -77,7 +77,7 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | PATCH  | `/api/v1/admin/netflix/seasons/:id`         | Set a Netflix season title's season number by hand (`{"season_number": 2}`) or hand it back (`{"auto": true}`) |
 | GET/POST/PATCH | `/api/v1/admin/watch-formats[/:id]`  | The premium-format taxonomy (console: Premium formats): cinema axes (`brand`, `projection`, `sound`, `motion`, `dimension`) plus home media (`disc`: DVD, Blu-ray, 4K UHD Blu-ray; `label`: Criterion, Arrow…). A format is retired with `active: false`, never deleted. `logo_display` is `original` or `mono` (clients draw a dark logo white). Logos are uploaded in the console (one at a time, or in bulk as `<slug>.<ext>` files: PNG, SVG, WebP, JPEG or GIF, at most 512 KB) and stored in the database; they are trademarks, so they are not kept in the repo |
 | POST   | `/api/v1/admin/venues/:id/merge`            | Merge a duplicate cinema into another (`{"into": id}`): watches, screens, former names and outside ids move, its name becomes a former name, it is deleted |
-| GET/POST/PUT/DELETE | `/api/v1/admin/venues[/:id[/screens[/:screen_id]\|/aliases[/:alias_id]]]` | Cinemas for the console's Cinemas page: search, add, correct, close (status `closed`), delete one nobody watched at; screens and former names. The same handlers as `/api/v1/me/venues` |
+| GET/POST/PUT/DELETE | `/api/v1/admin/venues[/:id[/screens[/:screen_id]\|/aliases[/:alias_id]]]` | Cinemas for the console's Cinemas page: search, add, correct, close (status `closed`), delete one nobody watched at; screens and former names. The same handlers as `/api/v1/me/venues`; the admin API may change any cinema |
 | PUT/DELETE | `/api/v1/admin/watch-formats/:id/logo`   | Upload a format's logo (raw image body: PNG, JPEG, WebP or GIF ≤ 4096 px a side, or an SVG of drawing elements only; ≤ 512 KB; type taken from the bytes) or remove it |
 | GET/POST/PATCH/DELETE | `/api/v1/admin/webhooks[/:id[/test\|/rotate-secret\|/deliveries]]`, `/api/v1/admin/webhook-deliveries/:id[/retry]` | Outbound webhooks (see [Webhooks](#webhooks)) |
 | GET    | `/api/v1/me/titles/search?q=&kind=`         | Search TMDB for anything to track (not only titles metareel has charted); needs a signed-in user |
@@ -103,7 +103,7 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | POST   | `/api/v1/me/shows/:id/watched`              | Mark episodes watched: `scope` = `episode` / `season` / `up_to` / `all` |
 | DELETE | `/api/v1/me/shows/:id/watched`              | Unmark episodes (`scope`, `season`, `episode`, `include_specials`); deletes their watches |
 | GET    | `/api/v1/me/up-next`                        | The next episode to watch of each show in progress (including caught-up shows with new episodes out; excludes on hold, dropped and unwanted) |
-| GET/POST | `/api/v1/me/imports`                      | Your imports; POST uploads a TV Time or Suite export zip as the body (`tz`, `file_name`; 64 MB max; the upload may take up to 15 minutes, past the server's usual 15 s read timeout) and answers 202 while titles are matched to TMDB in the background |
+| GET/POST | `/api/v1/me/imports`                      | Your imports; POST uploads a TV Time or Suite export zip as the body (`tz`, `file_name`; 128 MB max; the upload may take up to 20 minutes, past the server's usual 15 s read timeout) and answers 202 while titles are matched to TMDB in the background |
 | GET/DELETE | `/api/v1/me/imports/:id`                | One import with its progress (`matching` -> `ready` -> `importing` -> `done`); DELETE forgets it, keeping what it wrote |
 | GET    | `/api/v1/me/imports/:id/items`              | Its titles for review (`kind`, `match` = unmatched / matched / skipped / pending, `limit`, `offset`), with TMDB candidates for unmatched ones |
 | PUT    | `/api/v1/me/imports/:id/items/:item_id`     | `{"tmdb_id"}` matches a title by hand, `{"skip": true|false}` leaves it out or puts it back (while `ready`) |
@@ -122,12 +122,12 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | GET    | `/api/v1/disc-images/:name`                 | A stored picture (`<sha256>[_thumb].jpg|png`, the URLs in `images[]`). Signed-in users only; cacheable for good (`private, immutable`) |
 | GET    | `/api/v1/me/formats`                        | The premium formats a watch can carry (IMAX, Dolby Cinema, 4DX, 70mm, Atmos…), each with a versioned `logo_url` once it has a logo |
 | GET    | `/api/v1/formats/:slug/logo`                | A format's logo image (use the format's `logo_url`; cached for a year at its current `?v=`, served with a sandboxing CSP) |
-| GET/POST | `/api/v1/me/venues`                       | Search cinemas (`q`: every word in the name, chain, city, address or postcode, e.g. `pvr mumbai` or `amc 10036`; `country`, `include_closed`); add one |
+| GET/POST | `/api/v1/me/venues`                       | Search cinemas (`q`: every word in the name, chain, city, address or postcode, e.g. `pvr mumbai` or `amc 10036`; `country`, `include_closed`); add one (you become its owner). Every venue carries `can_edit` |
 | GET    | `/api/v1/me/venues/nearby`                  | Cinemas near `lat`/`lon` (`radius_km` default 10, max 100; `limit`; `include_closed`), nearest first with `distance_m`; ones you watched at win ties within 250 m. The position is never stored and is redacted in the request log |
-| GET/PUT/DELETE | `/api/v1/me/venues/:id`             | One cinema with its screens, former names and outside ids; delete is refused while watches point at it |
-| POST/DELETE | `/api/v1/me/venues/:id/aliases[/:alias_id]` | Record or remove a name a cinema used to have |
-| POST   | `/api/v1/me/venues/:id/screens`             | Add an auditorium (size, seats, aspect ratio) |
-| PUT/DELETE | `/api/v1/me/venues/:id/screens/:screen_id` | Edit or remove an auditorium |
+| GET/PUT/DELETE | `/api/v1/me/venues/:id`             | One cinema with its screens, former names and outside ids; change or delete only one you added (admins: any), else 403; delete is refused while watches point at it |
+| POST/DELETE | `/api/v1/me/venues/:id/aliases[/:alias_id]` | Record or remove a name a cinema used to have (owner or admin) |
+| POST   | `/api/v1/me/venues/:id/screens`             | Add an auditorium (size, seats, aspect ratio; owner or admin) |
+| PUT/DELETE | `/api/v1/me/venues/:id/screens/:screen_id` | Edit or remove an auditorium (owner or admin) |
 | GET/POST | `/api/v1/me/subscriptions`                | Your cinema subscriptions (plan, chain, price per month or year with its `prices` over time, `periods` it ran: cancel and resubscribe leaves an unbilled gap) and well-known plans; add one |
 | PUT/DELETE | `/api/v1/me/subscriptions/:id`          | Replace (e.g. end, resubscribe, change the price) or delete a plan; deleting keeps its watches, uncovered |
 | GET    | `/api/v1/me/subscriptions/savings`          | Per plan: bills paid (at the price then, none in gaps) against covered tickets' face value (or your usual ticket price), extras, savings, break-even, month by month; and what a plan would have to cost at chains you paid at |
@@ -268,22 +268,25 @@ under **Users & sessions**, which also lists active sessions and ends them.
 
 ### Admin console sign-in
 
-Set `AUTH_REQUIRE_ADMIN_LOGIN=true` to require a signed-in admin for the
+`AUTH_REQUIRE_ADMIN_LOGIN` (on by default) requires a signed-in admin for the
 console and `/api/v1/admin`: without a session the API answers 401 and the
 console shows a sign-in screen; readers get 403. API keys never open the admin
-API. The setting is off by default (the admin API stays open, as before), so
-create an admin first, then turn it on and restart. The server logs an error at
-startup if it is on while no enabled admin exists; recover with
-`metareel user create -role admin <name>`. Nobody can demote, disable or delete
-their own account or the last enabled admin.
+API. On a fresh install, set `AUTH_ADMIN_USERNAME` and `AUTH_ADMIN_PASSWORD` (or
+`AUTH_ADMIN_PASSWORD_FILE`) before the first start so that admin is created. The
+server logs an error at startup if login is required while no enabled admin
+exists; recover with `metareel user create -role admin <name>` (in Docker:
+`docker compose exec server /app/metareel user create -role admin <name>`), or
+set the two variables and restart while no users exist yet. Set
+`AUTH_REQUIRE_ADMIN_LOGIN=false` to keep the admin API open (LAN only). Nobody
+can demote, disable or delete their own account or the last enabled admin.
 
 ### Rate limits and exposure
 
 - Requests are rate limited per key or per user (default 300/min, 0 = off,
   set in **Settings & API keys**); over the limit the API answers 429 with
   `Retry-After`.
-- Without `AUTH_REQUIRE_ADMIN_LOGIN` the admin console and `/api/v1/admin`
-  are open to anyone who can reach them. Either turn it on, or expose only the
+- With `AUTH_REQUIRE_ADMIN_LOGIN=false` the admin console and `/api/v1/admin`
+  are open to anyone who can reach them. Either keep it on, or expose only the
   public API to the internet (e.g. block `/` and `/api/v1/admin` at the reverse
   proxy). Serve the console over HTTPS when it is reachable from outside your
   LAN, so the session cookie is marked `Secure`.
@@ -429,7 +432,11 @@ deleted, so a watch logged with one keeps its meaning.
 
 **Venues and screens.** Cinemas are shared reference data, not per-user rows:
 a cinema is a place, not an opinion, and one row per cinema is what keeps a
-diary from filling with near-duplicates. Screen geometry (size, seats, aspect
+diary from filling with near-duplicates. Anyone signed in may add a cinema;
+only the user who added it (`created_by`) or an admin may change or delete it
+and its screens and former names (403 otherwise). Imported cinemas and those
+added before this rule have no owner, so they are admin-only. Each venue
+carries `can_edit` so clients can hide what the caller may not do. Screen geometry (size, seats, aspect
 ratio) belongs to the **screen**, so it is entered once and screens can be
 compared; a watch that names a screen inherits it.
 
@@ -562,8 +569,8 @@ itself). Proxies from the environment are not used. Signing secrets are
 stored in the database (they are needed to sign), so copies and backups of
 `data/metareel.db` carry them: rotate a webhook's secret if a copy leaks.
 
-The admin API (and so webhook configuration) is open unless
-`AUTH_REQUIRE_ADMIN_LOGIN` is on: keep it on your LAN otherwise. It sends no CORS headers (only the public API does), and it
+The admin API (and so webhook configuration) is open when
+`AUTH_REQUIRE_ADMIN_LOGIN=false`: keep it on your LAN then. It sends no CORS headers (only the public API does), and it
 refuses requests that change data when a browser marks them as coming from
 another site (`Sec-Fetch-Site` / `Origin`), so a web page a LAN user opens
 can't drive it; curl and scripts are unaffected.

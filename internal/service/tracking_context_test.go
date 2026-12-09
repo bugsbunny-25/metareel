@@ -63,7 +63,7 @@ func TestToMetres(t *testing.T) {
 func makeVenue(t *testing.T, s *TrackingService, userID int64) (int64, int64) {
 	t.Helper()
 	ctx := context.Background()
-	out, err := s.CreateVenue(ctx, userID, VenueInput{
+	out, err := s.CreateVenue(ctx, VenueEditor{UserID: userID}, VenueInput{
 		Name: "PVR Phoenix", Chain: new("PVR INOX"), City: new("Mumbai"), Country: new("in"),
 		Latitude: new(19.0995), Longitude: new(72.9156), Timezone: new("Asia/Kolkata"),
 		Refs: map[string]string{"wikidata_id": "Q123456"},
@@ -72,7 +72,7 @@ func makeVenue(t *testing.T, s *TrackingService, userID int64) (int64, int64) {
 		t.Fatalf("create venue: %v", err)
 	}
 	venue := out["venue"].(repository.Venue)
-	screen, err := s.CreateScreen(ctx, venue.ID, ScreenInput{
+	screen, err := s.CreateScreen(ctx, VenueEditor{UserID: userID}, venue.ID, ScreenInput{
 		Name: "Audi 1 IMAX", Number: new(int64(1)), Seats: new(int64(400)),
 		Width: new(70.0), Height: new(52.0), DimUnit: new("ft"), AspectRatio: new("1.43:1"),
 	})
@@ -87,7 +87,7 @@ func TestCreateVenueNormalizesAndStoresRefs(t *testing.T) {
 	ctx := context.Background()
 	venueID, screenID := makeVenue(t, s, alice)
 
-	out, err := s.GetVenue(ctx, venueID)
+	out, err := s.GetVenue(ctx, VenueEditor{Admin: true}, venueID)
 	if err != nil {
 		t.Fatalf("get venue: %v", err)
 	}
@@ -124,7 +124,7 @@ func TestCreateVenueNormalizesAndStoresRefs(t *testing.T) {
 func TestCreateVenueRefusesADuplicateRef(t *testing.T) {
 	s, _, alice, _ := newTrackingEnv(t)
 	makeVenue(t, s, alice)
-	_, err := s.CreateVenue(context.Background(), alice, VenueInput{
+	_, err := s.CreateVenue(context.Background(), VenueEditor{UserID: alice}, VenueInput{
 		Name: "PVR Phoenix (again)", Refs: map[string]string{"wikidata_id": "Q123456"}})
 	if _, ok := errors.AsType[*ConflictError](err); !ok {
 		t.Fatalf("err = %v, want a ConflictError", err)
@@ -148,7 +148,7 @@ func TestVenueValidation(t *testing.T) {
 		{"unknown ref source", VenueInput{Name: "X", Refs: map[string]string{"imdb": "tt1"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := s.CreateVenue(ctx, alice, tc.in)
+			_, err := s.CreateVenue(ctx, VenueEditor{UserID: alice}, tc.in)
 			if _, ok := errors.AsType[*ValidationError](err); !ok {
 				t.Fatalf("err = %v, want a ValidationError", err)
 			}
@@ -204,7 +204,7 @@ func TestWatchAtAVenueSnapshotsItAndTakesItsZone(t *testing.T) {
 	}
 
 	// Renaming the cinema does not touch the watch.
-	if _, err := s.UpdateVenue(ctx, venueID, VenueInput{Name: "Phoenix Palladium", City: new("Mumbai")}); err != nil {
+	if _, err := s.UpdateVenue(ctx, VenueEditor{Admin: true}, venueID, VenueInput{Name: "Phoenix Palladium", City: new("Mumbai")}); err != nil {
 		t.Fatalf("rename venue: %v", err)
 	}
 	again, err := s.GetWatch(ctx, alice, e.ID)
@@ -220,7 +220,7 @@ func TestWatchContextValidation(t *testing.T) {
 	s, _, alice, _ := newTrackingEnv(t)
 	ctx := context.Background()
 	_, screenID := makeVenue(t, s, alice)
-	other, err := s.CreateVenue(ctx, alice, VenueInput{Name: "Other cinema"})
+	other, err := s.CreateVenue(ctx, VenueEditor{UserID: alice}, VenueInput{Name: "Other cinema"})
 	if err != nil {
 		t.Fatalf("create other venue: %v", err)
 	}
@@ -354,17 +354,17 @@ func TestDeleteVenueRefusedWhileInUse(t *testing.T) {
 		t.Fatalf("log watch: %v", err)
 	}
 
-	err := s.DeleteVenue(ctx, venueID)
+	err := s.DeleteVenue(ctx, VenueEditor{Admin: true}, venueID)
 	if _, ok := errors.AsType[*ConflictError](err); !ok {
 		t.Fatalf("err = %v, want a ConflictError", err)
 	}
 
 	// An unused one goes.
-	out, err := s.CreateVenue(ctx, alice, VenueInput{Name: "Unused cinema"})
+	out, err := s.CreateVenue(ctx, VenueEditor{UserID: alice}, VenueInput{Name: "Unused cinema"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if err := s.DeleteVenue(ctx, out["venue"].(repository.Venue).ID); err != nil {
+	if err := s.DeleteVenue(ctx, VenueEditor{Admin: true}, out["venue"].(repository.Venue).ID); err != nil {
 		t.Errorf("delete an unused venue: %v", err)
 	}
 }
@@ -375,21 +375,21 @@ func TestVenueAliases(t *testing.T) {
 	ctx := context.Background()
 	venueID, _ := makeVenue(t, s, alice)
 
-	alias, err := s.AddVenueAlias(ctx, venueID, "Phoenix Mills Cinema", new("2008-01-01"), new("2019-06-30"))
+	alias, err := s.AddVenueAlias(ctx, VenueEditor{Admin: true}, venueID, "Phoenix Mills Cinema", new("2008-01-01"), new("2019-06-30"))
 	if err != nil {
 		t.Fatalf("add alias: %v", err)
 	}
-	out, err := s.GetVenue(ctx, venueID)
+	out, err := s.GetVenue(ctx, VenueEditor{Admin: true}, venueID)
 	if err != nil {
 		t.Fatalf("get venue: %v", err)
 	}
 	if got := out["aliases"].([]repository.VenueAlias); len(got) != 1 || got[0].Name != "Phoenix Mills Cinema" {
 		t.Fatalf("aliases = %+v", got)
 	}
-	if err := s.DeleteVenueAlias(ctx, venueID, alias.ID); err != nil {
+	if err := s.DeleteVenueAlias(ctx, VenueEditor{Admin: true}, venueID, alias.ID); err != nil {
 		t.Fatalf("delete alias: %v", err)
 	}
-	if _, err := s.AddVenueAlias(ctx, venueID, "", nil, nil); err == nil {
+	if _, err := s.AddVenueAlias(ctx, VenueEditor{Admin: true}, venueID, "", nil, nil); err == nil {
 		t.Error("an empty alias was accepted")
 	}
 }

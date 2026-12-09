@@ -51,7 +51,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
   const prefs = usePreferences();
   const meta = useMyTitle(kind, p.id, kind === 'movie' && season == null);
   const showing = useNowShowing();
-  const [f, setF] = useState<LogForm>(() => loadDraft(draftKey) ?? blankForm({ zone: deviceTimeZone() }));
+  const [f, setF] = useState<LogForm>(() => loadDraft(draftKey) ?? blankForm({ zone: deviceTimeZone(), unit: prefs.data?.screen_unit }));
   const set = (patch: Partial<LogForm>) => setF((x) => ({ ...x, ...patch }));
   const [error, setError] = useState<string | null>(null);
   usePlanSuggestion(f, set);
@@ -198,7 +198,7 @@ function EditForm({ entry: e }: { entry: components['schemas']['WatchEntry'] }) 
   // One watch carries no title or poster; the title's own record has them.
   const t = useMyTitle(e.tmdb_kind ?? 'movie', e.tmdb_id ?? '');
   const prefs = usePreferences();
-  const [f, setF] = useState<LogForm>(() => formFromEntry(e, { deviceZone: deviceTimeZone() }));
+  const [f, setF] = useState<LogForm>(() => formFromEntry(e, { deviceZone: deviceTimeZone(), unit: prefs.data?.screen_unit }));
   const set = (patch: Partial<LogForm>) => setF((x) => ({ ...x, ...patch }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

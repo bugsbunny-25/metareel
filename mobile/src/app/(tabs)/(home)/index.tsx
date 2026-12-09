@@ -14,7 +14,7 @@ import { Poster } from '@/components/Poster';
 import { RatingLogo } from '@/components/RatingLogo';
 import { ScopePicker } from '@/components/ScopePicker';
 import { Panel, Screen } from '@/components/Screen';
-import { Text } from '@/components/Text';
+import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
 import { useDiary, useInCinemas, usePreferences, useShowQueue, useTop10, useTrending } from '@/data/queries';
 import { changeText, type LibraryState, libraryMark, movement, providerName, useLibrary, useScope } from '@/data/scope';
@@ -173,8 +173,9 @@ function ListRail({ title, hint, items, loading }: { title: string; hint: string
                 tmdbId={item.tmdb_id}
                 href={titleHref({ kind: item.tmdb_kind, id: item.tmdb_id, title: item.title })}
               />
+              {/* Capped like the title above: the tile is a fixed width. */}
               <View style={styles.railMeta}>
-                <Text variant="caption" num>
+                <Text variant="caption" num maxFontSizeMultiplier={CHROME_MAX_SCALE}>
                   {/* Shows say how many seasons; In cinemas adds the rating there (badge), when metareel knows the title. */}
                   {[
                     item.tmdb_kind === 'tv' ? (item.season_count ? `${item.season_count} ${item.season_count === 1 ? 'season' : 'seasons'}` : 'Series') : 'Film',
@@ -187,7 +188,7 @@ function ListRail({ title, hint, items, loading }: { title: string; hint: string
                 {item.vote_count >= 20 ? (
                   <>
                     <RatingLogo source="tmdb" height={11} />
-                    <Text variant="caption" num>
+                    <Text variant="caption" num maxFontSizeMultiplier={CHROME_MAX_SCALE}>
                       {item.vote_average.toFixed(1)}
                     </Text>
                   </>

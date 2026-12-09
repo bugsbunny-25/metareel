@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v5"
@@ -47,6 +48,53 @@ func TestTrustForwarded(t *testing.T) {
 			}
 			if got.Get("X-Other") != "kept" {
 				t.Error("unrelated header removed")
+			}
+		})
+	}
+}
+
+func TestTrustForwardedWarnsOnce(t *testing.T) {
+	_, v4, _ := net.ParseCIDR("10.0.0.0/8")
+	for _, tc := range []struct {
+		name    string
+		trusted []*net.IPNet
+		headers map[string]string
+		want    []string
+	}{
+		{"no proxies, forwarded headers", nil, map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-Host": "secret.example"}, []string{"X-Forwarded-Host", "X-Forwarded-Proto"}},
+		{"no proxies, only X-Forwarded-For", nil, map[string]string{"X-Forwarded-For": "1.2.3.4"}, []string{"X-Forwarded-For"}},
+		{"no proxies, plain request", nil, nil, nil},
+		{"proxies configured, untrusted peer", []*net.IPNet{v4}, map[string]string{"X-Forwarded-Proto": "https"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls int
+			var got []string
+			var peer string
+			e := echo.New()
+			e.Pre(trustForwarded(tc.trusted, func(h []string, p string) { calls++; got, peer = h, p }))
+			e.GET("/", func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
+			for range 3 {
+				req := httptest.NewRequest(http.MethodGet, "/", nil)
+				req.RemoteAddr = "192.168.1.5:1234"
+				for k, v := range tc.headers {
+					req.Header.Set(k, v)
+				}
+				e.ServeHTTP(httptest.NewRecorder(), req)
+			}
+			if tc.want == nil {
+				if calls != 0 {
+					t.Fatalf("warned %d times, want none", calls)
+				}
+				return
+			}
+			if calls != 1 {
+				t.Fatalf("warned %d times, want once", calls)
+			}
+			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Errorf("headers = %v, want %v", got, tc.want)
+			}
+			if peer != "192.168.1.5" {
+				t.Errorf("peer = %q", peer)
 			}
 		})
 	}

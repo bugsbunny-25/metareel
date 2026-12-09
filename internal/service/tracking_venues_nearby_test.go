@@ -17,7 +17,7 @@ func TestNearbyVenues(t *testing.T) {
 		t.Helper()
 		in.Name = name
 		in.Country, in.Timezone = new("in"), new("Asia/Kolkata")
-		out, err := s.CreateVenue(ctx, alice, in)
+		out, err := s.CreateVenue(ctx, VenueEditor{UserID: alice}, in)
 		if err != nil {
 			t.Fatalf("create %s: %v", name, err)
 		}
@@ -47,7 +47,7 @@ func TestNearbyVenues(t *testing.T) {
 
 	// Default 10 km: closed, far and unlocated cinemas are left out, and the
 	// one alice goes to beats its slightly nearer neighbour.
-	out, err := s.NearbyVenues(ctx, alice, lat, lon, 0, 0, false)
+	out, err := s.NearbyVenues(ctx, VenueEditor{UserID: alice}, lat, lon, 0, 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestNearbyVenues(t *testing.T) {
 	}
 
 	// Bob has never been there: plain distance order.
-	out, err = s.NearbyVenues(ctx, bob, lat, lon, 0, 0, false)
+	out, err = s.NearbyVenues(ctx, VenueEditor{UserID: bob}, lat, lon, 0, 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestNearbyVenues(t *testing.T) {
 	}
 
 	// A wider radius, closed cinemas and a limit.
-	out, err = s.NearbyVenues(ctx, bob, lat, lon, 25, 0, true)
+	out, err = s.NearbyVenues(ctx, VenueEditor{UserID: bob}, lat, lon, 25, 0, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestNearbyVenues(t *testing.T) {
 	if v := out["venues"].([]NearbyVenue); v[len(v)-1].ID != far {
 		t.Errorf("last = %d, want the far cinema", v[len(v)-1].ID)
 	}
-	out, err = s.NearbyVenues(ctx, bob, lat, lon, 25, 1, true)
+	out, err = s.NearbyVenues(ctx, VenueEditor{UserID: bob}, lat, lon, 25, 1, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,12 +99,12 @@ func TestNearbyVenues(t *testing.T) {
 func TestNearbyVenuesAcrossTheAntimeridian(t *testing.T) {
 	s, _, alice, _ := newTrackingEnv(t)
 	ctx := context.Background()
-	if _, err := s.CreateVenue(ctx, alice, VenueInput{
+	if _, err := s.CreateVenue(ctx, VenueEditor{UserID: alice}, VenueInput{
 		Name: "Date Line Cinema", Country: new("fj"), Latitude: new(-16.8), Longitude: new(-179.98),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.NearbyVenues(ctx, alice, -16.8, 179.95, 20, 0, false)
+	out, err := s.NearbyVenues(ctx, VenueEditor{UserID: alice}, -16.8, 179.95, 20, 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestNearbyVenuesValidation(t *testing.T) {
 		{"radius too big", 0, 0, 101},
 	} {
 		var vErr *ValidationError
-		if _, err := s.NearbyVenues(ctx, alice, tc.lat, tc.lon, tc.radius, 0, false); !errors.As(err, &vErr) {
+		if _, err := s.NearbyVenues(ctx, VenueEditor{UserID: alice}, tc.lat, tc.lon, tc.radius, 0, false); !errors.As(err, &vErr) {
 			t.Errorf("%s: err = %v, want ValidationError", tc.name, err)
 		}
 	}

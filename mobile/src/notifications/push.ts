@@ -5,7 +5,7 @@ import Storage from 'expo-sqlite/kv-store';
 
 import { unwrap } from '@/api/client';
 import { api } from '@/auth/session';
-import { queryClient } from '@/query/client';
+import { updatePreferences } from '@/data/preferences';
 
 // Watchlist arrivals (phase 6b) come from the server as push notifications
 // through Expo's push service. Turning them on here: permission, the
@@ -62,12 +62,9 @@ export async function registerDevice(): Promise<{ id: number; pushEnabled: boole
   return deviceId ? { id: deviceId, pushEnabled: !!r.push_enabled } : null;
 }
 
-/** Replaces one preference, keeping the rest (PUT replaces the whole set). */
+/** Sets or clears the one preference (null clears it), keeping the rest. */
 async function setArrivalsPreference(on: boolean) {
-  const current = unwrap(await api.GET('/api/v1/me/preferences')).preferences ?? {};
-  const next = { ...current, notify_watchlist_arrivals: on || undefined };
-  const saved = unwrap(await api.PUT('/api/v1/me/preferences', { body: next }));
-  queryClient.setQueryData(['preferences'], saved);
+  await updatePreferences({ notify_watchlist_arrivals: on || null });
 }
 
 /**

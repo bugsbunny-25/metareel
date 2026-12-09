@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
+import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
+import { Field } from '@/components/Field';
 import { LoadError } from '@/components/LoadError';
 import { ServiceLogo } from '@/components/ServiceLogo';
 import { Text } from '@/components/Text';
@@ -174,6 +176,87 @@ export function CurrencyPicker() {
           <Chip key={c} label={c} selected={c === current} onPress={() => (c === current ? undefined : void save({ currency: c }))} />
         ))}
       </View>
+      <Status busy={busy} error={error} />
+    </View>
+  );
+}
+
+/** The unit screen sizes are entered in when logging a watch (the web's Screen sizes). */
+export function ScreenUnitPicker() {
+  const prefs = usePreferences();
+  const { busy, error, save } = useSave();
+  if (!prefs.data) return prefs.isError ? null : <ActivityIndicator />;
+  const unit = prefs.data.screen_unit ?? 'm';
+  const units = [
+    { value: 'm', label: 'Metres' },
+    { value: 'ft', label: 'Feet' },
+  ] as const;
+  return (
+    <View style={{ gap: 8 }}>
+      <Text variant="muted">The unit you measure screens in.</Text>
+      <View style={styles.wrap}>
+        {units.map((u) => (
+          <Chip key={u.value} label={u.label} selected={unit === u.value} onPress={() => (unit === u.value ? undefined : void save({ screen_unit: u.value }))} />
+        ))}
+      </View>
+      <Status busy={busy} error={error} />
+    </View>
+  );
+}
+
+export const STALE_DAYS_DEFAULT = 30;
+export const STALE_DAYS_MIN = 7;
+export const STALE_DAYS_MAX = 365;
+
+/** Whole days from 7 to 365, or null. */
+export function parseStaleDays(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return n >= STALE_DAYS_MIN && n <= STALE_DAYS_MAX ? n : null;
+}
+
+/**
+ * "Haven't watched in a while" (the web's Settings): how long a show can sit
+ * untouched before it leaves Continue watching, and how long a new series or
+ * season stays in New episodes.
+ */
+export function StaleDays() {
+  const prefs = usePreferences();
+  if (!prefs.data) return prefs.isError ? null : <ActivityIndicator />;
+  const saved = prefs.data.stale_days ?? STALE_DAYS_DEFAULT;
+  // Keyed by the saved value, so a save from another device resets the draft.
+  return <StaleDaysForm key={saved} saved={saved} />;
+}
+
+function StaleDaysForm({ saved }: { saved: number }) {
+  const [draft, setDraft] = useState(String(saved));
+  const [invalid, setInvalid] = useState(false);
+  const { busy, error, save } = useSave();
+  const { colors } = useTheme();
+  const submit = async () => {
+    const days = parseStaleDays(draft);
+    setInvalid(days == null);
+    if (days == null || days === saved) return;
+    if (await save({ stale_days: days })) void queryClient.invalidateQueries({ queryKey: ['shows'] });
+  };
+  return (
+    <View style={{ gap: 8 }}>
+      <Text variant="muted">
+        How long a show can sit untouched before it moves out of Continue watching, and how long a new series or season stays in New episodes.
+      </Text>
+      <Field
+        label="Days"
+        keyboardType="number-pad"
+        returnKeyType="done"
+        maxLength={3}
+        value={draft}
+        onChangeText={setDraft}
+        onSubmitEditing={() => void submit()}
+        accessibilityLabel="Haven't watched in a while, in days"
+      />
+      {invalid ? <Text style={{ color: colors.deltaDown }}>Pick between 7 and 365 days.</Text> : null}
+      <Button kind="quiet" title="Save" onPress={() => void submit()} disabled={busy} />
       <Status busy={busy} error={error} />
     </View>
   );

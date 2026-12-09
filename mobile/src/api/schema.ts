@@ -1668,7 +1668,7 @@ export interface paths {
         put?: never;
         /**
          * Upload an export to import
-         * @description The body is the export zip as downloaded: TV Time's GDPR data export (CSV files) or a Suite export (manifest.json plus NDJSON). Which one it is is worked out from the files inside. The upload is parsed and staged at once (at most 64 MB); its titles are then matched to TMDB in the background (status "matching", then "ready"). Poll GET /api/v1/me/imports/{id}, review the items, then commit.
+         * @description The body is the export zip as downloaded: TV Time's GDPR data export (CSV files) or a Suite export (manifest.json plus NDJSON). Which one it is is worked out from the files inside. The upload is parsed and staged at once (at most 128 MB); its titles are then matched to TMDB in the background (status "matching", then "ready"). Poll GET /api/v1/me/imports/{id}, review the items, then commit.
          */
         post: operations["uploadImport"];
         delete?: never;
@@ -2129,7 +2129,7 @@ export interface paths {
         };
         /**
          * Search cinemas
-         * @description Venues are shared reference data rather than per-user rows: a cinema is a place, not an opinion, and one row per cinema is what keeps a diary from filling with near-duplicates.
+         * @description Venues are shared reference data rather than per-user rows: a cinema is a place, not an opinion, and one row per cinema is what keeps a diary from filling with near-duplicates. Anyone signed in may add one; only the user who added it, or an admin, may change it (can_edit).
          */
         get: operations["listVenues"];
         put?: never;
@@ -3051,11 +3051,16 @@ export interface components {
              */
             replaced_by_venue_id?: number | null;
             note?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The user who added it; absent for imported cinemas and those added before ownership (admin-only)
+             */
             created_by?: number | null;
             created_at?: string;
             updated_at?: string;
             screen_count?: number;
+            /** @description Whether you may change or delete this cinema, its screens and former names: you added it, or you are an admin. Clients hide edit and delete otherwise. */
+            can_edit?: boolean;
         };
         VenueInput: {
             name: string;
@@ -5933,6 +5938,15 @@ export interface components {
                  *       "error": "preferences changed since they were read"
                  *     }
                  */
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Not your cinema: only the user who added it (created_by) or an admin may change or delete a cinema and its screens and former names; cinemas with no creator (imported, or older than ownership) are admin-only. Also returned for a write from another site. */
+        VenueForbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
@@ -9077,7 +9091,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["TrackingUnauthorized"];
             403: components["responses"]["TrackingCrossSite"];
-            /** @description The upload is larger than 64 MB */
+            /** @description The upload is larger than 128 MB */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10111,6 +10125,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["VenueForbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -10133,6 +10148,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["VenueForbidden"];
             404: components["responses"]["NotFound"];
             /** @description Watches happened at this cinema */
             409: {
@@ -10177,6 +10193,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["VenueForbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -10200,6 +10217,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["VenueForbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -10229,6 +10247,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["VenueForbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -10259,6 +10278,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["VenueForbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -10282,6 +10302,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["VenueForbidden"];
             404: components["responses"]["NotFound"];
         };
     };

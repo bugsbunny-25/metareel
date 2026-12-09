@@ -94,6 +94,8 @@ export function DetailScreen({ title, children, refreshing, onRefresh }: PropsWi
     <ScrollView
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior="automatic"
+      // A Save button under a field works on the first tap with the keyboard up.
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={[styles.content, { padding: gutter.compact }]}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} /> : undefined}
     >

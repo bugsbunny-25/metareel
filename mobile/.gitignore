@@ -45,3 +45,7 @@ example
 # Gradle output of the local Expo modules
 modules/*/android/build/
 google-services.json
+# @generated expo skills start
+.agents/skills/expo-sqlite
+.claude/skills/expo-sqlite
+# @generated expo skills end

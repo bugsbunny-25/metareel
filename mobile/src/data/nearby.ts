@@ -17,6 +17,8 @@ export type NearbyVenue = {
   distance_m: number;
   your_watches: number;
   screen_count?: number;
+  /** You added this cinema or are an admin (the app offers no venue edits yet). */
+  can_edit?: boolean;
 };
 
 // "Which cinema am I in?": nearest cinemas from the phone's position. The

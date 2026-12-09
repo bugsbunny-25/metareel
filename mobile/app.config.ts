@@ -11,19 +11,12 @@ const projectId = process.env.EAS_PROJECT_ID;
 // Firebase project's google-services.json; builds without it still work,
 // they just can't register for push. Not committed: pass its path.
 const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
-// Hosts the app may reach over plain HTTP on the home network (comma
-// separated, e.g. "homelab.local,192.168.1.20"). Build-time only; everything
-// else must be HTTPS. See plugins/with-home-http.js.
 // One version for everything (version.ts): package.json carries it, set by
 // `make version V=…` before a release, and the build numbers (iOS buildNumber,
 // Android versionCode) come from it, so every later version is higher
 // (eas.json reads them from here: appVersionSource local).
 const version = pkg.version;
 const build = versionCode(version);
-const homeHttpHosts = (process.env.HOME_HTTP_HOSTS ?? '')
-  .split(',')
-  .map((h: string) => h.trim())
-  .filter(Boolean);
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -169,7 +162,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         ],
       },
     ],
-    ['./plugins/with-home-http.js', { hosts: homeHttpHosts }],
+    // Plain HTTP for the home-network address: local hosts on iOS, any host on Android.
+    './plugins/with-home-http.js',
     // Fonts are embedded at build time, so text never waits on a font load.
     // The family name is the file name on Android and the font's PostScript
     // name on iOS: src/theme/index.ts maps the two (fonts).

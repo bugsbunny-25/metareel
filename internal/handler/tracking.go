@@ -58,6 +58,9 @@ func (h *Handler) writeTracking(c *echo.Context, status int, out any, err error)
 	if errors.Is(err, service.ErrTrackedTitleUnknown) {
 		return c.JSON(http.StatusNotFound, map[string]any{"error": err.Error()})
 	}
+	if errors.Is(err, service.ErrVenueNotYours) {
+		return c.JSON(http.StatusForbidden, map[string]any{"error": err.Error()})
+	}
 	return writeData(c, out, err)
 }
 

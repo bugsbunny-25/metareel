@@ -677,6 +677,18 @@ closed_on), its refs move unless the kept venue has one of that source,
 `replaced_by_venue_id` pointers move, empty fields are filled from it, and it
 is deleted. Watches keep their `venue_name_at_watch`.
 
+## Venue ownership (`service/tracking_venues.go`)
+
+Venues are shared, but changes are owned: `CreateVenue` records the caller in
+`venues.created_by`, and every change (venue, screens, former names, delete)
+goes through `editableVenue`, which allows it for that user or an admin and
+returns `ErrVenueNotYours` (403) otherwise. The handler builds the
+`service.VenueEditor` from the principal: admin role, or any request through
+the admin API (`AdminAuth` marks it), may change every venue. Venue reads set
+`can_edit` per caller so `app/` hides "Add a screen" on someone else's cinema.
+Imported venues and rows from before ownership have `created_by` NULL and are
+admin-only; deleting a user sets it NULL (`ON DELETE SET NULL`).
+
 ## Cinema subscriptions (`service/tracking_subscriptions.go`)
 
 `cinema_subscriptions` (migration 35) holds a user's plans: name, chain,
@@ -1038,7 +1050,7 @@ The public API accepts an API key or a user's session; `handler.Authenticate`
 
 ### Admin console sign-in (`handler.AdminAuth`)
 
-With `AUTH_REQUIRE_ADMIN_LOGIN` the admin group (after `SameOriginWrites`)
+With `AUTH_REQUIRE_ADMIN_LOGIN` (default `true`) the admin group (after `SameOriginWrites`)
 needs a session (cookie or `Bearer mrs_…`) of a user with role `admin`:
 401 without one, 403 for readers; API keys are ignored there. Admin requests
 skip the public rate limit (`AuthService.AuthenticateSession`). Without the
@@ -1296,7 +1308,7 @@ A user brings their history in from **TV Time** (the GDPR data export, CSV
 files) or **Suite** (its export: `manifest.json`, `movies.ndjson`,
 `shows.ndjson`) under `/api/v1/me/imports`, from the user app's Import page
 (`#/import`). The zip is the request body (the global 1 MB body limit skips
-this one route, which has its own 64 MB limit); the format is worked out from
+this one route, which has its own 128 MB limit and a 20-minute read deadline); the format is worked out from
 the files inside (`parseExport`).
 
 ```mermaid
@@ -1601,7 +1613,7 @@ Added since the diagram below:
 | `tracked_episodes`, `tracked_titles.episodes_fetched_at` | Every season's episodes of a tracked show (migration 28), fetched on demand. Separate from `tmdb_episodes`, which `tmdb.episodes.refresh` fills with recent / upcoming / latest seasons only: that is right for the calendar but cannot answer "have I seen all of season 2". Carries TMDB's episode ID, which survives renumbering |
 | `user_titles.episodes_watched` | Distinct episodes of a show seen at least once, so progress ignores rewatches; maintained by `RollupUserTitle` next to `watch_count` |
 | `watch_formats`, `watch_entry_formats` | The premium-format taxonomy admins maintain (migration 29), seeded with 19 rows. `category` (brand / projection / sound / motion / dimension) separates the independent axes a cinema format mixes, which is what keeps "all my 70mm screenings" answerable. Rows are deactivated, never deleted, because watches reference them for good |
-| `venues`, `venue_aliases`, `venue_refs`, `venue_screens` | Cinemas as shared reference data, their former names, their ids in outside catalogues (`google_place_id`, `osm_id`, `wikidata_id`, `fsq_id`, `overture_id`) and their auditoriums. Screen geometry lives on the screen, normalised to metres (`width_m`) so screens compare; `effective_from` / `effective_to` cover a retrofit |
+| `venues`, `venue_aliases`, `venue_refs`, `venue_screens` | Cinemas as shared reference data (`created_by` = the user who added one, who may change it with admins; NULL for imports and older rows, which are admin-only: `service.VenueEditor`), their former names, their ids in outside catalogues (`google_place_id`, `osm_id`, `wikidata_id`, `fsq_id`, `overture_id`) and their auditoriums. Screen geometry lives on the screen, normalised to metres (`width_m`) so screens compare; `effective_from` / `effective_to` cover a retrofit |
 | `watch_entries` (context columns) | Where and how a watch happened: venue and screen plus a snapshot of the venue's name and city on the night, seat, screening type, money in minor units with an ISO 4217 currency, streaming provider, physical media and edition, dimension / resolution / HDR / audio, and both aspect ratios as written and as numbers |
 | `tmdb_episodes`, `tmdb_titles.episodes_fetched_at` | TV episodes per show / season / episode: name, air date (TMDB's, NULL = TBA), `episode_type` (standard / finale / mid_season), runtime (migration 23); read by the episode calendar and release patterns |
 | `tmdb_titles.enwiki_title`, `wikipedia_pageviews` | English Wikipedia article from Wikidata (sitelink, looked up monthly by `titles.metadata`, migration 20) and its daily user pageviews per project |
@@ -1777,7 +1789,7 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `SERVER_READ_TIMEOUT` | `15s` | Time to read a request, body included. Import uploads (15 min), disc picture uploads (10 min) and rankings exports (10 min) get longer, per route (`handler.ExtendDeadlines`) |
 | `SERVER_WRITE_TIMEOUT` | `15s` | Time to write a response; extended on the same routes as the read timeout |
 | `SERVER_SHUTDOWN_TIMEOUT` | `10s` | Graceful shutdown window |
-| `SERVER_TRUSTED_PROXIES` | (empty) | Reverse proxies (IPs/CIDRs, comma separated) whose `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` are believed; from other peers (and when empty) forwarded headers are ignored |
+| `SERVER_TRUSTED_PROXIES` | (empty) | Reverse proxies (IPs/CIDRs, comma separated) whose `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` are believed; from other peers (and when empty) forwarded headers are ignored. While it is empty, the first request carrying such headers logs one warning (header names and peer only) |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 | `LOG_FILE_PATH` | *(empty)* | Also append the JSON log to this file (its directory is created); empty logs to stdout only. In the container use a path under `/app/data`, e.g. `/app/data/metareel.log` |
 | `DATABASE_URL` | `file:./data/metareel.db?...` | SQLite DSN (WAL + busy timeout + FK enforcement). Whatever it says, `repository.Open` turns foreign keys on, raises `busy_timeout` to at least 5000 ms and (writer only, unless the DSN sets `_txlock`) begins write transactions `IMMEDIATE` |
@@ -1826,7 +1838,7 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `ALERT_STALE_CHART_HOURS` | `24` | Alert when a scheduled chart's next date has been due this long |
 | `ALERT_COOLDOWN` | `12h` | Minimum time between repeats of one alert |
 | `RUN_RETENTION_DAYS` | `90` | The maintenance job deletes older task runs and logs |
-| `AUTH_REQUIRE_ADMIN_LOGIN` | `false` | Require a signed-in admin for the admin console and `/api/v1/admin` |
+| `AUTH_REQUIRE_ADMIN_LOGIN` | `true` | Require a signed-in admin for the admin console and `/api/v1/admin`; `false` leaves them open (LAN only) |
 | `AUTH_SESSION_TTL` | `720h` | Absolute lifetime of a user's sign-in session |
 | `AUTH_SESSION_IDLE_TIMEOUT` | `168h` | A session unused this long ends (capped at the TTL) |
 | `AUTH_DEVICE_SESSION_TTL` | `4320h` | Absolute lifetime of a "remember this device" session (mobile app) |
@@ -1932,7 +1944,7 @@ metareel/
 ├── mobile/                       # Expo / React Native app (own package.json; see mobile/README.md)
 │   ├── src/api/schema.ts         # Generated from internal/openapi/spec/public.yaml
 │   ├── src/theme/tokens.ts       # Generated from app/src/tokens.css
-│   └── plugins/with-home-http.js # HTTP only to the home-network host
+│   └── plugins/with-home-http.js # plain HTTP: local hosts on iOS, any host on Android
 ├── tools/
 │   ├── go.mod                    # Isolated dev tool deps (air, asynqmon, miniredis)
 │   └── cmd/devredis/main.go      # In-process miniredis server for local dev

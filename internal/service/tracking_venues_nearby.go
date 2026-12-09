@@ -41,7 +41,7 @@ type NearbyVenue struct {
 // NearbyVenues lists cinemas within radiusKm (default 10, at most 100) of a
 // point, nearest first, cinemas the user has watched at slightly favoured.
 // Closed cinemas are left out unless includeClosed.
-func (s *TrackingService) NearbyVenues(ctx context.Context, userID int64, lat, lon, radiusKm float64, limit int64, includeClosed bool) (map[string]any, error) {
+func (s *TrackingService) NearbyVenues(ctx context.Context, ed VenueEditor, lat, lon, radiusKm float64, limit int64, includeClosed bool) (map[string]any, error) {
 	if math.IsNaN(lat) || lat < -90 || lat > 90 {
 		return nil, &ValidationError{Message: "lat must be between -90 and 90"}
 	}
@@ -62,7 +62,7 @@ func (s *TrackingService) NearbyVenues(ctx context.Context, userID int64, lat, l
 	}
 
 	box := nearbyBox(lat, lon, radiusKm)
-	box.UserID, box.IncludeClosed, box.Limit = userID, includeClosed, nearbyCandidateCap
+	box.UserID, box.IncludeClosed, box.Limit = ed.UserID, includeClosed, nearbyCandidateCap
 	rows, err := s.read.ListVenuesInBox(ctx, box)
 	if err != nil {
 		return nil, err
@@ -86,6 +86,7 @@ func (s *TrackingService) NearbyVenues(ctx context.Context, userID int64, lat, l
 		if r.YourWatches > 0 {
 			key -= yourVenueBoostM
 		}
+		r.Venue.CanEdit = ed.CanEdit(r.Venue)
 		nv := NearbyVenue{Venue: r.Venue, DistanceM: int64(math.Round(d)), YourWatches: r.YourWatches}
 		if r.YourLastWatch != "" {
 			last := r.YourLastWatch

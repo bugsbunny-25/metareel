@@ -162,8 +162,10 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	log.Info("admin console access", slog.Bool("require_login", cfg.Auth.RequireAdminLogin), slog.Int64("enabled_admins", admins))
 	if cfg.Auth.RequireAdminLogin && admins == 0 {
-		log.Error("AUTH_REQUIRE_ADMIN_LOGIN is on but no enabled admin exists, so nobody can use the admin console; " +
-			"create one with `metareel user create -role admin <name>` or AUTH_ADMIN_USERNAME / AUTH_ADMIN_PASSWORD")
+		log.Error("AUTH_REQUIRE_ADMIN_LOGIN is on (the default) but no enabled admin exists, so nobody can use the admin console; " +
+			"set AUTH_ADMIN_USERNAME and AUTH_ADMIN_PASSWORD (or AUTH_ADMIN_PASSWORD_FILE) and restart to create the first admin " +
+			"(only while no users exist), or run `metareel user create -role admin <name>`; " +
+			"AUTH_REQUIRE_ADMIN_LOGIN=false keeps the console open instead (LAN only)")
 	}
 	// Outbound webhooks: follows charts and watch provider changes, delivers
 	// signed events to subscribed URLs (stopped before the database closes).

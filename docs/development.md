@@ -53,7 +53,7 @@ See [architecture.md](architecture.md) for how the pieces fit.
 ### Local
 
 ```bash
-cp .env.example .env
+cp .env.example .env  # set AUTH_ADMIN_USERNAME / AUTH_ADMIN_PASSWORD (admin sign-in is on by default)
 make tools          # installs sqlc + migrate CLIs (one-time)
 make sqlc           # generate internal/repository/sqlc from db/queries
 make tidy
@@ -171,6 +171,18 @@ TestFlight refuses a second upload of it: release a new version instead.
 For F-Droid, the metadata can read both from the tag's source:
 `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$` and
 `UpdateCheckData: mobile/package.json|"versionCode":\s*(\d+)|.|"version":\s*"([^"]+)"`.
+
+### Upgrade notes
+
+Behaviour changes an operator has to act on, newest first. Copy the line into the release notes.
+
+- **Next release:** the admin console and `/api/v1/admin` now require an admin sign-in by
+  default (`AUTH_REQUIRE_ADMIN_LOGIN=true`). Before upgrading, make sure an enabled admin exists
+  (`metareel user create -role admin <name>`, or `AUTH_ADMIN_USERNAME` / `AUTH_ADMIN_PASSWORD`
+  on an install with no users yet), or set `AUTH_REQUIRE_ADMIN_LOGIN=false` to keep the old open
+  console. Deployments that already set the variable keep their value. Venues added by readers
+  now record who added them, and readers can edit or delete only those; existing venues are
+  admin-only. The Android APK allows cleartext `http://` to any host (no more `HOME_HTTP_HOSTS`).
 
 ### Coverage reporting
 

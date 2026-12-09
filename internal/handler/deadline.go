@@ -14,9 +14,9 @@ import (
 // slow phone connection, or a long export download.
 const (
 	// ImportUploadTimeout covers an export zip of up to
-	// service.MaxImportUploadBytes (64 MB: about 9 minutes at 1 Mbit/s) and
+	// service.MaxImportUploadBytes (128 MB: about 18 minutes at 1 Mbit/s) and
 	// its parsing.
-	ImportUploadTimeout = 15 * time.Minute
+	ImportUploadTimeout = 20 * time.Minute
 	// DiscImageUploadTimeout covers a picture of up to
 	// service.MaxDiscImageBytes (25 MB: about 3.5 minutes at 1 Mbit/s) and
 	// its decode, resize and re-encode.
