@@ -11,8 +11,9 @@
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { dayLabel } from '../lib/dates.js'
+  import { currentDay } from '../lib/today.svelte.js'
 
-  const thisYear = new Date().getFullYear()
+  const thisYear = $derived(Number(currentDay().slice(0, 4)))
   const year = $derived(/^\d{4}$/.test(route.query.year ?? '') && +route.query.year <= thisYear ? +route.query.year : thisYear)
 
   let loading = $state(true)
@@ -41,7 +42,7 @@
       return { label: name, value: m?.watches ?? 0, title: `${name}: ${m?.watches ?? 0} watches, ${hours(m?.minutes)} h` }
     })
   })
-  const nowMonth = $derived(year === thisYear ? new Date().getMonth() : -1)
+  const nowMonth = $derived(year === thisYear ? Number(currentDay().slice(5, 7)) - 1 : -1)
   // Monday first; the API numbers weekdays from Sunday = 0.
   const weekdays = $derived.by(() => {
     const by = new Map((y?.by_weekday ?? []).map((d) => [String(d.weekday), d.watches]))
