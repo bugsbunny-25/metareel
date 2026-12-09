@@ -126,6 +126,8 @@ type Querier interface {
 	DeleteUser(ctx context.Context, username string) (int64, error)
 	DeleteUserDevice(ctx context.Context, arg DeleteUserDeviceParams) (int64, error)
 	DeleteUserImport(ctx context.Context, arg DeleteUserImportParams) (int64, error)
+	// DeleteUserSessionByID ends one session only if it belongs to user_id.
+	DeleteUserSessionByID(ctx context.Context, arg DeleteUserSessionByIDParams) (string, error)
 	DeleteUserSessions(ctx context.Context, username string) (int64, error)
 	DeleteUserSessionsExcept(ctx context.Context, arg DeleteUserSessionsExceptParams) (int64, error)
 	DeleteUserTag(ctx context.Context, arg DeleteUserTagParams) (int64, error)
@@ -225,6 +227,9 @@ type Querier interface {
 	GetWatchFormatLogo(ctx context.Context, slug string) (GetWatchFormatLogoRow, error)
 	GetWebhook(ctx context.Context, id int64) (Webhook, error)
 	GetWebhookDeliveryPayload(ctx context.Context, id int64) (string, error)
+	// HasLegacySessions reports whether any session still has a token digest
+	// from before the sha256: format (PBKDF2, no prefix).
+	HasLegacySessions(ctx context.Context) (bool, error)
 	InsertCinemaSubscriptionPeriod(ctx context.Context, arg InsertCinemaSubscriptionPeriodParams) error
 	InsertCinemaSubscriptionPrice(ctx context.Context, arg InsertCinemaSubscriptionPriceParams) error
 	InsertCredit(ctx context.Context, arg InsertCreditParams) error
@@ -261,6 +266,8 @@ type Querier interface {
 	// ListActiveSessions lists unexpired sessions used within their idle window
 	// (see GetActiveSession), newest use first.
 	ListActiveSessions(ctx context.Context, arg ListActiveSessionsParams) ([]ListActiveSessionsRow, error)
+	// ListActiveSessionsForUser is ListActiveSessions for one user.
+	ListActiveSessionsForUser(ctx context.Context, arg ListActiveSessionsForUserParams) ([]ListActiveSessionsForUserRow, error)
 	// Distinct targets of every FlixPatrol schedule (enabled or not).
 	ListAllFlixPatrolTargets(ctx context.Context) ([]ListAllFlixPatrolTargetsRow, error)
 	ListAllMappingEvidence(ctx context.Context) ([]MappingEvidence, error)
@@ -691,6 +698,9 @@ type Querier interface {
 	RecordTmdbRTAttempt(ctx context.Context, arg RecordTmdbRTAttemptParams) error
 	RecordUserLogin(ctx context.Context, id int64) error
 	RecordWebhookResult(ctx context.Context, arg RecordWebhookResultParams) error
+	// RehashAPIKey replaces a key's stored digest with one in the current
+	// format, only if it still holds the old one.
+	RehashAPIKey(ctx context.Context, arg RehashAPIKeyParams) (int64, error)
 	RenameAPIKey(ctx context.Context, arg RenameAPIKeyParams) (ApiKey, error)
 	// RenumberWatches stamps each of one title's watches with its chronological
 	// ordinal: per episode for a show, per title for a movie, ordered by ended_at

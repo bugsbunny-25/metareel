@@ -74,6 +74,16 @@ func (r *APIKeyRepository) DeleteAPIKey(ctx context.Context, id int64) (bool, er
 	return n > 0, nil
 }
 
+// RehashAPIKey stores a key's digest in the current format; ok is false when
+// the key no longer holds oldHash (deleted, rotated or already rehashed).
+func (r *APIKeyRepository) RehashAPIKey(ctx context.Context, id int64, oldHash, newHash string) (ok bool, err error) {
+	n, err := r.q.RehashAPIKey(ctx, sqlc.RehashAPIKeyParams{ID: id, OldHash: oldHash, NewHash: newHash})
+	if err != nil {
+		return false, fmt.Errorf("rehash api key: %w", err)
+	}
+	return n > 0, nil
+}
+
 func (r *APIKeyRepository) TouchAPIKey(ctx context.Context, id int64) error {
 	return r.q.TouchAPIKey(ctx, id)
 }

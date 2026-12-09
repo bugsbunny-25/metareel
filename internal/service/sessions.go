@@ -11,10 +11,9 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
-
-	"golang.org/x/time/rate"
 
 	"github.com/bugsbunny-25/metareel/internal/repository"
 )
@@ -68,12 +67,15 @@ type SessionService struct {
 	mu        sync.Mutex
 	cache     map[string]cachedSession // token digest -> session
 	lastTouch map[int64]time.Time
-	ipLimits  map[string]*rate.Limiter
-	userLimit map[string]*rate.Limiter
+	ipLimits  *limiterStore
+	userLimit *limiterStore
 	// probeLimits rate limits the local-URL probe per client IP;
 	// probeDecoy answers probes for sessions that don't exist (see Probe).
-	probeLimits map[string]*rate.Limiter
+	probeLimits *limiterStore
 	probeDecoy  []byte
+	// legacy tracks whether sessions with a legacy (PBKDF2) digest may
+	// remain (legacyUnknown / legacyPresent / legacyNone).
+	legacy atomic.Int32
 }
 
 type cachedSession struct {
@@ -147,9 +149,9 @@ func NewSessionService(log *slog.Logger, repo *repository.UserRepository, cfg Se
 		log: log, repo: repo, cfg: cfg, now: time.Now,
 		cache:       map[string]cachedSession{},
 		lastTouch:   map[int64]time.Time{},
-		ipLimits:    map[string]*rate.Limiter{},
-		userLimit:   map[string]*rate.Limiter{},
-		probeLimits: map[string]*rate.Limiter{},
+		ipLimits:    newLimiterStore(maxLimiterEntries),
+		userLimit:   newLimiterStore(maxLimiterEntries),
+		probeLimits: newLimiterStore(maxLimiterEntries),
 		probeDecoy:  newProbeDecoyKey(),
 	}
 }
@@ -241,6 +243,9 @@ func (s *SessionService) Lookup(ctx context.Context, token string) (repository.S
 	}
 
 	rec, err := s.repo.GetActiveSession(ctx, digest, s.cfg.idle())
+	if errors.Is(err, sql.ErrNoRows) && s.legacyPossible(ctx) {
+		rec, err = s.repo.GetActiveSession(ctx, legacySessionHash(token), s.cfg.idle())
+	}
 	if err != nil {
 		s.mu.Lock()
 		delete(s.cache, digest)
@@ -269,7 +274,10 @@ func (s *SessionService) Logout(ctx context.Context, token string) error {
 	s.mu.Lock()
 	delete(s.cache, digest)
 	s.mu.Unlock()
-	_, err := s.repo.DeleteSession(ctx, digest)
+	ok, err := s.repo.DeleteSession(ctx, digest)
+	if err == nil && !ok && s.legacyPossible(ctx) {
+		_, err = s.repo.DeleteSession(ctx, legacySessionHash(token))
+	}
 	return err
 }
 
@@ -334,10 +342,22 @@ func (s *SessionService) Revoke(ctx context.Context, id int64) error {
 	if err != nil {
 		return fmt.Errorf("revoke session: %w", err)
 	}
-	s.mu.Lock()
-	delete(s.cache, digest)
-	s.mu.Unlock()
+	s.forgetSession(id, digest)
 	return nil
+}
+
+// forgetSession drops a revoked session from the cache. The cache is keyed
+// by the token's current-format digest, which differs from the stored one
+// for legacy sessions, so entries are matched by id as well.
+func (s *SessionService) forgetSession(id int64, digest string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.cache, digest)
+	for k, c := range s.cache {
+		if c.rec.ID == id {
+			delete(s.cache, k)
+		}
+	}
 }
 
 // forgetUser drops a user's cached sessions so the next request rereads them.
@@ -353,40 +373,28 @@ func (s *SessionService) forgetUser(username string) {
 
 // PruneExpired deletes expired and idle sessions (maintenance job).
 func (s *SessionService) PruneExpired(ctx context.Context) (int64, error) {
-	return s.repo.DeleteExpiredSessions(ctx, s.cfg.idle())
+	n, err := s.repo.DeleteExpiredSessions(ctx, s.cfg.idle())
+	if err == nil && s.legacy.Load() != legacyNone {
+		s.refreshLegacy(ctx)
+	}
+	return n, err
 }
 
 // allowLogin rate limits login attempts: every attempt per client IP, and
 // failed attempts per username (see loginFailed).
 func (s *SessionService) allowLogin(ip, username string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.ipLimits) > 10000 {
-		s.ipLimits = map[string]*rate.Limiter{}
-	}
-	ipOK := limiterFor(s.ipLimits, ip, 6*time.Second, 10).Allow()
-	userOK := limiterFor(s.userLimit, strings.ToLower(username), 30*time.Second, 5).Tokens() >= 1
+	ipOK := s.ipLimits.get(ip, 6*time.Second, 10).Allow()
+	userOK := s.userLimit.get(strings.ToLower(username), 30*time.Second, 5).Tokens() >= 1
 	return ipOK && userOK
 }
 
 // loginFailed spends one of the username's failed-attempt allowance.
 func (s *SessionService) loginFailed(username string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.userLimit) > 10000 {
-		s.userLimit = map[string]*rate.Limiter{}
-	}
-	limiterFor(s.userLimit, strings.ToLower(username), 30*time.Second, 5).Allow()
+	s.userLimit.get(strings.ToLower(username), 30*time.Second, 5).Allow()
 }
 
-func limiterFor(m map[string]*rate.Limiter, key string, every time.Duration, burst int) *rate.Limiter {
-	l, ok := m[key]
-	if !ok {
-		l = rate.NewLimiter(rate.Every(every), burst)
-		m[key] = l
-	}
-	return l
-}
+// maxLimiterEntries caps each rate limiter store (see limiterStore).
+const maxLimiterEntries = 10000
 
 // touch records session use at most once per sessionTouchInterval.
 func (s *SessionService) touch(id int64) {
@@ -423,12 +431,57 @@ func generateSessionToken() (token, digest string, err error) {
 	return token, hashSessionToken(token), nil
 }
 
-var sessionTokenSalt = []byte("metareel/session/v1")
+var (
+	sessionDigestLabel = []byte("metareel/session/v2")
+	sessionLegacySalt  = []byte("metareel/session/v1")
+)
 
-// hashSessionToken: like API keys, session tokens are 256-bit random values,
-// so a deterministic PBKDF2 digest is enough and keeps lookups by digest.
+// hashSessionToken returns the digest a new session is stored under (see
+// tokenDigest).
 func hashSessionToken(token string) string {
-	return hashToken(token, sessionTokenSalt)
+	return tokenDigest(token, sessionDigestLabel)
+}
+
+// legacySessionHash is the PBKDF2 digest sessions were stored under before
+// the sha256: format. Such sessions are not rewritten on use, because a
+// session's probe key is derived from its stored digest and the mobile app
+// keeps the key it got at sign-in; they are matched by this fallback until
+// they expire (at most SessionConfig.DeviceTTL after the upgrade).
+func legacySessionHash(token string) string {
+	return legacyTokenDigest(token, sessionLegacySalt)
+}
+
+// Legacy session states (SessionService.legacy).
+const (
+	legacyUnknown int32 = iota
+	legacyPresent
+	legacyNone
+)
+
+// legacyPossible reports whether a legacy session digest may still be
+// stored. Once none are left none can appear, so the answer then sticks.
+func (s *SessionService) legacyPossible(ctx context.Context) bool {
+	switch s.legacy.Load() {
+	case legacyNone:
+		return false
+	case legacyPresent:
+		return true
+	}
+	return s.refreshLegacy(ctx)
+}
+
+func (s *SessionService) refreshLegacy(ctx context.Context) bool {
+	has, err := s.repo.HasLegacySessions(ctx)
+	if err != nil {
+		s.log.Warn("checking for legacy sessions failed", slog.Any("err", err))
+		return true // try the fallback; the state stays unknown
+	}
+	if has {
+		s.legacy.Store(legacyPresent)
+	} else {
+		s.legacy.Store(legacyNone)
+	}
+	return has
 }
 
 // CheckPassword verifies a signed-in user's password without starting a
@@ -461,31 +514,30 @@ func (s *SessionService) CheckPassword(ctx context.Context, username, password, 
 // ListForUser returns one user's active sessions, most recently used first,
 // marking current (the caller's own).
 func (s *SessionService) ListForUser(ctx context.Context, userID, current int64) ([]SessionResponse, error) {
-	all, err := s.List(ctx)
+	rows, err := s.repo.ListActiveSessionsForUser(ctx, userID, s.cfg.idle())
 	if err != nil {
 		return nil, err
 	}
-	out := make([]SessionResponse, 0, 4)
-	for _, r := range all {
-		if r.UserID == userID {
-			r.Current = r.ID == current
-			out = append(out, r)
-		}
+	out := make([]SessionResponse, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, SessionResponse{ID: r.ID, UserID: r.UserID, Username: r.Username, CreatedAt: r.CreatedAt,
+			LastSeenAt: r.LastSeenAt, ExpiresAt: r.ExpiresAt, UserAgent: r.UserAgent, IP: r.IP,
+			DeviceName: r.DeviceName, RememberDevice: r.RememberDevice, Current: r.ID == current})
 	}
 	return out, nil
 }
 
 // RevokeForUser ends one of a user's own sessions; ErrSessionNotFound when
-// the id is not theirs, so nobody can end someone else's.
+// the id is not theirs, so nobody can end someone else's. The delete itself
+// is scoped to the user, so there is no check-then-act gap.
 func (s *SessionService) RevokeForUser(ctx context.Context, userID, id int64) error {
-	mine, err := s.ListForUser(ctx, userID, 0)
+	digest, err := s.repo.DeleteUserSessionByID(ctx, userID, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrSessionNotFound
+	}
 	if err != nil {
-		return err
+		return fmt.Errorf("revoke session: %w", err)
 	}
-	for _, r := range mine {
-		if r.ID == id {
-			return s.Revoke(ctx, id)
-		}
-	}
-	return ErrSessionNotFound
+	s.forgetSession(id, digest)
+	return nil
 }

@@ -2,12 +2,9 @@ package service
 
 import (
 	"context"
-	"crypto/pbkdf2"
 	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -47,9 +44,13 @@ type APIKeyService struct {
 	now  func() time.Time
 
 	mu         sync.RWMutex
-	keysByHash map[string]apiKeyEntry // hashAPIKey digest -> key
+	keysByHash map[string]apiKeyEntry // stored digest -> key
+	// legacyKeys counts keys still stored with a legacy PBKDF2 digest;
+	// lookups only try that (slower) hash while it is above zero.
+	legacyKeys int
+	rehashing  map[int64]bool
 	settings   PublicAPISettings
-	limiters   map[string]*rate.Limiter // by key id or client IP
+	limiters   *limiterStore // by key id, user or client IP
 	lastTouch  map[int64]time.Time
 }
 
@@ -89,8 +90,9 @@ func NewAPIKeyService(log *slog.Logger, repo *repository.APIKeyRepository) *APIK
 		now:        time.Now,
 		keysByHash: map[string]apiKeyEntry{},
 		settings:   PublicAPISettings{RequireAPIKey: true, RateLimitPerMinute: defaultRateLimitPerMinute},
-		limiters:   map[string]*rate.Limiter{},
+		limiters:   newLimiterStore(maxLimiterEntries),
 		lastTouch:  map[int64]time.Time{},
+		rehashing:  map[int64]bool{},
 	}
 }
 
@@ -108,12 +110,17 @@ func (s *APIKeyService) reloadKeys(ctx context.Context) error {
 		return err
 	}
 	byHash := make(map[string]apiKeyEntry, len(keys))
+	legacy := 0
 	for _, k := range keys {
 		byHash[k.KeyHash] = apiKeyEntry{id: k.ID, name: k.Name}
+		if isLegacyDigest(k.KeyHash) {
+			legacy++
+		}
 	}
 	s.mu.Lock()
 	s.keysByHash = byHash
-	s.limiters = map[string]*rate.Limiter{} // drop limiters of rotated / deleted keys
+	s.legacyKeys = legacy
+	s.limiters.reset() // drop limiters of rotated / deleted keys
 	s.mu.Unlock()
 	return nil
 }
@@ -134,20 +141,72 @@ func (s *APIKeyService) reloadSettings(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	s.settings = settings
-	s.limiters = map[string]*rate.Limiter{}
+	s.limiters.reset()
 	s.mu.Unlock()
 	return nil
 }
 
 // lookupKey returns the key a raw X-API-Key / Bearer value belongs to.
 func (s *APIKeyService) lookupKey(rawKey string) (apiKeyEntry, bool) {
+	digest := hashAPIKey(rawKey)
 	s.mu.RLock()
-	k, ok := s.keysByHash[hashAPIKey(rawKey)]
+	k, ok := s.keysByHash[digest]
+	legacy := s.legacyKeys > 0
 	s.mu.RUnlock()
+	if !ok && legacy {
+		old := legacyAPIKeyHash(rawKey)
+		s.mu.RLock()
+		k, ok = s.keysByHash[old]
+		s.mu.RUnlock()
+		if ok {
+			s.rehash(k.id, old, digest)
+		}
+	}
 	if ok {
 		s.touch(k.id)
 	}
 	return k, ok
+}
+
+// rehash rewrites a key's legacy digest in the current format, in the
+// background (once per key at a time), and updates the in-memory index.
+func (s *APIKeyService) rehash(id int64, oldDigest, newDigest string) {
+	s.mu.Lock()
+	if s.rehashing[id] {
+		s.mu.Unlock()
+		return
+	}
+	s.rehashing[id] = true
+	s.mu.Unlock()
+	go func() {
+		defer func() {
+			s.mu.Lock()
+			delete(s.rehashing, id)
+			s.mu.Unlock()
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		ok, err := s.repo.RehashAPIKey(ctx, id, oldDigest, newDigest)
+		if err != nil {
+			s.log.Warn("rehashing api key failed", slog.Int64("key_id", id), slog.Any("err", err))
+			return
+		}
+		if !ok {
+			// Rotated, deleted or rehashed meanwhile: the index is stale.
+			if err := s.reloadKeys(ctx); err != nil {
+				s.log.Warn("reloading api keys failed", slog.Any("err", err))
+			}
+			return
+		}
+		s.mu.Lock()
+		if e, still := s.keysByHash[oldDigest]; still && e.id == id {
+			delete(s.keysByHash, oldDigest)
+			s.keysByHash[newDigest] = e
+			s.legacyKeys--
+		}
+		s.mu.Unlock()
+		s.log.Info("api key rehashed", slog.Int64("key_id", id))
+	}()
 }
 
 // allow applies the public API rate limit to one caller (a key, a user or a
@@ -161,19 +220,7 @@ func (s *APIKeyService) allow(limiterKey string) error {
 }
 
 func (s *APIKeyService) limiter(key string, perMinute int) *rate.Limiter {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	l, ok := s.limiters[key]
-	if !ok {
-		if len(s.limiters) > 10000 {
-			// Bound memory under many client IPs; limits restart from full.
-			s.limiters = map[string]*rate.Limiter{}
-		}
-		burst := max(perMinute/4, 10)
-		l = rate.NewLimiter(rate.Limit(float64(perMinute)/60), burst)
-		s.limiters[key] = l
-	}
-	return l
+	return s.limiters.getLimit(key, rate.Limit(float64(perMinute)/60), max(perMinute/4, 10))
 }
 
 // touch records last use at most once per apiKeyTouchInterval per key.
@@ -325,28 +372,20 @@ func generateAPIKey() (key, prefix, hash string, err error) {
 	return key, key[:apiKeyDisplayLen], hashAPIKey(key), nil
 }
 
-// API keys are 256-bit random values, so a slow, salted-per-key hash isn't
-// needed against brute force; a deterministic PBKDF2 (fixed salt, modest
-// iterations, ~0.4ms) keeps lookups by digest possible while using a proper
-// KDF rather than a bare hash.
-var apiKeyHashSalt = []byte("metareel/api-key/v1")
+var (
+	apiKeyDigestLabel = []byte("metareel/api-key/v2")
+	apiKeyLegacySalt  = []byte("metareel/api-key/v1")
+)
 
-const apiKeyHashIterations = 4096
-
-// hashAPIKey returns the hex digest stored for a key ("" if hashing fails,
-// which matches no stored key).
+// hashAPIKey returns the digest stored for a key (see tokenDigest).
 func hashAPIKey(key string) string {
-	return hashToken(key, apiKeyHashSalt)
+	return tokenDigest(key, apiKeyDigestLabel)
 }
 
-// hashToken is the deterministic PBKDF2-SHA256 digest used for random
-// 256-bit secrets (API keys, session tokens).
-func hashToken(token string, salt []byte) string {
-	sum, err := pbkdf2.Key(sha256.New, token, salt, apiKeyHashIterations, 32)
-	if err != nil {
-		return ""
-	}
-	return hex.EncodeToString(sum)
+// legacyAPIKeyHash is the PBKDF2 digest keys were stored with before the
+// sha256: format; matched keys are rehashed on use.
+func legacyAPIKeyHash(key string) string {
+	return legacyTokenDigest(key, apiKeyLegacySalt)
 }
 
 func toAPIKeyResponse(k repository.APIKeyRecord) APIKeyResponse {
