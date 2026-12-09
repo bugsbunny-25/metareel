@@ -9,8 +9,10 @@ import { api } from '@/auth/session';
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
 import { Icon } from '@/components/Icon';
+import { LoadError } from '@/components/LoadError';
 import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
+import { localDay } from '@/data/collections';
 import { useMyTitle, usePreferences, useShow, useTitleOverview } from '@/data/queries';
 import { markEpisode, openEpisode, openLog, setWatchlist } from '@/lib/actions';
 import { episodeCode, year } from '@/lib/format';
@@ -48,7 +50,7 @@ export function ShowView({
   const current = picked ?? firstUnfinished(seasons) ?? seasons[0]?.season_number ?? 1;
   const season = seasons.find((s) => s.season_number === current);
   const title = show.data?.title?.title ?? '';
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay(); // the device's day: tomorrow's episode isn't aired yet at 8 pm west of UTC
   const prefs = usePreferences();
   const country = prefs.data?.country;
   const overview = useTitleOverview('tv', id, country);
@@ -83,7 +85,11 @@ export function ShowView({
       contentInsetAdjustmentBehavior={detail.contentInsetAdjustmentBehavior}
       contentContainerStyle={{ padding: gutter.compact, paddingTop: detail.paddingTop ?? gutter.compact, gap: 16, paddingBottom: 40 }}
     >
-      {show.isPending ? <ActivityIndicator color={colors.textMuted} /> : null}
+      {show.data ? null : show.isError || show.fetchStatus === 'paused' ? (
+        <LoadError message="Couldn't load this show. It needs a connection." busy={show.isFetching} onRetry={() => show.refetch()} />
+      ) : (
+        <ActivityIndicator color={colors.textMuted} />
+      )}
       {show.data ? (
         <>
           <Hero
@@ -180,7 +186,9 @@ export function ShowView({
                 );
               })}
             </Panel>
-          ) : null}
+          ) : (
+            <Text variant="muted">No episodes listed yet.</Text>
+          )}
           <WhereToWatch overview={overview.data} country={country} kind={'tv'} id={id} />
           <CastAndCrew kind="tv" id={id} />
           <Charting overview={overview.data} />

@@ -10,7 +10,7 @@ import { providerName } from '@/data/scope';
 import { useTop10Of } from '@/data/top10now';
 import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
-import { episodeBadge } from '@/data/collections';
+import { episodeBadge, localDay } from '@/data/collections';
 import { useEpisode } from '@/data/queries';
 import { useDetailScroll } from '@/layout/root-header';
 import { useWindowClass } from '@/layout/window-class';
@@ -52,7 +52,7 @@ export function EpisodeView({
   const viewShow = () => (onOpenShow ? onOpenShow() : openTitle({ kind: 'tv', id: show, title: d?.show?.title }));
   const e = d?.episode;
   const title = d?.show?.title ?? '';
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay(); // the device's day: tomorrow's episode isn't aired yet at 8 pm west of UTC
   const aired = !!e?.air_date && e.air_date <= today;
   const watched = (d?.watches?.length ?? 0) > 0;
   const still = tmdbImage(e?.still_path, 'w780');
