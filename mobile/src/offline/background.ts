@@ -5,7 +5,7 @@ import { currentSession, restoreSession } from '@/auth/session';
 import { syncEpisodeReminders } from '@/notifications/reminders';
 import { refreshWidgets } from '@/widgets/sync';
 
-import { flushOutbox } from './index';
+import { flushOutbox, outbox } from './index';
 
 // Sends queued writes and refreshes the episode reminders and the widgets
 // when the OS gives the app background time (every 30 minutes at best; the
@@ -22,6 +22,10 @@ TaskManager.defineTask(TASK, async () => {
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
     return BackgroundTask.BackgroundTaskResult.Failed;
+  } finally {
+    // No retry timer outlives the task: the app flushes again on launch,
+    // foreground and reconnect, and the next task run does too.
+    outbox.cancelWake();
   }
 });
 

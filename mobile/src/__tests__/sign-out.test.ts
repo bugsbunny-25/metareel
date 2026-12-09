@@ -1,5 +1,6 @@
 // Signing out forgets the account's data on this phone, so the next account
-// doesn't see it: cached responses, "Now showing", nearby cinemas, log drafts.
+// doesn't see it: cached responses, "Now showing", nearby cinemas, log drafts,
+// the push registration's device id.
 const mockKV = new Map<string, string>();
 jest.mock('expo-sqlite/kv-store', () => ({
   __esModule: true,
@@ -30,7 +31,7 @@ const saved = JSON.stringify({
 
 function fill() {
   mockKV.clear();
-  for (const k of ['nearby.cache', 'draft:movie:12::', 'draft:tv:9:1:2', 'theme.preference', 'chart.scope', 'outbox.owner']) mockKV.set(k, 'x');
+  for (const k of ['nearby.cache', 'push.device_id', 'draft:movie:12::', 'draft:tv:9:1:2', 'theme.preference', 'chart.scope', 'outbox.owner']) mockKV.set(k, 'x');
 }
 
 let stopNowShowing: jest.Mock;

@@ -5,6 +5,7 @@ import Storage from 'expo-sqlite/kv-store';
 
 import { unwrap } from '@/api/client';
 import { api } from '@/auth/session';
+import { PUSH_DEVICE_KEY } from '@/auth/user-data';
 import { updatePreferences } from '@/data/preferences';
 
 // Watchlist arrivals (phase 6b) come from the server as push notifications
@@ -14,7 +15,7 @@ import { updatePreferences } from '@/data/preferences';
 // notify_watchlist_arrivals preference, which follows the account.
 
 export const ARRIVALS_CHANNEL = 'arrivals';
-const DEVICE_KEY = 'push.device_id';
+const DEVICE_KEY = PUSH_DEVICE_KEY;
 
 export type ArrivalsResult = 'on' | 'off' | 'denied' | 'blocked' | 'unavailable' | 'server-off';
 
