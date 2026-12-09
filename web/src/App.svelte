@@ -58,7 +58,7 @@
   // The chart pages moved to the user app; old console links go to their new home.
   const MOVED = { '/top10': '/#/charts', '/insights': '/#/discover?tab=trends', '/releases': '/#/discover' }
   $effect(() => {
-    const to = MOVED[route.path]
+    const to = route.path === '/insights' && route.query.tab === 'people' ? '/#/discover?tab=people' : MOVED[route.path]
     if (to) window.location.replace(to)
   })
 
