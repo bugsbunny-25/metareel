@@ -67,12 +67,21 @@ export class Outbox {
   private runningForced = false;
   /** A forced flush waiting for the current (normal) run to end. */
   private forceNext: Promise<FlushResult> | null = null;
+  private wakeTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /**
+   * `onSent` hears, once per run, the items that reached the server (so the
+   * app refreshes its screens once, not once per item). `onWake`, when
+   * given, is called when the item at the head of the queue is due again
+   * after its backoff, so a retry doesn't wait for the next launch,
+   * foreground or network change; it should flush.
+   */
   constructor(
     private store: OutboxStore,
     private send: Send,
     private now: () => number = Date.now,
-    private onDone: (op: OutboxOp) => void = () => {},
+    private onSent: (ops: OutboxOp[]) => void = () => {},
+    private onWake?: () => void,
   ) {
     this.snapshot = store.all();
   }
@@ -125,14 +134,49 @@ export class Outbox {
       return this.forceNext;
     }
     this.runningForced = force;
-    this.running = this.run(force).finally(() => {
+    this.cancelWake();
+    const sent: OutboxOp[] = [];
+    this.running = this.run(force, sent).finally(() => {
       this.running = null;
       this.runningForced = false;
+      if (sent.length) {
+        try {
+          this.onSent(sent);
+        } catch {
+          // A listener's failure doesn't undo the sends.
+        }
+      }
+      this.armWake();
     });
     return this.running;
   }
 
-  private async run(force: boolean): Promise<FlushResult> {
+  /**
+   * Sets one timer for when the head of the queue is next due (only the head
+   * matters: nothing after a waiting item goes first). Replaces any earlier one.
+   */
+  private armWake() {
+    this.cancelWake();
+    if (!this.onWake) return;
+    const head = this.store.all().find((i) => i.status === 'pending');
+    if (!head) return;
+    const wake = this.onWake;
+    this.wakeTimer = setTimeout(
+      () => {
+        this.wakeTimer = null;
+        wake();
+      },
+      Math.max(0, head.nextAttemptAt - this.now()),
+    );
+  }
+
+  /** Drops the wake-up timer (sign-out, the sync hook unmounting). The next flush sets it again. */
+  cancelWake() {
+    if (this.wakeTimer != null) clearTimeout(this.wakeTimer);
+    this.wakeTimer = null;
+  }
+
+  private async run(force: boolean, sent: OutboxOp[]): Promise<FlushResult> {
     const result: FlushResult = { sent: 0, failed: 0, waiting: 0 };
     for (const item of this.store.all()) {
       if (item.status !== 'pending') continue;
@@ -155,7 +199,7 @@ export class Outbox {
       if (outcome === 'done') {
         this.store.remove(item.id);
         result.sent++;
-        this.onDone(item);
+        sent.push(item);
         this.changed();
         continue;
       }
@@ -189,10 +233,13 @@ export class Outbox {
   discard(id: number) {
     this.store.remove(id);
     this.changed();
+    // The item behind a discarded one may be due sooner (or now).
+    if (!this.running) this.armWake();
   }
 
-  /** Forget everything (sign-out: queued writes belong to that account). */
+  /** Forget everything (another account signed in: queued writes belong to the old one). */
   clear() {
+    this.cancelWake();
     this.store.clear();
     this.changed();
   }

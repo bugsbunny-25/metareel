@@ -19,15 +19,27 @@ export class SQLiteStore implements OutboxStore {
   }
 
   all(): OutboxItem[] {
-    return this.db
-      .getAllSync<{ id: number; item: string }>('SELECT id, item FROM outbox ORDER BY id')
-      .map((r) => ({ ...(JSON.parse(r.item) as Omit<OutboxItem, 'id'>), id: r.id }));
+    const rows = this.db.getAllSync<{ id: number; item: string }>('SELECT id, item FROM outbox ORDER BY id');
+    const items: OutboxItem[] = [];
+    for (const r of rows) {
+      const item = parseItem(r.item);
+      if (item) {
+        items.push({ ...item, id: r.id });
+        continue;
+      }
+      // This runs at startup (the outbox is created at module load): one
+      // unreadable row must not crash-loop the app. Drop it and say so.
+      console.warn(`outbox: dropped unreadable row ${r.id}`);
+      this.remove(r.id);
+    }
+    return items;
   }
 
   update(id: number, patch: Partial<Omit<OutboxItem, 'id'>>): void {
     const row = this.db.getFirstSync<{ item: string }>('SELECT item FROM outbox WHERE id = ?', id);
-    if (!row) return;
-    this.db.runSync('UPDATE outbox SET item = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(row.item), ...patch }), id);
+    const item = row && parseItem(row.item);
+    if (!item) return;
+    this.db.runSync('UPDATE outbox SET item = ? WHERE id = ?', JSON.stringify({ ...item, ...patch }), id);
   }
 
   remove(id: number): void {
@@ -36,5 +48,16 @@ export class SQLiteStore implements OutboxStore {
 
   clear(): void {
     this.db.runSync('DELETE FROM outbox');
+  }
+}
+
+/** A stored item, or null when the row isn't one (corrupt or truncated JSON). */
+export function parseItem(raw: string): Omit<OutboxItem, 'id'> | null {
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (!v || typeof v !== 'object' || typeof (v as { path?: unknown }).path !== 'string') return null;
+    return v as Omit<OutboxItem, 'id'>;
+  } catch {
+    return null;
   }
 }

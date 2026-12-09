@@ -42,10 +42,19 @@ async function settleWatchlist(op: OutboxOp) {
   ]).catch(() => undefined);
 }
 
-export const outbox = new Outbox(new SQLiteStore(), send, Date.now, () => {
-  // Something reached the server: let every screen refetch what it shows.
-  void queryClient.invalidateQueries();
-});
+export const outbox = new Outbox(
+  new SQLiteStore(),
+  send,
+  Date.now,
+  () => {
+    // Something reached the server: once per flush, let the screens on show
+    // refetch (the rest are marked stale). Not scoped by key: a watch log
+    // changes the diary, stats, home, the title, the show and lists alike.
+    void queryClient.invalidateQueries();
+  },
+  // The head of the queue is due again after its backoff.
+  () => void flushOutbox(),
+);
 
 /**
  * Sends what is queued, when signed in. Safe to call often. `force` skips the
@@ -70,7 +79,11 @@ export function enqueue(op: OutboxOp) {
 const OWNER_KEY = 'outbox.owner';
 subscribeSession(() => {
   const s = currentSession();
-  if (!s) return;
+  if (!s) {
+    // Signed out: no retries until someone signs in (that flush re-arms it).
+    outbox.cancelWake();
+    return;
+  }
   const owner = `${s.server}#${s.user.id}`;
   let previous: string | null = null;
   try {
