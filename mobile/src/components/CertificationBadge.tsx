@@ -2,7 +2,7 @@ import { Text as RNText, StyleSheet, View } from 'react-native';
 
 import { fonts, useTheme } from '@/theme';
 
-import { Text } from './Text';
+import { CHROME_MAX_SCALE, Text } from './Text';
 
 // Clear space, border and corner radius as a share of the text size, as tides'
 // CertificationBadge (measured from an MPA rating box). The border is as heavy
@@ -67,7 +67,7 @@ export function CertificationBadge({ rating, size = 10 }: { rating: string; size
         },
       ]}
     >
-      <Text style={{ color, fontFamily: fonts.sansSemi, fontSize: em, lineHeight: em * LINE }}>
+      <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={{ color, fontFamily: fonts.sansSemi, fontSize: em, lineHeight: em * LINE }}>
         {certificationRuns(rating).map((r, i) =>
           r.cert ? (
             // A plain run, so it inherits the badge's size instead of a Text variant's.

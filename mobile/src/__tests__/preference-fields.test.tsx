@@ -136,6 +136,18 @@ describe('CurrencyPicker', () => {
 });
 
 describe('ScreenUnitPicker', () => {
+  it("disables the choices while one is saving, so a second tap can't race it", async () => {
+    mockPrefs = {};
+    let finish = (_: object) => {};
+    mockUpdate.mockReturnValue(new Promise((r) => (finish = r)));
+    await render(<ScreenUnitPicker />);
+    const user = userEvent.setup();
+    await user.press(screen.getByRole('button', { name: 'Feet' }));
+    expect(screen.getByRole('button', { name: 'Metres' })).toBeDisabled();
+    await act(async () => finish({}));
+    expect(screen.getByRole('button', { name: 'Metres' })).toBeEnabled();
+  });
+
   it('defaults to metres and saves feet', async () => {
     mockPrefs = {};
     await render(<ScreenUnitPicker />);
@@ -157,6 +169,7 @@ describe('StaleDays', () => {
     await press('Save');
     expect(mockUpdate).toHaveBeenLastCalledWith({ stale_days: 45 });
     expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ['shows'] });
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ['stats', 'detailed'] }); // its show stages use the days too
   });
 
   it('refuses days outside 7 to 365 without saving', async () => {
@@ -170,6 +183,9 @@ describe('StaleDays', () => {
     await press('Save');
     expect(screen.getByText('Pick between 7 and 365 days.')).toBeOnTheScreen();
     expect(mockUpdate).not.toHaveBeenCalled();
+    // Editing again clears the complaint until the next save.
+    await user.type(input, '0');
+    expect(screen.queryByText('Pick between 7 and 365 days.')).not.toBeOnTheScreen();
   });
 
   it('parses whole days in range only', () => {

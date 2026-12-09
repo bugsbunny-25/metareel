@@ -6,17 +6,31 @@ import { useTheme } from '@/theme';
 import { CHROME_MAX_SCALE, Text } from './Text';
 
 /** A selectable pill; selected is the white primary, like the web's chips. */
-export function Chip({ label, selected, onPress, leading }: { label: string; selected?: boolean; onPress?: () => void; leading?: ReactNode }) {
+export function Chip({
+  label,
+  selected,
+  onPress,
+  leading,
+  disabled,
+}: {
+  label: string;
+  selected?: boolean;
+  onPress?: () => void;
+  leading?: ReactNode;
+  /** While a choice is being saved, so a second tap can't race it. */
+  disabled?: boolean;
+}) {
   const { colors } = useTheme();
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityState={{ selected: !!selected }}
+      accessibilityState={{ selected: !!selected, disabled: !!disabled }}
       onPress={onPress}
+      disabled={disabled}
       style={({ pressed }) => [
         styles.chip,
         leading ? styles.withLeading : null,
-        { backgroundColor: selected ? colors.accentPrimary : colors.bgElevated, opacity: pressed ? 0.8 : 1 },
+        { backgroundColor: selected ? colors.accentPrimary : colors.bgElevated, opacity: disabled ? 0.6 : pressed ? 0.8 : 1 },
       ]}
     >
       {leading}
