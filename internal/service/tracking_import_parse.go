@@ -217,7 +217,7 @@ func readCSV(files map[string]*zip.File, name string) ([]map[string]string, erro
 		return nil, nil
 	}
 	if err != nil {
-		return nil, &ValidationError{Message: fmt.Sprintf("%s is not a readable CSV file: %v", name, err)}
+		return nil, csvReadError(name, err)
 	}
 	if len(header) > 0 {
 		header[0] = strings.TrimPrefix(header[0], "\ufeff")
@@ -229,7 +229,7 @@ func readCSV(files map[string]*zip.File, name string) ([]map[string]string, erro
 			break
 		}
 		if err != nil {
-			return nil, &ValidationError{Message: fmt.Sprintf("%s is not a readable CSV file: %v", name, err)}
+			return nil, csvReadError(name, err)
 		}
 		row := make(map[string]string, len(header))
 		for i, h := range header {
@@ -632,6 +632,16 @@ type suiteShow struct {
 	} `json:"watched"`
 }
 
+// csvReadError describes a failed CSV read. The reader's own errors (the
+// cappedReader's size limit) are already ValidationErrors and pass through
+// as they are, not wrapped in a second message.
+func csvReadError(name string, err error) error {
+	if vErr, ok := errors.AsType[*ValidationError](err); ok {
+		return vErr
+	}
+	return &ValidationError{Message: fmt.Sprintf("%s is not a readable CSV file: %v", name, err)}
+}
+
 // readNDJSON calls fn with each non-empty line of a newline-delimited JSON
 // file. A file the export doesn't have reads as no lines.
 func readNDJSON(files map[string]*zip.File, name string, fn func(line []byte) error) error {
@@ -658,6 +668,9 @@ func readNDJSON(files map[string]*zip.File, name string, fn func(line []byte) er
 		}
 	}
 	if err := sc.Err(); err != nil {
+		if vErr, ok := errors.AsType[*ValidationError](err); ok {
+			return vErr // the cappedReader's size limit
+		}
 		return &ValidationError{Message: fmt.Sprintf("can't read %s: %v", name, err)}
 	}
 	return nil

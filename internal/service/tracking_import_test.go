@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -507,5 +508,34 @@ func TestImportReviewFixesItems(t *testing.T) {
 	}
 	if _, err := s.SetItem(ctx, alice, id, itemID, ImportItemInput{Skip: new(false)}); err == nil {
 		t.Fatal("changing an item after the import should be refused")
+	}
+}
+
+// readCSV and readNDJSON pass the size cap's ValidationError through as it
+// is, not wrapped in a second "not readable" message.
+func TestReadersReturnCapErrorUnwrapped(t *testing.T) {
+	old := maxImportFileBytes
+	maxImportFileBytes = 64
+	t.Cleanup(func() { maxImportFileBytes = old })
+	raw := makeZip(t, map[string]string{
+		"a.csv":    "h1,h2\n" + strings.Repeat("value,value\n", 20),
+		"b.ndjson": strings.Repeat(`{"a":1}`+"\n", 20),
+	})
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]*zip.File{}
+	for _, f := range zr.File {
+		files[f.Name] = f
+	}
+	want := func(name string) string { return name + " is larger than 0 MB" }
+	_, err = readCSV(files, "a.csv")
+	if vErr, ok := errors.AsType[*ValidationError](err); !ok || vErr.Message != want("a.csv") {
+		t.Fatalf("readCSV: err = %v, want %q", err, want("a.csv"))
+	}
+	err = readNDJSON(files, "b.ndjson", func([]byte) error { return nil })
+	if vErr, ok := errors.AsType[*ValidationError](err); !ok || vErr.Message != want("b.ndjson") {
+		t.Fatalf("readNDJSON: err = %v, want %q", err, want("b.ndjson"))
 	}
 }
