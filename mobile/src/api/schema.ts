@@ -52,7 +52,7 @@ export interface paths {
         put?: never;
         /**
          * Sign in with a username and password
-         * @description Starts a session. Sets the metareel_session cookie (the admin console's metareel_admin_session with client=admin; HttpOnly, SameSite=Strict, Secure over HTTPS) and returns the session token once, for clients that send it as a Bearer token. Native clients (the mobile app) may name the device and ask for a "remember this device" session, which lasts AUTH_DEVICE_SESSION_TTL (default 180 days) and ends after AUTH_DEVICE_SESSION_IDLE_TIMEOUT (default 90 days) unused; it is revocable like any session. Attempts are rate limited per client IP and failed attempts per username (429 with Retry-After); behind a reverse proxy, set SERVER_TRUSTED_PROXIES so the client IP is the real one. Cross-site browser requests are refused (403).
+         * @description Starts a session. Sets the metareel_session cookie (the admin console's metareel_admin_session with client=admin; HttpOnly, SameSite=Strict, Secure over HTTPS, or behind a proxy in SERVER_TRUSTED_PROXIES that sends X-Forwarded-Proto https) and returns the session token once, for clients that send it as a Bearer token. Native clients (the mobile app) may name the device and ask for a "remember this device" session, which lasts AUTH_DEVICE_SESSION_TTL (default 180 days) and ends after AUTH_DEVICE_SESSION_IDLE_TIMEOUT (default 90 days) unused; it is revocable like any session. Attempts are rate limited per client IP and failed attempts per username (429 with Retry-After); behind a reverse proxy, set SERVER_TRUSTED_PROXIES so the client IP is the real one. Cross-site browser requests are refused (403).
          */
         post: operations["login"];
         delete?: never;
