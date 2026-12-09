@@ -149,7 +149,9 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	me.GET("/watchlist/insights", h.GetWatchlistInsights)
 	// Imports from TV Time and Suite (export zips).
 	me.GET("/imports", h.ListImports)
-	me.POST("/imports", h.UploadImport, emw.BodyLimitWithConfig(emw.BodyLimitConfig{LimitBytes: service.MaxImportUploadBytes}))
+	// Uploads get longer than the server's read/write timeouts (slow phone
+	// links); ExtendDeadlines must come before anything reads the body.
+	me.POST("/imports", h.UploadImport, handler.ExtendDeadlines(handler.ImportUploadTimeout), emw.BodyLimitWithConfig(emw.BodyLimitConfig{LimitBytes: service.MaxImportUploadBytes}))
 	me.GET("/imports/:id", h.GetImport)
 	me.DELETE("/imports/:id", h.DeleteImport)
 	me.GET("/imports/:id/items", h.ListImportItems)
@@ -168,7 +170,7 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	me.GET("/disc-collections", h.SearchDiscCollections)
 	me.GET("/disc-releases/:id", h.GetDiscRelease)
 	me.PUT("/disc-releases/:id", h.UpdateDiscRelease)
-	me.POST("/disc-releases/:id/images", h.UploadDiscImage, emw.BodyLimitWithConfig(emw.BodyLimitConfig{LimitBytes: service.MaxDiscImageBytes}))
+	me.POST("/disc-releases/:id/images", h.UploadDiscImage, handler.ExtendDeadlines(handler.DiscImageUploadTimeout), emw.BodyLimitWithConfig(emw.BodyLimitConfig{LimitBytes: service.MaxDiscImageBytes}))
 	me.POST("/disc-releases/:id/images/import", h.ImportDiscImage)
 	me.PUT("/disc-releases/:id/images/:image_id", h.UpdateDiscImage)
 	me.DELETE("/disc-releases/:id/images/:image_id", h.DeleteDiscImage)
@@ -311,7 +313,7 @@ func registerReadRoutes(g *echo.Group, h *handler.Handler) {
 	g.GET("/discover/:country/elsewhere", h.GetElsewhere)
 	g.GET("/discover/:country/rotation", h.GetRotation)
 	g.GET("/leaderboards", h.GetLeaderboard)
-	g.GET("/export/rankings", h.ExportRankings)
+	g.GET("/export/rankings", h.ExportRankings, handler.ExtendDeadlines(handler.ExportTimeout))
 	g.GET("/countries", h.GetCountries)
 	g.GET("/providers", h.GetProviders)
 
