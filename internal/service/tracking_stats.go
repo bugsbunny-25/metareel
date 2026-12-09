@@ -15,6 +15,9 @@ import (
 const (
 	maxTopPeople   = 25
 	maxInsightRows = 100
+	// Streaming offers are one row per (title, service), so a watchlist of a
+	// few dozen titles passes maxInsightRows; this keeps whole watchlists.
+	maxStreamingInsightRows = 2000
 	// Crew jobs worth ranking separately from the cast.
 	jobDirector = "Director"
 	jobWriter   = "Screenplay"
@@ -280,7 +283,7 @@ func (s *TrackingService) WatchlistInsights(ctx context.Context, userID int64, c
 	if services == StreamingMine {
 		only = mine
 	}
-	streaming, err := s.read.WatchlistStreamingNow(ctx, userID, country, "flatrate", only, maxInsightRows)
+	streaming, err := s.read.WatchlistStreamingNow(ctx, userID, country, "flatrate", only, maxStreamingInsightRows)
 	if err != nil {
 		return nil, err
 	}

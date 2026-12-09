@@ -524,7 +524,10 @@ Until you set any it falls back to every subscription service in the
 country. `streaming_services` says which applied (`mine` or `all`),
 `my_services` lists yours, and each `streaming_now` hit has
 `on_my_services`; `services=all` asks for every service (still flagged), so
-a client can show both counts from one request.
+a client can show both counts from one request. `charting` and
+`recently_left` return at most 100 rows each; `streaming_now` (one row per
+title and service) at most 2000, so a whole watchlist fits. A client that
+only needs your services should ask for `services=mine`.
 
 "Leaving soon" is deliberately not there. metareel records availability
 changes it has observed, not departures a service has scheduled, so the

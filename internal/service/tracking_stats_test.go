@@ -421,6 +421,56 @@ func TestWatchlistInsightsOnMyServices(t *testing.T) {
 	}
 }
 
+// One row per (title, service) passes 100 for a few dozen titles; services=all
+// must still return every one, so titles late in the alphabet on the user's
+// services aren't dropped from "On my services".
+func TestWatchlistInsightsStreamingIsNotTruncated(t *testing.T) {
+	s, _, alice, _, db := newTrackingEnvDB(t)
+	ctx := context.Background()
+	const n = 40
+	for i := range n {
+		id := fmt.Sprint(i + 1)
+		if _, err := db.ExecContext(ctx, `INSERT INTO tmdb_titles (tmdb_kind, tmdb_id, title) VALUES ('movie', ?, ?)`, id, fmt.Sprintf("Title %02d", i)); err != nil {
+			t.Fatal(err)
+		}
+		for p, name := range []string{"Hulu", "Max", "Peacock", "Paramount Plus"} {
+			if _, err := db.ExecContext(ctx, `INSERT INTO tmdb_watch_providers (tmdb_kind, tmdb_id, country, monetization, provider_id, provider_name)
+				VALUES ('movie', ?, 'US', 'flatrate', ?, ?)`, id, 900+p, name); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if i == n-1 { // the last title alphabetically is also on Netflix
+			if _, err := db.ExecContext(ctx, `INSERT INTO tmdb_watch_providers (tmdb_kind, tmdb_id, country, monetization, provider_id, provider_name)
+				VALUES ('movie', ?, 'US', 'flatrate', 8, 'Netflix')`, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.SetTitleState(ctx, alice, "movie", id, TitleStateInput{Status: new(StatusWatchlist)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.SetPreferences(ctx, alice, Preferences{Services: []int64{8}}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.WatchlistInsights(ctx, alice, "US", 30, StreamingAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hits := out["streaming_now"].([]repository.StreamingHit)
+	if len(hits) != n*4+1 {
+		t.Fatalf("streaming rows = %d, want %d", len(hits), n*4+1)
+	}
+	mine := 0
+	for _, h := range hits {
+		if h.OnMyServices {
+			mine++
+		}
+	}
+	if mine != 1 {
+		t.Errorf("on my services = %d, want 1 (Title %02d on Netflix)", mine, n-1)
+	}
+}
+
 // Stats never cross between users.
 func TestStatsAreScopedToTheirUser(t *testing.T) {
 	s, _, alice, bob := newTrackingEnv(t)
