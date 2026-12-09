@@ -154,6 +154,8 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	me.GET("/stats/people", h.GetStatsPeople)
 	me.GET("/stats/detailed", h.GetStatsDetailed)
 	me.GET("/watchlist/insights", h.GetWatchlistInsights)
+	// Everything the caller entered, as JSON, a zip of CSVs or Letterboxd CSVs.
+	me.GET("/export", h.ExportMine, handler.ExtendDeadlines(handler.ExportTimeout))
 	// Imports from TV Time and Suite (export zips).
 	me.GET("/imports", h.ListImports)
 	// Uploads get longer than the server's read/write timeouts (slow phone
