@@ -225,10 +225,9 @@ func (s *APIKeyService) allow(limiterKey string) error {
 }
 
 // allowN spends one request of a caller's per-minute allowance; false when
-// over the limit or when the limiter store is full (fail closed).
+// over the limit.
 func (s *APIKeyService) allowN(key string, perMinute int) bool {
-	l, ok := s.limiters.getLimit(key, rate.Limit(float64(perMinute)/60), max(perMinute/4, 10))
-	return ok && l.Allow()
+	return s.limiters.getLimit(key, rate.Limit(float64(perMinute)/60), max(perMinute/4, 10)).Allow()
 }
 
 // touch records last use at most once per apiKeyTouchInterval per key.

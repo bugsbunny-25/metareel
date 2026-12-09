@@ -402,25 +402,18 @@ func (s *SessionService) PruneExpired(ctx context.Context) (int64, error) {
 // allowLogin rate limits login attempts: every attempt per client IP, and
 // failed attempts per username (see loginFailed).
 func (s *SessionService) allowLogin(ip, username string) bool {
-	ipLim, ok := s.ipLimits.get(ip, 6*time.Second, 10)
-	if !ok || !ipLim.Allow() {
+	if !s.ipLimits.get(ip, 6*time.Second, 10).Allow() {
 		return false
 	}
 	// Only failed attempts create a username entry (loginFailed), so
-	// attempts refused above can't be used to push others out. If the store
-	// has no room left, failures couldn't be counted: refuse.
-	userLim, found, hasRoom := s.userLimit.lookup(strings.ToLower(username))
-	if found {
-		return userLim.Tokens() >= 1
-	}
-	return hasRoom
+	// attempts refused above can't be used to push others out.
+	userLim, found := s.userLimit.lookup(strings.ToLower(username))
+	return !found || userLim.Tokens() >= 1
 }
 
 // loginFailed spends one of the username's failed-attempt allowance.
 func (s *SessionService) loginFailed(username string) {
-	if l, ok := s.userLimit.get(strings.ToLower(username), 30*time.Second, 5); ok {
-		l.Allow()
-	}
+	s.userLimit.get(strings.ToLower(username), 30*time.Second, 5).Allow()
 }
 
 // maxLimiterEntries caps each rate limiter store (see limiterStore).

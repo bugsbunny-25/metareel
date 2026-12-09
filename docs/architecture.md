@@ -1017,10 +1017,11 @@ The public API accepts an API key or a user's session; `handler.Authenticate`
 - Rate limiters (public API per key / user / IP, sign-in per IP and per
   username, probe per IP) live in a `limiterStore`: an entry unused for the
   time its bucket takes to refill is dropped by a sweep (at most once a
-  minute), which can't loosen a limit. Past 10 000 entries, only entries
-  whose bucket is full again are evicted (least recently used first); when
-  none is, new keys are refused (429), never given a fresh allowance by
-  dropping a spent one. Username entries are created only by failed logins
+  minute), which can't loosen a limit. Past 10 000 entries a tenth is
+  evicted: entries whose bucket is full again go first (least recently used
+  first), and spent ones only when there are too few full ones. New keys are
+  never refused, because a flood of distinct addresses (one IPv6 /64) would
+  then lock every new caller out of sign-in or the public API. Username entries are created only by failed logins
   (`loginFailed`), and `allowLogin` stops at the per-IP limit first, so
   refused attempts can't crowd them out. Previously the whole map was wiped
   at 10 000, which let a flood of usernames reset a username's lockout.

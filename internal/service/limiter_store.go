@@ -13,8 +13,10 @@ import (
 // refilled completely is indistinguishable from a new one, so it is dropped
 // on the next sweep without loosening any limit. maxEntries caps memory
 // under a flood of distinct keys: past it, entries whose bucket is full are
-// evicted (least recently used first); if none is, new keys are refused
-// rather than letting any limit restart early.
+// evicted first (least recently used first), since dropping them loosens
+// nothing. Only when every entry is still refilling are the least recently
+// used ones dropped anyway: refusing new keys instead would let one flood of
+// distinct addresses (an IPv6 /64 is enough) lock every new caller out.
 type limiterStore struct {
 	mu         sync.Mutex
 	now        func() time.Time
@@ -37,15 +39,13 @@ func newLimiterStore(maxEntries int) *limiterStore {
 }
 
 // get returns the limiter for key, creating one that refills one token per
-// every with the given burst. ok is false when the store is full of entries
-// still refilling: callers must then refuse the request (fail closed), since
-// dropping one of them would hand its key a fresh allowance.
-func (s *limiterStore) get(key string, every time.Duration, burst int) (lim *rate.Limiter, ok bool) {
+// every with the given burst.
+func (s *limiterStore) get(key string, every time.Duration, burst int) *rate.Limiter {
 	return s.getLimit(key, rate.Every(every), burst)
 }
 
 // getLimit is get with the rate given as events per second.
-func (s *limiterStore) getLimit(key string, limit rate.Limit, burst int) (*rate.Limiter, bool) {
+func (s *limiterStore) getLimit(key string, limit rate.Limit, burst int) *rate.Limiter {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
@@ -54,44 +54,40 @@ func (s *limiterStore) getLimit(key string, limit rate.Limit, burst int) (*rate.
 	}
 	if e, ok := s.entries[key]; ok {
 		e.lastUsed = now
-		return e.lim, true
+		return e.lim
 	}
-	if !s.roomLocked(now) {
-		return nil, false
-	}
+	s.makeRoomLocked(now)
 	ttl := time.Hour
 	if limit > 0 && limit != rate.Inf {
 		ttl = time.Duration(float64(burst) / float64(limit) * float64(time.Second))
 	}
 	lim := rate.NewLimiter(limit, burst)
 	s.entries[key] = &limiterEntry{lim: lim, lastUsed: now, idleTTL: ttl}
-	return lim, true
+	return lim
 }
 
 // lookup returns key's limiter without creating one; a missing entry means
-// a full bucket. hasRoom reports whether a new entry could be added.
-func (s *limiterStore) lookup(key string) (lim *rate.Limiter, found, hasRoom bool) {
+// a full bucket.
+func (s *limiterStore) lookup(key string) (lim *rate.Limiter, found bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := s.now()
 	if e, ok := s.entries[key]; ok {
-		e.lastUsed = now
-		return e.lim, true, true
+		e.lastUsed = s.now()
+		return e.lim, true
 	}
-	return nil, false, s.roomLocked(now)
+	return nil, false
 }
 
-// roomLocked makes room for one more entry if the store is full, by
-// sweeping and then evicting entries whose bucket is already full again.
-func (s *limiterStore) roomLocked(now time.Time) bool {
+// makeRoomLocked makes room for one more entry if the store is full, by
+// sweeping and then evicting.
+func (s *limiterStore) makeRoomLocked(now time.Time) {
 	if len(s.entries) < s.maxEntries {
-		return true
+		return
 	}
 	s.sweepLocked(now)
 	if len(s.entries) >= s.maxEntries {
 		s.evictLocked(now)
 	}
-	return len(s.entries) < s.maxEntries
 }
 
 // sweepLocked drops entries idle for at least their refill time.
@@ -104,24 +100,31 @@ func (s *limiterStore) sweepLocked(now time.Time) {
 	s.nextSweep = now.Add(limiterSweepEvery)
 }
 
-// evictLocked drops up to a tenth of the entries (at least one), least
-// recently used first, but only ones whose bucket is full: those are
-// indistinguishable from new entries, so no key gains an allowance. A
-// flood of new keys costs one scan per many inserts.
+// evictLocked drops a tenth of the entries (at least one). Entries whose
+// bucket is full go first, least recently used first: they are
+// indistinguishable from new entries, so no key gains an allowance. Only if
+// there are too few of those are spent ones dropped, least recently used
+// first. A flood of new keys costs one scan per many inserts.
 func (s *limiterStore) evictLocked(now time.Time) {
 	type kv struct {
 		key  string
+		full bool
 		used time.Time
 	}
-	full := make([]kv, 0, len(s.entries))
+	all := make([]kv, 0, len(s.entries))
 	for k, e := range s.entries {
-		if e.lim.TokensAt(now) >= float64(e.lim.Burst()) {
-			full = append(full, kv{k, e.lastUsed})
-		}
+		all = append(all, kv{k, e.lim.TokensAt(now) >= float64(e.lim.Burst()), e.lastUsed})
 	}
-	slices.SortFunc(full, func(a, b kv) int { return a.used.Compare(b.used) })
-	n := min(len(full), max(len(s.entries)/10, 1))
-	for _, e := range full[:n] {
+	slices.SortFunc(all, func(a, b kv) int {
+		if a.full != b.full {
+			if a.full {
+				return -1
+			}
+			return 1
+		}
+		return a.used.Compare(b.used)
+	})
+	for _, e := range all[:max(len(all)/10, 1)] {
 		delete(s.entries, e.key)
 	}
 }
