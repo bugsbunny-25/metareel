@@ -1,7 +1,7 @@
 <!-- Patterns (#/discover?tab=patterns&range=30|90&svc=1): how titles behave on the charts, from
      metareel's analytics: whether critics and charts agree (/analytics/ratings-vs-popularity), weekly
-     versus all-at-once seasons (/analytics/release-patterns, premieres in the last year), theaters to
-     home (/analytics/release-windows), how debuts spread between countries (/analytics/spread-lag)
+     versus all-at-once seasons (/analytics/release-patterns) and theaters to home
+     (/analytics/release-windows), both over the last year, how debuts spread between countries (/analytics/spread-lag)
      and which countries watch alike (/analytics/country-similarity, every country). svc=1 narrows
      the chart-based panels to the service in the pickers at the top of Discover. Each panel loads on
      its own and says so when it fails. These used to live in the admin console's Insights page. -->
@@ -26,9 +26,10 @@
     rvp = patterns = windows = spread = similar = null
     const load = (name, params, set) => api.analytics(name, params, ctrl.signal).then(set).catch((err) => { if (err.name !== 'AbortError') set({ failed: err.message }) })
     load('ratings-vs-popularity', { country: cc, provider: p, from, to: today }, (d) => (rvp = d))
-    // Premieres need a finished 28-day window, so a year of them.
-    load('release-patterns', { country: cc, provider: p, from: addDays(today, -364), to: today }, (d) => (patterns = d))
-    load('release-windows', { country: cc, from, to: today }, (d) => (windows = d))
+    // Premieres need a finished window and films take weeks to reach digital, so a year of both.
+    const year = addDays(today, -364)
+    load('release-patterns', { country: cc, provider: p, from: year, to: today }, (d) => (patterns = d))
+    load('release-windows', { country: cc, from: year, to: today }, (d) => (windows = d))
     load('spread-lag', { provider: p, from, to: today }, (d) => (spread = d))
     load('country-similarity', { provider: p, from, to: today }, (d) => (similar = d))
     return () => ctrl.abort()
@@ -119,7 +120,7 @@
 
   <section class="panel pad">
     <h2>Theaters to home</h2>
-    <p class="hint">Films in theaters in {inCountry(windows?.country ?? country)} in the range: days until their digital release, and until they were seen streaming.</p>
+    <p class="hint">Films released in theaters in {inCountry(windows?.country ?? country)} in the last year: days until their digital release, and until they were seen streaming.</p>
     {#if failed(windows)}<p class="hint bad">Didn’t load: {windows.failed}</p>
     {:else if !windows}<div class="skeleton" style="height:200px"></div>
     {:else if WINDOWS.length}
@@ -137,7 +138,7 @@
         <h3>Theaters to streaming, by the first service</h3>
         <BarList items={firstService} unit=" d" />
       {/if}
-    {:else}<p class="hint">No theatrical releases in this range.</p>{/if}
+    {:else}<p class="hint">No theatrical releases with dates here in the last year.</p>{/if}
   </section>
 
   <section class="panel pad">
