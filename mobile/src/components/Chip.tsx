@@ -3,7 +3,7 @@ import { Pressable, StyleSheet } from 'react-native';
 
 import { useTheme } from '@/theme';
 
-import { Text } from './Text';
+import { CHROME_MAX_SCALE, Text } from './Text';
 
 /** A selectable pill; selected is the white primary, like the web's chips. */
 export function Chip({ label, selected, onPress, leading }: { label: string; selected?: boolean; onPress?: () => void; leading?: ReactNode }) {
@@ -20,7 +20,7 @@ export function Chip({ label, selected, onPress, leading }: { label: string; sel
       ]}
     >
       {leading}
-      <Text variant="label" style={{ color: selected ? colors.accentOn : colors.textPrimary, fontSize: 14 }}>
+      <Text variant="label" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={{ color: selected ? colors.accentOn : colors.textPrimary, fontSize: 14 }}>
         {label}
       </Text>
     </Pressable>

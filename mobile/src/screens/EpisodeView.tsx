@@ -133,7 +133,16 @@ export function EpisodeView({
                     grow
                     kind="quiet"
                     title={pending ? 'Marked' : watched ? `Watched ${d.watches!.length}×` : 'Mark watched'}
-                    onPress={() => (pending || watched ? undefined : markEpisode(show, title, season, episode))}
+                    // Watched: opens the latest watch (watches come newest first), where
+                    // it can be edited or deleted; "Your watches" below lists the rest.
+                    accessibilityLabel={watched && !pending ? `Watched ${d.watches!.length === 1 ? 'once' : `${d.watches!.length} times`}` : undefined}
+                    accessibilityHint={watched && !pending ? 'Opens your latest watch' : undefined}
+                    disabled={pending}
+                    onPress={() =>
+                      watched
+                        ? router.push({ pathname: '/watch/[id]', params: { id: String(d.watches![0].id) } })
+                        : markEpisode(show, title, season, episode)
+                    }
                   />
                 </>
               ) : null}

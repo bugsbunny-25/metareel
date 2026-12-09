@@ -8,7 +8,7 @@ import { tmdbImage } from '@/lib/format';
 import { onArtwork, useTheme } from '@/theme';
 
 import { Icon } from './Icon';
-import { Text } from './Text';
+import { CHROME_MAX_SCALE, Text } from './Text';
 import { Top10Badge } from './Top10Badge';
 
 // The pieces the TV and Movies tabs are built from: an artwork-led card for
@@ -145,7 +145,7 @@ export function PosterTile({
         ) : null}
         {badge ? (
           <View style={[styles.badge, badgeSide === 'left' ? { left: 6 } : { right: 6 }]}>
-            <Text variant="label" num style={styles.badgeText}>
+            <Text variant="label" num style={styles.badgeText} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
               {badge}
             </Text>
           </View>
@@ -224,7 +224,7 @@ export function Badge({ text }: { text: string }) {
   const { colors } = useTheme();
   return (
     <View style={[styles.pill, { backgroundColor: colors.accentPrimary }]}>
-      <Text variant="caption" style={{ color: colors.accentOn, fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase' }}>
+      <Text variant="caption" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={{ color: colors.accentOn, fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase' }}>
         {text}
       </Text>
     </View>

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
 import { PillFill } from '@/components/PillFill';
-import { Text } from '@/components/Text';
+import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { useWindowClass } from '@/layout/window-class';
 import { useTheme } from '@/theme';
 
@@ -91,7 +91,7 @@ function NavItem({
         <PillFill on={!!isFocused} color={colors.bgElevated} radius={16} />
         <Icon name={icon} size={24} color={color} />
       </View>
-      <Text variant="caption" style={{ color, fontSize: 12 }} numberOfLines={1}>
+      <Text variant="caption" style={{ color, fontSize: 12 }} numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
         {label}
       </Text>
     </Pressable>
@@ -110,7 +110,7 @@ function RailSearch() {
       <View style={[styles.pill, styles.pillRail, { backgroundColor: colors.bgElevated }]}>
         <Icon name="search" size={24} color={colors.textPrimary} />
       </View>
-      <Text variant="caption" style={{ color: colors.textMuted, fontSize: 12 }} numberOfLines={1}>
+      <Text variant="caption" style={{ color: colors.textMuted, fontSize: 12 }} numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
         Search
       </Text>
     </Pressable>

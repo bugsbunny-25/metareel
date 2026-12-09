@@ -1,9 +1,8 @@
 import { Stack } from 'expo-router';
 import type { PropsWithChildren } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { nativeRootHeader, type RootAction, RootActions, RootTitle, useRootScroll } from '@/layout/root-header';
+import { nativeRootHeader, type RootAction, RootActions, RootTitle, useRootScroll, useRootSideInsets } from '@/layout/root-header';
 import { useWindowClass } from '@/layout/window-class';
 import { useTheme } from '@/theme';
 
@@ -11,7 +10,8 @@ import { Text } from './Text';
 
 /**
  * A scrolling screen on the canvas with the gutter for the window class.
- * The tab shell owns the bottom/left insets; screens pad the top.
+ * The tab shell owns the bottom inset; screens pad the top and the sides
+ * (a landscape notch or Dynamic Island, see useRootSideInsets).
  */
 export function Screen({
   title,
@@ -26,10 +26,10 @@ export function Screen({
   onRefresh?: () => void;
 }>) {
   const { colors, gutter } = useTheme();
-  const insets = useSafeAreaInsets();
   const scroll = useRootScroll();
   const wc = useWindowClass();
   const pad = wc === 'compact' ? gutter.compact : 24;
+  const side = useRootSideInsets();
   return (
     <ScrollView
       style={{ backgroundColor: colors.bgCanvas }}
@@ -38,8 +38,8 @@ export function Screen({
         styles.content,
         {
           paddingTop: scroll.paddingTop,
-          paddingHorizontal: pad,
-          paddingRight: pad + insets.right,
+          paddingLeft: pad + side.left,
+          paddingRight: pad + side.right,
         },
       ]}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} /> : undefined}

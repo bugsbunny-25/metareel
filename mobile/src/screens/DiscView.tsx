@@ -11,7 +11,7 @@ import { Field } from '@/components/Field';
 import { Icon } from '@/components/Icon';
 import { Poster } from '@/components/Poster';
 import { DetailScreen, Panel } from '@/components/Screen';
-import { Text } from '@/components/Text';
+import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { deleteDisc, deleteDiscImage, updateDisc, uploadDiscImage, useDisc } from '@/discs/data';
 import { DiscCase, DiscImage } from '@/discs/parts';
 import { allImages, type Condition, CONDITIONS, type DiscRelease, HIGHLIGHT, IMAGE_KINDS, type ImageKind, isBoxSet, label, videoLine } from '@/discs/vocab';
@@ -158,42 +158,62 @@ export function DiscView({ id, part, disc }: { id: number; part?: number; disc?:
     ]);
   }
 
+  function confirmDeleteImage(im: (typeof images)[number]) {
+    Alert.alert(`${label(im.kind)} picture`, im.part || r!.title, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete picture',
+        style: 'destructive',
+        onPress: () => void deleteDiscImage(im.releaseId, im.id).catch((e: Error) => Alert.alert('Couldn’t delete it', e.message)),
+      },
+    ]);
+  }
+
   return (
     <DetailScreen title={top ? r.title : r.title} refreshing={pull.refreshing} onRefresh={pull.onRefresh}>
       <View onLayout={(e) => setBoxW(Math.round(e.nativeEvent.layout.width))} />
       {images.length ? (
         <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ width: pageW }}>
           {images.map((im) => (
-            <Pressable
-              key={im.id}
-              style={{ width: pageW, gap: 6, alignItems: 'center' }}
-              onLongPress={() =>
-                Alert.alert(`${label(im.kind)} picture`, im.part || r.title, [
-                  { text: 'Cancel', style: 'cancel' },
-                  {
-                    text: 'Delete picture',
-                    style: 'destructive',
-                    onPress: () => void deleteDiscImage(im.releaseId, im.id).catch((e: Error) => Alert.alert('Couldn’t delete it', e.message)),
-                  },
-                ])
-              }
-              accessibilityHint="Long press to delete"
-            >
-              <DiscImage
-                url={im.url}
-                style={{
-                  width: pageW,
-                  height: Math.min(420, pageW * 1.2),
-                  borderRadius: radius.panel,
-                  borderCurve: 'continuous',
-                }}
-                contentFit="contain"
-              />
-              <Text variant="caption">
-                {label(im.kind)}
-                {im.part ? ` · ${im.part}` : ''}
-              </Text>
-            </Pressable>
+            // A plain View, so VoiceOver reaches the Delete button under the
+            // picture; long-pressing the picture stays as a shortcut.
+            <View key={im.id} style={{ width: pageW, gap: 6, alignItems: 'center' }}>
+              <Pressable
+                onLongPress={() => confirmDeleteImage(im)}
+                accessibilityRole="image"
+                accessibilityLabel={`${label(im.kind)} picture${im.part ? `, ${im.part}` : ''}`}
+                accessibilityActions={[{ name: 'delete', label: 'Delete picture' }]}
+                onAccessibilityAction={(e) => e.nativeEvent.actionName === 'delete' && confirmDeleteImage(im)}
+              >
+                <DiscImage
+                  url={im.url}
+                  style={{
+                    width: pageW,
+                    height: Math.min(420, pageW * 1.2),
+                    borderRadius: radius.panel,
+                    borderCurve: 'continuous',
+                  }}
+                  contentFit="contain"
+                />
+              </Pressable>
+              <View style={styles.imageCaption}>
+                <Text variant="caption" importantForAccessibility="no" accessibilityElementsHidden>
+                  {label(im.kind)}
+                  {im.part ? ` · ${im.part}` : ''}
+                </Text>
+                <Pressable
+                  onPress={() => confirmDeleteImage(im)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${label(im.kind).toLowerCase()} picture`}
+                  hitSlop={{ left: 8, right: 8 }}
+                  style={styles.imageDelete}
+                >
+                  <Text variant="caption" style={{ color: colors.deltaDown }}>
+                    Delete
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
           ))}
         </ScrollView>
       ) : (
@@ -215,6 +235,7 @@ export function DiscView({ id, part, disc }: { id: number; part?: number; disc?:
             {r.highlights.map((h) => (
               <Text
                 key={h}
+                maxFontSizeMultiplier={CHROME_MAX_SCALE}
                 style={[
                   styles.badge,
                   {
@@ -535,6 +556,8 @@ const styles = StyleSheet.create({
   choice: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   discDot: { width: 48, height: 48, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  imageCaption: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  imageDelete: { minHeight: 44, justifyContent: 'center' },
   badge: {
     paddingHorizontal: 8,
     paddingVertical: 3,

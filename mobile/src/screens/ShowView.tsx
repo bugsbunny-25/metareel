@@ -79,6 +79,12 @@ export function ShowView({
   const isQueued = (s: number, e: number) =>
     queued.some((q) => q.meta?.season === s && (q.meta?.episode === e || (q.meta?.scope === 'up_to' && Number(q.meta?.episode) >= e)));
 
+  const confirmUpTo = (s: number, e: number) =>
+    Alert.alert(`Mark up to ${episodeCode(s, e)}?`, 'Every aired episode before it is marked watched too.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Mark', onPress: () => markEpisode(id, title, s, e, 'up_to') },
+    ]);
+
   return (
     <ScrollView
       style={{ backgroundColor: colors.bgCanvas }}
@@ -148,12 +154,12 @@ export function ShowView({
                       onPress={() =>
                         onOpenEpisode ? onOpenEpisode(e.season_number!, e.episode_number!) : openEpisode(id, e.season_number!, e.episode_number!)
                       }
-                      onLongPress={() =>
-                        Alert.alert(`Mark up to ${episodeCode(e.season_number, e.episode_number)}?`, 'Every aired episode before it is marked watched too.', [
-                          { text: 'Cancel', style: 'cancel' },
-                          { text: 'Mark', onPress: () => markEpisode(id, title, e.season_number!, e.episode_number!, 'up_to') },
-                        ])
-                      }
+                      onLongPress={() => confirmUpTo(e.season_number!, e.episode_number!)}
+                      // The long-press as a VoiceOver / TalkBack action (swipe up or down,
+                      // or TalkBack's actions menu), so it isn't gesture-only.
+                      accessibilityRole="button"
+                      accessibilityActions={[{ name: 'markUpTo', label: 'Mark watched up to here' }]}
+                      onAccessibilityAction={(ev) => ev.nativeEvent.actionName === 'markUpTo' && confirmUpTo(e.season_number!, e.episode_number!)}
                       accessibilityHint="Opens the episode; long-press marks up to here"
                     >
                       <Text variant="label" numberOfLines={1}>

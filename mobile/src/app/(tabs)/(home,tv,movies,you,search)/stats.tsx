@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { Text } from '@/components/Text';
+import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { useDetailedStats } from '@/data/queries';
 import { openTitle } from '@/lib/actions';
 import { starText } from '@/lib/format';
@@ -66,6 +66,7 @@ export default function Stats() {
             >
               <Text
                 variant="label"
+                maxFontSizeMultiplier={CHROME_MAX_SCALE}
                 style={{ color: kind === k ? colors.textPrimary : colors.textMuted, fontSize: 15, letterSpacing: 0.4, textTransform: 'uppercase' }}
               >
                 {label}
