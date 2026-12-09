@@ -26,14 +26,19 @@ const (
 
 const (
 	// maxImportFileBytes bounds what is read out of one file of an export,
-	// so a zip bomb cannot exhaust memory. Real exports are far smaller.
-	maxImportFileBytes = 128 << 20
+	// so a zip bomb cannot exhaust memory. Files are streamed, but their
+	// rows are kept until the import is staged, so this stays well below
+	// the container's memory. Real exports are far smaller.
+	defaultMaxImportFileBytes = 128 << 20
 	// maxImportTitles bounds how many titles one import may stage.
 	maxImportTitles = 20000
 	// bulkMarkMinEpisodes is how many episodes of one show have to share a
 	// timestamp to the second before they count as one "mark as watched".
 	bulkMarkMinEpisodes = 3
 )
+
+// maxImportFileBytes is defaultMaxImportFileBytes (a variable for tests).
+var maxImportFileBytes int64 = defaultMaxImportFileBytes
 
 // importedTitle is one title read from an export, before it is matched.
 type importedTitle struct {
@@ -95,8 +100,8 @@ type importParse struct {
 
 // parseExport reads a TV Time (GDPR data request) or Suite export, both zip
 // files, and works out which one it is from the files inside.
-func parseExport(body []byte) (importParse, error) {
-	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+func parseExport(body io.ReaderAt, size int64) (importParse, error) {
+	zr, err := zip.NewReader(body, size)
 	if err != nil {
 		return importParse{}, &ValidationError{Message: "the upload is not a zip file; upload the export zip as you downloaded it"}
 	}
@@ -140,18 +145,54 @@ func parseExport(body []byte) (importParse, error) {
 	return p, nil
 }
 
-func readZipFile(f *zip.File) ([]byte, error) {
+// openZipFile opens one file of the export for streaming; reading past
+// maxImportFileBytes fails.
+func openZipFile(f *zip.File) (io.ReadCloser, error) {
 	rc, err := f.Open()
 	if err != nil {
 		return nil, &ValidationError{Message: fmt.Sprintf("can't open %s in the zip: %v", f.Name, err)}
 	}
-	defer rc.Close()
-	data, err := io.ReadAll(io.LimitReader(rc, maxImportFileBytes+1))
-	if err != nil {
-		return nil, &ValidationError{Message: fmt.Sprintf("can't read %s in the zip: %v", f.Name, err)}
+	return &cappedReader{rc: rc, name: f.Name, left: maxImportFileBytes}, nil
+}
+
+// cappedReader reads at most left bytes, failing with a ValidationError
+// (not a silent truncation) when there are more.
+type cappedReader struct {
+	rc   io.ReadCloser
+	name string
+	left int64
+}
+
+func (r *cappedReader) Read(p []byte) (int, error) {
+	if r.left < 0 {
+		return 0, &ValidationError{Message: fmt.Sprintf("%s is larger than %d MB", r.name, maxImportFileBytes>>20)}
 	}
-	if len(data) > maxImportFileBytes {
-		return nil, &ValidationError{Message: fmt.Sprintf("%s is larger than %d MB", f.Name, maxImportFileBytes>>20)}
+	if int64(len(p)) > r.left+1 {
+		p = p[:r.left+1]
+	}
+	n, err := r.rc.Read(p)
+	r.left -= int64(n)
+	if r.left < 0 {
+		return n - 1, &ValidationError{Message: fmt.Sprintf("%s is larger than %d MB", r.name, maxImportFileBytes>>20)}
+	}
+	return n, err
+}
+
+func (r *cappedReader) Close() error { return r.rc.Close() }
+
+// readZipFile reads one (small) file of the export whole.
+func readZipFile(f *zip.File) ([]byte, error) {
+	rc, err := openZipFile(f)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(rc)
+	if err != nil {
+		if _, ok := errors.AsType[*ValidationError](err); ok {
+			return nil, err
+		}
+		return nil, &ValidationError{Message: fmt.Sprintf("can't read %s in the zip: %v", f.Name, err)}
 	}
 	return data, nil
 }
@@ -163,11 +204,12 @@ func readCSV(files map[string]*zip.File, name string) ([]map[string]string, erro
 	if f == nil {
 		return nil, nil
 	}
-	data, err := readZipFile(f)
+	rc, err := openZipFile(f)
 	if err != nil {
 		return nil, err
 	}
-	r := csv.NewReader(bytes.NewReader(data))
+	defer rc.Close()
+	r := csv.NewReader(rc)
 	r.FieldsPerRecord = -1
 	r.LazyQuotes = true
 	header, err := r.Read()
@@ -597,11 +639,12 @@ func readNDJSON(files map[string]*zip.File, name string, fn func(line []byte) er
 	if f == nil {
 		return nil
 	}
-	data, err := readZipFile(f)
+	rc, err := openZipFile(f)
 	if err != nil {
 		return err
 	}
-	sc := bufio.NewScanner(bytes.NewReader(data))
+	defer rc.Close()
+	sc := bufio.NewScanner(rc)
 	sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
 	line := 0
 	for sc.Scan() {

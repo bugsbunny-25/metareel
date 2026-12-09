@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -99,11 +100,13 @@ func (s *ImportService) poke() {
 // Upload parses an export and stages it; matching starts in the background.
 // tz is the IANA zone the user watched in, which decides the local day of
 // each watch.
-func (s *ImportService) Upload(ctx context.Context, userID int64, fileName, tz string, body []byte) (map[string]any, error) {
-	if len(body) == 0 {
+// body is read in place (a temp file the upload was spooled to), never
+// copied into memory whole.
+func (s *ImportService) Upload(ctx context.Context, userID int64, fileName, tz string, body io.ReaderAt, size int64) (map[string]any, error) {
+	if size == 0 {
 		return nil, &ValidationError{Message: "the upload is empty; send the export zip as the request body"}
 	}
-	if len(body) > MaxImportUploadBytes {
+	if size > MaxImportUploadBytes {
 		return nil, &ValidationError{Message: fmt.Sprintf("the upload is larger than %d MB", MaxImportUploadBytes>>20)}
 	}
 	var zone *string
@@ -116,7 +119,7 @@ func (s *ImportService) Upload(ctx context.Context, userID int64, fileName, tz s
 	if !s.tmdb.Enabled() {
 		return nil, fmt.Errorf("%w: TMDB_API_KEY is not set, so titles cannot be matched", ErrUpstream)
 	}
-	parsed, err := parseExport(body)
+	parsed, err := parseExport(body, size)
 	if err != nil {
 		return nil, err
 	}
