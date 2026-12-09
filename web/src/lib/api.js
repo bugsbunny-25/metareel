@@ -184,6 +184,7 @@ export const retryWebhookDelivery = (id) => req(`/webhook-deliveries/${id}/retry
 // ── Jobs ────────────────────────────────────────────────────────────
 export const listTaskTypes = () => req('/task-types')
 export const runJob = (type, body = {}) => req(`/jobs/${type}/run`, { method: 'POST', body })
+export const listBackups = () => req('/backups')
 export const backfill = (body) => req('/backfill', { method: 'POST', body })
 export const rematchTitle = (id, clear = false) => req(`/titles/${id}/rematch`, { method: 'POST', body: { clear } })
 export const getDataQuality = () => req('/data-quality')
