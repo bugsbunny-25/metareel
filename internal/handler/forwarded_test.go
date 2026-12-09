@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/labstack/echo/v5"
 )
@@ -97,5 +98,50 @@ func TestTrustForwardedWarnsOnce(t *testing.T) {
 				t.Errorf("peer = %q", peer)
 			}
 		})
+	}
+}
+
+// A trusted proxy chain may append to X-Forwarded-Host / -Proto; the first
+// entry is the client's request. Host names compare case-insensitively and
+// an Origin must be http(s).
+func TestSameOriginWritesForwardedHost(t *testing.T) {
+	for _, tc := range []struct {
+		name, host, fwd, origin string
+		want                    int
+	}{
+		{"same host", "metareel.lan", "", "http://metareel.lan", http.StatusOK},
+		{"host case differs", "Metareel.LAN", "", "http://metareel.lan", http.StatusOK},
+		{"forwarded host", "backend:8080", "media.example.com", "https://media.example.com", http.StatusOK},
+		{"appended forwarded hosts", "backend:8080", "media.example.com, backend:8080", "https://media.example.com", http.StatusOK},
+		{"other origin", "backend:8080", "media.example.com", "https://evil.example", http.StatusForbidden},
+		{"non-http origin", "metareel.lan", "", "ftp://metareel.lan", http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := echo.New()
+			e.POST("/", func(c *echo.Context) error { return c.NoContent(http.StatusOK) }, SameOriginWrites)
+			req := httptest.NewRequest(http.MethodPost, "/", nil)
+			req.Host = tc.host
+			req.Header.Set("Origin", tc.origin)
+			if tc.fwd != "" {
+				req.Header.Set("X-Forwarded-Host", tc.fwd)
+			}
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
+			}
+		})
+	}
+}
+
+func TestSessionCookieSecureBehindProxyChain(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/", nil)
+	req.Header.Set("X-Forwarded-Proto", "https, http")
+	if !sessionCookie(req, "s", "v", time.Time{}).Secure {
+		t.Fatal("cookie not Secure behind an appending TLS proxy chain")
+	}
+	req.Header.Set("X-Forwarded-Proto", "http")
+	if sessionCookie(req, "s", "v", time.Time{}).Secure {
+		t.Fatal("cookie Secure over plain HTTP")
 	}
 }

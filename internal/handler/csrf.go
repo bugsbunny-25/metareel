@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/labstack/echo/v5"
 )
@@ -29,10 +30,12 @@ func SameOriginWrites(next echo.HandlerFunc) echo.HandlerFunc {
 		}
 		if origin := r.Header.Get("Origin"); origin != "" && origin != "null" {
 			host := r.Host
-			if fwd := r.Header.Get("X-Forwarded-Host"); fwd != "" {
+			if fwd := forwardedValue(r.Header, "X-Forwarded-Host"); fwd != "" {
 				host = fwd
 			}
-			if u, err := url.Parse(origin); err != nil || u.Host != host {
+			// Host names compare case-insensitively; an origin is http(s).
+			u, err := url.Parse(origin)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !strings.EqualFold(u.Host, host) {
 				return c.JSON(http.StatusForbidden, map[string]any{"error": "cross-site requests to the admin API are not allowed"})
 			}
 		} else if origin == "null" {

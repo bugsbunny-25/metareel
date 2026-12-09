@@ -4,7 +4,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/labstack/echo/v5"
 )
@@ -41,13 +43,14 @@ func TrustForwarded(trusted []*net.IPNet) echo.MiddlewareFunc {
 
 func trustForwarded(trusted []*net.IPNet, warn func(headers []string, peer string)) echo.MiddlewareFunc {
 	var once sync.Once
+	var warned atomic.Bool // once warned, requests skip looking for the headers
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			r := c.Request()
 			if !fromTrustedProxy(r, trusted) {
-				if len(trusted) == 0 {
+				if len(trusted) == 0 && !warned.Load() {
 					if names := presentForwardedHeaders(r.Header); len(names) > 0 {
-						once.Do(func() { warn(names, peerHost(r)) })
+						once.Do(func() { warn(names, peerHost(r)); warned.Store(true) })
 					}
 				}
 				for _, h := range forwardedHeaders {
@@ -59,15 +62,34 @@ func trustForwarded(trusted []*net.IPNet, warn func(headers []string, peer strin
 	}
 }
 
+// detectedForwardedHeaders are the headers whose presence triggers the
+// warning, in canonical form (http.Header keys).
+var detectedForwardedHeaders = func() []string {
+	out := []string{http.CanonicalHeaderKey("X-Forwarded-For")}
+	for _, h := range forwardedHeaders {
+		out = append(out, http.CanonicalHeaderKey(h))
+	}
+	return out
+}()
+
 // presentForwardedHeaders lists which proxy headers the request carries.
 func presentForwardedHeaders(h http.Header) []string {
 	var names []string
-	for _, name := range append([]string{"X-Forwarded-For"}, forwardedHeaders...) {
-		if _, ok := h[http.CanonicalHeaderKey(name)]; ok {
+	for _, name := range detectedForwardedHeaders {
+		if _, ok := h[name]; ok {
 			names = append(names, name)
 		}
 	}
 	return names
+}
+
+// forwardedValue is the first value of a (trusted) X-Forwarded-Host or
+// X-Forwarded-Proto header: proxies that append make it a comma-separated
+// list, and the first entry describes the client's own request. Untrusted
+// requests never reach here with one (TrustForwarded strips them).
+func forwardedValue(h http.Header, name string) string {
+	v, _, _ := strings.Cut(h.Get(name), ",")
+	return strings.TrimSpace(v)
 }
 
 func warnUntrustedForwarding(headers []string, peer string) {

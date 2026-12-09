@@ -282,7 +282,7 @@ func sessionCookie(r *http.Request, name, value string, expires time.Time) *http
 		Expires:  expires,
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
-		Secure:   r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+		Secure:   r.TLS != nil || strings.EqualFold(forwardedValue(r.Header, "X-Forwarded-Proto"), "https"),
 	}
 	if value == "" {
 		ck.MaxAge = -1
