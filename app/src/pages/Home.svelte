@@ -121,8 +121,9 @@
     const offers = state?.status === 'watchlist' ? offersFor(data.events, kind, e.item.tmdb_id) : []
     return { ...e, state, offers }
   }) ?? []
-  const tvRows = $derived(data ? withState(data.charts.tv) : [])
-  const movieRows = $derived(data ? withState(data.charts.movies) : [])
+  // After a failed reload, data still holds the last scope's chart: join nothing against it.
+  const tvRows = $derived(data && !error ? withState(data.charts.tv) : [])
+  const movieRows = $derived(data && !error ? withState(data.charts.movies) : [])
   const rail = $derived(tab === 'tv' ? tvRows : movieRows)
 
   $effect(() => {
@@ -151,14 +152,14 @@
     const ORDER = { left: 0, charting: 1, arrived: 2, quiet: 3 }
     return library.active.map((t) => {
       const k = libKey(t.tmdb_kind, t.tmdb_id)
-      const offers = offersFor(data.events, t.tmdb_kind, t.tmdb_id)
+      const offers = error ? [] : offersFor(data.events, t.tmdb_kind, t.tmdb_id) // events may be the last country's
       const left = offers.find((o) => o.event === 'removed')
       const arrived = offers.find((o) => o.event === 'added')
       const e = pos.get(k)
       const note = left ? { type: 'left', text: `Left ${left.provider_name} ${shortDate(left.observed_at)}` }
         : e ? { type: 'charting', text: `No. ${e.item.rank} today · ${e.category === 'tv_shows' ? 'shows' : 'films'}` }
         : arrived ? { type: 'arrived', text: `New on ${arrived.provider_name} ${shortDate(arrived.observed_at)}` }
-        : { type: 'quiet', text: 'Not in today’s Top 10' }
+        : { type: 'quiet', text: error ? 'Top 10 didn’t load' : 'Not in today’s Top 10' }
       return { ...t, note }
     }).sort((a, b) => ORDER[a.note.type] - ORDER[b.note.type]).slice(0, 8)
   })
@@ -181,7 +182,8 @@
   const heroBreak = $derived(data?.hero?.breakout ?? null)
   const heroEntry = $derived(data?.hero ? [...tvRows, ...movieRows].find((e) => e.item.tmdb_id === data.hero.id) : null)
   const heroState = $derived(data?.hero ? library.get(data.hero.kind, data.hero.id) : null)
-  const hasChart = $derived(!!data?.charts.date)
+  // A failed reload keeps the last scope's data; don't show it as this scope's chart.
+  const hasChart = $derived(!error && !!data?.charts.date)
   // Copy says "today" only for the latest chart; a past day is named.
   const past = $derived(!!date && !!data?.charts.date)
   const when = $derived(past ? `on ${dayMonth(data.charts.date)}` : 'today')
@@ -297,7 +299,14 @@
   {/if}
 
   {#if error}
-    <section class="block"><p class="alert" role="alert">Couldn’t load the Top 10: {error}</p></section>
+    <section class="block" aria-labelledby="top10err-h">
+      <div class="block-head">
+        <h2 id="top10err-h">Top 10</h2>
+        <ScopePicker label="Top 10" />
+        <ChartDatePicker country={scope.country} provider={scope.provider} value={date} onchange={(d) => setQuery({ date: d })} />
+      </div>
+      <p class="alert" role="alert">Couldn’t load the Top 10: {error}</p>
+    </section>
   {:else if !data}
     <div class="loading" aria-label="Loading the Top 10"><div class="skeleton" style="height:180px"></div></div>
   {:else if !hasChart}
@@ -305,7 +314,7 @@
       <div class="block-head">
         <h2 id="nochart-h">{date ? 'No chart that day' : 'No Top 10 yet'}</h2>
         <ScopePicker label="Top 10" />
-        <ChartDatePicker country={data.country} provider={data.provider} value={date} onchange={(d) => setQuery({ date: d })} />
+        <ChartDatePicker country={scope.country} provider={scope.provider} value={date} onchange={(d) => setQuery({ date: d })} />
       </div>
       <p class="empty-note">metareel has no {providerName(data.provider)} Top 10 for {inCountry(data.country)}{date ? ` on ${dayMonth(date)}` : ''}. Pick another {date ? 'day, ' : ''}country or service.</p>
     </section>
