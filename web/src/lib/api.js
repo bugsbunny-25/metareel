@@ -75,32 +75,11 @@ export const listMappingEvents = (q) => req('/mapping-events', { query: q })
 export const listMappingRefs = (q) => req('/mapping-refs', { query: q })
 export const reviewMappings = (q) => req('/mappings/review', { query: q })
 
-// ── Roadmap views: breakouts, discovery, people, calendar, timeline ───
-export const getBreakouts = (q) => req('/breakouts', { query: q })
-export const getHiddenGems = (country, q) => req(`/discover/${country}/hidden-gems`, { query: q })
-export const getElsewhere = (country, q) => req(`/discover/${country}/elsewhere`, { query: q })
-export const getRotation = (country, q) => req(`/discover/${country}/rotation`, { query: q })
-export const getPerson = (id) => req(`/people/${id}`)
-export const getCalendar = (country, q) => req(`/calendar/${country}`, { query: q })
+// ── Title details: timeline, credits, releases ───
 export const getTimeline = (kind, tmdbId, q) => req(`/titles/tmdb/${kind}/${tmdbId}/timeline`, { query: q })
 export const getCredits = (kind, tmdbId) => req(`/titles/tmdb/${kind}/${tmdbId}/credits`)
 export const getTitleReleases = (kind, tmdbId, q) => req(`/titles/tmdb/${kind}/${tmdbId}/releases`, { query: q })
 export const getReviewSuggestions = (subject, id) => req(`/mappings/review/${subject}/${id}/suggestions`)
-
-// ── Top 10 ──────────────────────────────────────────────────────────
-export function getTop10({ country, provider, category, date }) {
-  const seg = category === 'tv_shows' ? 'tv-shows' : 'movies'
-  const path = provider ? `/top10/${seg}/${country}/${provider}` : `/top10/${seg}/${country}`
-  return req(path, { query: { date } }).catch((err) => {
-    if (err.status === 404) return { items: [], date: date || null }
-    throw err
-  })
-}
-
-// ── Releases ────────────────────────────────────────────────────────
-export const listServices = (country) => req(`/services/${country}`)
-export const getReleases = (type, country, service, q) =>
-  req(`/titles/${type}/${country}/${service}`, { query: q })
 
 // ── Schedules & runs ────────────────────────────────────────────────
 export const listSchedules = () => req('/task-schedules')
@@ -189,10 +168,5 @@ export const backfill = (body) => req('/backfill', { method: 'POST', body })
 export const rematchTitle = (id, clear = false) => req(`/titles/${id}/rematch`, { method: 'POST', body: { clear } })
 export const getDataQuality = () => req('/data-quality')
 
-// ── Insights ────────────────────────────────────────────────────────
-export const getLeaderboard = (q) => req('/leaderboards', { query: q })
-export const getMovers = (q) => req('/movers', { query: q })
-export const getCharts = (q) => req('/charts', { query: q })
-export const getNetflixTop10 = (country, q) => req(country ? `/netflix/top10/${country}` : '/netflix/top10', { query: q })
+// ── Title overview ──────────────────────────────────────────────────
 export const getTitleOverview = (kind, tmdbId, q) => req(`/titles/tmdb/${kind}/${tmdbId}`, { query: q })
-export const getAnalytics = (name, q) => req(`/analytics/${name}`, { query: q })

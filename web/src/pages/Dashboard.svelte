@@ -208,7 +208,7 @@
         icon="chart"
         value={stats.rankings.latest_date ? shortDay(stats.rankings.latest_date) : '—'}
         info="The most recent chart date stored. Charts are published daily, so a date more than a day or two old means scrapes are falling behind."
-        href={href('/top10')}
+        href="/#/charts"
         tone={chartAgeDays !== null && chartAgeDays > 2 ? 'warning' : ''}
       >
         {#snippet foot()}

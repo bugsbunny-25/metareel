@@ -8,14 +8,11 @@
   import ConfirmDialog from './components/ConfirmDialog.svelte'
   import Glossary from './components/Glossary.svelte'
   import Dashboard from './pages/Dashboard.svelte'
-  import Top10 from './pages/Top10.svelte'
-  import Releases from './pages/Releases.svelte'
   import Schedules from './pages/Schedules.svelte'
   import Runs from './pages/Runs.svelte'
   import Settings from './pages/Settings.svelte'
   import WatchFormats from './pages/WatchFormats.svelte'
   import Cinemas from './pages/Cinemas.svelte'
-  import Insights from './pages/Insights.svelte'
   import DataHealth from './pages/DataHealth.svelte'
   import MappingHub from './pages/MappingHub.svelte'
   import Users from './pages/Users.svelte'
@@ -23,13 +20,16 @@
   import { theme, toggleTheme } from './lib/theme.svelte.js'
 
   // paths: every route the item covers (the Mapping hub keeps the old
-  // /titles, /netflix and /mapping URLs as its tabs).
+  // /titles, /netflix and /mapping URLs as its tabs). The console is for
+  // operations; the charts and analytics live in the user app (url: a link
+  // out to it, opened in the same tab).
   const NAV = [
     { path: '/', label: 'Overview', icon: 'dashboard', page: Dashboard },
-    { section: 'Charts' },
-    { path: '/top10', label: 'Top 10 charts', icon: 'chart', page: Top10 },
-    { path: '/insights', label: 'Insights', icon: 'sparkles', page: Insights },
-    { path: '/releases', label: 'New & upcoming', icon: 'calendar', page: Releases },
+    { section: 'Charts, in the user app' },
+    { url: '/#/charts', label: 'Top 10 charts', icon: 'chart' },
+    { url: '/#/discover?tab=trends', label: 'Trends & analytics', icon: 'sparkles' },
+    { url: '/#/discover?tab=people', label: 'People', icon: 'users' },
+    { url: '/#/discover', label: 'New & upcoming', icon: 'calendar' },
     { section: 'Data' },
     { path: '/titles', paths: ['/titles', '/netflix', '/mapping', '/review'], label: 'Mapping', icon: 'link', page: MappingHub, badge: 'missing' },
     { path: '/data-health', label: 'Data health', icon: 'activity', page: DataHealth },
@@ -54,6 +54,13 @@
     return ''
   })
   const Page = $derived(current.page)
+
+  // The chart pages moved to the user app; old console links go to their new home.
+  const MOVED = { '/top10': '/#/charts', '/insights': '/#/discover?tab=trends', '/releases': '/#/discover' }
+  $effect(() => {
+    const to = MOVED[route.path]
+    if (to) window.location.replace(to)
+  })
 
   // Sign-in: only when the server requires an admin session
   // (AUTH_REQUIRE_ADMIN_LOGIN) and there is none, or the user isn't an admin.
@@ -141,9 +148,15 @@
       </div>
     </div>
     <nav class="nav" aria-label="Main">
-      {#each NAV as item, i (item.path ?? `s${i}`)}
+      {#each NAV as item, i (item.path ?? item.url ?? `s${i}`)}
         {#if item.section}
           <div class="nav-section">{item.section}</div>
+        {:else if item.url}
+          <a class="nav-link" href={item.url} title="{item.label} (user app)">
+            <Icon name={item.icon} />
+            <span>{item.label}</span>
+            <span class="count"><Icon name="external" size={12} /></span>
+          </a>
         {:else}
           <a class="nav-link" class:active={current === item} href={href(item.path)} title={item.label} aria-current={current === item ? 'page' : undefined}>
             <Icon name={item.icon} />
