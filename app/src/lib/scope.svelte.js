@@ -24,8 +24,9 @@ onUserReset(() => {
   if (!own) Object.assign(scope, FALLBACK)
 })
 
-/** Reference data for the pickers: countries that have charts, and each service's countries. */
-export const reference = $state({ loaded: false, countries: [], providers: [] })
+/** Reference data for the pickers: countries that have charts (`countries`), every country
+ *  (`allCountries`, for names), and each service's charted countries. */
+export const reference = $state({ loaded: false, countries: [], allCountries: [], providers: [] })
 
 /** own: false applies a scope (the user's saved default) without making it this browser's choice. */
 export function setScope(patch, { own: mine = true } = {}) {
@@ -48,6 +49,7 @@ export async function loadReference() {
   if (reference.loaded) return
   const [countries, providers] = await Promise.all([api.countries(), api.providers()])
   const charted = new Set(providers.flatMap((p) => p.countries))
+  reference.allCountries = countries
   reference.countries = countries.filter((c) => charted.has(c.code))
   reference.providers = providers
   reference.loaded = true
@@ -58,6 +60,6 @@ const PROVIDER_NAMES = {
   hulu: 'Hulu', 'paramount-plus': 'Paramount+', peacock: 'Peacock', itunes: 'Buy or Rent',
 }
 export const providerName = (slug) => PROVIDER_NAMES[slug] ?? slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-export const countryName = (code) => reference.countries.find((c) => c.code === code)?.name ?? code
+export const countryName = (code) => reference.allCountries.find((c) => c.code === code)?.name ?? code
 /** "in the United States", "in India". */
 export const inCountry = (code) => (['US', 'GB', 'NL', 'AE', 'PH'].includes(code) ? 'the ' : '') + countryName(code)

@@ -1,6 +1,8 @@
 <!-- Home (#/?date=YYYY-MM-DD for a past day). A breakout hero tinted from its poster, Up next (the next episode of the
      shows you're watching, as on mobile's Tonight), KPI tiles with 14-day trends, the Top 10 rail,
-     movement and your-list tables, and breakouts by country. Everything is for the scope picked beside the Top 10. -->
+     movement and your-list tables, and breakouts by country. Everything is for the scope picked beside the Top 10.
+     Up next, Trending, In cinemas and your list don't need a chart: with none for the scope (a cold
+     start, or a country or service that isn't scraped) only the chart parts give way to an empty state. -->
 <script>
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
@@ -179,6 +181,7 @@
   const heroBreak = $derived(data?.hero?.breakout ?? null)
   const heroEntry = $derived(data?.hero ? [...tvRows, ...movieRows].find((e) => e.item.tmdb_id === data.hero.id) : null)
   const heroState = $derived(data?.hero ? library.get(data.hero.kind, data.hero.id) : null)
+  const hasChart = $derived(!!data?.charts.date)
   // Copy says "today" only for the latest chart; a past day is named.
   const past = $derived(!!date && !!data?.charts.date)
   const when = $derived(past ? `on ${dayMonth(data.charts.date)}` : 'today')
@@ -195,207 +198,214 @@
   }
 </script>
 
-{#if error}
-  <p class="alert" role="alert">Couldn’t load today’s charts: {error}</p>
-{:else if loading && !data}
-  <div class="loading" aria-busy="true" aria-label="Loading">
-    <div class="skeleton" style="height:210px"></div>
-    <div class="skeleton" style="height:96px"></div>
-    <div class="skeleton" style="height:180px"></div>
-  </div>
-{:else if data && !data.charts.date}
-  <section class="empty">
-    <h1>{date ? 'No chart that day' : 'No chart yet'}</h1>
-    <p>metareel has no {providerName(data.provider)} Top 10 for {inCountry(data.country)}{date ? ` on ${dayMonth(date)}` : ''}. Pick another {date ? 'day, ' : ''}country or service.</p>
-    <div class="empty-picks"><ScopePicker label="Top 10" /><ChartDatePicker country={data.country} provider={data.provider} value={date} onchange={(d) => setQuery({ date: d })} /></div>
-  </section>
-{:else if data}
-  <div class="home" aria-busy={loading}>
-    {#if data.hero}
-      <section class="hero" style:--tint={tint ? `rgb(${tint.join(' ')} / 0.42)` : 'transparent'}>
-        <a class="hero-art" href={titleHref(data.hero.kind, data.hero.id)} aria-hidden="true" tabindex="-1"><Poster path={data.hero.poster} seed={data.hero.id} title={data.hero.name} kind={data.hero.kind} tmdbId={data.hero.id} width={128} radius={10} /></a>
-        <div class="hero-copy">
-          <p class="eyebrow">{heroBreak ? 'Breaking out' : `No. ${heroEntry?.item.rank ?? 1} in ${inCountry(data.country)} ${when}`}</p>
-          <h1><a href={titleHref(data.hero.kind, data.hero.id)}>{data.hero.name}</a></h1>
-          <p class="hero-meta">
-            {data.hero.kind === 'tv' ? (data.hero.seasons ? `Series · ${data.hero.seasons} season${data.hero.seasons === 1 ? '' : 's'}` : 'Series') : 'Film'}{#if data.hero.genres.length}{' · '}{data.hero.genres.slice(0, 2).join(', ')}{/if}{#if data.hero.year}{' · '}{data.hero.year}{/if}
-          </p>
-          <div class="hero-actions">
-            <button class="btn-primary" type="button" aria-pressed={heroState?.status === 'watchlist'} onclick={toggleHero}>
-              <Icon name={heroState?.status === 'watchlist' ? 'check' : 'plus'} size={17} />{heroState?.status === 'watchlist' ? 'On your Watchlist' : 'Add to Watchlist'}
-            </button>
-            <button class="btn-secondary" type="button" onclick={() => onlog({ kind: data.hero.kind, id: data.hero.id, name: data.hero.name, poster: data.hero.poster, season: heroEntry?.item.season_number })}>
-              <Icon name="plus" size={17} />Log a watch
-            </button>
-          </div>
+<div class="home" aria-busy={loading}>
+  {#if hasChart && data.hero}
+    <section class="hero" style:--tint={tint ? `rgb(${tint.join(' ')} / 0.42)` : 'transparent'}>
+      <a class="hero-art" href={titleHref(data.hero.kind, data.hero.id)} aria-hidden="true" tabindex="-1"><Poster path={data.hero.poster} seed={data.hero.id} title={data.hero.name} kind={data.hero.kind} tmdbId={data.hero.id} width={128} radius={10} /></a>
+      <div class="hero-copy">
+        <p class="eyebrow">{heroBreak ? 'Breaking out' : `No. ${heroEntry?.item.rank ?? 1} in ${inCountry(data.country)} ${when}`}</p>
+        <h1><a href={titleHref(data.hero.kind, data.hero.id)}>{data.hero.name}</a></h1>
+        <p class="hero-meta">
+          {data.hero.kind === 'tv' ? (data.hero.seasons ? `Series · ${data.hero.seasons} season${data.hero.seasons === 1 ? '' : 's'}` : 'Series') : 'Film'}{#if data.hero.genres.length}{' · '}{data.hero.genres.slice(0, 2).join(', ')}{/if}{#if data.hero.year}{' · '}{data.hero.year}{/if}
+        </p>
+        <div class="hero-actions">
+          <button class="btn-primary" type="button" aria-pressed={heroState?.status === 'watchlist'} onclick={toggleHero}>
+            <Icon name={heroState?.status === 'watchlist' ? 'check' : 'plus'} size={17} />{heroState?.status === 'watchlist' ? 'On your Watchlist' : 'Add to Watchlist'}
+          </button>
+          <button class="btn-secondary" type="button" onclick={() => onlog({ kind: data.hero.kind, id: data.hero.id, name: data.hero.name, poster: data.hero.poster, season: heroEntry?.item.season_number })}>
+            <Icon name="plus" size={17} />Log a watch
+          </button>
         </div>
-        <dl class="hero-stats">
-          {#if heroBreak}
-            {#each heroBreak.countries.slice(0, 2) as c}
-              <div><dt>{countryName(c.country)}</dt><dd class="num">#{c.rank}</dd><span>{c.movement === 'entered' ? 'entered in last 3 days' : `up ${c.gain} in 3 days`}</span></div>
-            {/each}
-            <div><dt>Breakout score</dt><dd class="num">{heroBreak.score}</dd><span>{heroBreak.rising_countries} countries</span></div>
-          {/if}
-          {#if heroEntry}<div><dt>In this Top 10</dt><dd class="num">{heroEntry.item.days_in_top10}</dd><span>{heroEntry.item.days_in_top10 === 1 ? 'day' : 'days'}</span></div>{/if}
-        </dl>
-      </section>
-    {/if}
-
-    {#if upNext.length}
-      <section class="upnext" aria-labelledby="un-h">
-        <div class="block-head"><h2 id="un-h">Up next</h2><a class="more" href="#/tv">All your shows</a></div>
-        <ul>
-          {#each upNext as s (s.tmdb_id)}
-            {@const ep = s.next_episode}
-            <li>
-              <a class="un-art" href="#/episode/{s.tmdb_id}/{ep.season_number}/{ep.episode_number}" tabindex="-1" aria-hidden="true"><Poster path={s.poster_path} seed={s.tmdb_id} title={s.title} kind="tv" tmdbId={s.tmdb_id} width={52} radius={6} size="w185" /></a>
-              <a class="un-body" href="#/episode/{s.tmdb_id}/{ep.season_number}/{ep.episode_number}">
-                <b>{s.title}</b>
-                <span><span class="code num">{epCode(ep.season_number, ep.episode_number)}</span>{' '}{ep.name || 'Untitled episode'}</span>
-              </a>
-              <button class="tick" disabled={marking === s.tmdb_id} aria-label="Mark {s.title} {epCode(ep.season_number, ep.episode_number)} watched" title="Watched, just now" onclick={() => tick(s)}><Icon name="check" size={16} /></button>
-            </li>
+      </div>
+      <dl class="hero-stats">
+        {#if heroBreak}
+          {#each heroBreak.countries.slice(0, 2) as c}
+            <div><dt>{countryName(c.country)}</dt><dd class="num">#{c.rank}</dd><span>{c.movement === 'entered' ? 'entered in last 3 days' : `up ${c.gain} in 3 days`}</span></div>
           {/each}
-        </ul>
-      </section>
-    {/if}
-
-    <section class="kpis" aria-label="{past ? dayMonth(data.charts.date) : 'Today'} at a glance">
-      <div class="kpi">
-        <span class="k-label">New entries {when}</span>
-        <span class="k-row"><b class="num">{today}</b>
-          {#if spark}
-            <svg width="132" height="36" viewBox="0 0 132 36" role="img" aria-label="New entries per day over {debuts.length} days">
-              <path d={spark.area} fill="var(--text-primary)" opacity="0.08" />
-              <path d={spark.line} fill="none" stroke="var(--text-primary)" stroke-width="1.5" stroke-linejoin="round" />
-              <circle cx={spark.x(debuts.length - 1)} cy={spark.y(today)} r="3" fill="var(--delta-debut)" />
-            </svg>
-          {/if}
-        </span>
-        <span class="k-sub">Shows and films · {avg} a day on average</span>
-      </div>
-      <div class="kpi">
-        <span class="k-label">Breaking out here</span>
-        <span class="k-row"><b class="num">{localBreakouts.length}</b></span>
-        <span class="k-sub">Rising in 2+ countries, including this one</span>
-      </div>
-      <div class="kpi">
-        <span class="k-label">Your list on a chart</span>
-        <span class="k-row"><b class="num">{charting}<span class="of">{' '}of {library.active.length}</span></b></span>
-        <span class="k-sub">Watchlist and watching</span>
-      </div>
-      <div class="kpi">
-        <span class="k-label">Left a service</span>
-        <span class="k-row"><b class="num" class:bad={leftCount > 0}>{leftCount}</b></span>
-        <span class="k-sub">From your list, recently</span>
-      </div>
+          <div><dt>Breakout score</dt><dd class="num">{heroBreak.score}</dd><span>{heroBreak.rising_countries} countries</span></div>
+        {/if}
+        {#if heroEntry}<div><dt>In this Top 10</dt><dd class="num">{heroEntry.item.days_in_top10}</dd><span>{heroEntry.item.days_in_top10 === 1 ? 'day' : 'days'}</span></div>{/if}
+      </dl>
     </section>
+  {:else}
+    <h1 class="sr">Home</h1>
+  {/if}
 
-    {#if trending?.length}
-      <section class="block" aria-labelledby="tr-h">
-        <div class="block-head"><h2 id="tr-h">Trending</h2><span class="hint">Today on TMDB, worldwide</span></div>
-        <TitleRail items={trending} label="Trending today" />
-      </section>
-    {/if}
-    {#if cinemas?.length}
-      <section class="block" aria-labelledby="ic-h">
-        <div class="block-head"><h2 id="ic-h">In cinemas</h2><span class="hint">Now playing in {countryName(scope.country)}</span></div>
-        <TitleRail items={cinemas} label="In cinemas" />
-      </section>
-    {/if}
-
-    <section class="block">
-      <div class="block-head">
-        <h2>Top 10 in {inCountry(data.country)} {when}</h2>
-        <ScopePicker label="Top 10" />
-        <ChartDatePicker country={scope.country} provider={scope.provider} value={date} shown={data.charts.date} onchange={(d) => setQuery({ date: d })} />
-        <div class="seg" role="tablist" aria-label="Chart">
-          <button role="tab" aria-selected={tab === 'tv'} onclick={() => (tab = 'tv')} disabled={!tvRows.length}>Shows</button>
-          <button role="tab" aria-selected={tab === 'movies'} onclick={() => (tab = 'movies')} disabled={!movieRows.length}>Movies</button>
-        </div>
-        <span class="hint">{providerName(data.provider)} · {dayMonth(data.charts.date)}</span>
-        <a class="more" href="#/charts?cat={tab}{date ? `&date=${date}` : ''}">Full chart and trends</a>
-      </div>
-      <ol class="top-rail">
-        {#each rail as e (e.item.rank)}
+  {#if upNext.length}
+    <section class="upnext" aria-labelledby="un-h">
+      <div class="block-head"><h2 id="un-h">Up next</h2><a class="more" href="#/tv">All your shows</a></div>
+      <ul>
+        {#each upNext as s (s.tmdb_id)}
+          {@const ep = s.next_episode}
           <li>
-            <Numeral value={e.item.rank} class="big" />
-            <a class="tile" href={titleHref(e.item.kind, e.item.tmdb_id)}>
-              <Poster path={e.poster_path} seed={e.item.tmdb_id ?? e.item.slug} title={e.item.name} width={92} radius={8} size="w185" />
-              {#if e.state?.status === 'watchlist'}<span class="mark" aria-hidden="true"><Icon name="bookmark-fill" size={12} /></span>
-              {:else if e.state?.watch_count > 0 || e.state?.status === 'completed'}<span class="mark" aria-hidden="true"><Icon name="check" size={12} /></span>
-              {:else if isYours(e.state)}<span class="mark" aria-hidden="true"><Icon name={e.state.favorite ? 'heart-fill' : 'list'} size={12} /></span>{/if}
-              <span class="sr">No. {e.item.rank}: {e.item.name}{e.state?.status === 'watchlist' ? ', on your watchlist' : e.state?.watch_count > 0 ? ', watched' : isYours(e.state) ? ', in your library' : ''}</span>
+            <a class="un-art" href="#/episode/{s.tmdb_id}/{ep.season_number}/{ep.episode_number}" tabindex="-1" aria-hidden="true"><Poster path={s.poster_path} seed={s.tmdb_id} title={s.title} kind="tv" tmdbId={s.tmdb_id} width={52} radius={6} size="w185" /></a>
+            <a class="un-body" href="#/episode/{s.tmdb_id}/{ep.season_number}/{ep.episode_number}">
+              <b>{s.title}</b>
+              <span><span class="code num">{epCode(ep.season_number, ep.episode_number)}</span>{' '}{ep.name || 'Untitled episode'}</span>
             </a>
+            <button class="tick" disabled={marking === s.tmdb_id} aria-label="Mark {s.title} {epCode(ep.season_number, ep.episode_number)} watched" title="Watched, just now" onclick={() => tick(s)}><Icon name="check" size={16} /></button>
           </li>
         {/each}
-      </ol>
+      </ul>
     </section>
+  {/if}
 
-    <div class="two">
-      <section class="panel">
-        <div class="panel-h"><h2>Movement</h2><span class="hint">Shows and films{prevDate ? ` · vs ${dayMonth(prevDate)}` : ''}</span></div>
-        {#if moves.length}
-          <table class="tbl">
-            <thead><tr><th scope="col">Title</th><th scope="col" class="right">Now</th><th scope="col" class="right opt">Was</th><th scope="col" class="right">Change</th></tr></thead>
-            <tbody>
-              {#each moves as m}
-                <tr>
-                  <td><a class="cell" href={titleHref(m.kind, m.tmdb_id)}><Poster path={m.poster_path} seed={m.tmdb_id ?? m.slug} title={m.name} width={26} radius={4} size="w92" /><span class="ell">{m.name}</span></a></td>
-                  <td class="right num">{m.rank}</td>
-                  <td class="right num muted opt">{m.previous_rank ?? '–'}</td>
-                  <td class="right"><span class="chg {m.type}" aria-hidden="true">{m.type === 'debut' ? 'New' : `${m.type === 'up' ? UP : DOWN} ${size(m)}`}</span><span class="sr">{m.type === 'debut' ? 'New' : `${m.type === 'up' ? 'Up' : 'Down'} ${size(m)}`}</span></td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        {:else}
-          <p class="empty-note">No movement to show: the chart hasn’t changed since the last scrape.</p>
+  {#if hasChart}
+  <section class="kpis" aria-label="{past ? dayMonth(data.charts.date) : 'Today'} at a glance">
+    <div class="kpi">
+      <span class="k-label">New entries {when}</span>
+      <span class="k-row"><b class="num">{today}</b>
+        {#if spark}
+          <svg width="132" height="36" viewBox="0 0 132 36" role="img" aria-label="New entries per day over {debuts.length} days">
+            <path d={spark.area} fill="var(--text-primary)" opacity="0.08" />
+            <path d={spark.line} fill="none" stroke="var(--text-primary)" stroke-width="1.5" stroke-linejoin="round" />
+            <circle cx={spark.x(debuts.length - 1)} cy={spark.y(today)} r="3" fill="var(--delta-debut)" />
+          </svg>
         {/if}
-      </section>
-
-      <section class="panel">
-        <div class="panel-h"><h2>Your list today</h2><span class="hint">Joined with today’s charts and availability</span><a class="see-all" href="#/watchlist">Watchlist</a></div>
-        {#if myList.length}
-          <table class="tbl">
-            <thead><tr><th scope="col">Title</th><th scope="col" class="opt">Status</th><th scope="col">Today</th></tr></thead>
-            <tbody>
-              {#each myList as t}
-                <tr>
-                  <td><a class="cell" href={titleHref(t.tmdb_kind, t.tmdb_id)}><Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind={t.tmdb_kind} tmdbId={t.tmdb_id} width={26} radius={4} size="w92" /><span class="ell">{t.title}</span></a></td>
-                  <td class="opt"><span class="pill">{t.status === 'watchlist' ? 'Watchlist' : 'Watching'}</span></td>
-                  <td class:bad={t.note.type === 'left'} class:muted={t.note.type === 'quiet'}>{t.note.text}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        {:else}
-          <p class="empty-note">Nothing on your list yet. Use the bookmark on any title to add it; it will show here when it charts or changes service.</p>
-        {/if}
-      </section>
+      </span>
+      <span class="k-sub">Shows and films · {avg} a day on average</span>
     </div>
+    <div class="kpi">
+      <span class="k-label">Breaking out here</span>
+      <span class="k-row"><b class="num">{localBreakouts.length}</b></span>
+      <span class="k-sub">Rising in 2+ countries, including this one</span>
+    </div>
+    <div class="kpi">
+      <span class="k-label">Your list on a chart</span>
+      <span class="k-row"><b class="num">{charting}<span class="of">{' '}of {library.active.length}</span></b></span>
+      <span class="k-sub">Watchlist and watching</span>
+    </div>
+    <div class="kpi">
+      <span class="k-label">Left a service</span>
+      <span class="k-row"><b class="num" class:bad={leftCount > 0}>{leftCount}</b></span>
+      <span class="k-sub">From your list, recently</span>
+    </div>
+  </section>
+  {/if}
 
-    {#if data.breakouts.length}
-      <section class="panel wide">
-        <div class="panel-h"><h2>Rising in several countries</h2><span class="hint">Entered or climbed 3+ places in 2+ countries over 3 days</span></div>
+  {#if trending?.length}
+    <section class="block" aria-labelledby="tr-h">
+      <div class="block-head"><h2 id="tr-h">Trending</h2><span class="hint">Today on TMDB, worldwide</span></div>
+      <TitleRail items={trending} label="Trending today" />
+    </section>
+  {/if}
+  {#if cinemas?.length}
+    <section class="block" aria-labelledby="ic-h">
+      <div class="block-head"><h2 id="ic-h">In cinemas</h2><span class="hint">Now playing in {countryName(scope.country)}</span></div>
+      <TitleRail items={cinemas} label="In cinemas" />
+    </section>
+  {/if}
+
+  {#if error}
+    <section class="block"><p class="alert" role="alert">Couldn’t load the Top 10: {error}</p></section>
+  {:else if !data}
+    <div class="loading" aria-label="Loading the Top 10"><div class="skeleton" style="height:180px"></div></div>
+  {:else if !hasChart}
+    <section class="block empty" aria-labelledby="nochart-h">
+      <div class="block-head">
+        <h2 id="nochart-h">{date ? 'No chart that day' : 'No Top 10 yet'}</h2>
+        <ScopePicker label="Top 10" />
+        <ChartDatePicker country={data.country} provider={data.provider} value={date} onchange={(d) => setQuery({ date: d })} />
+      </div>
+      <p class="empty-note">metareel has no {providerName(data.provider)} Top 10 for {inCountry(data.country)}{date ? ` on ${dayMonth(date)}` : ''}. Pick another {date ? 'day, ' : ''}country or service.</p>
+    </section>
+  {:else}
+  <section class="block">
+    <div class="block-head">
+      <h2>Top 10 in {inCountry(data.country)} {when}</h2>
+      <ScopePicker label="Top 10" />
+      <ChartDatePicker country={scope.country} provider={scope.provider} value={date} shown={data.charts.date} onchange={(d) => setQuery({ date: d })} />
+      <div class="seg" role="tablist" aria-label="Chart">
+        <button role="tab" aria-selected={tab === 'tv'} onclick={() => (tab = 'tv')} disabled={!tvRows.length}>Shows</button>
+        <button role="tab" aria-selected={tab === 'movies'} onclick={() => (tab = 'movies')} disabled={!movieRows.length}>Movies</button>
+      </div>
+      <span class="hint">{providerName(data.provider)} · {dayMonth(data.charts.date)}</span>
+      <a class="more" href="#/charts?cat={tab}{date ? `&date=${date}` : ''}">Full chart and trends</a>
+    </div>
+    <ol class="top-rail">
+      {#each rail as e (e.item.rank)}
+        <li>
+          <Numeral value={e.item.rank} class="big" />
+          <a class="tile" href={titleHref(e.item.kind, e.item.tmdb_id)}>
+            <Poster path={e.poster_path} seed={e.item.tmdb_id ?? e.item.slug} title={e.item.name} width={92} radius={8} size="w185" />
+            {#if e.state?.status === 'watchlist'}<span class="mark" aria-hidden="true"><Icon name="bookmark-fill" size={12} /></span>
+            {:else if e.state?.watch_count > 0 || e.state?.status === 'completed'}<span class="mark" aria-hidden="true"><Icon name="check" size={12} /></span>
+            {:else if isYours(e.state)}<span class="mark" aria-hidden="true"><Icon name={e.state.favorite ? 'heart-fill' : 'list'} size={12} /></span>{/if}
+            <span class="sr">No. {e.item.rank}: {e.item.name}{e.state?.status === 'watchlist' ? ', on your watchlist' : e.state?.watch_count > 0 ? ', watched' : isYours(e.state) ? ', in your library' : ''}</span>
+          </a>
+        </li>
+      {/each}
+    </ol>
+  </section>
+  {/if}
+
+  {#if data}
+  <div class="two" class:solo={!hasChart}>
+    {#if hasChart}
+    <section class="panel">
+      <div class="panel-h"><h2>Movement</h2><span class="hint">Shows and films{prevDate ? ` · vs ${dayMonth(prevDate)}` : ''}</span></div>
+      {#if moves.length}
         <table class="tbl">
-          <thead><tr><th scope="col">Title</th><th scope="col" class="opt">Service</th><th scope="col" class="right opt">Countries</th><th scope="col" class="right opt">Score</th><th scope="col">Where</th></tr></thead>
+          <thead><tr><th scope="col">Title</th><th scope="col" class="right">Now</th><th scope="col" class="right opt">Was</th><th scope="col" class="right">Change</th></tr></thead>
           <tbody>
-            {#each data.breakouts.slice(0, 8) as b}
+            {#each moves as m}
               <tr>
-                <td><a class="cell" href={titleHref(b.kind, b.tmdb_id)}><Poster path={b.poster_path} seed={b.tmdb_id ?? b.slug} title={b.name} width={26} radius={4} size="w92" /><span class="ell">{b.name}</span></a></td>
-                <td class="muted opt">{providerName(b.countries[0]?.provider ?? '')}</td>
-                <td class="right num opt">{b.rising_countries}</td>
-                <td class="right num opt">{b.score}</td>
-                <td><span class="codes">{#each b.countries as c}<span class="code"><b>{c.country}</b> <span class="num">#{c.rank}</span>{#if c.movement === 'entered'}{' '}<span class="new">New</span>{/if}</span>{/each}</span></td>
+                <td><a class="cell" href={titleHref(m.kind, m.tmdb_id)}><Poster path={m.poster_path} seed={m.tmdb_id ?? m.slug} title={m.name} width={26} radius={4} size="w92" /><span class="ell">{m.name}</span></a></td>
+                <td class="right num">{m.rank}</td>
+                <td class="right num muted opt">{m.previous_rank ?? '–'}</td>
+                <td class="right"><span class="chg {m.type}" aria-hidden="true">{m.type === 'debut' ? 'New' : `${m.type === 'up' ? UP : DOWN} ${size(m)}`}</span><span class="sr">{m.type === 'debut' ? 'New' : `${m.type === 'up' ? 'Up' : 'Down'} ${size(m)}`}</span></td>
               </tr>
             {/each}
           </tbody>
         </table>
-      </section>
+      {:else}
+        <p class="empty-note">No movement to show: the chart hasn’t changed since the last scrape.</p>
+      {/if}
+    </section>
     {/if}
+
+    <section class="panel">
+      <div class="panel-h"><h2>Your list today</h2><span class="hint">Joined with today’s charts and availability</span><a class="see-all" href="#/watchlist">Watchlist</a></div>
+      {#if myList.length}
+        <table class="tbl">
+          <thead><tr><th scope="col">Title</th><th scope="col" class="opt">Status</th><th scope="col">Today</th></tr></thead>
+          <tbody>
+            {#each myList as t}
+              <tr>
+                <td><a class="cell" href={titleHref(t.tmdb_kind, t.tmdb_id)}><Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind={t.tmdb_kind} tmdbId={t.tmdb_id} width={26} radius={4} size="w92" /><span class="ell">{t.title}</span></a></td>
+                <td class="opt"><span class="pill">{t.status === 'watchlist' ? 'Watchlist' : 'Watching'}</span></td>
+                <td class:bad={t.note.type === 'left'} class:muted={t.note.type === 'quiet'}>{t.note.text}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {:else}
+        <p class="empty-note">Nothing on your list yet. Use the bookmark on any title to add it; it will show here when it charts or changes service.</p>
+      {/if}
+    </section>
   </div>
-{/if}
+  {/if}
+
+  {#if hasChart && data.breakouts.length}
+    <section class="panel wide">
+      <div class="panel-h"><h2>Rising in several countries</h2><span class="hint">Entered or climbed 3+ places in 2+ countries over 3 days</span></div>
+      <table class="tbl">
+        <thead><tr><th scope="col">Title</th><th scope="col" class="opt">Service</th><th scope="col" class="right opt">Countries</th><th scope="col" class="right opt">Score</th><th scope="col">Where</th></tr></thead>
+        <tbody>
+          {#each data.breakouts.slice(0, 8) as b}
+            <tr>
+              <td><a class="cell" href={titleHref(b.kind, b.tmdb_id)}><Poster path={b.poster_path} seed={b.tmdb_id ?? b.slug} title={b.name} width={26} radius={4} size="w92" /><span class="ell">{b.name}</span></a></td>
+              <td class="muted opt">{providerName(b.countries[0]?.provider ?? '')}</td>
+              <td class="right num opt">{b.rising_countries}</td>
+              <td class="right num opt">{b.score}</td>
+              <td><span class="codes">{#each b.countries as c}<span class="code"><b>{c.country}</b> <span class="num">#{c.rank}</span>{#if c.movement === 'entered'}{' '}<span class="new">New</span>{/if}</span>{/each}</span></td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </section>
+  {/if}
+</div>
 
 <style>
   .upnext { display: grid; gap: 10px; margin: 24px var(--gutter) 0; }
@@ -412,11 +422,8 @@
   .tick:hover { background: var(--accent-yours); color: #1a0d05; }
   .tick:disabled { opacity: 0.5; cursor: default; }
   .home { padding-bottom: 40px; }
-  .loading { display: grid; gap: 16px; padding: 8px var(--gutter); }
-  .empty { padding: 60px var(--gutter); }
-  .empty h1 { margin: 0 0 8px; font: 700 32px/1.1 var(--font-display); }
-  .empty p { margin: 0 0 14px; }
-  .empty-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+  .loading { display: grid; gap: 16px; padding: 8px var(--gutter); margin-top: 24px; }
+  .empty .empty-note { margin: 0; max-width: 60ch; }
 
   .hero {
     display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 28px; margin: 6px var(--gutter) 0; padding: 24px 28px;
@@ -462,6 +469,7 @@
   .mark { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-yours); color: var(--bg-canvas); }
 
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 32px var(--gutter) 0; }
+  .two.solo { grid-template-columns: minmax(0, 1fr); }
   .panel.wide { margin: 16px var(--gutter) 0; }
   .cell { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 300px; color: inherit; text-decoration: none; }
   .cell:hover .ell { text-decoration: underline; text-underline-offset: 3px; }
