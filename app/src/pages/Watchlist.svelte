@@ -1,8 +1,9 @@
 <!-- Watchlist. Your titles in the order you added them, joined with what metareel knows about
-     each in your country: charting in the last 30 days, streaming on a subscription now, or
-     recently gone from a service (observed, never forecast). Rows come from the library, so a
-     change anywhere in the app shows here at once. Filters live in the URL:
-     ?show=streaming|charting|left&kind=movie|tv&sort=added|title|release&days=30|90|365. Order is the add
+     each in your country: charting in the last 30 days, streaming on a subscription now (on the
+     services you pay for, and on any), or recently gone from a service (observed, never
+     forecast). Rows come from the library, so a change anywhere in the app shows here at once.
+     Filters live in the URL:
+     ?show=mine|streaming|charting|left&kind=movie|tv&sort=added|title|release&days=30|90|365. Order is the add
      order; there's no manual reordering yet. -->
 <script>
   import Poster from '../components/Poster.svelte'
@@ -17,7 +18,7 @@
 
   let { onlog } = $props()
 
-  const show = $derived(['streaming', 'charting', 'left'].includes(route.query.show) ? route.query.show : 'all')
+  const show = $derived(['mine', 'streaming', 'charting', 'left'].includes(route.query.show) ? route.query.show : 'all')
   const kind = $derived(route.query.kind === 'movie' || route.query.kind === 'tv' ? route.query.kind : '')
   const sort = $derived(['title', 'release'].includes(route.query.sort) ? route.query.sort : 'added')
   const WINDOWS = [[30, '30 days'], [90, '90 days'], [365, 'year']]
@@ -58,14 +59,20 @@
       const r = at(libKey(l.tmdb_kind, l.tmdb_id))
       if (!r.left || l.observed_at > r.left.observed_at) r.left = l
     }
+    // Your services first.
+    for (const r of out.values()) r.streaming.sort((a, b) => b.on_my_services - a.on_my_services)
     return out
   })
+  // The services you pay for (the `services` preference, set on Discover's "Which services to pay for").
+  const myServices = $derived(insights?.my_services ?? [])
+  const onMine = (t) => t.info?.streaming.some((s) => s.on_my_services)
 
   const all = $derived(
     [...library.byKey.values()].filter((t) => t.status === 'watchlist').map((t) => ({ ...t, info: joined.get(libKey(t.tmdb_kind, t.tmdb_id)) ?? null }))
   )
   const counts = $derived({
     all: all.length,
+    mine: all.filter(onMine).length,
     streaming: all.filter((t) => t.info?.streaming.length).length,
     charting: all.filter((t) => t.info?.charting).length,
     left: all.filter((t) => t.info?.left && !t.info?.streaming.length).length,
@@ -73,7 +80,7 @@
   const rows = $derived(
     all
       .filter((t) => !kind || t.tmdb_kind === kind)
-      .filter((t) => show === 'all' || (show === 'streaming' ? t.info?.streaming.length : show === 'charting' ? t.info?.charting : t.info?.left && !t.info?.streaming.length))
+      .filter((t) => show === 'all' || (show === 'mine' ? onMine(t) : show === 'streaming' ? t.info?.streaming.length : show === 'charting' ? t.info?.charting : t.info?.left && !t.info?.streaming.length))
       .sort((a, b) =>
         sort === 'title' ? (a.title ?? '').localeCompare(b.title ?? '')
         : sort === 'release' ? (b.release_date ?? '').localeCompare(a.release_date ?? '')
@@ -104,8 +111,12 @@
     <button class="kpi" aria-pressed={show === 'all'} onclick={() => setQuery({ show: '' })}>
       <span class="k-label">On your list</span><b class="num">{counts.all}</b><span class="k-sub">In the order you added them</span>
     </button>
+    <button class="kpi" aria-pressed={show === 'mine'} onclick={() => setQuery({ show: 'mine' })} disabled={!insights}>
+      <span class="k-label">On my services</span><b class="num up">{insights && myServices.length ? counts.mine : '–'}</b>
+      <span class="k-sub">{!insights ? 'Streaming on the services you pay for' : myServices.length === 1 ? 'Streaming on the service you pay for' : myServices.length ? `Streaming on the ${myServices.length} services you pay for` : 'Pick the services you pay for'}</span>
+    </button>
     <button class="kpi" aria-pressed={show === 'streaming'} onclick={() => setQuery({ show: 'streaming' })} disabled={!insights}>
-      <span class="k-label">Streaming now</span><b class="num up">{insights ? counts.streaming : '–'}</b><span class="k-sub">On a subscription in {countryName(scope.country)}</span>
+      <span class="k-label">Streaming now</span><b class="num up">{insights ? counts.streaming : '–'}</b><span class="k-sub">On any subscription in {countryName(scope.country)}</span>
     </button>
     <button class="kpi" aria-pressed={show === 'charting'} onclick={() => setQuery({ show: 'charting' })} disabled={!insights}>
       <span class="k-label">Charted lately</span><b class="num yours">{insights ? counts.charting : '–'}</b><span class="k-sub">In a Top 10 in the last {windowLabel}</span>
@@ -144,6 +155,14 @@
       <p>Use the bookmark on any chart row or title page. Titles you add show here with where they’re streaming and whether they’re charting.</p>
       <a class="btn-primary" href="#/charts">Browse the charts</a>
     </section>
+  {:else if show === 'mine' && insights && !myServices.length}
+    <section class="empty">
+      <h2>Which services do you pay for?</h2>
+      <p>Pick them once and this shows what on your watchlist you can watch without paying for anything else. Until then, “Streaming now” covers every subscription service in {countryName(scope.country)}.</p>
+      <a class="btn-primary" href="#/discover?tab=services">Pick your services</a>
+    </section>
+  {:else if show === 'mine' && !rows.length && !kind}
+    <p class="empty-note">Nothing on your watchlist is on your services in {countryName(scope.country)} right now. <a class="link" href="#/watchlist?show=streaming">See what’s on other services</a> · <a class="link" href="#/discover?tab=services">Change your services</a></p>
   {:else if !rows.length}
     <p class="empty-note">No titles on your list match. <button class="link" onclick={() => setQuery({ show: '', kind: '' })}>Show everything</button></p>
   {:else}
@@ -178,7 +197,10 @@
                 {#if t.info?.streaming.length}
                   <span class="providers">
                     {#each t.info.streaming.slice(0, 3) as s (s.provider_name)}
-                      <ProviderLogo name={s.provider_name} logo={s.logo_path} link={s.url || s.link || null} size={30} />
+                      <span class="logo" class:mine={s.on_my_services} title={s.on_my_services ? `${s.provider_name} · one of your services` : s.provider_name}>
+                        <ProviderLogo name={s.provider_name} logo={s.logo_path} link={s.url || s.link || null} size={30} />
+                        {#if s.on_my_services}<span class="sr">(one of your services)</span>{/if}
+                      </span>
                     {/each}
                     {#if t.info.streaming.length > 3}<span class="pill">+{t.info.streaming.length - 3}</span>{/if}
                   </span>
@@ -209,7 +231,7 @@
   h1 { margin: 0; font: 700 32px/1.1 var(--font-display); letter-spacing: -0.02em; }
   .count { color: var(--text-muted); font-size: 15px; }
 
-  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
   .kpi { display: grid; gap: 4px; padding: 16px 18px; border: 0; border-radius: 16px; background: var(--bg-surface); color: var(--text-primary); text-align: left; cursor: pointer; font: inherit; box-shadow: inset 0 0 0 1px transparent; }
   .kpi:hover:not(:disabled) { background: var(--bg-elevated); }
   .kpi[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--text-primary); }
@@ -248,6 +270,8 @@
   .rank { display: block; color: var(--accent-yours); font: 700 18px/1.1 var(--font-display); }
   .sub { color: var(--text-muted); font-size: 12.5px; }
   .providers { display: flex; flex-wrap: wrap; gap: 6px; }
+  .logo { display: inline-flex; border-radius: 7px; }
+  .logo.mine { box-shadow: 0 0 0 2px var(--delta-up); }
   .pill.strong { color: var(--text-primary); text-decoration: none; }
   a.pill.strong:hover { background: var(--bg-surface); text-decoration: underline; }
   .left { color: var(--delta-down); font-weight: 600; white-space: nowrap; }
@@ -263,6 +287,7 @@
   .empty-note { color: var(--text-muted); }
   .link { border: 0; background: none; color: var(--text-primary); text-decoration: underline; cursor: pointer; font: inherit; }
 
+  @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
   @media (max-width: 900px) { .kpis { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 640px) {
     .list thead { display: none; }

@@ -1,17 +1,21 @@
 <!-- Movies (#/movies?seg=towatch|upcoming): films from your library. To watch: out already, on
      your watchlist (or started), not watched yet, in watchlist order. Upcoming: not out yet, by
      month of first release. As a list or a poster grid; the segment and the view are remembered
-     in this browser (as on mobile). The Watchlist page has where each one streams. -->
+     in this browser (as on mobile). "On my services" narrows To watch to films streaming on a
+     service you pay for in your country (the watchlist insights call, made only while it's on).
+     The Watchlist page has where each one streams. -->
 <script>
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
   import TitleMenu from '../components/TitleMenu.svelte'
-  import { library } from '../lib/library.svelte.js'
+  import { library, libKey } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { remembered } from '../lib/remember.svelte.js'
   import { tabScroll } from '../lib/tab-scroll.js'
   import { daysUntil, dayLabel, hm } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
+  import { api } from '../lib/api.js'
+  import { scope, countryName } from '../lib/scope.svelte.js'
 
   let { onlog } = $props()
 
@@ -20,6 +24,8 @@
   // To watch: in the order added (your watchlist order), or by release date (the film's main release).
   const sort = remembered('tabs.movies.sort', 'added', ['added', 'latest', 'earliest'])
   const SORTS = [['added', 'Added'], ['latest', 'Latest release'], ['earliest', 'Earliest release']]
+  // To watch, only what's streaming on the services you pay for.
+  const onMine = remembered('tabs.movies.onmine', 'off', ['off', 'on'])
   const seg = $derived(route.query.seg === 'towatch' || route.query.seg === 'upcoming' ? route.query.seg : savedSeg.value)
   // Each segment keeps its own scroll position.
   const switchTab = tabScroll()
@@ -45,6 +51,27 @@
       .sort((a, b) => a.release_date.localeCompare(b.release_date))
     return { toWatch, upcoming, minutes: toWatch.reduce((n, t) => n + (t.runtime || 0), 0) }
   })
+
+  // { keys, services } once loaded: the films on one of your services, and how many services you've set.
+  let mine = $state(null)
+  let mineError = $state('')
+  $effect(() => {
+    if (seg !== 'towatch' || onMine.value !== 'on') return
+    const ctrl = new AbortController()
+    mine = null
+    mineError = ''
+    api.watchlistInsights(scope.country, 30, ctrl.signal)
+      .then((r) => (mine = {
+        keys: new Set((r.streaming_now ?? []).filter((s) => s.on_my_services).map((s) => libKey(s.tmdb_kind, s.tmdb_id))),
+        services: (r.my_services ?? []).length,
+      }))
+      .catch((err) => { if (err.name !== 'AbortError') mineError = err.message })
+    return () => ctrl.abort()
+  })
+  const filtering = $derived(onMine.value === 'on')
+  const shown = $derived(filtering ? (mine ? movies.toWatch.filter((t) => mine.keys.has(libKey('movie', t.tmdb_id))) : []) : movies.toWatch)
+  const shownMinutes = $derived(shown.reduce((n, t) => n + (t.runtime || 0), 0))
+
   const MONTH = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
   const months = $derived.by(() => {
     const groups = []
@@ -64,7 +91,7 @@
   const log = (t) => onlog({ kind: 'movie', id: t.tmdb_id, name: t.title, poster: t.poster_path })
   const summary = $derived(
     seg === 'towatch'
-      ? movies.toWatch.length ? `${movies.toWatch.length} film${movies.toWatch.length === 1 ? '' : 's'}${movies.minutes ? ` · about ${hm(movies.minutes)}` : ''} to watch` : ''
+      ? shown.length ? `${shown.length} film${shown.length === 1 ? '' : 's'}${shownMinutes ? ` · about ${hm(shownMinutes)}` : ''} to watch${filtering ? ' on your services' : ''}` : ''
       : movies.upcoming.length ? `${movies.upcoming.length} coming · next: ${movies.upcoming[0].title}, ${dayLabel(movies.upcoming[0].release_date)}` : '',
   )
 </script>
@@ -86,6 +113,7 @@
   <div class="bar2">
     {#if summary}<p class="hint sum num">{summary}</p>{/if}
     {#if seg === 'towatch'}
+      <button class="chip mine" aria-pressed={filtering} onclick={() => (onMine.value = filtering ? 'off' : 'on')}>On my services</button>
       <label class="sortby">Sort
         <select value={sort.value} onchange={(e) => (sort.value = e.currentTarget.value)}>
           {#each SORTS as [v, label]}<option value={v}>{label}</option>{/each}
@@ -99,9 +127,21 @@
   {:else if seg === 'towatch'}
     {#if !movies.toWatch.length}
       <p class="hint">Nothing waiting. Films you add to your watchlist show up here once they’re out. Press <kbd>/</kbd> to search.</p>
+    {:else if filtering && mineError}
+      <p class="hint">Couldn’t check where these stream ({mineError}). <button class="link" onclick={() => (onMine.value = 'off')}>Show every film</button></p>
+    {:else if filtering && !mine}
+      <div class="skeleton" style="height:240px" aria-busy="true" aria-label="Checking your services"></div>
+    {:else if filtering && !mine.services}
+      <section class="empty">
+        <h2>Which services do you pay for?</h2>
+        <p class="hint">Pick them once and this shows the films on your watchlist you can watch without paying for anything else.</p>
+        <a class="btn-primary" href="#/discover?tab=services">Pick your services</a>
+      </section>
+    {:else if !shown.length}
+      <p class="hint">None of these films is on your services in {countryName(scope.country)} right now. <a href="#/watchlist?show=streaming">See where they stream</a> · <button class="link" onclick={() => (onMine.value = 'off')}>Show every film</button></p>
     {:else if view.value === 'grid'}
       <div class="tiles">
-        {#each movies.toWatch as t (t.tmdb_id)}
+        {#each shown as t (t.tmdb_id)}
           <a class="ptile" href="#/title/movie/{t.tmdb_id}">
             <span class="pwrap"><Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind="movie" tmdbId={t.tmdb_id} width={150} radius={10} size="w342" /></span>
             <span class="name">{t.title}</span>
@@ -111,7 +151,7 @@
       </div>
     {:else}
       <ul class="rows">
-        {#each movies.toWatch as t (t.tmdb_id)}
+        {#each shown as t (t.tmdb_id)}
           <li>
             <a class="art" href="#/title/movie/{t.tmdb_id}" tabindex="-1" aria-hidden="true"><Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind="movie" tmdbId={t.tmdb_id} width={56} radius={6} size="w185" /></a>
             <div class="rbody">
@@ -176,6 +216,13 @@
   .seg button[aria-pressed='true'] { background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); }
   .sum { margin: 0; font-size: 14px; }
   .bar2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  .bar2 .sum { margin-right: auto; }
+  .chip { height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--bg-elevated); color: var(--text-muted); font: 600 13.5px/1 var(--font-sans); cursor: pointer; }
+  .chip[aria-pressed='true'] { background: var(--text-primary); color: var(--bg-canvas); }
+  .empty { display: grid; gap: 10px; justify-items: start; padding: 16px 0; }
+  .empty h2 { margin: 0; font: 700 22px/1.2 var(--font-display); }
+  .empty p { margin: 0; max-width: 60ch; }
+  .link { padding: 0; border: 0; background: none; color: var(--text-primary); text-decoration: underline; cursor: pointer; font: inherit; }
   .sortby { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 13.5px; font-weight: 600; }
   .sortby select { height: 32px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--bg-elevated); color: var(--text-primary); font: 600 13.5px/1 var(--font-sans); }
 
