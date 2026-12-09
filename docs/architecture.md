@@ -921,14 +921,19 @@ requests aborted) and drops TMDB hits already listed as charted; an ID or link
 skips text search and goes to `/titles/lookup`, which only knows titles in
 metareel's catalogue.
 
-## Admin UI for the newer data
+## Admin console scope
 
-The admin console shows the newer endpoints through their admin copies:
-Insights → Analytics (release patterns, release windows, spread lag below the
-older cards), Insights → Breakouts, Discover (hidden gems, trending elsewhere,
-rotation) and People (people analytics, with a person drawer); New & upcoming
-→ Episodes (the episode calendar); and the title drawers' Timeline, Credits
-and Releases tabs.
+The admin console is for operations: overview, mapping, data health,
+schedules and runs, premium formats, cinemas, settings, API keys, backups and
+users. The chart and analytics views (Top 10 charts, leaderboards, movers,
+breakouts, Netflix Top 10, trends, patterns, people, discovery, new & upcoming
+and the episode calendar) live only in the user app, which reads the public
+routes with its session; the console's sidebar links to them, and its old
+`#/top10`, `#/insights` and `#/releases` URLs redirect there. The title
+drawers keep their Timeline, Credits and Releases tabs (credits link to the
+person's page in the user app). The admin copies of the read routes stay
+mounted (`registerReadRoutes` serves both groups) though the console no longer
+calls most of them.
 
 ## Discovery (`service/discover.go`)
 

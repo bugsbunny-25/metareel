@@ -22,6 +22,10 @@ app, an admin console, iOS and Android apps, and an API.
 - Each title's run: rank history, a timeline of what happened to it, Wikipedia
   attention, TMDB popularity, and where it charts abroad.
 - Trending today and what's in cinemas near you.
+- Patterns across the charts: genres, how long hits last, whether critics and
+  charts agree, weekly versus all-at-once seasons, theaters to home, how titles
+  travel between countries, and the actors, directors and writers whose titles
+  chart most.
 
 **Ratings and where to watch**
 - IMDb, Rotten Tomatoes (critics and Popcornmeter), TMDB and more on every title.
