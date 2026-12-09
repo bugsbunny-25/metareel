@@ -44,6 +44,32 @@ async function request(method, path, { body, raw, type, signal } = {}) {
   return res.json()
 }
 
+/**
+ * Downloads a file the server sends as an attachment (the personal export) and saves it under
+ * the name in its Content-Disposition. Errors throw like request's.
+ */
+async function download(path) {
+  const res = await fetch(BASE + path, { credentials: 'same-origin' })
+  if (res.status === 401) onUnauthorized()
+  if (!res.ok) {
+    let message = res.statusText || `HTTP ${res.status}`
+    try {
+      message = (await res.json()).error ?? message
+    } catch {
+      // non-JSON error body; keep the status text
+    }
+    throw new ApiError(res.status, message)
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'metareel-export'
+  const url = URL.createObjectURL(await res.blob())
+  const a = Object.assign(document.createElement('a'), { href: url, download: name })
+  document.body.append(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  return name
+}
+
 function qs(params) {
   const p = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') p.set(k, String(v))
@@ -59,6 +85,9 @@ export const api = {
   session: () => request('GET', '/auth/session'),
   login: (username, password) => request('POST', '/auth/login', { body: { username, password } }),
   logout: () => request('POST', '/auth/logout'),
+
+  /** Everything you entered: format json | csv | letterboxd. Resolves to the saved file's name. */
+  exportMine: (format) => download(`/me/export${qs({ format })}`),
 
   // Reference lists
   countries: (signal) => request('GET', '/countries', { signal }),
