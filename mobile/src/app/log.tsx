@@ -51,13 +51,15 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
   const prefs = usePreferences();
   const meta = useMyTitle(kind, p.id, kind === 'movie' && season == null);
   const showing = useNowShowing();
-  const [f, setF] = useState<LogForm>(() => loadDraft(draftKey) ?? blankForm({ zone: deviceTimeZone(), unit: prefs.data?.screen_unit }));
+  const [f, setF] = useState<LogForm>(() => loadDraft(draftKey) ?? blankForm({ zone: deviceTimeZone() }));
   const set = (patch: Partial<LogForm>) => setF((x) => ({ ...x, ...patch }));
   const [error, setError] = useState<string | null>(null);
   usePlanSuggestion(f, set);
 
   // The currency follows your preference until you type one.
   const currency = f.currency || prefs.data?.currency || currencyFor(prefs.data?.country);
+  // So does the screen unit, unless the watch stored one or you picked one.
+  const dimUnit = f.dimUnit || prefs.data?.screen_unit || 'm';
   // Keep the half-filled form across app switches and restarts.
   useEffect(() => {
     try {
@@ -71,7 +73,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
     setError(null);
     let body: WatchInput;
     try {
-      body = { ...buildInput({ ...f, currency }, { kind, id: p.id, season, episode }), client_key: Crypto.randomUUID() };
+      body = { ...buildInput({ ...f, currency, dimUnit }, { kind, id: p.id, season, episode }), client_key: Crypto.randomUUID() };
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Check the form.');
       return;
@@ -119,7 +121,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
       action={<SheetAction title="Log" onPress={submit} />}
       error={error}
     >
-      <FormBody f={{ ...f, currency }} set={set} isNew country={prefs.data?.country} />
+      <FormBody f={{ ...f, currency, dimUnit }} set={set} isNew country={prefs.data?.country} />
       {canShow ? (
         <Section title="Watching it now?">
           <Text variant="muted">Keep it on your lock screen until it ends, then log it from there with this form filled in.</Text>
@@ -198,19 +200,21 @@ function EditForm({ entry: e }: { entry: components['schemas']['WatchEntry'] }) 
   // One watch carries no title or poster; the title's own record has them.
   const t = useMyTitle(e.tmdb_kind ?? 'movie', e.tmdb_id ?? '');
   const prefs = usePreferences();
-  const [f, setF] = useState<LogForm>(() => formFromEntry(e, { deviceZone: deviceTimeZone(), unit: prefs.data?.screen_unit }));
+  const [f, setF] = useState<LogForm>(() => formFromEntry(e, { deviceZone: deviceTimeZone() }));
   const set = (patch: Partial<LogForm>) => setF((x) => ({ ...x, ...patch }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   usePlanSuggestion(f, set);
   const currency = f.currency || prefs.data?.currency || currencyFor(prefs.data?.country);
+  // So does the screen unit, unless the watch stored one or you picked one.
+  const dimUnit = f.dimUnit || prefs.data?.screen_unit || 'm';
 
   async function save() {
     setError(null);
     const target = { kind: e.tmdb_kind ?? 'movie', id: e.tmdb_id ?? '', season: e.season_number, episode: e.episode_number };
     let body: WatchInput | undefined;
     const invalid = await attempt(() => {
-      body = buildInput({ ...f, currency }, target);
+      body = buildInput({ ...f, currency, dimUnit }, target);
     }, 'Check the form.');
     if (invalid || !body) return setError(invalid);
     setBusy(true);
@@ -235,7 +239,7 @@ function EditForm({ entry: e }: { entry: components['schemas']['WatchEntry'] }) 
       action={<SheetAction title="Save" busy={busy} onPress={save} />}
       error={error}
     >
-      <FormBody f={{ ...f, currency }} set={set} isNew={false} country={prefs.data?.country} />
+      <FormBody f={{ ...f, currency, dimUnit }} set={set} isNew={false} country={prefs.data?.country} />
     </Sheet>
   );
 }

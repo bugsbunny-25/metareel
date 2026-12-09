@@ -53,6 +53,30 @@ func TestOpenReadOnly(t *testing.T) {
 	}
 }
 
+// The read pool stays read-only whatever DATABASE_URL says about query_only.
+func TestOpenReadOnlyIgnoresQueryOnlyInDSN(t *testing.T) {
+	base := "file:" + filepath.Join(t.TempDir(), "q.db") + "?_pragma=journal_mode(WAL)"
+	w, err := Open(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if _, err := w.Exec(`CREATE TABLE t (v INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range []string{"&_query_only=0", "&_pragma=query_only(0)", "&_pragma=query_only(0)&_query_only=false&_txlock=exclusive"} {
+		r, err := OpenReadOnly(base+extra, 1)
+		if err != nil || r == nil {
+			t.Fatalf("%s: OpenReadOnly = %v, %v", extra, r, err)
+		}
+		_, err = r.Exec(`INSERT INTO t VALUES (1)`)
+		r.Close()
+		if err == nil || !strings.Contains(err.Error(), "readonly") {
+			t.Fatalf("%s: write on reader: err = %v, want readonly", extra, err)
+		}
+	}
+}
+
 // TestSafeDSN: foreign keys are forced on, busy_timeout is at least the
 // minimum (a longer one is kept), the writer begins IMMEDIATE unless the DSN
 // says otherwise, and other parameters pass through.
@@ -65,7 +89,7 @@ func TestSafeDSN(t *testing.T) {
 		{"default env", "file:./data/x.db?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)", true,
 			map[string][]string{"_pragma": {"journal_mode(WAL)"}, "_foreign_keys": {"1"}, "_busy_timeout": {"5000"}, "_txlock": {"immediate"}}},
 		{"bare path, reader", "./x.db", false,
-			map[string][]string{"_foreign_keys": {"1"}, "_busy_timeout": {"5000"}}},
+			map[string][]string{"_foreign_keys": {"1"}, "_busy_timeout": {"5000"}, "_query_only": {"1"}}},
 		{"turned off and too short", "file:x.db?_pragma=foreign_keys(0)&_fk=0&_pragma=busy_timeout(100)&_timeout=50&mode=rwc", true,
 			map[string][]string{"_foreign_keys": {"1"}, "_busy_timeout": {"5000"}, "_txlock": {"immediate"}, "mode": {"rwc"}}},
 		{"longer timeout kept, own txlock", "file:x.db?_pragma=busy_timeout = 30000&_pragma=Foreign_Keys=OFF&_txlock=deferred", true,

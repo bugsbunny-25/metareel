@@ -32,7 +32,7 @@
     const win = days
     const ctrl = new AbortController()
     insightsError = ''
-    api.watchlistInsights(country, win, ctrl.signal)
+    api.watchlistInsights(country, { days: win, services: 'all', signal: ctrl.signal })
       .then((r) => (insights = r))
       .catch((err) => { if (err.name !== 'AbortError') { insights = null; insightsError = err.message } })
     return () => ctrl.abort()
@@ -48,12 +48,22 @@
     }
     for (const s of insights?.streaming_now ?? []) {
       const r = at(libKey(s.tmdb_kind, s.tmdb_id))
-      if (!r.streaming.some((x) => x.provider_name === s.provider_name)) r.streaming.push(s)
+      // Copies: the merge below changes them, and insights must stay as loaded.
+      const same = r.streaming.find((x) => x.provider_name === s.provider_name)
+      if (!same) r.streaming.push({ ...s })
+      else same.on_my_services ||= s.on_my_services
     }
     // Plan tiers ("Netflix Standard with Ads", "… Amazon Channel") are the same service to a
-    // viewer: keep the base name when it's there.
+    // viewer: keep the base name when it's there, on your services if any of its tiers is.
     for (const r of out.values()) {
-      r.streaming = r.streaming.filter((s) => !r.streaming.some((o) => o !== s && s.provider_name.startsWith(o.provider_name + ' ')))
+      r.streaming = r.streaming.filter((s) => {
+        // The shortest matching name is the root service, so a flag never lands on a tier that goes too.
+        const base = r.streaming
+          .filter((o) => o !== s && s.provider_name.startsWith(o.provider_name + ' '))
+          .sort((a, b) => a.provider_name.length - b.provider_name.length)[0]
+        if (base) base.on_my_services ||= s.on_my_services
+        return !base
+      })
     }
     for (const l of insights?.recently_left ?? []) {
       const r = at(libKey(l.tmdb_kind, l.tmdb_id))
@@ -161,7 +171,9 @@
       <p>Pick them once and this shows what on your watchlist you can watch without paying for anything else. Until then, “Streaming now” covers every subscription service in {countryName(scope.country)}.</p>
       <a class="btn-primary" href="#/discover?tab=services">Pick your services</a>
     </section>
-  {:else if show === 'mine' && !rows.length && !kind}
+  {:else if show !== 'all' && !insights && !insightsError}
+    <div class="skeleton" style="height:320px" aria-busy="true" aria-label="Loading where your watchlist is streaming"></div>
+  {:else if show === 'mine' && insights && !rows.length && !kind}
     <p class="empty-note">Nothing on your watchlist is on your services in {countryName(scope.country)} right now. <a class="link" href="#/watchlist?show=streaming">See what’s on other services</a> · <a class="link" href="#/discover?tab=services">Change your services</a></p>
   {:else if !rows.length}
     <p class="empty-note">No titles on your list match. <button class="link" onclick={() => setQuery({ show: '', kind: '' })}>Show everything</button></p>
@@ -272,8 +284,6 @@
   .providers { display: flex; flex-wrap: wrap; gap: 6px; }
   .logo { display: inline-flex; border-radius: 7px; }
   .logo.mine { box-shadow: 0 0 0 2px var(--delta-up); }
-  .pill.strong { color: var(--text-primary); text-decoration: none; }
-  a.pill.strong:hover { background: var(--bg-surface); text-decoration: underline; }
   .left { color: var(--delta-down); font-weight: 600; white-space: nowrap; }
   .me { width: 1%; }
   .actions { display: flex; gap: 6px; }

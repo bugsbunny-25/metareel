@@ -1012,6 +1012,27 @@ func (q *Queries) ListWatchEntries(ctx context.Context, arg ListWatchEntriesPara
 	return items, nil
 }
 
+const markTrackedTitleNotOnTMDB = `-- name: MarkTrackedTitleNotOnTMDB :exec
+UPDATE tracked_titles
+SET genres = COALESCE(genres, '[]'),
+    origin_countries = COALESCE(origin_countries, '[]'),
+    credits_fetched_at = COALESCE(credits_fetched_at, CURRENT_TIMESTAMP)
+WHERE tmdb_kind = ?1 AND tmdb_id = ?2
+`
+
+type MarkTrackedTitleNotOnTMDBParams struct {
+	TmdbKind string `json:"tmdb_kind"`
+	TmdbID   string `json:"tmdb_id"`
+}
+
+// MarkTrackedTitleNotOnTMDB stamps a title TMDB no longer knows (404) as
+// refreshed, keeping what was cached for display, so the refresh job stops
+// asking for it every run. A forced refresh still tries it.
+func (q *Queries) MarkTrackedTitleNotOnTMDB(ctx context.Context, arg MarkTrackedTitleNotOnTMDBParams) error {
+	_, err := q.db.ExecContext(ctx, markTrackedTitleNotOnTMDB, arg.TmdbKind, arg.TmdbID)
+	return err
+}
+
 const nextWatchlistPosition = `-- name: NextWatchlistPosition :one
 SELECT CAST(COALESCE(MAX(watchlist_position), 0) + 1 AS INTEGER) AS next_position
 FROM user_titles

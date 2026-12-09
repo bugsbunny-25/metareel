@@ -87,8 +87,10 @@ VOLUME ["/app/data"]
 
 # `scratch` has no /tmp, and SQLite needs a temp directory for index builds and
 # large sorts (without one: "disk I/O error (6410)" during migrations). Point it
-# at the writable data volume.
+# at the writable data volume. TMPDIR likewise, for Go's temp files (import
+# uploads are spooled to one while they're parsed).
 ENV SQLITE_TMPDIR=/app/data
+ENV TMPDIR=/app/data
 
 # Drop privileges. User `65532:65532` is the distroless/nonroot convention –
 # /etc/passwd isn't required for Go to run as a numeric UID.

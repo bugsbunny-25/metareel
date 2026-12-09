@@ -267,6 +267,35 @@ describe('wake-up timer', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  test('cancelWake during a run (a 401 signing out) keeps the timer off when the run ends', async () => {
+    let release = () => {};
+    const wakes = jest.fn();
+    const box: Outbox = new Outbox(
+      new MemoryStore(),
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ status: 401 });
+        }),
+      Date.now,
+      () => {},
+      wakes,
+    );
+    box.enqueue(op('a'));
+    const run = box.flush();
+    box.cancelWake(); // onUnauthorized → signOutLocally, while the send is out
+    release();
+    await run;
+    expect(jest.getTimerCount()).toBe(0);
+    await jest.advanceTimersByTimeAsync(60 * 60_000);
+    expect(wakes).not.toHaveBeenCalled();
+
+    // The next flush (after signing in again) arms it as usual.
+    const next = box.flush({ force: true });
+    release();
+    await next;
+    expect(jest.getTimerCount()).toBe(1);
+  });
+
   test('without onWake no timer is set', async () => {
     const box = new Outbox(new MemoryStore(), async () => ({ status: 503 }));
     box.enqueue(op('a'));

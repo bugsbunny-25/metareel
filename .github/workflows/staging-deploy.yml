@@ -35,9 +35,10 @@ jobs:
         env:
           BASE_URL: ${{ inputs.base_url }}
         run: |
-          curl -fsS "$BASE_URL/healthz"
+          BASE_URL="${BASE_URL%/}"
+          curl -fsS --connect-timeout 10 --max-time 30 "$BASE_URL/healthz"
           # Database and Redis reachable (503 otherwise).
-          curl -fsS "$BASE_URL/readyz"
+          curl -fsS --connect-timeout 10 --max-time 30 "$BASE_URL/readyz"
 
       - name: Smoke test the public API is routed
         if: inputs.base_url != ''
@@ -46,7 +47,8 @@ jobs:
         run: |
           # 200 when API keys are optional, 401 when one is required (the
           # default); anything else (404, 5xx, a proxy error page) fails.
-          code=$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/test")
+          BASE_URL="${BASE_URL%/}"
+          code=$(curl -sS --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/test")
           echo "/api/v1/test -> $code"
           case "$code" in
             200|401) ;;

@@ -53,9 +53,10 @@
     const subscribed = (prefs.values.services ?? []).join(',')
     const params = { slots, days, subscribed: subscribed || undefined }
     const key = JSON.stringify([cc, params])
+    // Cleared first: back on the loaded key after another one failed, its error no longer applies.
+    rotationError = ''
     if (key === rotationKey) return
     const ctrl = new AbortController()
-    rotationError = ''
     api.rotation(cc, params, ctrl.signal)
       .then((r) => { rotation = r; rotationKey = key })
       .catch((err) => { if (err.name !== 'AbortError') rotationError = err.message })

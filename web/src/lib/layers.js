@@ -13,7 +13,9 @@ const stack = []
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
 
 function focusables(node) {
-  return [...node.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null || el.getClientRects().length)
+  return [...node.querySelectorAll(FOCUSABLE)].filter(
+    (el) => (el.offsetParent !== null || el.getClientRects().length) && getComputedStyle(el).visibility !== 'hidden'
+  )
 }
 
 function onkeydown(e) {
@@ -49,10 +51,20 @@ function onkeydown(e) {
 
 let seq = 0
 
+// Points aria-labelledby at the dialog's title. Run again when the content
+// changes: a drawer's "Loading…" title is replaced by a new element once its
+// data arrives, and the label must follow it rather than dangle.
 function label(node) {
-  if (node.hasAttribute('aria-label') || node.hasAttribute('aria-labelledby')) return
+  const cur = node.getAttribute('aria-labelledby')
+  if (cur) {
+    const el = document.getElementById(cur)
+    if (el && node.contains(el)) return
+  }
   const title = node.querySelector('[data-dialog-title], .drawer-title, .modal-title')
-  if (!title) return
+  if (!title) {
+    node.removeAttribute('aria-labelledby')
+    return
+  }
   if (!title.id) title.id = `dialog-title-${++seq}`
   node.setAttribute('aria-labelledby', title.id)
 }
@@ -67,15 +79,22 @@ export function dialogLayer(node, params = {}) {
   stack.push(layer)
 
   if (!node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1')
-  label(node)
-  // Title text can arrive after the first render (drawers that load).
-  const observer = new MutationObserver(() => label(node))
-  observer.observe(node, { childList: true, subtree: true })
+  // A label the component set itself is left alone.
+  const explicitLabel = node.hasAttribute('aria-label') || node.hasAttribute('aria-labelledby')
+  let observer = null
+  if (!explicitLabel) {
+    label(node)
+    // The title can arrive or be replaced after the first render (drawers that load).
+    observer = new MutationObserver(() => label(node))
+    observer.observe(node, { childList: true, subtree: true })
+  }
 
   // Move focus in: to an element marked autofocus (Svelte only autofocuses
   // when nothing else has focus, which is never the case over a drawer),
   // else the first focusable element, else the dialog itself.
   const focusTimer = setTimeout(() => {
+    // A dialog opened above this one in the meantime keeps focus.
+    if (stack.at(-1) !== layer) return
     if (node.contains(document.activeElement)) return
     const items = focusables(node)
     ;(items.find((el) => el.autofocus) ?? items[0] ?? node).focus()
@@ -87,15 +106,17 @@ export function dialogLayer(node, params = {}) {
     },
     destroy() {
       clearTimeout(focusTimer)
-      observer.disconnect()
+      observer?.disconnect()
       const i = stack.indexOf(layer)
       const wasTop = i === stack.length - 1
       if (i >= 0) stack.splice(i, 1)
       if (!stack.length) document.removeEventListener('keydown', onkeydown)
-      // Return focus to the opener, unless a layer above this one still holds it.
-      if (wasTop && opener instanceof HTMLElement && opener.isConnected && opener !== document.body) {
-        opener.focus()
-      } else if (wasTop && stack.length) {
+      if (!wasTop) return // a layer above this one still holds focus
+      // Return focus to the opener. It may be gone, disabled or hidden by now,
+      // and focus() then does nothing: keep focus in the dialog below instead
+      // of leaving it on the page body.
+      if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) opener.focus()
+      if (stack.length) {
         const top = stack.at(-1).node
         if (!top.contains(document.activeElement)) top.focus()
       }

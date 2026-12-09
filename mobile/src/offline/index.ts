@@ -50,7 +50,8 @@ export const outbox = new Outbox(
     // Something reached the server: once per flush, let the screens on show
     // refetch (the rest are marked stale). Not scoped by key: a watch log
     // changes the diary, stats, home, the title, the show and lists alike.
-    void queryClient.invalidateQueries();
+    // Not after a sign-out during the run: the cache is the next account's.
+    if (currentSession()) void queryClient.invalidateQueries();
   },
   // The head of the queue is due again after its backoff.
   () => void flushOutbox(),
@@ -64,7 +65,7 @@ export function flushOutbox(opts?: { force?: boolean }) {
   if (!currentSession()) return Promise.resolve();
   return outbox.flush(opts).then((r) => {
     // A log or a tick changes what the widgets show.
-    if (r.sent) void refreshWidgets({ force: true });
+    if (r.sent && currentSession()) void refreshWidgets({ force: true });
   });
 }
 

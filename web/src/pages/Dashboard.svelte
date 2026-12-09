@@ -271,12 +271,16 @@
           <Legend series={COVERAGE_SERIES} />
         </div>
         <div class="card-body" style="padding-top:12px">
-          {#if qualityError && quality === null}
-            <div class="alert alert-error small" role="alert">
+          <!-- A failed refresh says so above the last good report; with none, instead of a skeleton. -->
+          {#if qualityError}
+            <div class="alert alert-error small" role="alert" style={quality === null ? '' : 'margin-bottom:12px'}>
               <Icon name="alert" size={14} />
-              <span class="grow">Couldn't load the data-quality report: {shortError(qualityError)}</span>
+              <span class="grow">Couldn't {quality === null ? 'load' : 'refresh'} the data-quality report: {shortError(qualityError)}</span>
               <button class="btn btn-sm" onclick={loadQuality} disabled={qualityLoading}>{qualityLoading ? 'Retrying…' : 'Retry'}</button>
             </div>
+          {/if}
+          {#if qualityError && quality === null}
+            <!-- nothing to chart: the alert above stands in for it -->
           {:else if coverageWeeks.length > 1}
             <LineChart data={coverageWeeks} series={COVERAGE_SERIES} percent height={200} formatLabel={shortDay} labelEvery={Math.max(1, Math.ceil(coverageWeeks.length / 6))} ariaLabel="Weekly share of chart entries with a TMDB or Rotten Tomatoes ID" />
           {:else if quality === null}

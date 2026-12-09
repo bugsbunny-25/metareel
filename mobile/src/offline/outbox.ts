@@ -68,6 +68,8 @@ export class Outbox {
   /** A forced flush waiting for the current (normal) run to end. */
   private forceNext: Promise<FlushResult> | null = null;
   private wakeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Bumped by cancelWake, so a run already under way doesn't re-arm the timer when it ends. */
+  private wakeGen = 0;
 
   /**
    * `onSent` hears, once per run, the items that reached the server (so the
@@ -134,7 +136,8 @@ export class Outbox {
       return this.forceNext;
     }
     this.runningForced = force;
-    this.cancelWake();
+    this.clearWakeTimer();
+    const gen = this.wakeGen;
     const sent: OutboxOp[] = [];
     this.running = this.run(force, sent).finally(() => {
       this.running = null;
@@ -146,7 +149,9 @@ export class Outbox {
           // A listener's failure doesn't undo the sends.
         }
       }
-      this.armWake();
+      // Signed out (or the sync hook unmounted) while this run was out: a
+      // 401 mid-run signs out before this. Stay disarmed.
+      if (this.wakeGen === gen) this.armWake();
     });
     return this.running;
   }
@@ -156,7 +161,7 @@ export class Outbox {
    * matters: nothing after a waiting item goes first). Replaces any earlier one.
    */
   private armWake() {
-    this.cancelWake();
+    this.clearWakeTimer();
     if (!this.onWake) return;
     const head = this.store.all().find((i) => i.status === 'pending');
     if (!head) return;
@@ -170,8 +175,16 @@ export class Outbox {
     );
   }
 
-  /** Drops the wake-up timer (sign-out, the sync hook unmounting). The next flush sets it again. */
+  /**
+   * Drops the wake-up timer (sign-out, the sync hook unmounting), including
+   * the one a run under way would set when it ends. The next flush sets it again.
+   */
   cancelWake() {
+    this.wakeGen++;
+    this.clearWakeTimer();
+  }
+
+  private clearWakeTimer() {
     if (this.wakeTimer != null) clearTimeout(this.wakeTimer);
     this.wakeTimer = null;
   }

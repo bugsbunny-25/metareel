@@ -14,6 +14,26 @@ import (
 	"github.com/bugsbunny-25/metareel/internal/repository"
 )
 
+func parseZip(b []byte) (importParse, error) {
+	return parseExport(bytes.NewReader(b), int64(len(b)))
+}
+
+// Files are streamed out of the zip; one larger than the cap is refused
+// with a message rather than read into memory or silently cut short.
+func TestParseExportCapsEachFile(t *testing.T) {
+	old := maxImportFileBytes
+	maxImportFileBytes = 64
+	t.Cleanup(func() { maxImportFileBytes = old })
+	big := "watched_at,series_name\n" + strings.Repeat("2020-01-01 00:00:00,Show\n", 10)
+	_, err := parseZip(makeZip(t, map[string]string{"tracking-prod-records.csv": big}))
+	if err == nil || !strings.Contains(err.Error(), "tracking-prod-records.csv is larger than") {
+		t.Fatalf("err = %v, want the file refused as too large", err)
+	}
+	if _, err := parseZip(makeZip(t, map[string]string{"manifest.json": strings.Repeat(" ", 100) + `{"format":"suite-export"}`, "movies.ndjson": ""})); err == nil || !strings.Contains(err.Error(), "manifest.json is larger than") {
+		t.Fatalf("manifest: err = %v, want refused as too large", err)
+	}
+}
+
 func makeZip(t *testing.T, files map[string]string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
@@ -76,7 +96,7 @@ func suiteExport(t *testing.T) []byte {
 }
 
 func TestParseTVTimeExport(t *testing.T) {
-	p, err := parseExport(tvtimeExport(t))
+	p, err := parseZip(tvtimeExport(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +139,7 @@ func TestParseTVTimeExport(t *testing.T) {
 }
 
 func TestParseSuiteExport(t *testing.T) {
-	p, err := parseExport(suiteExport(t))
+	p, err := parseZip(suiteExport(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,10 +154,10 @@ func TestParseSuiteExport(t *testing.T) {
 }
 
 func TestParseExportRejectsOtherFiles(t *testing.T) {
-	if _, err := parseExport([]byte("not a zip")); err == nil {
+	if _, err := parseZip([]byte("not a zip")); err == nil {
 		t.Fatal("want an error for a non-zip upload")
 	}
-	if _, err := parseExport(makeZip(t, map[string]string{"x.txt": "hi"})); err == nil {
+	if _, err := parseZip(makeZip(t, map[string]string{"x.txt": "hi"})); err == nil {
 		t.Fatal("want an error for an unknown zip")
 	}
 }
@@ -233,7 +253,7 @@ func newImportEnv(t *testing.T) (*ImportService, *TrackingService, int64, int64,
 func runImport(t *testing.T, s *ImportService, userID int64, body []byte) int64 {
 	t.Helper()
 	ctx := context.Background()
-	out, err := s.Upload(ctx, userID, "export.zip", "America/New_York", body)
+	out, err := s.Upload(ctx, userID, "export.zip", "America/New_York", bytes.NewReader(body), int64(len(body)))
 	if err != nil {
 		t.Fatalf("upload: %v", err)
 	}
@@ -351,7 +371,7 @@ func TestImportMatchesMoviesFromHistory(t *testing.T) {
 		"tracking-prod-records.csv": "type,created_at,uuid,type-uuid-n,movie_name,release_date,runtime,entity_type,watch_date_range_key\n" +
 			"watch,2023-05-01 18:00:00,u-1,watch-u-1-0,\u0907\u0928\u094d\u0938\u0947\u092a\u094d\u0936\u0928,2010-07-16 00:00:00,8880,movie,watch-date-1682964000\n",
 	})
-	out, err := s.Upload(ctx, alice, "", "", body)
+	out, err := s.Upload(ctx, alice, "", "", bytes.NewReader(body), int64(len(body)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +405,7 @@ func TestImportFindsTranslatedTitlesByRelease(t *testing.T) {
 		"tracking-prod-records.csv": "type,created_at,uuid,type-uuid-n,movie_name,release_date,runtime,entity_type,watch_date_range_key\n" +
 			row("u-1", "9000") + row("u-2", ""),
 	})
-	out, err := s.Upload(ctx, alice, "", "", body)
+	out, err := s.Upload(ctx, alice, "", "", bytes.NewReader(body), int64(len(body)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,7 +473,7 @@ func TestImportReviewFixesItems(t *testing.T) {
 		"tracking-prod-records.csv": "type,created_at,uuid,type-uuid-n,movie_name,release_date,runtime,entity_type,watch_date_range_key\n" +
 			"watch,2023-05-01 18:00:00,u-9,watch-u-9-0,Some Obscure Film,2001-01-01 00:00:00,5400,movie,watch-date-1682964000\n",
 	})
-	out, err := s.Upload(ctx, alice, "", "", body)
+	out, err := s.Upload(ctx, alice, "", "", bytes.NewReader(body), int64(len(body)))
 	if err != nil {
 		t.Fatal(err)
 	}

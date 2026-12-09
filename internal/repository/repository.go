@@ -57,7 +57,8 @@ func Open(dsn string) (*sql.DB, error) {
 }
 
 // OpenReadOnly opens a pool of up to conns read-only connections to the same
-// database as dsn (every connection runs `PRAGMA query_only`). In WAL mode
+// database as dsn (every connection runs `PRAGMA query_only`, which nothing in
+// dsn can turn off: see SafeDSN). In WAL mode
 // these read alongside the single writer from Open, so API reads no longer
 // queue behind job writes or each other. It returns (nil, nil) when conns < 1
 // or dsn is an in-memory database (a second handle would see another DB).
@@ -69,7 +70,7 @@ func OpenReadOnly(dsn string, conns int) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", safe+"&_pragma=query_only(1)")
+	db, err := sql.Open("sqlite", safe)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite reader: %w", err)
 	}
@@ -91,6 +92,9 @@ func OpenReadOnly(dsn string, conns int) (*sql.DB, error) {
 //   - busy_timeout of at least MinBusyTimeoutMS: a longer one in the DSN (as a
 //     _pragma, _busy_timeout or _timeout) is kept, a shorter or missing one is
 //     raised, and it is written once, as _busy_timeout;
+//   - for a reader (writer false), _query_only=1, replacing any query_only
+//     _pragma, _query_only or _txlock in the DSN: the driver applies
+//     _query_only last, so the read pool can't be made writable;
 //   - for the writer, _txlock=immediate unless the DSN sets _txlock: a write
 //     transaction takes the write lock at BEGIN, where SQLite honours
 //     busy_timeout, instead of upgrading a read lock mid-transaction, where it
@@ -127,6 +131,10 @@ func SafeDSN(dsn string, writer bool) (string, error) {
 		case "busy_timeout":
 			raise(arg)
 			continue
+		case "query_only":
+			if !writer {
+				continue
+			}
 		}
 		pragmas = append(pragmas, v)
 	}
@@ -139,6 +147,10 @@ func SafeDSN(dsn string, writer bool) (string, error) {
 	q.Set("_busy_timeout", strconv.Itoa(busy))
 	if writer && q.Get("_txlock") == "" {
 		q.Set("_txlock", "immediate")
+	}
+	if !writer {
+		q.Del("_txlock")
+		q.Set("_query_only", "1")
 	}
 	return base + "?" + q.Encode(), nil
 }

@@ -1,5 +1,6 @@
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
+import { ApiError } from '@/api/client';
 import { Button } from '@/components/Button';
 import { LoadError } from '@/components/LoadError';
 import { Panel } from '@/components/Screen';
@@ -36,6 +37,13 @@ export function TitleView({ kind: k, id, embedded }: { kind: string; id: string;
   const title = m?.title ?? snap?.title ?? '';
   const poster = m?.poster_path ?? snap?.poster_path;
   const onWatchlist = watchlistShown(outboxItems, kind, id, state?.status === 'watchlist');
+  // A 404 overview is expected (metareel has no catalogue entry; what /me/titles
+  // knows is shown instead), so only other failures, or a pause offline, need a
+  // connection. When /me/titles 404s too, there's no such title.
+  const overviewMissing = isNotFound(overview.error);
+  const missing = overviewMissing && isNotFound(mine.error);
+  const failed = (q: { data?: unknown; isError: boolean; fetchStatus: string; error: unknown }) => !q.data && (q.isError || q.fetchStatus === 'paused') && !isNotFound(q.error);
+  const loadFailed = failed(overview) || (overviewMissing && failed(mine));
 
   return (
     <ScrollView
@@ -61,10 +69,12 @@ export function TitleView({ kind: k, id, embedded }: { kind: string; id: string;
       </Hero>
 
       {overview.isLoading ? <ActivityIndicator color={colors.textMuted} /> : null}
-      {!overview.data && (overview.isError || overview.fetchStatus === 'paused') ? (
+      {missing ? (
+        <Text variant="muted">This title couldn&apos;t be found.</Text>
+      ) : loadFailed ? (
         <LoadError
           message={title ? "Couldn't load this title's details. They need a connection." : "Couldn't load this title. It needs a connection."}
-          busy={overview.isFetching}
+          busy={overview.isFetching || mine.isFetching}
           onRetry={() => Promise.all([overview.refetch(), mine.refetch()])}
         />
       ) : null}
@@ -88,6 +98,8 @@ export function TitleView({ kind: k, id, embedded }: { kind: string; id: string;
     </ScrollView>
   );
 }
+
+const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 404;
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },

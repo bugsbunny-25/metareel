@@ -330,7 +330,7 @@
           {:else if f.precision === 'month'}
             <label>Month<input type="month" bind:value={f.month} required max={today.slice(0, 7)} /></label>
           {:else}
-            <label>Year<input type="number" bind:value={f.year} required min="1900" max={new Date().getFullYear()} /></label>
+            <label>Year<input type="number" bind:value={f.year} required min="1900" max={Number(today.slice(0, 4))} /></label>
           {/if}
           {#if awayZone}<p class="hint">In {awayZone.replace(/_/g, ' ')} time{f.place === 'theater' && f.venue?.timezone ? ', the cinema’s' : ''}; the watch is filed under that day.</p>{/if}
         </section>

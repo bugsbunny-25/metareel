@@ -46,22 +46,34 @@ export class Endpoint {
     if (homeUrl) void this.refresh();
   }
 
-  /** Re-check the home URL (app foreground, network change). */
+  /**
+   * Re-check the home URL (app foreground, network change). Without one there
+   * is nothing to probe, but checkedAt still moves on, so what waits for a
+   * re-check (an image that failed to load) tries again.
+   */
   refresh(): Promise<void> {
-    const { homeUrl } = this.state;
-    if (!homeUrl) return Promise.resolve();
+    const { homeUrl, publicUrl } = this.state;
+    if (!homeUrl) {
+      if (publicUrl) this.set({ checkedAt: this.nextCheck() });
+      return Promise.resolve();
+    }
     if (this.inflight) return this.inflight;
     const gen = this.generation;
     this.inflight = this.verify(homeUrl)
       .catch(() => false)
       .then((ok) => {
         if (gen !== this.generation) return; // reconfigured meanwhile
-        this.set({ route: ok ? 'home' : 'public', checkedAt: Date.now() });
+        this.set({ route: ok ? 'home' : 'public', checkedAt: this.nextCheck() });
       })
       .finally(() => {
         if (gen === this.generation) this.inflight = null;
       });
     return this.inflight;
+  }
+
+  /** Now, but always later than the last check (two in one millisecond still differ). */
+  private nextCheck() {
+    return Math.max(Date.now(), this.state.checkedAt + 1);
   }
 
   /** A request to the home URL failed at the network level: stop using it. */

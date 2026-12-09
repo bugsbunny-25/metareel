@@ -264,7 +264,7 @@ function WatchlistArrivals() {
       {on && !country ? <Text variant="muted">Pick your country under Default charts so the server knows where you watch.</Text> : null}
       {result && result !== 'failed' && ARRIVAL_NOTES[result] ? <Text variant="muted">{ARRIVAL_NOTES[result]}</Text> : null}
       {result === 'failed' ? <Text variant="muted">Couldn&apos;t change this. It needs a connection to your server.</Text> : null}
-      {!prefs.data && prefs.isError ? (
+      {!prefs.data && (prefs.isError || prefs.fetchStatus === 'paused') ? (
         <LoadError message="Couldn't load your notification settings." busy={prefs.isFetching} onRetry={() => prefs.refetch()} />
       ) : null}
       {result === 'blocked' ? (

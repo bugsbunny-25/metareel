@@ -77,7 +77,7 @@ export function DefaultCharts() {
       <Text variant="muted">What a new device opens on. Saving also switches this phone.</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {countries.map((c) => (
-          <Chip
+          <Chip disabled={busy}
             key={c.code}
             label={c.name ?? c.code!}
             selected={c.code === country}
@@ -93,7 +93,7 @@ export function DefaultCharts() {
       {country ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {services.map((p) => (
-            <Chip
+            <Chip disabled={busy}
               key={p.slug}
               label={providerName(p.slug!)}
               selected={p.slug === provider}
@@ -142,7 +142,7 @@ export function MyServices() {
       {rotation.data && !services.length ? <Text variant="muted">No streaming services known in {country} yet.</Text> : null}
       <View style={styles.wrap}>
         {services.map((s) => (
-          <Chip
+          <Chip disabled={busy}
             key={s.provider_id}
             label={s.provider_name ?? String(s.provider_id)}
             selected={mine.has(s.provider_id!)}
@@ -167,13 +167,13 @@ export function CurrencyPicker() {
     <View style={{ gap: 8 }}>
       <Text variant="muted">Prefilled when you log tickets and rentals.</Text>
       <View style={styles.wrap}>
-        <Chip
+        <Chip disabled={busy}
           label={`Automatic (${currencyFor(prefs.data.country)})`}
           selected={!current}
           onPress={() => (current ? void save({ currency: null }) : undefined)}
         />
         {list.map((c) => (
-          <Chip key={c} label={c} selected={c === current} onPress={() => (c === current ? undefined : void save({ currency: c }))} />
+          <Chip disabled={busy} key={c} label={c} selected={c === current} onPress={() => (c === current ? undefined : void save({ currency: c }))} />
         ))}
       </View>
       <Status busy={busy} error={error} />
@@ -196,7 +196,7 @@ export function ScreenUnitPicker() {
       <Text variant="muted">The unit you measure screens in.</Text>
       <View style={styles.wrap}>
         {units.map((u) => (
-          <Chip key={u.value} label={u.label} selected={unit === u.value} onPress={() => (unit === u.value ? undefined : void save({ screen_unit: u.value }))} />
+          <Chip disabled={busy} key={u.value} label={u.label} selected={unit === u.value} onPress={() => (unit === u.value ? undefined : void save({ screen_unit: u.value }))} />
         ))}
       </View>
       <Status busy={busy} error={error} />
@@ -238,7 +238,11 @@ function StaleDaysForm({ saved }: { saved: number }) {
     const days = parseStaleDays(draft);
     setInvalid(days == null);
     if (days == null || days === saved) return;
-    if (await save({ stale_days: days })) void queryClient.invalidateQueries({ queryKey: ['shows'] });
+    if (await save({ stale_days: days })) {
+      // Both group shows by how long they've sat untouched.
+      void queryClient.invalidateQueries({ queryKey: ['shows'] });
+      void queryClient.invalidateQueries({ queryKey: ['stats', 'detailed'] });
+    }
   };
   return (
     <View style={{ gap: 8 }}>
@@ -251,7 +255,10 @@ function StaleDaysForm({ saved }: { saved: number }) {
         returnKeyType="done"
         maxLength={3}
         value={draft}
-        onChangeText={setDraft}
+        onChangeText={(t) => {
+          setDraft(t);
+          setInvalid(false);
+        }}
         onSubmitEditing={() => void submit()}
         accessibilityLabel="Haven't watched in a while, in days"
       />

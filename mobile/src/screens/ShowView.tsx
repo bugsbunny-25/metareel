@@ -141,7 +141,7 @@ export function ShowView({
               />
             ))}
           </ScrollView>
-          {season ? (
+          {season?.episodes?.length ? (
             <Panel>
               {(season.episodes ?? []).map((e) => {
                 const watched = (e.watch_count ?? 0) > 0;

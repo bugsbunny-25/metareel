@@ -72,12 +72,14 @@ func (h *Handler) AdminAuth(next echo.HandlerFunc) echo.HandlerFunc {
 		c.Set(adminAPIKey, true)
 		signedIn := false
 		if token := sessionToken(r, true); token != "" && h.Auth != nil {
-			p, err := h.Auth.AuthenticateSession(r.Context(), token)
+			p, err := h.Auth.AuthenticateSession(r.Context(), token, c.RealIP())
 			switch {
 			case err == nil:
 				c.Set(principalKey, p)
 				signedIn = true
 			case errors.Is(err, service.ErrSessionInvalid):
+			case errors.Is(err, service.ErrRateLimited):
+				return c.JSON(http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 			default:
 				return InternalError(c, err)
 			}
@@ -104,10 +106,12 @@ func (h *Handler) AuthSession(c *echo.Context) error {
 	out := map[string]any{"admin_login_required": h.AdminLoginRequired, "user": nil}
 	r := c.Request()
 	if token := sessionToken(r, adminClient(c)); token != "" && h.Auth != nil {
-		p, err := h.Auth.AuthenticateSession(r.Context(), token)
+		p, err := h.Auth.AuthenticateSession(r.Context(), token, c.RealIP())
 		switch {
 		case err == nil:
 			out["user"] = service.SessionUser{ID: p.ID, Username: p.Name, Role: p.Role}
+		case errors.Is(err, service.ErrRateLimited):
+			return c.JSON(http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 		case !errors.Is(err, service.ErrSessionInvalid):
 			return InternalError(c, err)
 		}
@@ -252,7 +256,7 @@ func (h *Handler) Logout(c *echo.Context) error {
 	r := c.Request()
 	admin := adminClient(c)
 	if token := sessionToken(r, admin); token != "" {
-		if err := h.Sessions.Logout(r.Context(), token); err != nil {
+		if err := h.Sessions.Logout(r.Context(), token, c.RealIP()); err != nil {
 			return InternalError(c, err)
 		}
 	}
@@ -282,7 +286,7 @@ func sessionCookie(r *http.Request, name, value string, expires time.Time) *http
 		Expires:  expires,
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
-		Secure:   r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+		Secure:   r.TLS != nil || strings.EqualFold(forwardedValue(r.Header, "X-Forwarded-Proto"), "https"),
 	}
 	if value == "" {
 		ck.MaxAge = -1

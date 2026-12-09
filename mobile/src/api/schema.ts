@@ -6201,6 +6201,15 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many unknown session tokens from this client IP while sessions stored in the old (PBKDF2) format remain; retry shortly. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     me: {

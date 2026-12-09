@@ -60,7 +60,7 @@
     const ctrl = new AbortController()
     mine = null
     mineError = ''
-    api.watchlistInsights(scope.country, 30, ctrl.signal)
+    api.watchlistInsights(scope.country, { days: 30, services: 'mine', signal: ctrl.signal })
       .then((r) => (mine = {
         keys: new Set((r.streaming_now ?? []).filter((s) => s.on_my_services).map((s) => libKey(s.tmdb_kind, s.tmdb_id))),
         services: (r.my_services ?? []).length,

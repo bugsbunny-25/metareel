@@ -1,0 +1,61 @@
+import { render, screen } from '@testing-library/react-native';
+
+import { ApiError } from '@/api/client';
+import { TitleView } from '@/screens/TitleView';
+
+jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
+jest.mock('@/auth/session', () => ({ api: {} }));
+jest.mock('@/layout/root-header', () => ({ useDetailScroll: () => ({}) }));
+jest.mock('@/lib/actions', () => ({ openLog: jest.fn(), setWatchlist: jest.fn() }));
+jest.mock('@/offline', () => ({ useOutbox: () => [], watchlistShown: () => false }));
+jest.mock('@/components/Top10Graph', () => ({ Top10Graph: () => null }));
+jest.mock('@/screens/cast-parts', () => ({ CastAndCrew: () => null }));
+jest.mock('@/screens/title-parts', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, Hero: ({ title }: { title: string }) => <Text>{title}</Text> };
+});
+
+type Q = { data?: object; error: unknown; isError: boolean; isLoading: boolean; isFetching: boolean; fetchStatus: 'idle' | 'fetching' | 'paused'; refetch: () => Promise<void> };
+const q = (over: Partial<Q> = {}): Q => ({ error: null, isError: false, isLoading: false, isFetching: false, fetchStatus: 'idle', refetch: jest.fn(() => Promise.resolve()), ...over });
+let mockOverview: Q;
+let mockMine: Q;
+jest.mock('@/data/queries', () => ({
+  usePreferences: () => ({ data: undefined }),
+  useTitleOverview: () => mockOverview,
+  useMyTitle: () => mockMine,
+}));
+
+const notFound = () => q({ error: new ApiError(404, 'not found'), isError: true });
+const mineData = { title: { title: 'Uncharted Film', poster_path: null }, state: null };
+const connection = /need(s)? a connection/;
+
+describe('TitleView load states', () => {
+  it('shows an uncharted title (404 overview) without a connection error', async () => {
+    mockOverview = notFound();
+    mockMine = q({ data: mineData });
+    await render(<TitleView kind="movie" id="1" />);
+    expect(screen.getByText('Uncharted Film')).toBeOnTheScreen();
+    expect(screen.queryByText(connection)).toBeNull();
+    expect(screen.queryByText(/couldn.t be found/)).toBeNull();
+  });
+
+  it('says a title is missing when both lookups 404', async () => {
+    mockOverview = notFound();
+    mockMine = notFound();
+    await render(<TitleView kind="movie" id="1" />);
+    expect(screen.getByText("This title couldn't be found.")).toBeOnTheScreen();
+    expect(screen.queryByText(connection)).toBeNull();
+  });
+
+  it('still offers a retry on a network error or offline pause', async () => {
+    mockMine = q({ data: mineData });
+    mockOverview = q({ error: new Error('Network request failed'), isError: true });
+    const { unmount } = await render(<TitleView kind="movie" id="1" />);
+    expect(screen.getByText(connection)).toBeOnTheScreen();
+    await unmount();
+
+    mockOverview = q({ fetchStatus: 'paused' });
+    await render(<TitleView kind="movie" id="1" />);
+    expect(screen.getByText(connection)).toBeOnTheScreen();
+  });
+});

@@ -8,7 +8,7 @@ import type { components } from '@/api/schema';
 import { api } from '@/auth/session';
 import { Button } from '@/components/Button';
 import { Panel } from '@/components/Screen';
-import { Text } from '@/components/Text';
+import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
 import { FormatLogo } from '@/components/FormatLogo';
 import { LoadError } from '@/components/LoadError';
@@ -204,7 +204,7 @@ function Badges({ label: name, formats, named }: { label: string; formats: Forma
             <FormatLogo key={f.slug} url={f.logo_url} mono={f.logo_display === 'mono'} height={18} maxWidth={84} />
           ) : (
             <View key={f.slug} style={[styles.textBadge, { backgroundColor: colors.bgElevated }]}>
-              <Text variant="label" style={{ fontSize: 13 }}>
+              <Text variant="label" style={{ fontSize: 13 }} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
                 {f.label}
               </Text>
             </View>

@@ -123,7 +123,7 @@ func TestLegacySessionFallback(t *testing.T) {
 		t.Fatalf("revoked legacy session: err = %v", err)
 	}
 	// Logout finds the legacy digest.
-	if err := f.sessions.Logout(ctx, b.Token); err != nil {
+	if err := f.sessions.Logout(ctx, b.Token, ""); err != nil {
 		t.Fatal(err)
 	}
 	var n int
@@ -212,5 +212,72 @@ func TestRevokeRacingLookupDoesNotRecache(t *testing.T) {
 		if _, err := f.sessions.Lookup(ctx, res.Token); !errors.Is(err, ErrSessionInvalid) {
 			t.Fatalf("iteration %d: revoked session still valid: %v", i, err)
 		}
+	}
+}
+
+// While legacy digests remain, credentials that match nothing current cost a
+// PBKDF2 digest each; past the burst one client IP gets ErrRateLimited (not
+// a 401 that would sign a real client out) and other IPs are unaffected.
+// Logging out the last legacy session switches the fallback off.
+func TestLegacyFallbackThrottledPerIP(t *testing.T) {
+	ctx := context.Background()
+	f := newAuthFixture(t)
+	if _, err := f.users.Create(ctx, "alice", "long enough pw", RoleReader); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.sessions.Login(ctx, LoginInput{Username: "alice", Password: "long enough pw", IP: "10.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sqlDB.ExecContext(ctx, `UPDATE sessions SET token_hash = ? WHERE id = ?`, legacySessionHash(res.Token), res.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	key, err := f.keys.Create(ctx, "tides")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sqlDB.ExecContext(ctx, `UPDATE api_keys SET key_hash = ? WHERE id = ?`, legacyAPIKeyHash(key.Key), key.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.keys.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.sessions.legacy.Store(legacyUnknown)
+	// Well-formed tokens that match no session (others never reach a lookup).
+	bogus := func(tag string) string {
+		return SessionTokenPrefix + tag + strings.Repeat("x", sessionTokenLen-len(SessionTokenPrefix)-len(tag))
+	}
+
+	for i := range legacyLookupBurst {
+		if _, err := f.auth.Authenticate(ctx, Credentials{SessionToken: bogus(fmt.Sprintf("%02d", i)), ClientIP: "203.0.113.9"}); !errors.Is(err, ErrSessionInvalid) {
+			t.Fatalf("bogus session %d: err = %v, want ErrSessionInvalid", i, err)
+		}
+		if _, err := f.auth.Authenticate(ctx, Credentials{APIKey: fmt.Sprintf("mr_bogus%02d", i), ClientIP: "203.0.113.9"}); !errors.Is(err, ErrAPIKeyInvalid) {
+			t.Fatalf("bogus key %d: err = %v, want ErrAPIKeyInvalid", i, err)
+		}
+	}
+	if _, err := f.auth.Authenticate(ctx, Credentials{SessionToken: bogus("more"), ClientIP: "203.0.113.9"}); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("session over the burst: err = %v, want ErrRateLimited", err)
+	}
+	if _, err := f.auth.Authenticate(ctx, Credentials{APIKey: "mr_bogus_more", ClientIP: "203.0.113.9"}); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("key over the burst: err = %v, want ErrRateLimited", err)
+	}
+	if _, err := f.auth.AuthenticateSession(ctx, bogus("more"), "203.0.113.9"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("admin session over the burst: err = %v, want ErrRateLimited", err)
+	}
+	// Another client is unaffected, and so are current credentials.
+	if p, err := f.auth.Authenticate(ctx, Credentials{SessionToken: res.Token, ClientIP: "198.51.100.1"}); err != nil || p.ID == 0 {
+		t.Fatalf("legacy session from another IP: %+v, %v", p, err)
+	}
+	if p, err := f.auth.Authenticate(ctx, Credentials{APIKey: key.Key, ClientIP: "198.51.100.1"}); err != nil || p.ID != key.ID {
+		t.Fatalf("legacy key from another IP: %+v, %v", p, err)
+	}
+
+	// Logging out the last legacy session settles the state at once.
+	if err := f.sessions.Logout(ctx, res.Token, "198.51.100.1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.sessions.legacy.Load(); got != legacyNone {
+		t.Fatalf("legacy state after the last legacy logout = %d, want legacyNone", got)
 	}
 }

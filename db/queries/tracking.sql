@@ -48,6 +48,16 @@ VALUES (sqlc.arg(tmdb_kind), sqlc.arg(tmdb_id), sqlc.arg(person_id), sqlc.arg(cr
         sqlc.narg(character), sqlc.arg(credit_order), sqlc.narg(episodes))
 ON CONFLICT(tmdb_kind, tmdb_id, credit_type, job, person_id) DO NOTHING;
 
+-- MarkTrackedTitleNotOnTMDB stamps a title TMDB no longer knows (404) as
+-- refreshed, keeping what was cached for display, so the refresh job stops
+-- asking for it every run. A forced refresh still tries it.
+-- name: MarkTrackedTitleNotOnTMDB :exec
+UPDATE tracked_titles
+SET genres = COALESCE(genres, '[]'),
+    origin_countries = COALESCE(origin_countries, '[]'),
+    credits_fetched_at = COALESCE(credits_fetched_at, CURRENT_TIMESTAMP)
+WHERE tmdb_kind = sqlc.arg(tmdb_kind) AND tmdb_id = sqlc.arg(tmdb_id);
+
 -- name: SetTrackedTitleCreditsFetched :exec
 UPDATE tracked_titles SET credits_fetched_at = CURRENT_TIMESTAMP
 WHERE tmdb_kind = sqlc.arg(tmdb_kind) AND tmdb_id = sqlc.arg(tmdb_id);

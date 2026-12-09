@@ -13,6 +13,7 @@
   import { toast } from '../lib/toast.svelte.js'
   import { compact } from '../lib/viz.js'
   import { stars } from '../lib/rows.js'
+  import { currentDay } from '../lib/today.svelte.js'
 
   let { id } = $props()
 
@@ -51,7 +52,8 @@
   const showSelf = $derived(route.query.self === '1')
   const selfCount = $derived(films.filter(selfOnly).length)
 
-  const today = new Date().toISOString().slice(0, 10)
+  // The local day (not UTC's), and it moves on at midnight while the page is open.
+  const today = $derived(currentDay())
   const upcoming = (f) => !f.date || f.date > today
   const seenIt = (f) => {
     const t = library.get(f.kind, f.tmdb_id)

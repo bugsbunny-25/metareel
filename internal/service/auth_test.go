@@ -174,10 +174,10 @@ func TestLoginAndSessions(t *testing.T) {
 	// Logout ends only that session; unknown tokens are a no-op.
 	a, _ := f.sessions.Login(ctx, LoginInput{Username: "alice", Password: "a new long password", UserAgent: "test", IP: "10.0.0.4"})
 	b, _ := f.sessions.Login(ctx, LoginInput{Username: "alice", Password: "a new long password", UserAgent: "test", IP: "10.0.0.5"})
-	if err := f.sessions.Logout(ctx, a.Token); err != nil {
+	if err := f.sessions.Logout(ctx, a.Token, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.sessions.Logout(ctx, "mrs_unknown"); err != nil {
+	if err := f.sessions.Logout(ctx, "mrs_unknown", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.sessions.Lookup(ctx, a.Token); !errors.Is(err, ErrSessionInvalid) {

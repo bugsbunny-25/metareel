@@ -86,7 +86,8 @@ export type LogForm = {
   screenAspect: string;
   screenW: string;
   screenH: string;
-  dimUnit: 'm' | 'ft';
+  /** '' follows the screen_unit preference (resolved where the form is shown and sent). */
+  dimUnit: 'm' | 'ft' | '';
   /** What the edit started from, so an untouched time or cinema is sent back as stored. */
   orig: { endedAt: string | null; wall: string; day: string; precision: Precision; venueId: number | null; zone: string } | null;
   savedAt: number;
@@ -198,7 +199,7 @@ export function blankForm(o: { now?: Date; zone: string; currency?: string; unit
     screenAspect: '',
     screenW: '',
     screenH: '',
-    dimUnit: o.unit ?? 'm',
+    dimUnit: o.unit ?? '',
     orig: null,
     savedAt: now.getTime(),
   };
@@ -222,7 +223,14 @@ export function formFromEntry(w: WatchEntry, o: { deviceZone: string; unit?: 'm'
   const place = (w.venue_kind ?? '') as Place;
   const formats = w.formats ?? [];
   return {
-    ...blankForm({ now: ended, zone, currency: cur, unit: w.screen_dim_unit === 'ft' ? 'ft' : (o.unit ?? 'm') }),
+    ...blankForm({
+      now: ended,
+      zone,
+      currency: cur,
+      // A stored unit is kept (metres stay metres whatever the preference
+      // says); without one the form follows the preference.
+      unit: w.screen_dim_unit === 'm' || w.screen_dim_unit === 'ft' ? w.screen_dim_unit : o.unit,
+    }),
     quick: 'exact',
     precision,
     wall,
@@ -386,7 +394,7 @@ export function buildInput(f: LogForm, t: { kind: 'movie' | 'tv'; id: string; se
   };
   const w = positive(f.screenW, 'Screen width');
   const h = positive(f.screenH, 'Screen height');
-  if (w || h) Object.assign(out, { screen_width: w, screen_height: h, screen_dim_unit: f.dimUnit });
+  if (w || h) Object.assign(out, { screen_width: w, screen_height: h, screen_dim_unit: f.dimUnit || 'm' });
 
   if (p === 'theater') {
     const tickets = f.tickets.trim() ? Number(f.tickets) : null;

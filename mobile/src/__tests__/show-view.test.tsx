@@ -74,6 +74,13 @@ describe('ShowView states', () => {
     await renderShow();
     expect(screen.getByText('No episodes listed yet.')).toBeOnTheScreen();
   });
+
+  it('says so for a season that lists no episodes, not an empty panel', async () => {
+    const s = show([]);
+    mockShow = { ...s, data: { ...s.data, seasons: [{ season_number: 1, watched_episodes: 0, total_episodes: 0, episodes: [] }] } };
+    await renderShow();
+    expect(screen.getByText('No episodes listed yet.')).toBeOnTheScreen();
+  });
 });
 
 // The tick is enabled once an episode has aired on the device's day. Late on

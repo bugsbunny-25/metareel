@@ -76,15 +76,16 @@ export function useWatchlist() {
 }
 
 /**
- * What the watchlist is doing in a country: charting, streaming now (every
- * subscription service, each hit flagged on_my_services) and recently left.
+ * What the watchlist is doing in a country: charting, streaming now and
+ * recently left. services: 'mine' (only the services you pay for) or 'all'
+ * (every subscription service, each hit flagged on_my_services).
  */
-export function useWatchlistInsights(country: string, enabled = true) {
+export function useWatchlistInsights(country: string, enabled = true, services: 'mine' | 'all' = 'mine') {
   return useQuery({
-    queryKey: ['watchlist-insights', country],
+    queryKey: ['watchlist-insights', country, services],
     enabled,
     queryFn: async ({ signal }) =>
-      unwrap(await api.GET('/api/v1/me/watchlist/insights', { params: { query: { country, services: 'all' } }, signal })),
+      unwrap(await api.GET('/api/v1/me/watchlist/insights', { params: { query: { country, services } }, signal })),
   });
 }
 

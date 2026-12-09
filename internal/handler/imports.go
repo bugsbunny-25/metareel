@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net/http"
+	"os"
 
 	"github.com/labstack/echo/v5"
 
@@ -15,15 +17,50 @@ import (
 // export); which one it is is worked out from the files inside. Answers 202:
 // titles are matched to TMDB in the background, poll GET /imports/{id}.
 func (h *Handler) UploadImport(c *echo.Context) error {
-	body, err := io.ReadAll(io.LimitReader(c.Request().Body, service.MaxImportUploadBytes+1))
+	body, size, done, err := spoolUpload(c.Request().Body, service.MaxImportUploadBytes)
 	if err != nil {
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok || errors.Is(err, errUploadTooLarge) {
 			return c.JSON(http.StatusRequestEntityTooLarge, map[string]any{"error": "the upload is too large"})
 		}
 		return c.JSON(http.StatusBadRequest, map[string]any{"error": "couldn't read the upload"})
 	}
-	out, err := h.Imports.Upload(c.Request().Context(), userID(c), c.QueryParam("file_name"), c.QueryParam("tz"), body)
+	defer done()
+	out, err := h.Imports.Upload(c.Request().Context(), userID(c), c.QueryParam("file_name"), c.QueryParam("tz"), body, size)
 	return h.writeTracking(c, http.StatusAccepted, out, err)
+}
+
+var errUploadTooLarge = errors.New("upload too large")
+
+// spoolUpload copies a request body of at most limit bytes to a temp file
+// (in TMPDIR: the container points it at the data volume, as scratch has no
+// /tmp), so a large export isn't held in memory while it is parsed. Where no
+// temp file can be made it reads the body into memory instead. done closes
+// and removes the file.
+func spoolUpload(r io.Reader, limit int64) (body io.ReaderAt, size int64, done func(), err error) {
+	f, err := os.CreateTemp("", "metareel-import-*")
+	if err != nil {
+		data, err := io.ReadAll(io.LimitReader(r, limit+1))
+		if err != nil {
+			return nil, 0, nil, err
+		}
+		if int64(len(data)) > limit {
+			return nil, 0, nil, errUploadTooLarge
+		}
+		return bytes.NewReader(data), int64(len(data)), func() {}, nil
+	}
+	done = func() {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+	}
+	n, err := io.Copy(f, io.LimitReader(r, limit+1))
+	if err == nil && n > limit {
+		err = errUploadTooLarge
+	}
+	if err != nil {
+		done()
+		return nil, 0, nil, err
+	}
+	return f, n, done, nil
 }
 
 // ListImports: GET /api/v1/me/imports

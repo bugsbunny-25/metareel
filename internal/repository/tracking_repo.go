@@ -167,6 +167,15 @@ func saveTrackedCredits(ctx context.Context, q *sqlc.Queries, kind, id string, c
 	return nil
 }
 
+// MarkTrackedTitleNotOnTMDB records that TMDB has no such title (404), so the
+// refresh job stops asking for it; what was cached for display is kept.
+func (r *TrackingRepository) MarkTrackedTitleNotOnTMDB(ctx context.Context, kind, id string) error {
+	if err := r.q.MarkTrackedTitleNotOnTMDB(ctx, sqlc.MarkTrackedTitleNotOnTMDBParams{TmdbKind: kind, TmdbID: id}); err != nil {
+		return fmt.Errorf("mark tracked %s/%s not on TMDB: %w", kind, id, err)
+	}
+	return nil
+}
+
 // TrackedTitlesToRefresh lists the cached titles that are not charted,
 // those missing genres or credits first, then the oldest.
 func (r *TrackingRepository) TrackedTitlesToRefresh(ctx context.Context) ([]TrackedTitleRef, error) {

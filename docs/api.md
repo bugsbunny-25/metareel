@@ -205,7 +205,8 @@ valid (a wrong key is rejected even when a valid cookie is present).
 - Create, rotate, rename and revoke keys in the admin console under
   **Settings & API keys**. A key is shown once; only a keyed SHA-256 digest of it is stored
   (keys stored by older versions as PBKDF2 digests keep working and are
-  rewritten on first use).
+  rewritten on first use; while any remain, more than 20 unknown keys or
+  session tokens from one client IP in a burst get 429).
   Rotating replaces the secret immediately.
 - Key enforcement can be switched off in the same page (e.g. local dev);
   anonymous requests are then rate limited per client IP. Credentials that are
@@ -524,7 +525,10 @@ Until you set any it falls back to every subscription service in the
 country. `streaming_services` says which applied (`mine` or `all`),
 `my_services` lists yours, and each `streaming_now` hit has
 `on_my_services`; `services=all` asks for every service (still flagged), so
-a client can show both counts from one request.
+a client can show both counts from one request. `charting` and
+`recently_left` return at most 100 rows each; `streaming_now` (one row per
+title and service) at most 2000, so a whole watchlist fits. A client that
+only needs your services should ask for `services=mine`.
 
 "Leaving soon" is deliberately not there. metareel records availability
 changes it has observed, not departures a service has scheduled, so the

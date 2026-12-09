@@ -234,6 +234,7 @@ func (s *TrackedTitleService) RefreshMetadata(ctx context.Context, force bool, r
 		due = due[:trackedTitlesMaxRefresh] // missing metadata or credits first, then oldest (query order)
 	}
 	logf("info", "Tracked titles: %d not charted, %d due", rep.Titles, rep.Due)
+	streak := 0 // failures in a row: TMDB down or the key revoked, so stop
 	for i, r := range due {
 		if err := ctx.Err(); err != nil {
 			return rep, err
@@ -246,13 +247,24 @@ func (s *TrackedTitleService) RefreshMetadata(ctx context.Context, force bool, r
 		d, err := s.tmdb.TitleDetails(ctx, r.Kind, r.ID)
 		if err != nil {
 			rep.Failed++
+			streak++
 			s.log.Warn("tracked title refresh failed", "kind", r.Kind, "id", r.ID, "err", err)
-			logf("warn", "%s %s: TMDB details failed: %v", r.Kind, r.ID, err)
+			if rep.Failed <= 5 {
+				logf("warn", "%s %s: TMDB details failed: %v", r.Kind, r.ID, err)
+			}
+			if streak >= creditsMaxFailStreak {
+				return rep, fmt.Errorf("tracked titles: %d TMDB requests in a row failed, last: %w", streak, err)
+			}
 			continue
 		}
+		streak = 0
 		if !d.Found {
+			// Deleted from TMDB: stamp it so it isn't asked for every run.
 			rep.Missing++
 			logf("warn", "%s %s: not found on TMDB", r.Kind, r.ID)
+			if err := s.write.MarkTrackedTitleNotOnTMDB(ctx, r.Kind, r.ID); err != nil {
+				return rep, err
+			}
 			continue
 		}
 		row := trackedTitleFromDetails(r.Kind, r.ID, d)
@@ -266,6 +278,9 @@ func (s *TrackedTitleService) RefreshMetadata(ctx context.Context, force bool, r
 	}
 	logf("info", "Tracked titles: fetched %d (%d with credits), %d not on TMDB, %d failed, %d left for the next run",
 		rep.Fetched, rep.Credits, rep.Missing, rep.Failed, rep.Deferred)
+	if rep.Failed > 0 && rep.Fetched == 0 && rep.Missing == 0 {
+		return rep, fmt.Errorf("every TMDB details request failed (%d)", rep.Failed)
+	}
 	return rep, nil
 }
 

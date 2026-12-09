@@ -569,7 +569,7 @@ Phases 5–7 are independent and can be reordered.
 |---|---|---|
 | `expo-widgets`, `@expo/ui` are young APIs; Android widgets support only a Compose subset | Rework on SDK upgrades | Keep widgets small and isolated; check release status at phase 7. |
 | No physical devices | Performance, GPS-indoors and OEM issues found late | Long-list profiling on the emulator; Samsung Remote Test Lab spot checks; quick fixes via EAS Update. |
-| Home-network HTTP | Token visible on the home LAN | Off by default, verified before use, only for the configured host; revoke the device session if in doubt. |
+| Home-network HTTP | Token visible on the home LAN | Off by default, sent only to a home URL verified to be your server; Android allows cleartext to any host and iOS only to local networks (see above); revoke the device session if in doubt. |
 | Public server + 180-day sessions | A stolen phone keeps access longer | Revocable device sessions with names; rate-limited login; sign-out removes push devices (cascade). |
 | Public APK | Anyone can install it | Harmless without an account; no secrets or URLs inside; Firebase key restricted. |
 | Watchlist arrival events only exist for refreshed titles | Missed notifications | B10 check before 6b. |

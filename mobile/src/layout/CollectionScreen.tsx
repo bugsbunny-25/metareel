@@ -10,7 +10,7 @@ import { chunk } from '@/lib/chunk';
 import { useTheme } from '@/theme';
 
 import { ListDetail } from './ListDetail';
-import { nativeRootHeader, type RootAction, RootActions, RootTitle, searchAction } from './root-header';
+import { nativeRootHeader, type RootAction, RootActions, RootTitle, searchAction, useRootSideInsets } from './root-header';
 
 export { searchAction };
 
@@ -66,6 +66,9 @@ export function CollectionScreen<T, S extends string>({
 }) {
   const { colors, gutter } = useTheme();
   const insets = useSafeAreaInsets();
+  // Both sides on Android (a landscape cutout can be on either; none on the
+  // left beside a rail); iOS insets the list itself.
+  const side = useRootSideInsets();
   const [width, setWidth] = useState(0);
   // Groups that start collapsed ("Haven't watched in a while") until opened.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
@@ -104,6 +107,8 @@ export function CollectionScreen<T, S extends string>({
   };
 
   const pad = gutter.compact;
+  const padLeft = pad + (nativeRootHeader ? 0 : side.left);
+  const padRight = pad + (nativeRootHeader ? 0 : side.right);
   const gap = 12;
   const inner = Math.max(0, width - pad * 2);
   const cols = Math.max(3, Math.min(8, Math.floor((inner + gap) / (104 + gap))));
@@ -132,8 +137,8 @@ export function CollectionScreen<T, S extends string>({
       <View
         style={{
           paddingTop: nativeRootHeader ? 4 : insets.top + 12,
-          paddingHorizontal: pad,
-          paddingRight: pad + (nativeRootHeader ? 0 : insets.right),
+          paddingLeft: padLeft,
+          paddingRight: padRight,
           gap: 10,
         }}
       >
@@ -159,7 +164,7 @@ export function CollectionScreen<T, S extends string>({
         scrollEventThrottle={32}
         onContentSizeChange={(_, h) => restoreScroll(h)}
         contentInsetAdjustmentBehavior={nativeRootHeader ? 'automatic' : undefined}
-        contentContainerStyle={{ paddingHorizontal: pad, paddingRight: pad + (nativeRootHeader ? 0 : insets.right), paddingTop: 8, paddingBottom: 32 }}
+        contentContainerStyle={{ paddingLeft: padLeft, paddingRight: padRight, paddingTop: 8, paddingBottom: 32 }}
         sections={sections}
         keyExtractor={(r) => r.key}
         stickySectionHeadersEnabled={false}
@@ -188,7 +193,7 @@ export function CollectionScreen<T, S extends string>({
               </Text>
               {section.collapsible ? (
                 <>
-                  <Text variant="caption" num>
+                  <Text variant="caption" num maxFontSizeMultiplier={CHROME_MAX_SCALE}>
                     {section.count}
                   </Text>
                   <Icon name={section.data.length ? 'chevron-down' : 'chevron'} size={14} color={colors.textMuted} />

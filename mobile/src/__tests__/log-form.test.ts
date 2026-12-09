@@ -142,3 +142,26 @@ test('plans: on the day and suggested by chain', () => {
   expect(suggestPlan(plans, { name: 'Alamo Drafthouse' })).toBeNull();
   expect(formDay({ ...blankForm({ now, zone: 'UTC' }), quick: 'exact', precision: 'day', day: '2026-11-01' })).toBe('2026-11-01');
 });
+
+describe('screen size unit', () => {
+  const manual = { ...entry, screen_id: null, screen_width: 12, screen_height: 5, screen_dim_unit: 'm' as const };
+
+  test('a watch stored in metres stays in metres when the preference is feet', () => {
+    const f = formFromEntry(manual, { deviceZone: 'UTC', unit: 'ft' });
+    expect(f.dimUnit).toBe('m');
+    const b = buildInput({ ...f, notes: 'edited' }, { kind: 'movie', id: '603' }, now);
+    expect(b).toMatchObject({ screen_width: 12, screen_height: 5, screen_dim_unit: 'm' });
+  });
+
+  test('a watch with no stored unit uses the preference', () => {
+    const f = formFromEntry({ ...manual, screen_dim_unit: null }, { deviceZone: 'UTC', unit: 'ft' });
+    expect(f.dimUnit).toBe('ft');
+  });
+
+  test('a new form follows the preference until a unit is picked', () => {
+    // '' is resolved where the form is used (the preference, else metres).
+    expect(blankForm({ zone: 'UTC' }).dimUnit).toBe('');
+    const f = { ...blankForm({ zone: 'UTC', now }), place: 'other' as const, screenW: '3', screenH: '2' };
+    expect(buildInput(f, { kind: 'movie', id: '603' }, now)).toMatchObject({ screen_dim_unit: 'm' });
+  });
+});

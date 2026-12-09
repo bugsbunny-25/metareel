@@ -990,8 +990,12 @@ The public API accepts an API key or a user's session; `handler.Authenticate`
   sessions are matched by a fallback query but not rewritten, because a
   session's probe key derives from its stored digest and the app keeps the
   one it got at sign-in. The fallback runs only while `HasLegacySessions` says
-  some remain (rechecked after each prune), so it ends by itself within
-  `AUTH_DEVICE_SESSION_TTL`.
+  some remain (rechecked after each prune and after logging out a legacy
+  session), so it ends by itself within `AUTH_DEVICE_SESSION_TTL`. While
+  legacy keys or sessions remain, a credential matching nothing current costs
+  a PBKDF2 digest, so those are limited per client IP (a burst of 20, then
+  one a second, for keys and sessions each); past that the request gets 429,
+  not 401, so a real client isn't signed out.
 - API keys are looked up in `APIKeyService`'s in-memory digest map (no DB).
   Sessions are looked up by digest in
   `SessionService`, which caches active sessions for 30 s; revocations made
@@ -1309,7 +1313,11 @@ files) or **Suite** (its export: `manifest.json`, `movies.ndjson`,
 `shows.ndjson`) under `/api/v1/me/imports`, from the user app's Import page
 (`#/import`). The zip is the request body (the global 1 MB body limit skips
 this one route, which has its own 128 MB limit and a 20-minute read deadline); the format is worked out from
-the files inside (`parseExport`).
+the files inside (`parseExport`). The body is spooled to a temp file in
+`TMPDIR` (the image points it at `/app/data`, as `scratch` has no `/tmp`;
+memory if no temp file can be made) and the zip and each CSV / NDJSON file
+inside are streamed from it, each file capped at 128 MB uncompressed, so a
+large export isn't held in memory twice in a 512 MB container.
 
 ```mermaid
 stateDiagram-v2
@@ -1786,7 +1794,7 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `APP_ENV` | `development` | Environment tag |
 | `SERVER_HOST` | `0.0.0.0` | Bind address |
 | `SERVER_PORT` | `8080` | Listen port |
-| `SERVER_READ_TIMEOUT` | `15s` | Time to read a request, body included. Import uploads (15 min), disc picture uploads (10 min) and rankings exports (10 min) get longer, per route (`handler.ExtendDeadlines`) |
+| `SERVER_READ_TIMEOUT` | `15s` | Time to read a request, body included. Import uploads (20 min), disc picture uploads (10 min) and rankings exports (10 min) get longer, per route (`handler.ExtendDeadlines`) |
 | `SERVER_WRITE_TIMEOUT` | `15s` | Time to write a response; extended on the same routes as the read timeout |
 | `SERVER_SHUTDOWN_TIMEOUT` | `10s` | Graceful shutdown window |
 | `SERVER_TRUSTED_PROXIES` | (empty) | Reverse proxies (IPs/CIDRs, comma separated) whose `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` are believed; from other peers (and when empty) forwarded headers are ignored. While it is empty, the first request carrying such headers logs one warning (header names and peer only) |

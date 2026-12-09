@@ -11,10 +11,11 @@ import { useEndpointState } from '@/net/endpoint';
  * failed.
  *
  * It follows the endpoint, so a switch between the home and public URL
- * re-renders with the new base; it caches by the server path, so both URLs
- * share one disk entry; and a failure hides the image only until the URL or
- * the endpoint's state changes (a re-probe on foreground or network change),
- * so one transient error doesn't hide it for good.
+ * re-renders with the new base; it caches by the server's public URL and
+ * path, so the home and public URL share one disk entry and two servers
+ * never do; and a failure hides the image only until the URL, the session or
+ * the endpoint's check changes (foreground or network change, with or
+ * without a home URL), so one transient error doesn't hide it for good.
  */
 export function useAuthenticatedSource(url: string | null | undefined): { source: ImageSource; onError: () => void } | null {
   const ep = useEndpointState(endpoint);
@@ -24,11 +25,12 @@ export function useAuthenticatedSource(url: string | null | undefined): { source
   const base = ep.route === 'home' && ep.homeUrl ? ep.homeUrl : ep.publicUrl;
   if (!url || !base) return null;
   const uri = `${base}${url}`;
-  const attempt = `${uri}#${ep.checkedAt}`;
+  const signedIn = session.status === 'signedIn' ? session.session : null;
+  const attempt = `${uri}#${ep.checkedAt}#${signedIn?.sessionId ?? ''}`;
   if (failed === attempt) return null;
-  const token = session.status === 'signedIn' ? session.session.token : null;
+  const token = signedIn?.token ?? null;
   return {
-    source: { uri, cacheKey: url, headers: token ? { Authorization: `Bearer ${token}` } : undefined },
+    source: { uri, cacheKey: `${ep.publicUrl ?? base}${url}`, headers: token ? { Authorization: `Bearer ${token}` } : undefined },
     onError: () => setFailed(attempt),
   };
 }

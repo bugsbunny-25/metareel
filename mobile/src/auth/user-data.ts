@@ -18,8 +18,10 @@ import { clearQueryCache } from '@/query/client';
 export const NEARBY_CACHE_KEY = 'nearby.cache';
 /** Half-filled log sheets: `draft:<kind>:<id>:<season>:<episode>`. */
 export const DRAFT_KEY_PREFIX = 'draft:';
+/** This phone's push registration on the signed-in account (its device id there). */
+export const PUSH_DEVICE_KEY = 'push.device_id';
 
-const USER_KEYS = [NEARBY_CACHE_KEY];
+const USER_KEYS = [NEARBY_CACHE_KEY, PUSH_DEVICE_KEY];
 const USER_KEY_PREFIXES = [DRAFT_KEY_PREFIX];
 
 function removeUserKeys() {
@@ -42,7 +44,7 @@ function removeUserKeys() {
 /**
  * Forgets the signed-out account's data on this phone: cached responses,
  * "Now showing" (and its Live Activity / ongoing notification), the nearby
- * cinemas cache and log drafts. Never throws.
+ * cinemas cache, log drafts and the push registration's device id. Never throws.
  */
 export async function clearUserData() {
   removeUserKeys();

@@ -2,7 +2,7 @@ import * as Location from 'expo-location';
 import Storage from 'expo-sqlite/kv-store';
 
 import { unwrap } from '@/api/client';
-import { api } from '@/auth/session';
+import { api, currentSession } from '@/auth/session';
 import { NEARBY_CACHE_KEY } from '@/auth/user-data';
 
 export type NearbyVenue = {
@@ -69,6 +69,8 @@ export async function findNearby(limit = 8): Promise<NearbyResult> {
   }
   if (!pos) return { status: 'unavailable', message: "Couldn't get your position." };
   const { latitude: lat, longitude: lon } = pos.coords;
+  // The list carries your_watches: only cache it for the session that asked.
+  const owner = currentSession()?.sessionId;
   try {
     const data = unwrap(
       await api.GET('/api/v1/me/venues/nearby', {
@@ -77,7 +79,9 @@ export async function findNearby(limit = 8): Promise<NearbyResult> {
     );
     const venues = (data.venues ?? []) as NearbyVenue[];
     try {
-      Storage.setItemSync(CACHE_KEY, JSON.stringify({ lat, lon, at: Date.now(), venues } satisfies Cache));
+      if (owner != null && currentSession()?.sessionId === owner) {
+        Storage.setItemSync(CACHE_KEY, JSON.stringify({ lat, lon, at: Date.now(), venues } satisfies Cache));
+      }
     } catch {
       // Without a cache the list simply needs the network next time.
     }
