@@ -12,10 +12,11 @@ import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
 import { DetailScreen, Panel } from '@/components/Screen';
 import { PillFill } from '@/components/PillFill';
+import { SessionList } from '@/components/SessionList';
 import { Text } from '@/components/Text';
 import { tmdbLogo } from '@/components/tmdb-logo';
 import { Toggle } from '@/components/Toggle';
-import { useAccount, usePreferences, useServerVersion } from '@/data/queries';
+import { usePreferences, useServerVersion } from '@/data/queries';
 import { appVersion, useAppUpdate } from '@/data/app-update';
 import { type ArrivalsResult, setWatchlistArrivals } from '@/notifications/push';
 import { setEpisodeReminders, useEpisodeReminders, useReminderStatus } from '@/notifications/reminders';
@@ -27,7 +28,6 @@ import { setThemePreference, type ThemePreference, useThemePreference } from '@/
 export default function Settings() {
   const session = useSignedIn();
   const ep = useEndpointState(endpoint);
-  const account = useAccount();
   const { colors } = useTheme();
   const [home, setHome] = useState(session.home ?? '');
   const [homeError, setHomeError] = useState<string | null>(null);
@@ -95,13 +95,7 @@ export default function Settings() {
       </Panel>
 
       <Panel title="Where you're signed in">
-        {account.data?.sessions?.map((s) => (
-          <Row
-            key={s.id}
-            label={s.device_name || s.user_agent || 'Browser'}
-            value={s.current ? 'This device' : `Last used ${new Date(s.last_seen_at ?? '').toLocaleDateString()}`}
-          />
-        )) ?? <Text variant="muted">{account.isError ? "Couldn't load sessions." : 'Loading…'}</Text>}
+        <SessionList />
       </Panel>
 
       <Panel title="About">
