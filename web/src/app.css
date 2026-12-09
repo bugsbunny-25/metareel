@@ -393,7 +393,7 @@ a.cell-title:hover { color: var(--accent); }
 .modal-lg { width: min(720px, 100%); }
 @keyframes pop { from { transform: scale(0.97); opacity: 0; } }
 .modal-header { padding: 16px 20px 0; }
-.modal-title { font-size: 16px; font-weight: 650; }
+.modal-title { margin: 0; font-size: 16px; font-weight: 650; }
 .modal-body { padding: 16px 20px; }
 .modal-footer { padding: 0 20px 18px; display: flex; justify-content: flex-end; gap: 8px; }
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: -4px -20px 16px; padding: 0 16px; }

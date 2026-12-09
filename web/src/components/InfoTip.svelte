@@ -7,7 +7,11 @@
   const id = `tip-${Math.random().toString(36).slice(2, 9)}`
 
   function onkeydown(e) {
-    if (e.key === 'Escape') open = false
+    // Close the tip only, not the dialog it sits in.
+    if (e.key === 'Escape' && open) {
+      open = false
+      e.preventDefault()
+    }
   }
 </script>
 

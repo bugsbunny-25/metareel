@@ -1,8 +1,10 @@
 <script>
   import Icon from './Icon.svelte'
   import { GLOSSARY } from '../lib/glossary.js'
+  import { dialogLayer, currentFocus } from '../lib/layers.js'
 
   let { onclose } = $props()
+  const opener = currentFocus()
   let filter = $state('')
   let input = $state()
   $effect(() => { input?.focus() })
@@ -13,15 +15,10 @@
     return GLOSSARY.map((g) => ({ ...g, terms: g.terms.filter(([k, v]) => k.toLowerCase().includes(f) || v.toLowerCase().includes(f)) })).filter((g) => g.terms.length)
   })
 
-  function onkeydown(e) {
-    if (e.key === 'Escape') onclose()
-  }
 </script>
 
-<svelte:window {onkeydown} />
-
 <div class="overlay" onclick={onclose} role="presentation"></div>
-<div class="drawer drawer-sm" role="dialog" aria-modal="true" aria-labelledby="glossary-title" tabindex="-1">
+<div class="drawer drawer-sm" role="dialog" aria-modal="true" aria-labelledby="glossary-title" use:dialogLayer={{ onclose, opener }}>
   <div class="drawer-header">
     <div class="grow">
       <div class="drawer-title" id="glossary-title">Glossary</div>

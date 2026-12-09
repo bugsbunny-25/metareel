@@ -30,7 +30,8 @@ Vite `base: '/admin/'` and served by the Go server at /admin (the user app in `a
 - Show timestamps relative with absolute local + UTC in `title`.
 - Write for a first-time reader: every page gets a one-line `desc`; metrics and jargon get an `InfoTip` (prefer `define()` from the glossary, and add new terms there). Numbers use tabular figures (`.num`; right-aligned table cells get it automatically).
 - Search boxes: `.search` > `span.icon` + `.input` (the wrapper is centred with a child selector; the SVG also has class `icon`).
-- Accessibility: buttons for actions, `aria-label` on icon-only controls, Escape closes drawers/modals; the build must have no a11y warnings.
+- Accessibility: buttons for actions, `aria-label` on icon-only controls; the build must have no a11y warnings. Every drawer/modal goes through `Drawer`/`Modal` (or `use:dialogLayer` from `src/lib/layers.js`): a layer stack where Escape closes only the topmost layer, Tab stays inside it, focus returns to the opener, and the dialog is labelled by its `[data-dialog-title]`/`.drawer-title`/`.modal-title`. Don't add window-level Escape listeners; a control that handles Escape itself calls `preventDefault()` so the layer ignores it.
+- If the `/auth/session` check fails, `App.svelte` shows a "Can't reach the server" screen with Retry instead of the shell (no polling).
 
 ## Verify
 
