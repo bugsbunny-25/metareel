@@ -9,7 +9,7 @@ import { useTheme } from '@/theme';
  * Duo's outer display and on its inner display in landscape. Search is the
  * system search tab, so it goes wherever the tabs go. Android keeps
  * the custom bar / rail in _layout.tsx. iPhone's bar holds five tabs (a
- * sixth folds into "More"), so Diary lives inside You, beside Library.
+ * sixth folds into "More"), so Diary lives inside You, beside Collection.
  */
 export default function TabsLayout() {
   const { colors } = useTheme();

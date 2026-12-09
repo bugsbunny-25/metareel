@@ -1,7 +1,7 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 
 import type { DiscCopy } from '@/discs/vocab';
-import { LibraryView } from '@/screens/LibraryView';
+import { CollectionView } from '@/screens/CollectionView';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
@@ -39,10 +39,10 @@ beforeEach(() => {
 });
 afterEach(() => jest.useRealTimers());
 
-describe('LibraryView', () => {
+describe('CollectionView', () => {
   it('explains the empty shelf', async () => {
     mockDiscs = library([]);
-    await render(<LibraryView />);
+    await render(<CollectionView />);
     expect(screen.getByText('Your shelf is empty')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Cases' })).not.toBeOnTheScreen();
   });
@@ -50,7 +50,7 @@ describe('LibraryView', () => {
   it('pulls a spine off the shelf, then opens it on a second tap', async () => {
     mockDiscs = library([copy(1, 'Alien', 'bluray', 'Steelbook'), copy(2, 'Heat', 'dvd')]);
     const user = userEvent.setup();
-    await render(<LibraryView />);
+    await render(<CollectionView />);
 
     const alien = screen.getByRole('button', { name: 'Alien, Steelbook' });
     expect(alien).toHaveProp('accessibilityHint', 'Pulls it off the shelf');
@@ -65,7 +65,7 @@ describe('LibraryView', () => {
   it('shows the cases grid, filtered by format, and opens a case', async () => {
     mockDiscs = library([copy(1, 'Alien', 'bluray'), copy(2, 'Heat', 'dvd'), copy(3, 'Ran', 'bluray')]);
     const user = userEvent.setup();
-    await render(<LibraryView />);
+    await render(<CollectionView />);
 
     await user.press(screen.getByRole('button', { name: 'Cases' }));
     expect(screen.getByRole('button', { name: 'Cases' })).toBeSelected();

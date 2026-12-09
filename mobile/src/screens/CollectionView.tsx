@@ -17,14 +17,14 @@ import { StatTile } from '@/screens/stats-parts';
 import { useTheme } from '@/theme';
 
 /**
- * Your library as it stands in a cabinet: one shelf per format, spines in
+ * Your disc collection as it stands in a cabinet: one shelf per format, spines in
  * title order. Tap a spine to pull it out (its cover, edition, picture and
  * sound, what you paid); tap again or Open for everything about it: a box
  * set lists its discs, each disc its film or show. Cases shows the fronts
- * instead. Scan adds a disc from its barcode. You's Library page, and
+ * instead. Scan adds a disc from its barcode. You's Collection page, and
  * /collection on its own (standalone, with its own title).
  */
-export function LibraryView({ standalone }: { standalone?: boolean }) {
+export function CollectionView({ standalone }: { standalone?: boolean }) {
   const { colors, gutter, radius } = useTheme();
   const discs = useDiscs();
   const pull = usePullToRefresh(() => discs.refetch());
@@ -68,7 +68,7 @@ export function LibraryView({ standalone }: { standalone?: boolean }) {
       ItemSeparatorComponent={RowGap}
       ListHeaderComponent={
         <>
-          {standalone ? <Stack.Screen options={{ headerTitle: 'Library' }} /> : null}
+          {standalone ? <Stack.Screen options={{ headerTitle: 'Collection' }} /> : null}
           <View style={[styles.column, { paddingBottom: caseRows.length ? 16 : 0 }]}>
             <Button title="Scan a barcode" onPress={() => router.push('/scan-disc')} />
 
