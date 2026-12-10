@@ -75,3 +75,46 @@ test('an unreadable Keychain with the app in front signs out instead of loading 
   expect(seen).toEqual(['change']);
   expect(onChange).toBeNull();
 });
+
+// A listener that sends at once (the outbox flush on sign-in) must find the
+// server already configured, or its queue backs off for nothing.
+test('restore configures the endpoint before telling listeners', async () => {
+  appState = 'active';
+  mockStore.getItemAsync.mockResolvedValueOnce(saved);
+  const session = load();
+  const seen: (string | null)[] = [];
+  session.subscribeSession(() => seen.push(session.endpoint.getState().publicUrl));
+  await session.restoreSession();
+  expect(seen).toEqual(['https://metareel.test']);
+});
+
+test('sign-in and a home URL change configure the endpoint before telling listeners', async () => {
+  appState = 'active';
+  mockStore.getItemAsync.mockResolvedValueOnce(null);
+  const session = load();
+  await session.restoreSession();
+  global.fetch = jest.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          token: 't2',
+          expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+          session_id: 2,
+          probe_key: 'k2',
+          user: { id: 1, username: 'tester', role: 'user' },
+        }),
+        { status: 200 },
+      ),
+  ) as typeof fetch;
+  const seen: { url: string | null; home: string | null; user: string | null }[] = [];
+  session.subscribeSession(() => {
+    const e = session.endpoint.getState();
+    seen.push({ url: e.publicUrl, home: e.homeUrl, user: session.currentSession()?.user.username ?? null });
+  });
+  await session.signIn({ server: 'https://metareel.test', home: 'http://192.168.1.2:8080', username: 'tester', password: 'pw' });
+  expect(seen).toEqual([{ url: 'https://metareel.test', home: 'http://192.168.1.2:8080', user: 'tester' }]);
+
+  seen.length = 0;
+  await session.setHomeURL(null);
+  expect(seen).toEqual([{ url: 'https://metareel.test', home: null, user: 'tester' }]);
+});
