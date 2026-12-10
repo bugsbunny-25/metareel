@@ -26,7 +26,8 @@
   .cols { margin: 0; }
   .plot { display: flex; align-items: flex-end; gap: 4px; box-shadow: inset 0 -1px 0 var(--border-subtle); }
   .col { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; height: 100%; }
-  i { display: block; width: 100%; max-width: 34px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent-yours) 70%, var(--bg-elevated)); }
+  /* Columns grow or shrink to the new values when the data changes (another year), not on first paint. */
+  i { display: block; width: 100%; max-width: 34px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent-yours) 70%, var(--bg-elevated)); transition: height var(--dur-slow) var(--ease-out); }
   i.hl { background: var(--accent-yours); }
   i.zero { background: var(--bg-elevated); }
   .peak { margin-bottom: 3px; color: var(--text-primary); font-size: 12px; font-weight: 700; }

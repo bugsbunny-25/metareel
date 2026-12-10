@@ -3,6 +3,7 @@
   import { route, setQuery, intParam } from '../lib/router.svelte.js'
   import { relativeTime, dateOnly, dateTime, links, downloadCSV } from '../lib/format.js'
   import Icon from '../components/Icon.svelte'
+  import Delayed from '../components/Delayed.svelte'
   import Pagination from '../components/Pagination.svelte'
   import SortTh from '../components/SortTh.svelte'
   import KindBadge from '../components/KindBadge.svelte'
@@ -113,7 +114,7 @@
       <option value="manual">Fixed by hand</option>
     </select>
     <span class="spacer"></span>
-    {#if loading}<span class="spinner"></span>{/if}
+    {#if loading}<Delayed><span class="spinner" aria-label="Loading"></span></Delayed>{/if}
   </div>
 
   {#if activeFilters.length}
@@ -165,7 +166,7 @@
           {:else}
             <tr><td colspan="9">
               <div class="empty">
-                {#if loading}Loading…{:else}<div class="empty-title">No titles match</div>Try a different search or clear the filters.{/if}
+                {#if loading}<Delayed>Loading…</Delayed>{:else}<div class="empty-title">No titles match</div>Try a different search or clear the filters.{/if}
               </div>
             </td></tr>
           {/each}

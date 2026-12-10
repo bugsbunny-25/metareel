@@ -4,7 +4,13 @@
   import { untrack, tick } from 'svelte'
   import { startRecording, savedPosition, restore } from './lib/scroll.js'
   import { focusHeading } from './lib/route-focus.js'
-  import { route, navigate } from './lib/router.svelte.js'
+  import { route, navigate, setRouteTransition } from './lib/router.svelte.js'
+  import { crossFade } from './lib/view-transition.js'
+  import { hoverDwell, prefetchOverview, titleKey } from './lib/prefetch.js'
+  import { peek } from './lib/cache.js'
+  import { top10Of } from './lib/top10now.svelte.js'
+  import { scope } from './lib/scope.svelte.js'
+  import { api } from './lib/api.js'
   import { session, loadSession, signOut } from './lib/session.svelte.js'
   import { loadReference } from './lib/scope.svelte.js'
   import { library } from './lib/library.svelte.js'
@@ -19,7 +25,7 @@
   import Login from './pages/Login.svelte'
   import Home from './pages/Home.svelte'
   import LazyPage from './components/LazyPage.svelte'
-  import { pageFor, prefetchLink, prefetchLikely } from './lib/pages.svelte.js'
+  import { pageFor, pageReady, prefetchLink, prefetchLikely } from './lib/pages.svelte.js'
 
   let logTarget = $state(null)
   let confirmRequest = $state(null)
@@ -41,6 +47,30 @@
   function onLinkIntent(e) {
     if (session.user) prefetchLink(e.target.closest?.('a[href^="#/"]')?.getAttribute('href'))
   }
+  // Resting a mouse on a title link for 150 ms also starts that title's overview (lib/prefetch.js),
+  // unless its page is already in the read cache. Touch and pen don't hover, so they don't.
+  // Only titles the server already stores (in your library, or in today's Top 10) are prefetched:
+  // any other overview makes the server fetch TMDB details and ratings, 2-4 s each, which a slow
+  // pass over a Discover grid would start for every poster.
+  const dwell = hoverDwell((href) => {
+    const [, kind, id] = href.match(/^#\/title\/(movie|tv)\/(\d+)/) ?? []
+    if (!kind || !session.user || navigator.connection?.saveData) return
+    if (peek(titleKey(kind, id, scope.country)) !== undefined) return
+    if (!library.get(kind, id) && !top10Of(kind, id)) return
+    prefetchOverview(kind, id, () => api.overview(kind, id))
+  })
+  function onDwellOver(e) {
+    if (e.pointerType !== 'mouse') return
+    const href = e.target.closest?.('a[href^="#/title/"]')?.getAttribute('href')
+    if (href) dwell.enter(href)
+    else dwell.leave()
+  }
+  function onDwellOut(e) {
+    const link = e.target.closest?.('a[href^="#/title/"]')
+    if (link && !link.contains(e.relatedTarget)) dwell.leave()
+  }
+  // Pages cross-fade when the new one can render at once (lib/view-transition.js).
+  setRouteTransition((path, apply) => (pageReady(pageFor(path)) ? crossFade(apply) : apply()))
   const mac = /Mac|iPhone|iPad/.test(navigator.platform)
   const onconfirm = (r) => (confirmRequest = r)
   let bootError = $state('')
@@ -124,7 +154,7 @@
 </script>
 
 <svelte:window onkeydown={onWindowKey} />
-<svelte:document onpointerover={onLinkIntent} onfocusin={onLinkIntent} ontouchstart={onLinkIntent} />
+<svelte:document onpointerover={(e) => { onLinkIntent(e); onDwellOver(e) }} onpointerout={onDwellOut} onpointerdown={() => dwell.leave()} onfocusin={onLinkIntent} ontouchstart={onLinkIntent} />
 
 {#if !session.ready}
   <div class="boot" aria-busy="true" aria-label="Loading"></div>
@@ -228,11 +258,14 @@
 
 <style>
   .boot { min-height: 100vh; }
-  .bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 26px; height: 64px; padding: 0 var(--gutter); background: color-mix(in srgb, var(--bg-canvas) 92%, transparent); backdrop-filter: saturate(140%) blur(10px); }
+  .bar { view-transition-name: top-bar; position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 26px; height: 64px; padding: 0 var(--gutter); background: color-mix(in srgb, var(--bg-canvas) 92%, transparent); backdrop-filter: saturate(140%) blur(10px); }
   .brand { font: 700 23px/1 var(--font-display); letter-spacing: -0.02em; text-decoration: none; }
   .primary { display: flex; align-items: center; gap: 20px; font-size: 15px; font-weight: 600; }
   .primary .sep { flex: none; width: 1px; height: 16px; background: var(--border-subtle); }
-  .primary a { color: var(--text-muted); text-decoration: none; white-space: nowrap; }
+  .primary a { display: inline-block; color: var(--text-muted); text-decoration: none; white-space: nowrap; transition: transform var(--dur-fast) var(--ease-out); }
+  /* Press feedback (app.css has the same for buttons). */
+  .primary a:active, .brand:active, .search:active, .icon-btn:active, .account summary:active { transform: scale(0.97); }
+  .brand, .search, .icon-btn, .account summary { transition: transform var(--dur-fast) var(--ease-out); }
   .primary a:hover, .primary a[aria-current='page'] { color: var(--text-primary); }
   .tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .search { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 12px; border: 0; border-radius: 16px; background: var(--bg-elevated); color: var(--text-muted); font: 500 13px/1 var(--font-sans); cursor: pointer; }
@@ -245,6 +278,7 @@
   .account summary::-webkit-details-marker { display: none; }
   .avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--bg-elevated); font-weight: 700; font-size: 13px; }
   .menu { position: absolute; right: 0; top: 40px; display: grid; gap: 4px; min-width: 210px; padding: 10px; border-radius: 14px; background: var(--bg-surface); box-shadow: 0 18px 50px -12px rgb(0 0 0 / 0.55); }
+  .account[open] .menu { animation: menu-in var(--dur-fast) var(--ease-out); transform-origin: top right; }
   .who { margin: 4px 8px 6px; color: var(--text-muted); font-size: 13px; }
   .menu a, .menu button { display: block; padding: 8px; border: 0; border-radius: 8px; background: none; color: var(--text-primary); text-align: left; text-decoration: none; cursor: pointer; font-size: 14px; }
   .menu a:hover, .menu button:hover { background: var(--bg-elevated); }

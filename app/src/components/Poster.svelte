@@ -12,6 +12,24 @@
   const src = $derived(posterSrc(path, size));
   let failedSrc = $state(null); // a 404 falls back to the same placeholder as a null path
 
+  // Fade in an image that has to load; one the browser already has (complete when it is
+  // created) shows at once. The check and the listeners run in the same task, so a load can't
+  // slip between them and leave the image hidden; an error shows the placeholder instead.
+  let waiting = $state(null); // the src still loading, hidden until it arrives
+  const fadeIn = (img) => {
+    if (img.complete) return;
+    const s = img.getAttribute('src');
+    waiting = s;
+    const done = () => { if (waiting === s) waiting = null; };
+    img.addEventListener('load', done);
+    img.addEventListener('error', done);
+    return () => {
+      img.removeEventListener('load', done);
+      img.removeEventListener('error', done);
+      done();
+    };
+  };
+
   // Same seed → same stripe angle and initials on every render and device. No Math.random.
   const hash = $derived([...String(seed)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7));
   const angle = $derived(20 + (hash % 6) * 25);
@@ -22,7 +40,7 @@
 
 <span class="poster" style:width="{width}px" style:--r="{radius}px">
   {#if src && src !== failedSrc}
-    <img {src} alt="" loading="lazy" decoding="async" onerror={() => (failedSrc = src)} />
+    {#key src}<img {src} alt="" loading="lazy" decoding="async" class:waiting={waiting === src} onerror={() => (failedSrc = src)} {@attach fadeIn} />{/key}
   {:else}
     <span class="ph" style:--a="{angle}deg" aria-hidden="true">{initials}</span>
   {/if}
@@ -57,7 +75,9 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+    transition: opacity var(--dur-base) var(--ease-out);
   }
+  img.waiting { opacity: 0; }
   .ph {
     position: absolute;
     inset: 0;

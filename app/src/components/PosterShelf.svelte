@@ -31,7 +31,7 @@
   a { display: grid; gap: 5px; color: inherit; text-decoration: none; }
   a:hover .name { text-decoration: underline; text-underline-offset: 3px; }
   .bar { height: 4px; border-radius: 2px; background: var(--bg-elevated); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: var(--accent-yours); }
+  .bar i { display: block; height: 100%; background: var(--accent-yours); transition: width var(--dur-slow) var(--ease-out); }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/1.25 var(--font-display); }
   .cap { color: var(--accent-yours); font-size: 13px; letter-spacing: 0.04em; }
 </style>

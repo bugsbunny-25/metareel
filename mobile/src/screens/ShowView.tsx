@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { unwrap } from '@/api/client';
 import { api } from '@/auth/session';
@@ -17,6 +18,7 @@ import { localDay } from '@/data/collections';
 import { useMyTitle, usePreferences, useShow, useTitleOverview } from '@/data/queries';
 import { markEpisode, openEpisode, openLog, setWatchlist } from '@/lib/actions';
 import { episodeCode, year } from '@/lib/format';
+import { duration, easeOut, useReduceMotion } from '@/lib/motion';
 import { episodeQueued, useOutbox, watchlistShown } from '@/offline';
 import { queryClient } from '@/query/client';
 import { useTheme } from '@/theme';
@@ -149,7 +151,10 @@ export function ShowView({
               />
             ))}
           </ScrollView>
+          {/* Picking another season fades its episodes in (not the first season shown);
+              layout animations follow the system's Reduce Motion setting. */}
           {season?.episodes?.length ? (
+            <Animated.View key={current} testID="episodes" entering={picked === null ? undefined : FadeIn.duration(duration.base)}>
             <Panel>
               {(season.episodes ?? []).map((e) => {
                 const watched = (e.watch_count ?? 0) > 0;
@@ -205,6 +210,7 @@ export function ShowView({
                 );
               })}
             </Panel>
+            </Animated.View>
           ) : (
             <Text variant="muted">No episodes listed yet.</Text>
           )}
@@ -222,11 +228,24 @@ function firstUnfinished(seasons: { season_number?: number; watched_episodes?: n
   return seasons.find((s) => (s.watched_episodes ?? 0) < (s.total_episodes ?? 0))?.season_number;
 }
 
+/**
+ * Your progress through the show. A tick moves the fill along over duration.slow (its width:
+ * a childless fill in a fixed-height bar, so nothing else is laid out again, and the rounded
+ * end stays round, which scaleX would stretch); the first paint doesn't animate. Under
+ * Reduce Motion it jumps (Reanimated's CSS transitions ignore the setting, so it is gated).
+ */
 function Progress({ percent }: { percent: number }) {
   const { colors } = useTheme();
+  const reduced = useReduceMotion();
   return (
     <View style={[styles.bar, { backgroundColor: colors.bgElevated }]} accessible accessibilityLabel={`${Math.round(percent)}% watched`}>
-      <View style={{ width: `${Math.min(100, percent)}%`, height: '100%', backgroundColor: colors.accentYours, borderRadius: 3, borderCurve: 'continuous' }} />
+      <Animated.View
+        testID="progress-fill"
+        style={[
+          { width: `${Math.min(100, percent)}%`, height: '100%', backgroundColor: colors.accentYours, borderRadius: 3, borderCurve: 'continuous' },
+          reduced ? null : { transitionProperty: 'width', transitionDuration: duration.slow, transitionTimingFunction: easeOut },
+        ]}
+      />
     </View>
   );
 }

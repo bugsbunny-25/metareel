@@ -1,13 +1,14 @@
-import { ActivityIndicator, Pressable, type PressableProps, StyleSheet } from 'react-native';
+import { ActivityIndicator, type PressableProps, StyleSheet } from 'react-native';
 
 import { BUSY_DELAY, useDelayed } from '@/lib/motion';
 import { useTheme } from '@/theme';
 
+import { PressScale } from './PressScale';
 import { Text } from './Text';
 
 /**
  * White primary action (the only coloured control), or a quiet surface button.
- * busy disables it at once and shows a spinner after BUSY_DELAY.
+ * busy disables it at once and shows a spinner after BUSY_DELAY. Pressing scales it a little (PressScale).
  */
 export function Button({
   title,
@@ -16,7 +17,7 @@ export function Button({
   disabled,
   grow,
   ...rest
-}: PressableProps & {
+}: Omit<PressableProps, 'style'> & {
   title: string;
   kind?: 'primary' | 'quiet';
   busy?: boolean;
@@ -28,7 +29,7 @@ export function Button({
   // Disabled at once; the spinner replaces the label only if the work is slow.
   const spinner = useDelayed(!!busy, BUSY_DELAY);
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
       disabled={disabled || busy}
@@ -46,7 +47,7 @@ export function Button({
           {title}
         </Text>
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 

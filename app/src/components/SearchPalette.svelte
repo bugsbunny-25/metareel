@@ -12,6 +12,7 @@
   import { navigate } from '../lib/router.svelte.js'
   import { dayLabel } from '../lib/dates.js'
   import { toast } from '../lib/toast.svelte.js'
+  import { after } from '../lib/motion.js'
 
   let { open = $bindable(false), onlog } = $props()
 
@@ -27,6 +28,7 @@
 
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const MOD = mac ? '⌘' : 'Ctrl'
+  const SEARCH_LINE_DELAY = 200
 
   $effect(() => {
     if (!dialog) return
@@ -143,6 +145,16 @@
   const flat = $derived(lanes.flatMap((l) => l.state.items.map((it) => ({ ...it, lane: l.key }))))
   const laneStart = $derived(lanes.map((l, i) => lanes.slice(0, i).reduce((n, x) => n + x.state.items.length, 0)))
   const busy = $derived(lanes.some((l) => l.state.status === 'loading'))
+  // A search that takes more than 200 ms gets a moving line under the field; quicker ones show
+  // nothing extra. It sits over the field's edge, so the lists below never change height.
+  let slow = $state(false)
+  $effect(() => {
+    if (!busy) {
+      slow = false
+      return
+    }
+    return after(SEARCH_LINE_DELAY, () => (slow = true))
+  })
   $effect(() => { if (active >= flat.length) active = Math.max(0, flat.length - 1) })
 
   function close() { open = false }
@@ -218,6 +230,7 @@
           <button type="button" aria-pressed={kind === 'movie'} onclick={() => (kind = 'movie')}>Films</button>
           <button type="button" aria-pressed={kind === 'tv'} onclick={() => (kind = 'tv')}>Shows</button>
         </div>
+        <span class="progress" class:on={slow} aria-hidden="true"></span>
       </div>
 
       <div class="results" id="search-results">
@@ -282,7 +295,14 @@
   .palette::backdrop { background: rgb(0 0 0 / 0.55); }
   .palette[open], .palette[open]::backdrop { animation-duration: var(--dur-fast); }
   .box { display: grid; grid-template-rows: auto 1fr auto; max-height: min(640px, calc(100vh - 80px)); }
-  .field { display: flex; align-items: center; gap: 10px; padding: 14px 16px; box-shadow: inset 0 -1px 0 var(--border-subtle); color: var(--text-muted); }
+  .field { position: relative; display: flex; align-items: center; gap: 10px; padding: 14px 16px; box-shadow: inset 0 -1px 0 var(--border-subtle); color: var(--text-muted); }
+  /* Search in progress (after 200 ms): a short light sweeping along the field's bottom edge, over
+     the focus line. Under reduced motion it is a still line. */
+  .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-out); }
+  .progress.on { opacity: 1; }
+  .progress::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--text-primary), transparent); }
+  .progress.on::after { animation: sweep 1.1s var(--ease-in) infinite; }
+  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
   input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text-primary); font: 400 19px/1.3 var(--font-display); outline: none; }
   input::placeholder { color: var(--text-muted); font-size: 16px; }
   input::-webkit-search-cancel-button { display: none; }

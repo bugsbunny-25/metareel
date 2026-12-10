@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { pressPrefetch } from '@/data/prefetch';
 import { useTheme } from '@/theme';
 
 import { Poster } from './Poster';
@@ -33,6 +34,8 @@ export function TitleRow({
   const { colors } = useTheme();
   return (
     <Pressable
+      // A finger on the row starts the title's overview (after a short delay; a scroll cancels it).
+      {...(onPress ? pressPrefetch(kind, tmdbId) : null)}
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}

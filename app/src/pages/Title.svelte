@@ -13,6 +13,7 @@
   import Top10Graph, { graphOrder } from '../components/Top10Graph.svelte'
   import { top10Of } from '../lib/top10now.svelte.js'
   import { api } from '../lib/api.js'
+  import { takeOverview, titleKey } from '../lib/prefetch.js'
   import { cached } from '../lib/cache.js'
   import { caseOf, isBoxSet, label } from '../lib/discs.js'
   import { library } from '../lib/library.svelte.js'
@@ -54,7 +55,7 @@
     // holds your state) and the refresh replaces it in one go; otherwise the hero shows after
     // the first step. Each step checks the abort first: a newer title or country owns the page by then.
     let painted = false
-    return cached(`me:title:${k}:${tid}:${country}`, async (signal) => {
+    return cached(titleKey(k, tid, country), async (signal) => {
       let head = null
       const rest = await load(k, tid, country, signal, (x) => {
         head = x
@@ -76,7 +77,8 @@
     // A title outside metareel's catalogue (an obscure film you logged) has no overview;
     // /me/titles still returns its TMDB basics, which is enough for the collapsed page.
     const [ov, mine] = await Promise.all([
-      api.overview(k, tid, signal).catch((e) => { if (e.status === 404) return null; throw e }),
+      // A hover may have started it already (lib/prefetch.js).
+      (takeOverview(k, tid) ?? api.overview(k, tid, signal)).catch((e) => { if (e.status === 404) return null; throw e }),
       api.myTitle(k, tid, signal).catch(() => null),
     ])
     if (!ov && !mine?.title) throw Object.assign(new Error('not found'), { status: 404 })

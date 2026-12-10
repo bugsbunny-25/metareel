@@ -12,6 +12,9 @@
   import Legend from '../components/Legend.svelte'
   import HBars from '../components/HBars.svelte'
   import InfoTip from '../components/InfoTip.svelte'
+  import Delayed from '../components/Delayed.svelte'
+  import Updated from '../components/Updated.svelte'
+  import RefreshError from '../components/RefreshError.svelte'
   import { define } from '../lib/glossary.js'
   import { COVERAGE_SERIES, shortDay } from '../lib/charts.js'
 
@@ -19,12 +22,14 @@
   let taskTypes = $state([])
   let loading = $state(false)
   let error = $state('')
+  let loadedAt = $state(null) // when the report on screen arrived
   let busy = $state({})
 
   async function load() {
     loading = true
     try {
       ;[report, taskTypes] = await Promise.all([getDataQuality(), listTaskTypes().catch(() => [])])
+      loadedAt = new Date()
       error = ''
     } catch (e) {
       error = e.message
@@ -83,14 +88,15 @@
     info="Matching links titles to TMDB, metadata adds genres and release dates, imports load Netflix and IMDb files, and scrapes keep charts current. Each section shows what is missing and where to fix it."
   >
     {#snippet actions()}
+      <Updated at={loadedAt} />
       <button class="btn" onclick={load} disabled={loading}><Icon name="refresh" />Refresh</button>
     {/snippet}
   </PageHeader>
 
-  {#if error}<div class="alert alert-error"><Icon name="alert" />{error}</div>{/if}
+  {#if error}<RefreshError what="the data-quality report" {error} had={!!report} at={loadedAt} onretry={load} busy={loading} style="margin-bottom:16px" />{/if}
 
   {#if !report}
-    <div class="skeleton" style="height:200px"></div>
+    {#if !error}<Delayed><div class="skeleton" style="height:200px" aria-busy="true" aria-label="Loading"></div></Delayed>{/if}
   {:else}
     {@const tm = report.title_match_status}
     {@const nm = report.netflix_title_match_status}

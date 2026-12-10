@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { useTheme } from '@/theme';
 
+import { PressScale } from './PressScale';
 import { CHROME_MAX_SCALE, Text } from './Text';
 
-/** A selectable pill; selected is the white primary, like the web's chips. */
+/** A selectable pill; selected is the white primary, like the web's chips. Pressing scales it a little (PressScale). */
 export function Chip({
   label,
   selected,
@@ -22,7 +23,7 @@ export function Chip({
 }) {
   const { colors } = useTheme();
   return (
-    <Pressable
+    <PressScale
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ selected: !!selected, disabled: !!disabled }}
       onPress={onPress}
@@ -37,7 +38,7 @@ export function Chip({
       <Text variant="label" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={{ color: selected ? colors.accentOn : colors.textPrimary, fontSize: 14 }}>
         {label}
       </Text>
-    </Pressable>
+    </PressScale>
   );
 }
 

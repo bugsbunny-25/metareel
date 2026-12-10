@@ -28,7 +28,23 @@ const first = claim()
 enter(first.id)
 export const route = $state({ ...parse(), entry: { id: first.id, pop: false, initial: true } })
 
+// How a change of page is applied: straight away unless the shell sets a transition
+// (App.svelte cross-fades, lib/view-transition.js). Query-only changes are always direct.
+let transition = (path, apply) => apply()
+/** fn(path, apply) must call apply() exactly once, now or inside its transition. */
+export function setRouteTransition(fn) {
+  transition = fn
+}
+
 function sync() {
+  const path = parse().path
+  if (path !== route.path) transition(path, apply)
+  else apply()
+}
+
+// Reads the location when it runs (a transition may call it a frame later, after another
+// change), so a late or repeated call is harmless.
+function apply() {
   const next = parse()
   const { id, known } = claim()
   route.path = next.path

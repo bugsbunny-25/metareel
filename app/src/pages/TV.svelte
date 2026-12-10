@@ -413,7 +413,8 @@
   .badge.new { color: var(--delta-debut); }
   .prog { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text-muted); }
   .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--bg-elevated); overflow: hidden; }
-  .bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent-yours); }
+  /* A tick moves the bar along rather than snapping it (the first paint doesn't animate). */
+  .bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent-yours); transition: width var(--dur-slow) var(--ease-out); }
   .sm { height: 32px; padding: 0 14px; font-size: 13.5px; gap: 6px; }
 
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; }

@@ -4,6 +4,7 @@
   import { dateOnly, links, downloadCSV, ID_SOURCES } from '../lib/format.js'
   import { toast } from '../lib/toast.svelte.js'
   import Icon from '../components/Icon.svelte'
+  import Delayed from '../components/Delayed.svelte'
   import Pagination from '../components/Pagination.svelte'
   import KindBadge from '../components/KindBadge.svelte'
   import MappingDrawer from './MappingDrawer.svelte'
@@ -128,7 +129,7 @@
       {#each Object.entries(FLAGS) as [value, label] (value)}<option {value}>{label}</option>{/each}
     </select>
     <span class="spacer"></span>
-    {#if loading}<span class="spinner"></span>{/if}
+    {#if loading}<Delayed><span class="spinner" aria-label="Loading"></span></Delayed>{/if}
   </div>
 
   {#if activeFilters.length}
@@ -194,7 +195,7 @@
           {:else}
             <tr><td colspan="7">
               <div class="empty">
-                {#if loading}Loading…{:else}<div class="empty-title">Nothing mapped matches</div>Try a different search or clear the filters.{/if}
+                {#if loading}<Delayed>Loading…</Delayed>{:else}<div class="empty-title">Nothing mapped matches</div>Try a different search or clear the filters.{/if}
               </div>
             </td></tr>
           {/each}

@@ -355,6 +355,7 @@
   .pop button { display: flex; align-items: center; gap: 10px; padding: 8px; border: 0; border-radius: 8px; background: none; color: var(--text-primary); text-align: left; font: 500 14px/1.2 var(--font-sans); cursor: pointer; }
   .pop button:hover, .pop button:focus-visible { background: var(--bg-elevated); outline: none; }
   .pop .danger { color: var(--delta-down); }
+  .emenu[open] .pop { animation: menu-in var(--dur-fast) var(--ease-out); transform-origin: top right; }
 
   @media (max-width: 1100px) {
     .hero { grid-template-columns: 120px minmax(0, 1fr); }

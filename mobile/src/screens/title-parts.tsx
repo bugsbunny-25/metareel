@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useQueries } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import type { components } from '@/api/schema';
 import { CertificationBadge } from '@/components/CertificationBadge';
@@ -17,6 +18,7 @@ import { useTop10Of } from '@/data/top10now';
 import { useWindowClass } from '@/layout/window-class';
 import { runtimeText, tmdbImage } from '@/lib/format';
 import { breaksAWord } from '@/lib/line-breaks';
+import { duration } from '@/lib/motion';
 import { MiniSegment } from '@/screens/stats-parts';
 import { useTheme } from '@/theme';
 
@@ -61,9 +63,23 @@ export function Hero({
   // TMDB's logos are mostly light artwork made for dark backdrops, so a light
   // theme keeps the typeset name.
   const logoUri = scheme === 'dark' ? tmdbImage(logo, 'w500') : null;
+  // A tint that arrives after the hero is up fades in (duration.slow); one known on the first
+  // frame (a cached title) is just there. A different colour remounts the layer, so the
+  // colour itself is never animated (Android draws a recoloured rounded view square).
+  // Layout animations follow the system's Reduce Motion setting.
+  const [tintAtMount] = useState(tint);
   return (
     <View style={[styles.hero, wide && styles.heroWide, { backgroundColor: colors.bgSurface, borderRadius: radius.hero, borderCurve: 'continuous' }]}>
-      {tint ? <View style={[StyleSheet.absoluteFill, { backgroundColor: tint, opacity: 0.4, borderRadius: radius.hero, borderCurve: 'continuous' }]} /> : null}
+      {tint ? (
+        <Animated.View
+          key={tint}
+          testID="hero-tint"
+          entering={tint === tintAtMount ? undefined : FadeIn.duration(duration.slow)}
+          style={[StyleSheet.absoluteFill, { pointerEvents: 'none', borderRadius: radius.hero, borderCurve: 'continuous' }]}
+        >
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: tint, opacity: 0.4, borderRadius: radius.hero, borderCurve: 'continuous' }]} />
+        </Animated.View>
+      ) : null}
       <Poster path={poster} title={title} width={wide ? 180 : 132} />
       <View style={styles.heroText}>
         {top ? (
