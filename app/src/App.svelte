@@ -11,7 +11,7 @@
   import { loadPrefs } from './lib/prefs.svelte.js'
   import { userGeneration } from './lib/user-state.js'
   import { theme, toggleTheme } from './lib/theme.svelte.js'
-  import { toasts } from './lib/toast.svelte.js'
+  import { toasts, holdToasts, releaseToasts } from './lib/toast.svelte.js'
   import LogWatch from './components/LogWatch.svelte'
   import ConfirmDialog from './components/ConfirmDialog.svelte'
   import SearchPalette from './components/SearchPalette.svelte'
@@ -221,7 +221,8 @@
   <SearchPalette bind:open={searchOpen} {onlog} />
 {/if}
 
-<div class="toasts" role="status" aria-live="polite">
+<!-- Pointer or focus on a toast keeps it up (WCAG 2.2.1); it fades in, and leaves at once. -->
+<div class="toasts" role="status" aria-live="polite" onpointerenter={holdToasts} onpointerleave={releaseToasts} onfocusin={holdToasts} onfocusout={releaseToasts}>
   {#each toasts.items as t (t.id)}<p class="toast" class:error={t.kind === 'error'}>{t.text}</p>{/each}
 </div>
 
@@ -252,7 +253,8 @@
   .missing h1 { margin: 0 0 8px; font: 700 32px/1.1 var(--font-display); }
 
   .toasts { position: fixed; left: 50%; bottom: 24px; z-index: 50; display: grid; gap: 8px; transform: translateX(-50%); }
-  .toast { margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--accent-primary); color: var(--accent-on); font-weight: 600; box-shadow: 0 12px 30px -10px rgb(0 0 0 / 0.5); }
+  .toast { margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--accent-primary); color: var(--accent-on); font-weight: 600; box-shadow: 0 12px 30px -10px rgb(0 0 0 / 0.5); animation: toast-in var(--dur-base) var(--ease-out); }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
   .toast.error { background: var(--delta-down); color: var(--bg-canvas); }
 
   @media (max-width: 1180px) and (min-width: 1024px) {

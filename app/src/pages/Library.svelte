@@ -208,7 +208,7 @@
 
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 26px 20px; margin: 0; padding: 0; list-style: none; }
   .card { position: relative; display: grid; gap: 10px; align-content: start; }
-  .art { position: relative; display: block; border-radius: 10px; transition: transform 0.15s ease; }
+  .art { position: relative; display: block; border-radius: 10px; transition: transform var(--dur-fast) var(--ease-out); }
   .art :global(.poster) { width: 100% !important; }
   .art:hover { transform: translateY(-3px); }
   .fav { position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-yours); color: var(--bg-canvas); }

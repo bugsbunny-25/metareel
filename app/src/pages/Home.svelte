@@ -465,7 +465,7 @@
     display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 28px; margin: 6px var(--gutter) 0; padding: 24px 28px;
     border-radius: var(--radius-hero); background: linear-gradient(100deg, var(--tint) 0%, transparent 70%), var(--bg-surface);
     /* The tint is sampled from the poster after it loads; it fades in rather than snapping. */
-    transition: --tint 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: --tint var(--dur-slow) var(--ease-out);
   }
   .hero-art { display: block; box-shadow: var(--shadow-art); border-radius: 10px; }
   .eyebrow { margin: 0 0 8px; color: var(--delta-up); font: 700 12px/1 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; }
@@ -502,7 +502,7 @@
   /* The numeral's font box is taller than its 0.78 line; clipping to the line (digits sit inside
      it) keeps the rail free of vertical overflow, so it only ever scrolls sideways. */
   :global(.numeral.big) { margin-right: -18px; font-size: 150px; }
-  .tile { position: relative; z-index: 1; display: block; border-radius: 8px; transition: transform 0.15s ease; }
+  .tile { position: relative; z-index: 1; display: block; border-radius: 8px; transition: transform var(--dur-fast) var(--ease-out); }
   .tile:hover { transform: translateY(-3px); }
   .mark { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-yours); color: var(--bg-canvas); }
 

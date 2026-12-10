@@ -287,7 +287,7 @@
 {/if}
 
 <style>
-  .links .logo { display: inline-flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 10px; background: var(--bg-elevated); text-decoration: none; transition: transform 0.12s ease; }
+  .links .logo { display: inline-flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 10px; background: var(--bg-elevated); text-decoration: none; transition: transform var(--dur-fast) var(--ease-out); }
   .links .logo:hover { transform: translateY(-1px); background: color-mix(in srgb, var(--text-primary) 10%, var(--bg-elevated)); }
   .links .logo img { display: block; height: 18px; width: auto; }
   .page { display: grid; gap: 18px; padding: 20px var(--gutter) 40px; }
@@ -338,7 +338,7 @@
 
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 16px; margin: 0; padding: 0; list-style: none; }
   .tile { display: grid; gap: 4px; align-content: start; min-width: 0; }
-  .art { position: relative; display: block; transition: transform 0.15s ease; }
+  .art { position: relative; display: block; transition: transform var(--dur-fast) var(--ease-out); }
   .art:hover { transform: translateY(-2px); }
   .art :global(.poster) { width: 100% !important; }
   .badge { position: absolute; left: 8px; bottom: 8px; padding: 3px 7px; border-radius: 8px; background: rgb(0 0 0 / 0.74); color: #fff; font-size: 12px; font-weight: 700; }

@@ -57,6 +57,25 @@ export const tokens = {
   "gutter": {
     "compact": 16,
     "wide": 36
+  },
+  "duration": {
+    "fast": 120,
+    "base": 200,
+    "slow": 320
+  },
+  "easing": {
+    "out": [
+      0.22,
+      1,
+      0.36,
+      1
+    ],
+    "in": [
+      0.4,
+      0,
+      1,
+      1
+    ]
   }
 } as const;
 

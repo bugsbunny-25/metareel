@@ -1,6 +1,7 @@
 // Generates src/theme/tokens.ts from the web user app's design tokens
 // (../app/src/tokens.css), so the phone and the web share one source of
-// truth for the "Screening Room" colours and radii. Run: npm run gen:theme
+// truth for the "Screening Room" colours, radii, gutters and motion (durations in ms,
+// curves as cubic-bezier control points). Run: npm run gen:theme
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,11 +39,32 @@ const px = (v) => {
   return Number(n[1]);
 };
 
+const ms = (v) => {
+  const n = /^(\d+(?:\.\d+)?)ms$/.exec(v);
+  if (!n) throw new Error(`not a ms value: ${v}`);
+  return Number(n[1]);
+};
+const bezier = (v) => {
+  const n = /^cubic-bezier\(([^)]+)\)$/.exec(v);
+  const p = n ? n[1].split(',').map((x) => Number(x.trim())) : [];
+  if (p.length !== 4 || p.some((x) => !Number.isFinite(x))) throw new Error(`not a cubic-bezier: ${v}`);
+  return p;
+};
+const pick = (prefix, parse) => {
+  const out = Object.fromEntries(
+    Object.keys(dark).filter((k) => k.startsWith(prefix)).map((k) => [camel(k.slice(prefix.length)), parse(dark[k])]),
+  );
+  if (!Object.keys(out).length) throw new Error(`no --${prefix}* tokens in tokens.css`);
+  return out;
+};
+
 const tokens = {
   dark: colors(dark),
   light: colors(light),
   radius: { panel: px(dark['radius-panel']), hero: px(dark['radius-hero']) },
   gutter: { compact: px(compact.gutter ?? dark.gutter), wide: px(dark.gutter) },
+  duration: pick('dur-', ms),
+  easing: pick('ease-', bezier),
 };
 
 writeFileSync(

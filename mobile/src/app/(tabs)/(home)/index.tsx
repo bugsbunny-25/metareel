@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 
 import type { components } from '@/api/schema';
 import { Button } from '@/components/Button';
@@ -11,6 +11,7 @@ import { OutboxBanner } from '@/components/OutboxBanner';
 import { PosterTile } from '@/components/Media';
 import { Numeral } from '@/components/Numeral';
 import { Poster } from '@/components/Poster';
+import { Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { RatingLogo } from '@/components/RatingLogo';
 import { ScopePicker } from '@/components/ScopePicker';
 import { Panel, Screen } from '@/components/Screen';
@@ -137,7 +138,6 @@ type ListItem = components['schemas']['TitleListResponse']['items'][number];
 
 /** A row of posters from a TMDB list (trending, in cinemas), with the Top 10 badge where it applies. */
 function ListRail({ title, hint, items, loading }: { title: string; hint: string; items?: ListItem[]; loading: boolean }) {
-  const { colors } = useTheme();
   if (!loading && !items?.length) return null;
   return (
     <View style={{ gap: 8 }}>
@@ -146,7 +146,14 @@ function ListRail({ title, hint, items, loading }: { title: string; hint: string
         <Text variant="caption">{hint}</Text>
       </View>
       {loading ? (
-        <ActivityIndicator color={colors.textMuted} />
+        <SkeletonGroup style={{ flexDirection: 'row', gap: 12, paddingBottom: 4, overflow: 'hidden' }}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <View key={i} style={{ width: 112, gap: 4 }}>
+              <Skeleton width={112} height={168} radius={12} />
+              <Skeleton width={70} height={14} radius={4} />
+            </View>
+          ))}
+        </SkeletonGroup>
       ) : (
         <FlatList
           horizontal
@@ -209,8 +216,7 @@ function ViewAll({ label, onPress }: { label: string; onPress: () => void }) {
 
 /** One Top 10 as a horizontal rail of numbered posters. */
 function ChartRail({ query, yours, empty }: { query: ReturnType<typeof useTop10>; yours?: Map<string, LibraryState>; empty: string }) {
-  const { colors } = useTheme();
-  if (query.isPending) return <ActivityIndicator color={colors.textMuted} />;
+  if (query.isPending) return <ChartRailSkeleton />;
   const items = query.data?.items ?? [];
   if (!items.length) return <Text variant="muted">{empty}</Text>;
   return (
@@ -222,6 +228,21 @@ function ChartRail({ query, yours, empty }: { query: ReturnType<typeof useTop10>
       contentContainerStyle={{ gap: 4, paddingTop: 6, paddingBottom: 12 }}
       renderItem={({ item }) => <ChartTile item={item} state={item.tmdb_id ? yours?.get(`${tmdbKind(item.kind)}:${item.tmdb_id}`) : undefined} />}
     />
+  );
+}
+
+/** A chart rail while it loads: poster-sized blocks where the numbered posters will be. */
+function ChartRailSkeleton() {
+  const wide = useWindowClass() !== 'compact';
+  // A tile is its numeral (overlapped by 18 by the poster) plus a 92 pt poster.
+  return (
+    <SkeletonGroup style={{ flexDirection: 'row', gap: 4, paddingTop: 6, paddingBottom: 12, overflow: 'hidden' }}>
+      {[0, 1, 2, 3].map((i) => (
+        <View key={i} style={[styles.tile, { paddingLeft: (wide ? 150 : 124) * 0.6 }]}>
+          <Skeleton width={92} height={138} />
+        </View>
+      ))}
+    </SkeletonGroup>
   );
 }
 

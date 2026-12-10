@@ -231,7 +231,7 @@
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; }
   .ptile { display: grid; gap: 5px; align-content: start; min-width: 0; color: inherit; text-decoration: none; }
   .ptile:hover .name { text-decoration: underline; text-underline-offset: 3px; }
-  .pwrap { position: relative; display: block; transition: transform 0.15s ease; }
+  .pwrap { position: relative; display: block; transition: transform var(--dur-fast) var(--ease-out); }
   .ptile:hover .pwrap { transform: translateY(-2px); }
   .pwrap :global(.poster) { width: 100% !important; }
   .corner { position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 8px; background: rgb(11 11 12 / 0.82); color: var(--accent-yours); font-size: 12.5px; font-weight: 700; }

@@ -599,12 +599,12 @@
   .more { border-top: 1px solid var(--border-subtle); padding-top: 12px; }
   .more > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 4px 0; font: 700 16px/1.2 var(--font-display); cursor: pointer; list-style: none; }
   .more > summary::-webkit-details-marker { display: none; }
-  .more > summary::before { content: '›'; display: inline-block; width: 12px; color: var(--text-muted); transition: transform 0.15s ease; }
+  .more > summary::before { content: '›'; display: inline-block; width: 12px; color: var(--text-muted); transition: transform var(--dur-fast) var(--ease-out); }
   .more[open] > summary::before { transform: rotate(90deg); }
   .more-body { display: grid; gap: 18px; margin-top: 12px; }
   .picture summary { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; font: 700 16px/1.2 var(--font-display); cursor: pointer; list-style: none; }
   .picture summary::-webkit-details-marker { display: none; }
-  .picture summary::before { content: '›'; display: inline-block; width: 12px; color: var(--text-muted); transition: transform 0.15s ease; }
+  .picture summary::before { content: '›'; display: inline-block; width: 12px; color: var(--text-muted); transition: transform var(--dur-fast) var(--ease-out); }
   .picture[open] summary::before { transform: rotate(90deg); }
   .picture .ctx { margin-top: 8px; }
   .hint { margin: 0; color: var(--text-muted); font: 400 12.5px/1.4 var(--font-sans); }

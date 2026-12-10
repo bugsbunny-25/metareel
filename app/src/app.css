@@ -62,8 +62,17 @@ img { max-width: 100%; }
    instead of snapping. */
 @property --tint { syntax: '<color>'; inherits: true; initial-value: transparent; }
 
+/* Dialogs get an entrance only: they drop their content as soon as they close, so an exit
+   would show an empty box. The search palette opens often, so it is quicker (its own CSS). */
+dialog[open] { animation: dialog-in var(--dur-base) var(--ease-out); }
+dialog[open]::backdrop { animation: backdrop-in var(--dur-base) var(--ease-out); }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@keyframes backdrop-in { from { opacity: 0; } }
+
+/* Covers CSS only. Svelte transitions run on the Web Animations API and ignore this rule:
+   take their durations from lib/motion.js. ::backdrop isn't matched by `*`, so it is listed. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; }
 }
 
 /* Route changes move focus to the page's heading (lib/route-focus.js); no ring unless the

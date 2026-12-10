@@ -18,6 +18,7 @@ import { useMyTitle, usePreferences, useSubscriptions, useWatch } from '@/data/q
 import { useWindowClass } from '@/layout/window-class';
 import { isBookSplit, isTabletop, useFold } from 'fold-info';
 import { attempt } from '@/lib/attempt';
+import { BUSY_DELAY, useDelayed } from '@/lib/motion';
 import { currencyFor, deviceTimeZone, episodeCode } from '@/lib/format';
 import { blankForm, buildInput, DetailsError, FORM_VERSION, formDay, formFromEntry, type LogForm, planOnDay, suggestPlan } from '@/log/form';
 import { MoreDetails, PictureSection, Section, TakeSection, WhenSection, WhereSection } from '@/log/sections';
@@ -411,14 +412,16 @@ function Sheet({
 
 function SheetAction({ title, onPress, busy }: { title: string; onPress: () => void; busy?: boolean }) {
   const { colors } = useTheme();
+  const spinner = useDelayed(!!busy, BUSY_DELAY);
   return (
     <Pressable
       onPress={onPress}
       disabled={busy}
+      accessibilityState={{ disabled: !!busy, busy: !!busy }}
       accessibilityRole="button"
       style={({ pressed }) => [styles.action, { backgroundColor: colors.accentPrimary, opacity: pressed || busy ? 0.8 : 1 }]}
     >
-      {busy ? (
+      {spinner ? (
         <ActivityIndicator color={colors.accentOn} />
       ) : (
         <Text variant="label" style={{ color: colors.accentOn, fontSize: 16 }}>

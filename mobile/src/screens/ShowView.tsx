@@ -2,7 +2,7 @@ import { useDetailScroll } from '@/layout/root-header';
 import { useMutation } from '@tanstack/react-query';
 
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { unwrap } from '@/api/client';
 import { api } from '@/auth/session';
@@ -10,6 +10,7 @@ import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
 import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
+import { Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { localDay } from '@/data/collections';
@@ -23,7 +24,7 @@ import { useTheme } from '@/theme';
 import { Top10Graph } from '@/components/Top10Graph';
 
 import { CastAndCrew } from './cast-parts';
-import { About, Charting, Hero, Scores, WhereToWatch } from './title-parts';
+import { About, Charting, Hero, HeroSkeleton, Scores, WhereToWatch } from './title-parts';
 
 /**
  * A show: the same hero, scores, where to watch, charts and facts as a
@@ -92,7 +93,16 @@ export function ShowView({
       {show.data ? null : show.isError || show.fetchStatus === 'paused' ? (
         <LoadError message="Couldn't load this show. It needs a connection." busy={show.isFetching} onRetry={() => show.refetch()} />
       ) : (
-        <ActivityIndicator color={colors.textMuted} />
+        <SkeletonGroup testID="show-loading" style={{ gap: 16 }}>
+          <HeroSkeleton />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Skeleton width={96} height={36} radius={18} />
+            <Skeleton width={96} height={36} radius={18} />
+          </View>
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} width="100%" height={56} radius={12} />
+          ))}
+        </SkeletonGroup>
       )}
       {show.data ? (
         <>

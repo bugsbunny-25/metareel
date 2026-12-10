@@ -231,7 +231,7 @@
 
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 28px 22px; margin: 0; padding: 0; list-style: none; }
   .card { display: grid; gap: 4px; align-content: start; color: inherit; text-decoration: none; }
-  .lift { display: block; margin-bottom: 8px; transition: transform 0.15s ease; }
+  .lift { display: block; margin-bottom: 8px; transition: transform var(--dur-fast) var(--ease-out); }
   .lift :global(.case) { width: 100% !important; }
   .card:hover .lift { transform: translateY(-3px); }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 16px/1.25 var(--font-display); }
@@ -246,7 +246,7 @@
   .shelf-h { display: flex; gap: 8px; margin: 0 0 10px; font: 700 15px/1 var(--font-display); }
   .shelf-h .num { color: var(--text-muted); font: 500 13px/1 var(--font-sans); }
   .spines { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 3px; row-gap: 18px; }
-  .spine-link { display: block; transition: transform 0.15s ease; }
+  .spine-link { display: block; transition: transform var(--dur-fast) var(--ease-out); }
   .spine-link:hover, .spine-link:focus-visible { transform: translateY(-10px); }
   .plank { height: 12px; margin: 0 -10px; border-radius: 3px; background: linear-gradient(var(--bg-elevated), color-mix(in srgb, var(--bg-elevated) 60%, #000)); box-shadow: 0 8px 14px -8px rgb(0 0 0 / 0.6); }
 
