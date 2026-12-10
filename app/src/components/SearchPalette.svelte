@@ -158,7 +158,7 @@
   async function watchlist(it) {
     if (it.person) return
     try {
-      const on = await library.toggleWatchlist(it.kind, it.id)
+      const on = await library.toggleWatchlist(it.kind, it.id, { title: it.title, poster_path: it.poster })
       toast(on ? `Added ${it.title} to your watchlist.` : `Removed ${it.title} from your watchlist.`)
     } catch (err) {
       toast(err.message, 'error')

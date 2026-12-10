@@ -2,7 +2,10 @@
      shows you're watching, as on mobile's Tonight), KPI tiles with 14-day trends, the Top 10 rail,
      movement and your-list tables, and breakouts by country. Everything is for the scope picked beside the Top 10.
      Up next, Trending, In cinemas and your list don't need a chart: with none for the scope (a cold
-     start, or a country or service that isn't scraped) only the chart parts give way to an empty state. -->
+     start, or a country or service that isn't scraped) only the chart parts give way to an empty state.
+     Loading doesn't move what is already on screen: the top of the page (hero, Up next, KPIs) waits
+     for the chart and the show queue and then appears in one frame, and rails and tables that load
+     on their own hold their height while they do. -->
 <script>
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
@@ -19,6 +22,7 @@
   import { markWatched, epCode } from '../lib/shows.js'
   import TitleRail from '../components/TitleRail.svelte'
   import Numeral from '../components/Numeral.svelte'
+  import { SvelteSet } from 'svelte/reactivity'
 
   let { onlog } = $props()
 
@@ -42,11 +46,13 @@
   // new seasons), keeping the queue's stage order so new seasons stay ahead of older watches.
   let queue = $state(null)
   let queueNonce = $state(0)
-  let marking = $state(null)
+  // Shows whose next episode is being marked: only that row's button waits.
+  const marking = new SvelteSet()
   $effect(() => {
     queueNonce
     const ctrl = new AbortController()
-    api.showQueue(undefined, ctrl.signal).then((q) => (queue = q)).catch(() => {})
+    // A failed queue still lets the page show (without Up next).
+    api.showQueue(undefined, ctrl.signal).then((q) => (queue = q)).catch((err) => { if (err.name !== 'AbortError' && !queue) queue = { shows: [] } })
     return () => ctrl.abort()
   })
   const upNext = $derived(
@@ -56,7 +62,8 @@
   )
   async function tick(s) {
     const ep = s.next_episode
-    marking = s.tmdb_id
+    if (marking.has(s.tmdb_id)) return
+    marking.add(s.tmdb_id)
     try {
       await markWatched(s.tmdb_id, { season: ep.season_number, episode: ep.episode_number, precision: 'minute' })
       toast(`${s.title}: ${epCode(ep.season_number, ep.episode_number)} watched.`)
@@ -64,7 +71,7 @@
     } catch (err) {
       toast(err.message, 'error')
     } finally {
-      marking = null
+      marking.delete(s.tmdb_id)
     }
   }
 
@@ -73,6 +80,9 @@
   let data = $state(null)
   let tab = $state('tv')
   let tint = $state(null)
+  // The top of the page shows once the chart (or its error) and the show queue are in, so the
+  // hero, Up next and KPIs land together instead of pushing each other down as they arrive.
+  const ready = $derived((!!data || !!error) && queue !== null)
   // '' is the latest chart; a past day comes from the query so it survives reloads.
   const date = $derived(chartDateParam(route.query.date))
 
@@ -192,7 +202,7 @@
   async function toggleHero() {
     const h = data.hero
     try {
-      const on = await library.toggleWatchlist(h.kind, h.id)
+      const on = await library.toggleWatchlist(h.kind, h.id, { title: h.name, poster_path: h.poster })
       toast(on ? `Added ${h.name} to your watchlist.` : `Removed ${h.name} from your watchlist.`)
     } catch (err) {
       toast(err.message, 'error')
@@ -200,7 +210,17 @@
   }
 </script>
 
-<div class="home" aria-busy={loading}>
+<div class="home" aria-busy={loading || !ready}>
+  {#if !ready}
+    <!-- One placeholder for the whole top, replaced in a single frame (nothing it covers has
+         been painted yet, so the swap moves nothing). -->
+    <h1 class="sr">Home</h1>
+    <div class="loading" aria-label="Loading">
+      <div class="skeleton" style="height:240px"></div>
+      <div class="sk-kpis">{#each [0, 1, 2, 3] as i (i)}<div class="skeleton" style="height:122px"></div>{/each}</div>
+      <div class="skeleton" style="height:267px"></div>
+    </div>
+  {:else}
   {#if hasChart && data.hero}
     <section class="hero" style:--tint={tint ? `rgb(${tint.join(' ')} / 0.42)` : 'transparent'}>
       <a class="hero-art" href={titleHref(data.hero.kind, data.hero.id)} aria-hidden="true" tabindex="-1"><Poster path={data.hero.poster} seed={data.hero.id} title={data.hero.name} kind={data.hero.kind} tmdbId={data.hero.id} width={128} radius={10} /></a>
@@ -245,7 +265,7 @@
               <b>{s.title}</b>
               <span><span class="code num">{epCode(ep.season_number, ep.episode_number)}</span>{' '}{ep.name || 'Untitled episode'}</span>
             </a>
-            <button class="tick" disabled={marking === s.tmdb_id} aria-label="Mark {s.title} {epCode(ep.season_number, ep.episode_number)} watched" title="Watched, just now" onclick={() => tick(s)}><Icon name="check" size={16} /></button>
+            <button class="tick" disabled={marking.has(s.tmdb_id)} aria-busy={marking.has(s.tmdb_id)} aria-label="Mark {s.title} {epCode(ep.season_number, ep.episode_number)} watched" title="Watched, just now" onclick={() => tick(s)}><Icon name="check" size={16} /></button>
           </li>
         {/each}
       </ul>
@@ -285,16 +305,17 @@
   </section>
   {/if}
 
-  {#if trending?.length}
-    <section class="block" aria-labelledby="tr-h">
+  <!-- Still loading (null): the rail keeps its height, so the Top 10 below doesn't move. -->
+  {#if trending === null || trending.length}
+    <section class="block" aria-labelledby="tr-h" aria-busy={trending === null}>
       <div class="block-head"><h2 id="tr-h">Trending</h2><span class="hint">Today on TMDB, worldwide</span></div>
-      <TitleRail items={trending} label="Trending today" />
+      {#if trending}<TitleRail items={trending} label="Trending today" />{:else}<div class="skeleton rail-sk"></div>{/if}
     </section>
   {/if}
-  {#if cinemas?.length}
-    <section class="block" aria-labelledby="ic-h">
+  {#if cinemas === null || cinemas.length}
+    <section class="block" aria-labelledby="ic-h" aria-busy={cinemas === null}>
       <div class="block-head"><h2 id="ic-h">In cinemas</h2><span class="hint">Now playing in {countryName(scope.country)}</span></div>
-      <TitleRail items={cinemas} label="In cinemas" />
+      {#if cinemas}<TitleRail items={cinemas} label="In cinemas" />{:else}<div class="skeleton rail-sk"></div>{/if}
     </section>
   {/if}
 
@@ -307,8 +328,6 @@
       </div>
       <p class="alert" role="alert">Couldn’t load the Top 10: {error}</p>
     </section>
-  {:else if !data}
-    <div class="loading" aria-label="Loading the Top 10"><div class="skeleton" style="height:180px"></div></div>
   {:else if !hasChart}
     <section class="block empty" aria-labelledby="nochart-h">
       <div class="block-head">
@@ -375,7 +394,9 @@
 
     <section class="panel">
       <div class="panel-h"><h2>Your list today</h2><span class="hint">Joined with today’s charts and availability</span><a class="see-all" href="#/watchlist">Watchlist</a></div>
-      {#if myList.length}
+      {#if !library.loaded}
+        <div class="skeleton" style="height:220px" aria-busy="true" aria-label="Loading your list"></div>
+      {:else if myList.length}
         <table class="tbl">
           <thead><tr><th scope="col">Title</th><th scope="col" class="opt">Status</th><th scope="col">Today</th></tr></thead>
           <tbody>
@@ -414,6 +435,7 @@
       </table>
     </section>
   {/if}
+  {/if}
 </div>
 
 <style>
@@ -431,12 +453,16 @@
   .tick:hover { background: var(--accent-yours); color: #1a0d05; }
   .tick:disabled { opacity: 0.5; cursor: default; }
   .home { padding-bottom: 40px; }
-  .loading { display: grid; gap: 16px; padding: 8px var(--gutter); margin-top: 24px; }
+  .loading { display: grid; gap: 16px; margin: 6px var(--gutter) 0; }
+  .sk-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .rail-sk { height: 267px; }
   .empty .empty-note { margin: 0; max-width: 60ch; }
 
   .hero {
     display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 28px; margin: 6px var(--gutter) 0; padding: 24px 28px;
     border-radius: var(--radius-hero); background: linear-gradient(100deg, var(--tint) 0%, transparent 70%), var(--bg-surface);
+    /* The tint is sampled from the poster after it loads; it fades in rather than snapping. */
+    transition: --tint 320ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .hero-art { display: block; box-shadow: var(--shadow-art); border-radius: 10px; }
   .eyebrow { margin: 0 0 8px; color: var(--delta-up); font: 700 12px/1 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; }
@@ -495,7 +521,7 @@
   @media (max-width: 1100px) {
     .hero { grid-template-columns: auto 1fr; }
     .hero-stats { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
-    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .kpis, .sk-kpis { grid-template-columns: repeat(2, 1fr); }
     .two { grid-template-columns: minmax(0, 1fr); }
     .panel, .panel.wide { overflow-x: auto; }
   }

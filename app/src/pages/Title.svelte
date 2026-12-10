@@ -1,13 +1,16 @@
 <!-- Title page. A hero tinted from the poster, then the attention chart, timeline, In numbers and
      current positions. A title that never charted keeps the hero, details, In numbers and where to
-     watch, and loses every chart panel. Sections that failed to load say so in place. -->
+     watch, and loses every chart panel. Sections that failed to load say so in place.
+     The hero shows as soon as the overview and your state are in (two requests in parallel); the
+     timeline, pageviews, Top 10 run, availability history and credits fill in after, in space kept
+     for them. undefined = still loading, null = none. -->
 <script>
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
   import RatingLogo from '../components/RatingLogo.svelte'
   import ProviderLogo from '../components/ProviderLogo.svelte'
   import Top10Badge from '../components/Top10Badge.svelte'
-  import Top10Graph from '../components/Top10Graph.svelte'
+  import Top10Graph, { graphOrder } from '../components/Top10Graph.svelte'
   import { top10Of } from '../lib/top10now.svelte.js'
   import { api } from '../lib/api.js'
   import { caseOf, isBoxSet, label } from '../lib/discs.js'
@@ -44,14 +47,20 @@
     error = ''
     d = null
     tint = null
-    load(k, tid, country, ctrl.signal)
-      .then((x) => { if (!ctrl.signal.aborted) d = x })
-      .catch((err) => { if (err.name !== 'AbortError') error = err.status === 404 ? 'metareel doesn’t know this title.' : err.message })
-      .finally(() => { if (!ctrl.signal.aborted) loading = false })
+    // Each step checks the abort first: a newer title or country owns the page by then.
+    const show = (x) => { if (!ctrl.signal.aborted) { d = x; loading = false } }
+    load(k, tid, country, ctrl.signal, show)
+      .then((x) => { if (!ctrl.signal.aborted) d = { ...d, ...x } })
+      .catch((err) => {
+        if (err.name === 'AbortError' || ctrl.signal.aborted) return
+        // Only the first step can fail the page; the second's requests each fail in place.
+        error = err.status === 404 ? 'metareel doesn’t know this title.' : err.message
+        loading = false
+      })
     return () => ctrl.abort()
   })
 
-  async function load(k, tid, country, signal) {
+  async function load(k, tid, country, signal, show) {
     // A title outside metareel's catalogue (an obscure film you logged) has no overview;
     // /me/titles still returns its TMDB basics, which is enough for the collapsed page.
     const [ov, mine] = await Promise.all([
@@ -60,6 +69,8 @@
     ])
     if (!ov && !mine?.title) throw Object.assign(new Error('not found'), { status: 404 })
     const charted = !!ov && (mine?.title?.charted ?? (ov.stats?.appearances ?? 0) > 0)
+    // The hero and everything known from these two shows now; the rest is undefined until it lands.
+    show({ ov: ov ?? {}, catalogued: !!ov, mine, charted, timeline: undefined, history: undefined, offerHistory: undefined, credits: undefined, rankings: undefined })
     const [timeline, history, offerHistory, credits, rankings] = await Promise.all([
       charted ? api.timeline(k, tid, country, signal).catch((e) => ({ failed: e.message })) : null,
       charted ? api.history(k, tid, signal).catch((e) => ({ failed: e.message })) : null,
@@ -69,13 +80,25 @@
       // The Top 10 graph covers the last 30 days at most.
       charted ? api.rankings(k, tid, signal, addDays(localDay(), -29)).catch(() => null) : null,
     ])
-    return { ov: ov ?? {}, catalogued: !!ov, mine, charted, timeline, history, offerHistory, credits, rankings: rankings?.rankings ?? [] }
+    return { timeline, history, offerHistory, credits, rankings: rankings?.rankings ?? [] }
   }
 
   const m = $derived(d?.ov.metadata ?? d?.mine?.title ?? {})
   const errs = $derived(d?.ov.errors ?? {})
   const state = $derived(d ? library.get(kind, id) ?? d.mine?.state ?? null : null)
-  $effect(() => { if (m.poster_path) sampleColor(`https://image.tmdb.org/t/p/w154${m.poster_path}`).then((c) => (tint = c)) })
+  // The tint: the server's poster colour (with your state, so it's there on the first frame);
+  // sampled from the poster only when the server has none.
+  const serverTint = $derived(d?.mine?.title?.poster_color ?? null)
+  $effect(() => {
+    if (serverTint || !m.poster_path) return
+    const want = m.poster_path
+    sampleColor(`https://image.tmdb.org/t/p/w154${want}`).then((c) => { if (m.poster_path === want) tint = c })
+  })
+  const tintCss = $derived(serverTint ? `color-mix(in srgb, ${serverTint} 40%, transparent)` : tint ? `rgb(${tint.join(' ')} / 0.4)` : 'transparent')
+  // Keep room for the Top 10 run while it loads, when the overview says there will be one: a
+  // chart day in the graph's 30 days in one of its countries.
+  const since = addDays(localDay(), -29)
+  const graphDue = $derived(d?.charted && (d.ov.stats?.charts ?? []).some((c) => c.last_date >= since && graphOrder().includes(c.country)))
 
   const LABEL = { season_premiere: 'Season premiere', chart_debut: 'Debut', chart_peak: 'Peak', release: 'Release', netflix_premiere: 'Premiere' }
   const TYPE = { chart_debut: 'Chart', chart_peak: 'Chart', chart_number_one: 'Chart', chart_reentry: 'Chart', season_premiere: 'Release', release: 'Release',
@@ -83,6 +106,7 @@
     availability_added: 'Streaming', availability_removed: 'Streaming' }
 
   const W = 640, H = 150
+  const GRAPH_H = 212 // the Top 10 run panel's height (measured)
   const wiki = $derived(d?.history?.wikipedia?.points ?? [])
   const s = $derived(wiki.length > 1 ? seriesPath(wiki.map((p) => p.views), W, H, 4) : null)
   const events = $derived(d?.timeline?.events ?? [])
@@ -137,7 +161,7 @@
 
   async function toggleWatchlist() {
     try {
-      const on = await library.toggleWatchlist(kind, id)
+      const on = await library.toggleWatchlist(kind, id, { title: m.title, poster_path: m.poster_path })
       toast(on ? `Added ${m.title} to your watchlist.` : `Removed ${m.title} from your watchlist.`)
     } catch (err) {
       toast(err.message, 'error')
@@ -151,8 +175,8 @@
 {:else if loading || !d}
   <div class="page" aria-busy="true" aria-label="Loading"><div class="skeleton" style="height:260px"></div></div>
 {:else}
-  <article class="page" style:--tint={tint ? `rgb(${tint.join(' ')} / 0.4)` : 'transparent'}>
-    <header class="head">
+  <article class="page">
+    <header class="head" style:--tint={tintCss}>
       <div class="art"><Poster path={m.poster_path} seed={id} title={m.title ?? ''} width={d.charted ? 150 : 124} radius={10} /></div>
       <div class="copy">
         <p class="kicker">{kind === 'tv' ? 'Series' : 'Film'}{#if m.genres?.length}{' · '}{m.genres.slice(0, 2).join(', ')}{/if}</p>
@@ -180,14 +204,20 @@
       </div>
     </header>
 
-    <div class="t10"><Top10Graph rankings={d.rankings} /></div>
+    {#if d.rankings === undefined}
+      {#if graphDue}<div class="t10"><div class="skeleton" style="height:{GRAPH_H}px" aria-busy="true" aria-label="Loading the Top 10 run"></div></div>{/if}
+    {:else}
+      <div class="t10"><Top10Graph rankings={d.rankings} /></div>
+    {/if}
 
     <div class="grid">
       <div class="col">
         {#if d.charted}
           <section class="panel">
             <div class="panel-h"><h2>Attention</h2><span class="hint">Daily Wikipedia pageviews{#if s}{' · '}peak {compact(s.max)} a day{/if}</span></div>
-            {#if d.history?.failed}
+            {#if d.history === undefined}
+              <div class="skeleton chart-sk" aria-busy="true" aria-label="Loading pageviews"></div>
+            {:else if d.history?.failed}
               <p class="note">Pageviews didn’t load: {d.history.failed}</p>
             {:else if s}
               <svg class="chart" viewBox="0 0 {W} {H + 18}" role="img" aria-label="Daily Wikipedia pageviews over {wiki.length} days, with key events marked">
@@ -205,7 +235,9 @@
           </section>
           <section class="panel">
             <div class="panel-h"><h2>Timeline</h2><span class="hint">Key events{#if d.timeline?.total}{' · '}{d.timeline.total} in all{/if}</span></div>
-            {#if d.timeline?.failed}
+            {#if d.timeline === undefined}
+              <div class="skeleton tl-sk" aria-busy="true" aria-label="Loading the timeline"></div>
+            {:else if d.timeline?.failed}
               <p class="note">The timeline didn’t load: {d.timeline.failed}</p>
             {:else if story.length}
               <table class="tbl">
@@ -337,7 +369,9 @@
 
 <style>
   .page { padding: 20px var(--gutter) 40px; }
-  .head { display: flex; gap: 32px; align-items: flex-end; padding: 28px; border-radius: var(--radius-hero); background: linear-gradient(100deg, var(--tint) 0%, transparent 75%), var(--bg-surface); }
+  .head { display: flex; gap: 32px; align-items: flex-end; padding: 28px; border-radius: var(--radius-hero); background: linear-gradient(100deg, var(--tint) 0%, transparent 75%), var(--bg-surface);
+    /* A sampled tint arrives after the poster; it fades in rather than snapping. */
+    transition: --tint 320ms cubic-bezier(0.22, 1, 0.36, 1); }
   .art { flex: none; box-shadow: var(--shadow-art); border-radius: 10px; }
   .copy { min-width: 0; }
   .t10 { margin-top: 16px; }
@@ -359,6 +393,9 @@
   .grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; margin-top: 16px; }
   .col { display: grid; gap: 16px; align-content: start; min-width: 0; }
   .chart { display: block; width: 100%; height: auto; padding: 0 12px 2px; }
+  /* Placeholders the size of what replaces them: the chart plus its source line, six events. */
+  .chart-sk { margin: 0 12px; aspect-ratio: 640 / 186; }
+  .tl-sk { height: 252px; margin: 0 12px 6px; }
   .ann { fill: var(--text-primary); font: italic 400 12px var(--font-display); }
   .source { margin: 0; padding: 0 12px; color: var(--text-muted); font-size: 12px; }
   .wh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }

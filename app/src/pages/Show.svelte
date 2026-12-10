@@ -1,7 +1,9 @@
 <!-- A show's episodes and your progress through them (#/show/:id?season=&specials=1), from
-     /me/shows/:id. Tick an episode to mark it watched today; untick to delete its watches
+     /me/shows/:id. Tick an episode to mark it watched today: it shows as watched at once and
+     the rest of the page stays usable while the write is out. Untick to delete its watches
      (asks first, they're gone for good). Each row's menu marks everything up to it or opens
-     the log dialog for a dated, rated watch. -->
+     the log dialog for a dated, rated watch; those wait for the reply, busy on their own
+     control only. -->
 <script>
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
@@ -17,15 +19,15 @@
   import { sinceDay, dayLabel, hm } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
   import { markWatched, unmarkWatched, epCode, EPISODE_TYPE } from '../lib/shows.js'
+  import { EpisodeWrites, withTicks, epKey } from '../lib/episode-writes.svelte.js'
 
   let { id, onlog, onconfirm } = $props()
   // The title's best place in a Top 10 in your country today (said once, beside the title).
   const top = $derived(top10Of('tv', id))
 
   const specials = $derived(route.query.specials === '1')
-  let data = $state(null)
+  let shown = $state(null) // the server's latest payload
   let error = $state('')
-  let busy = $state(false)
   let nonce = $state(0)
 
   $effect(() => {
@@ -33,11 +35,16 @@
     const sp = specials
     const ctrl = new AbortController()
     api.show(id, sp, ctrl.signal)
-      .then((d) => { data = d; error = '' })
+      .then((d) => { shown = d; error = '' })
       .catch((err) => { if (err.name !== 'AbortError') error = err.status === 404 ? 'TMDB doesn’t know this show.' : err.message })
     return () => ctrl.abort()
   })
   const reload = () => nonce++
+  const writes = new EpisodeWrites((res) => (shown = res), reload)
+  // What the page shows: the server's payload with ticks on their way laid over it.
+  const data = $derived(withTicks(shown, writes.ticking))
+  const ticking = (e) => writes.ticking.has(epKey(e.season_number, e.episode_number))
+  const busy = (control) => writes.busy.has(control)
 
   const today = $derived(currentDay())
   const aired = (e) => !!e.air_date && e.air_date <= today
@@ -75,30 +82,34 @@
     return a === b ? `${dayLabel(a)} ${a.slice(0, 4)}` : `${dayLabel(a)} ${a.slice(0, 4)} – ${dayLabel(b)} ${b.slice(0, 4)}`
   }
 
-  async function run(action, done) {
-    // Keep the season in view: without this, marking the last unwatched episode would move
-    // the default season and the list would jump.
-    if (route.query.season === undefined) setQuery({ season: seasonNo }, { replace: true })
-    busy = true
+  // Keep the season in view: without this, marking the last unwatched episode would move
+  // the default season and the list would jump.
+  const pinSeason = () => { if (route.query.season === undefined) setQuery({ season: seasonNo }, { replace: true }) }
+  async function run(control, action, done) {
+    pinSeason()
     try {
-      const res = await action()
-      if (res?.title) data = res
-      else reload()
-      if (done) toast(done(res))
+      const res = await writes.run(control, action)
+      if (res && done) toast(done(res))
     } catch (err) {
       toast(err.message, 'error')
-    } finally {
-      busy = false
     }
   }
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
-  const markOne = (e) => run(() => markWatched(id, { season: e.season_number, episode: e.episode_number, includeSpecials: specials }),
-    () => `${epCode(e.season_number, e.episode_number)} watched.`)
-  const markUpTo = (e) => run(() => markWatched(id, { scope: 'up_to', season: e.season_number, episode: e.episode_number, includeSpecials: specials }),
+  async function markOne(e) {
+    pinSeason()
+    const code = epCode(e.season_number, e.episode_number)
+    try {
+      const res = await writes.tick(e.season_number, e.episode_number, () => markWatched(id, { season: e.season_number, episode: e.episode_number, includeSpecials: specials }))
+      if (res) toast(`${code} watched.`)
+    } catch (err) {
+      toast(`${err.message.replace(/\.$/, '')}. ${code} is still unwatched.`, 'error')
+    }
+  }
+  const markUpTo = (e) => run(`upto:${epKey(e.season_number, e.episode_number)}`, () => markWatched(id, { scope: 'up_to', season: e.season_number, episode: e.episode_number, includeSpecials: specials }),
     (r) => (r.marked ? `Marked ${plural(r.marked, 'episode')} watched, up to ${epCode(e.season_number, e.episode_number)}.` : 'Those were already watched.'))
-  const markSeason = (n) => run(() => markWatched(id, { scope: 'season', season: n, includeSpecials: specials }),
+  const markSeason = (n) => run(`season:${n}`, () => markWatched(id, { scope: 'season', season: n, includeSpecials: specials }),
     (r) => `${seasonName(n)}: marked ${plural(r.marked, 'episode')} watched.`)
-  const markAll = () => run(() => markWatched(id, { scope: 'all', includeSpecials: specials }),
+  const markAll = () => run('all', () => markWatched(id, { scope: 'all', includeSpecials: specials }),
     (r) => `Marked ${plural(r.marked, 'episode')} watched. Caught up.`)
 
   function unmark(e) {
@@ -107,7 +118,7 @@
       body: `This deletes ${e.watch_count === 1 ? 'its watch' : `all ${e.watch_count} watches`} of “${e.name || 'this episode'}”, ratings and notes included. It can’t be undone.`,
       confirm: e.watch_count === 1 ? 'Delete watch' : 'Delete watches',
       danger: true,
-      run: () => run(() => unmarkWatched(id, { season: e.season_number, episode: e.episode_number, includeSpecials: specials }),
+      run: () => run(`unmark:${epKey(e.season_number, e.episode_number)}`, () => unmarkWatched(id, { season: e.season_number, episode: e.episode_number, includeSpecials: specials }),
         () => `${epCode(e.season_number, e.episode_number)} marked unwatched.`),
     })
   }
@@ -118,7 +129,7 @@
       body: `This deletes ${plural(n, 'watch')} across ${plural(s.watched_episodes, 'episode')}, ratings and notes included. It can’t be undone.`,
       confirm: 'Delete watches',
       danger: true,
-      run: () => run(() => unmarkWatched(id, { scope: 'season', season: s.season_number, includeSpecials: specials }),
+      run: () => run(`unmark-season:${s.season_number}`, () => unmarkWatched(id, { scope: 'season', season: s.season_number, includeSpecials: specials }),
         (r) => `${seasonName(s.season_number)}: removed ${plural(r.removed, 'watch')}.`),
     })
   }
@@ -146,7 +157,7 @@
         </p>
         <div class="hactions">
           {#if next}
-            <button class="btn-primary" disabled={busy} onclick={() => markOne(next)}><Icon name="check" size={16} />Watched {epCode(next.season_number, next.episode_number)}</button>
+            <button class="btn-primary" onclick={() => markOne(next)}><Icon name="check" size={16} />Watched {epCode(next.season_number, next.episode_number)}</button>
           {/if}
           <a class="btn-secondary" href="#/title/tv/{id}">Title page</a>
           {#if lib}<TitleMenu t={lib} {onlog} align="left" />{/if}
@@ -173,7 +184,7 @@
         <h2>Progress</h2>
         <span class="legend"><i class="cell watched"></i>Watched <i class="cell aired"></i>Not watched <i class="cell future"></i>Not aired</span>
         {#if p.watched_episodes < p.aired_episodes}
-          <button class="btn-secondary sm" disabled={busy} onclick={markAll}>Mark all aired watched</button>
+          <button class="btn-secondary sm" disabled={busy('all')} aria-busy={busy('all')} onclick={markAll}>Mark all aired watched</button>
         {/if}
       </div>
       {#each seasons as s (s.season_number)}
@@ -208,17 +219,21 @@
               <span class="hint">{range(season)} · {season.watched_episodes} of {season.total_episodes} watched</span>
             </div>
             <div class="seh-actions">
-              {#if seasonLeft}<button class="btn-secondary sm" disabled={busy} onclick={() => markSeason(season.season_number)}><Icon name="check" size={14} />Mark season watched</button>{/if}
-              {#if season.watched_episodes}<button class="quiet sm" disabled={busy} onclick={() => unmarkSeason(season)}>Mark unwatched</button>{/if}
+              {#if seasonLeft}<button class="btn-secondary sm" disabled={busy(`season:${season.season_number}`)} aria-busy={busy(`season:${season.season_number}`)} onclick={() => markSeason(season.season_number)}><Icon name="check" size={14} />Mark season watched</button>{/if}
+              {#if season.watched_episodes}<button class="quiet sm" disabled={busy(`unmark-season:${season.season_number}`)} aria-busy={busy(`unmark-season:${season.season_number}`)} onclick={() => unmarkSeason(season)}>Mark unwatched</button>{/if}
             </div>
           </div>
           <ol class="eps">
             {#each season.episodes as e (e.episode_number)}
               {@const isAired = aired(e)}
+              {@const saving = ticking(e)}
+              {@const removing = busy(`unmark:${epKey(e.season_number, e.episode_number)}`)}
               <li class:watched={e.watch_count > 0} class:future={!isAired} class:next={e === next}>
-                <button class="tick" aria-pressed={e.watch_count > 0} disabled={busy || (!isAired && !e.watch_count)}
-                  aria-label="{epCode(e.season_number, e.episode_number)} {e.watch_count ? 'watched; mark unwatched' : isAired ? 'mark watched' : 'not aired yet'}"
-                  title={e.watch_count ? 'Watched. Click to remove.' : isAired ? 'Mark watched today' : 'Not aired yet'}
+                <!-- While a tick is on its way the check shows at once, with a dashed ring (not
+                     colour alone) and aria-busy; that one button waits, nothing else does. -->
+                <button class="tick" class:saving aria-pressed={e.watch_count > 0} aria-busy={saving || removing} disabled={saving || removing || (!isAired && !e.watch_count)}
+                  aria-label="{epCode(e.season_number, e.episode_number)} {saving ? 'saving as watched' : e.watch_count ? 'watched; mark unwatched' : isAired ? 'mark watched' : 'not aired yet'}"
+                  title={saving ? 'Saving…' : e.watch_count ? 'Watched. Click to remove.' : isAired ? 'Mark watched today' : 'Not aired yet'}
                   onclick={() => (e.watch_count ? unmark(e) : markOne(e))}>
                   {#if e.watch_count}<Icon name="check" size={14} />{/if}
                 </button>
@@ -242,7 +257,7 @@
                 <details class="emenu">
                   <summary aria-label="More for {epCode(e.season_number, e.episode_number)}" title="More"><Icon name="more" size={15} /></summary>
                   <div class="pop">
-                    {#if isAired}<button type="button" onclick={(ev) => { shut(ev); markUpTo(e) }}><Icon name="check" size={14} />Watched up to here</button>{/if}
+                    {#if isAired}<button type="button" disabled={busy(`upto:${epKey(e.season_number, e.episode_number)}`)} onclick={(ev) => { shut(ev); markUpTo(e) }}><Icon name="check" size={14} />Watched up to here</button>{/if}
                     <button type="button" onclick={(ev) => { shut(ev); logEp(e) }}><Icon name="plus" size={14} />Log with date and rating…</button>
                     {#if e.watch_count}<button type="button" class="danger" onclick={(ev) => { shut(ev); unmark(e) }}><Icon name="trash" size={14} />Mark unwatched</button>{/if}
                   </div>
@@ -319,6 +334,8 @@
   .tick:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--accent-yours); }
   .tick[aria-pressed='true'] { background: var(--accent-yours); box-shadow: none; color: #1a0d05; }
   .tick:disabled { cursor: default; opacity: 0.4; }
+  /* Saving: the check is shown, with a dashed ring that says it isn't confirmed yet. */
+  .tick.saving, .tick.saving:disabled { opacity: 0.75; outline: 1.5px dashed var(--accent-yours); outline-offset: 2px; cursor: progress; }
   .no { color: var(--text-muted); font-weight: 700; text-align: right; }
   .ebody { display: grid; gap: 2px; min-width: 0; }
   .ename { color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px/1.3 var(--font-display); }

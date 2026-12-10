@@ -78,7 +78,7 @@
 
   async function toggle(it) {
     try {
-      const on = await library.toggleWatchlist('tv', it.tmdb_id)
+      const on = await library.toggleWatchlist('tv', it.tmdb_id, { title: it.title ?? it.name, poster_path: it.poster_path })
       toast(on ? `Added ${it.title} to your watchlist.` : `Removed ${it.title} from your watchlist.`)
     } catch (err) {
       toast(err.message, 'error')

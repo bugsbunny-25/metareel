@@ -46,7 +46,7 @@
   async function onwatchlist(entry) {
     const kind = tmdbKind(entry.item.kind)
     try {
-      const on = await library.toggleWatchlist(kind, entry.item.tmdb_id)
+      const on = await library.toggleWatchlist(kind, entry.item.tmdb_id, { title: entry.item.name, poster_path: entry.poster_path })
       toast(on ? `Added ${entry.item.name} to your watchlist.` : `Removed ${entry.item.name} from your watchlist.`)
     } catch (err) {
       toast(err.message, 'error')

@@ -119,6 +119,7 @@ to cost to pay off at the chains you buy tickets from
 make dev-ui      # admin console at http://localhost:5173/admin/
 make dev-app     # user app at http://localhost:5174
 (cd web && npm run build) && (cd app && npm run build)   # production builds
+(cd app && npm test)                                     # user app unit tests (vitest)
 ```
 
 The Docker image builds both. `UI_SERVE_STATIC=false` turns static serving

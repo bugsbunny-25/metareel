@@ -58,6 +58,10 @@ img { max-width: 100%; }
 .alert { margin: 16px var(--gutter); padding: 12px 16px; border-radius: 12px; background: color-mix(in srgb, var(--delta-down) 14%, var(--bg-surface)); color: var(--text-primary); }
 
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* Artwork tints (Home hero, title header) are a registered colour, so a change can fade
+   instead of snapping. */
+@property --tint { syntax: '<color>'; inherits: true; initial-value: transparent; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

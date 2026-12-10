@@ -154,7 +154,8 @@ jobs:
           if-no-files-found: error
 
   # The admin console (web/) and the user app (app/): a clean install and a
-  # production build, on the Node major the Dockerfile builds them with.
+  # production build, on the Node major the Dockerfile builds them with; the
+  # user app also runs its unit tests (vitest).
   web-build:
     name: web-build
     needs: changes
@@ -201,4 +202,5 @@ jobs:
           cache-dependency-path: app/package-lock.json
 
       - run: npm ci
+      - run: npm test
       - run: npm run build

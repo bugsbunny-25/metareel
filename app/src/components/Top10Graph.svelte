@@ -3,18 +3,25 @@
      the title has charted in; with no order set, the chart country you browse. Nothing renders
      when it charted in none of them.
      rankings: /titles/tmdb/{kind}/{id}/rankings → rankings [{ date, country, provider, rank }] -->
-<script>
+<script module>
   import { prefs } from '../lib/prefs.svelte.js'
-  import { scope, providerName, countryName } from '../lib/scope.svelte.js'
+  import { scope } from '../lib/scope.svelte.js'
+
+  /** The countries the graph looks in, in order (the title page reserves room by it). */
+  export function graphOrder() {
+    const list = prefs.values.countries?.length ? prefs.values.countries : [scope.country, prefs.values.country].filter(Boolean)
+    return [...new Set(list)]
+  }
+</script>
+
+<script>
+  import { providerName, countryName } from '../lib/scope.svelte.js'
   import { dayMonth } from '../lib/viz.js'
 
   let { rankings = [] } = $props()
 
   const COLORS = ['var(--accent-yours)', '#8eb4f0', '#30d158', '#bf5af2', '#ffd60a', '#ff6482']
-  const order = $derived.by(() => {
-    const list = prefs.values.countries?.length ? prefs.values.countries : [scope.country, prefs.values.country].filter(Boolean)
-    return [...new Set(list)]
-  })
+  const order = $derived(graphOrder())
   // The first country in your order the title charted in (in the 30 days asked for), in that order.
   const country = $derived(order.find((c) => rankings.some((r) => r.country === c)) ?? null)
   const rows = $derived(country ? rankings.filter((r) => r.country === country) : [])
