@@ -114,7 +114,7 @@
   const pick = (patch) => setQuery(patch, { replace: true })
   async function toggle(f) {
     try {
-      const on = await library.toggleWatchlist(f.kind, f.tmdb_id)
+      const on = await library.toggleWatchlist(f.kind, f.tmdb_id, { title: f.title ?? f.name, poster_path: f.poster_path })
       toast(on ? `Added ${f.title} to your watchlist.` : `Removed ${f.title} from your watchlist.`)
     } catch (err) {
       toast(err.message, 'error')

@@ -11,4 +11,8 @@ export default defineConfig({
       '/api': `http://localhost:${process.env.SERVER_PORT ?? 8080}`,
     },
   },
+  // Unit tests (npm test) cover the client-side state modules (*.svelte.js); they run in
+  // Node with Svelte's browser build, so runes and SvelteMap behave as in the app.
+  resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
+  test: { include: ['src/**/*.test.js'] },
 })

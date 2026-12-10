@@ -60,5 +60,5 @@ new/upcoming releases over a public API plus an admin API + Svelte admin UI.
 
 - `go build ./cmd/... ./internal/... && make vet && go test -race -count=1 ./internal/...` (scoped: `./...` also walks `mobile/node_modules`)
 - `make sqlc` (needs `make tools` once: sqlc v1.31.1, goose v3.28.0)
-- UI: `cd web && npm run build` (admin) and `cd app && npm run build` (user app)
+- UI: `cd web && npm run build` (admin) and `cd app && npm test && npm run build` (user app; `npm test` runs its vitest unit tests)
 - A PostToolUse hook gofmts edited Go files and vets their package; fix what it reports.
