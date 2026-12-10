@@ -100,26 +100,34 @@ export function dialogLayer(node, params = {}) {
     ;(items.find((el) => el.autofocus) ?? items[0] ?? node).focus()
   })
 
+  let active = true
+  function detach() {
+    if (!active) return
+    active = false
+    clearTimeout(focusTimer)
+    observer?.disconnect()
+    const i = stack.indexOf(layer)
+    const wasTop = i === stack.length - 1
+    if (i >= 0) stack.splice(i, 1)
+    if (!stack.length) document.removeEventListener('keydown', onkeydown)
+    if (!wasTop) return // a layer above this one still holds focus
+    // Return focus to the opener. It may be gone, disabled or hidden by now,
+    // and focus() then does nothing: keep focus in the dialog below instead
+    // of leaving it on the page body.
+    if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) opener.focus()
+    if (stack.length) {
+      const top = stack.at(-1).node
+      if (!top.contains(document.activeElement)) top.focus()
+    }
+  }
+
   return {
-    update(next) {
+    update(next = {}) {
       layer.params = next
+      if (next.active === false) detach()
     },
     destroy() {
-      clearTimeout(focusTimer)
-      observer?.disconnect()
-      const i = stack.indexOf(layer)
-      const wasTop = i === stack.length - 1
-      if (i >= 0) stack.splice(i, 1)
-      if (!stack.length) document.removeEventListener('keydown', onkeydown)
-      if (!wasTop) return // a layer above this one still holds focus
-      // Return focus to the opener. It may be gone, disabled or hidden by now,
-      // and focus() then does nothing: keep focus in the dialog below instead
-      // of leaving it on the page body.
-      if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) opener.focus()
-      if (stack.length) {
-        const top = stack.at(-1).node
-        if (!top.contains(document.activeElement)) top.focus()
-      }
+      detach()
     },
   }
 }

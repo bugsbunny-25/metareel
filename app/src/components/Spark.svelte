@@ -9,8 +9,8 @@
 
 {#if p && p.d}
   <svg class="spark" {width} {height} viewBox="0 0 {width} {height}" role="img" aria-label={label}>
-    <path d={p.d} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
-    {#if ranks[last] != null}<circle cx={p.x(last)} cy={p.y(ranks[last])} r="2" fill="currentColor" />{/if}
+    <path class="spark-line" pathLength="1" d={p.d} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
+    {#if ranks[last] != null}<circle class="spark-pt" cx={p.x(last)} cy={p.y(ranks[last])} r="2" fill="currentColor" />{/if}
   </svg>
 {:else}
   <span class="none" aria-label="No trend yet">—</span>
@@ -18,5 +18,9 @@
 
 <style>
   .spark { display: block; overflow: visible; }
+  .spark-line { stroke-dasharray: 1.02; stroke-dashoffset: 0; animation: spark-draw 420ms var(--ease-out) both; }
+  .spark-pt { animation: spark-pt-in var(--dur-fast) var(--ease-out) 220ms both; }
+  @keyframes spark-draw { from { stroke-dashoffset: 1.02; } to { stroke-dashoffset: 0; } }
+  @keyframes spark-pt-in { from { opacity: 0; } to { opacity: 1; } }
   .none { color: var(--text-muted); }
 </style>

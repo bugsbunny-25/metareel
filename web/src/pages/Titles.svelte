@@ -1,7 +1,9 @@
 <script>
+  import { flip } from 'svelte/animate'
   import { listTitles } from '../lib/api.js'
   import { route, setQuery, intParam } from '../lib/router.svelte.js'
   import { relativeTime, dateOnly, dateTime, links, downloadCSV } from '../lib/format.js'
+  import { flipOpts, pageDirection, rowEnter, chipTransition } from '../lib/motion.js'
   import Icon from '../components/Icon.svelte'
   import Delayed from '../components/Delayed.svelte'
   import Pagination from '../components/Pagination.svelte'
@@ -35,14 +37,19 @@
   let error = $state('')
   let reloadTick = $state(0)
   let searchInput = $state()
+  let hasLoaded = $state(false)
+  let pageDir = $state(0)
+  let prevPage = 1
 
   $effect(() => {
     const params = { q, kind, missing, match_status: matchStatus, sort: SERVER_SORT[sort] ?? '', limit: size, offset: (page - 1) * size }
+    pageDir = pageDirection(prevPage, page)
+    prevPage = page
     reloadTick
     loading = true
     let cancelled = false
     listTitles(params)
-      .then((d) => { if (!cancelled) { data = d; error = '' } })
+      .then((d) => { if (!cancelled) { data = d; error = ''; queueMicrotask(() => (hasLoaded = true)) } })
       .catch((e) => { if (!cancelled) error = e.message })
       .finally(() => { if (!cancelled) loading = false })
     return () => { cancelled = true }
@@ -120,7 +127,7 @@
   {#if activeFilters.length}
     <div class="filter-chips">
       {#each activeFilters as [key, label] (key)}
-        <span class="chip">{label}<button onclick={() => set({ [key]: '' })} aria-label="Remove filter"><Icon name="x" size={11} /></button></span>
+        <span class="chip" transition:chipTransition>{label}<button onclick={() => set({ [key]: '' })} aria-label="Remove filter"><Icon name="x" size={11} /></button></span>
       {/each}
       <button class="btn btn-ghost btn-sm" onclick={() => set({ q: '', kind: '', missing: '', match: '' })}>Clear all</button>
     </div>
@@ -146,7 +153,13 @@
         </thead>
         <tbody>
           {#each data.items as t (t.id)}
-            <tr class="clickable" class:selected={openId === t.id} onclick={() => setQuery({ open: t.id })}>
+            <tr
+              class="clickable"
+              class:selected={openId === t.id}
+              animate:flip={flipOpts(data.items.length)}
+              in:rowEnter={{ count: data.items.length, dir: pageDir, animate: hasLoaded }}
+              onclick={() => setQuery({ open: t.id })}
+            >
               <td>
                 <div class="cell-title">{t.name}</div>
                 <div class="cell-sub mono">{t.slug}</div>

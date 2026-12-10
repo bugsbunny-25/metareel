@@ -17,6 +17,7 @@
   import Delayed from '../components/Delayed.svelte'
   import Updated from '../components/Updated.svelte'
   import RefreshError from '../components/RefreshError.svelte'
+  import { createPollTracker, changedClass } from '../lib/poll-diff.js'
 
   let stats = $state(null)
   let quality = $state(null)
@@ -27,11 +28,23 @@
   let error = $state('')
   let loading = $state(false)
   let running = $state({})
+  let changedSchedules = $state({})
+  let changedFailures = $state({})
+
+  const schedTracker = createPollTracker({ onChange: (m) => (changedSchedules = m) })
+  const failTracker = createPollTracker({ onChange: (m) => (changedFailures = m) })
+  const schedKey = (h) => h.schedule_id
+  const schedFp = (h) => `${h.enabled}|${h.last_run?.id ?? ''}|${h.last_run?.status ?? ''}|${h.last_success_at ?? ''}|${h.next_run_at ?? ''}`
+  const failKey = (r) => r.id
+  const failFp = (r) => `${r.status}|${r.retry_count}|${r.error_message ?? ''}`
+  $effect(() => () => { schedTracker.destroy(); failTracker.destroy() })
 
   async function load() {
     loading = true
     try {
       const [s, f] = await Promise.all([getStats(), listRuns({ status: 'failed', limit: 6 })])
+      schedTracker.update('dashboard', s?.schedule_health ?? [], schedKey, schedFp)
+      failTracker.update('dashboard', f.items ?? [], failKey, failFp)
       stats = s
       failures = f.items
       error = ''
@@ -333,7 +346,7 @@
           </thead>
           <tbody>
             {#each stats.schedule_health as h (h.schedule_id)}
-              <tr>
+              <tr class={changedClass(changedSchedules, h.schedule_id)}>
                 <td>
                   <a class="cell-title" href={href('/runs', { schedule: h.schedule_id })}>{h.name}</a>
                   <div class="cell-sub">{h.enabled ? `Daily at ${h.utc_runtimes.join(', ')} UTC` : 'Disabled'}</div>
@@ -387,7 +400,7 @@
           <table class="table">
             <tbody>
               {#each failures as r (r.id)}
-                <tr class="clickable" onclick={() => (location.hash = href('/runs', { open: r.id }))}>
+                <tr class="clickable {changedClass(changedFailures, r.id)}" onclick={() => (location.hash = href('/runs', { open: r.id }))}>
                   <td style="width:28%"><a class="cell-title" href={href('/runs', { open: r.id })} onclick={(e) => e.stopPropagation()}>{r.schedule_id ? scheduleName(r.schedule_id) : r.task_type}</a><div class="cell-sub">attempt {r.retry_count + 1} of {r.max_retry + 1}</div></td>
                   <td class="small" style="color:var(--danger)">{shortError(r.error_message, 160)}</td>
                   <td class="right muted small nowrap" title={dateTime(r.started_at)}>{relativeTime(r.started_at)}</td>

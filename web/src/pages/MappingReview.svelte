@@ -5,6 +5,7 @@
   import { providerLabel } from '../lib/constants.js'
   import { route, setQuery, href, intParam } from '../lib/router.svelte.js'
   import { dateOnly, links, number } from '../lib/format.js'
+  import { pageDirection, rowEnter } from '../lib/motion.js'
   import { define } from '../lib/glossary.js'
   import Icon from '../components/Icon.svelte'
   import InfoTip from '../components/InfoTip.svelte'
@@ -37,14 +38,19 @@
   let loading = $state(false)
   let error = $state('')
   let reload = $state(0)
+  let hasLoaded = $state(false)
+  let pageDir = $state(0)
+  let prevPage = 1
 
   $effect(() => {
     const params = { subject, reason, min_risk: minRisk, limit: size, offset: (page - 1) * size }
+    pageDir = pageDirection(prevPage, page)
+    prevPage = page
     void reload
     loading = true
     let cancelled = false
     reviewMappings(params)
-      .then((d) => { if (!cancelled) { data = d; error = '' } })
+      .then((d) => { if (!cancelled) { data = d; error = ''; queueMicrotask(() => (hasLoaded = true)) } })
       .catch((e) => { if (!cancelled) error = e.message })
       .finally(() => { if (!cancelled) loading = false })
     return () => { cancelled = true }
@@ -150,7 +156,7 @@
         </thead>
         <tbody>
           {#each data.items as it (it.subject + it.id)}
-            <tr>
+            <tr in:rowEnter={{ count: data.items.length, dir: pageDir, animate: hasLoaded }}>
               <td><span class="badge {riskClass(it.risk)} num">{it.risk}</span></td>
               <td>
                 <div class="cell-title"><a href={titleHref(it)}>{it.name}</a></div>

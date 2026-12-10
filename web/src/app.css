@@ -323,8 +323,18 @@ a.btn-primary { color: var(--surface); }
 .table tbody tr:hover td { background: var(--surface-2); }
 .table tr.clickable { cursor: pointer; }
 .table tr.selected td { background: var(--accent-soft) !important; }
+.table tr.row-changed-a td { animation: row-flash-a 1.6s ease-out; }
+.table tr.row-changed-b td { animation: row-flash-b 1.6s ease-out; }
+.table tr.row-changed-a td:first-child,
+.table tr.row-changed-b td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.log-line.row-changed-a { animation: row-flash-a 1.6s ease-out; box-shadow: inset 3px 0 0 var(--accent); }
+.log-line.row-changed-b { animation: row-flash-b 1.6s ease-out; box-shadow: inset 3px 0 0 var(--accent); }
+@keyframes row-flash-a { 0% { background: color-mix(in srgb, var(--accent) 18%, transparent); } 100% { background: transparent; } }
+@keyframes row-flash-b { 0% { background: color-mix(in srgb, var(--accent) 18%, transparent); } 100% { background: transparent; } }
 .th-sort { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .th-sort:hover, .th-sort.active { color: var(--text); }
+.th-sort-arrow { display: inline-flex; transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1); }
+.th-sort-arrow.desc { transform: rotate(180deg); }
 .cell-title { font-weight: 550; color: var(--text); }
 a.cell-title:hover { color: var(--accent); }
 .cell-sub { font-size: 12px; color: var(--muted); }
@@ -370,13 +380,14 @@ a.cell-title:hover { color: var(--accent); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ── Drawer & modal ──────────────────────────────────────────────── */
-.overlay { position: fixed; inset: 0; background: rgba(9, 9, 11, 0.4); z-index: 40; animation: fade 0.15s; }
-@keyframes fade { from { opacity: 0; } }
+/* Enter and exit transitions are handled by Svelte (lib/motion.js) so modals
+   and drawers animate out cleanly and honour prefers-reduced-motion. */
+.overlay { position: fixed; inset: 0; background: rgba(9, 9, 11, 0.4); z-index: 40; }
+.exiting { pointer-events: none; }
 .drawer {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 50;
   width: min(760px, 100vw); background: var(--surface); border-left: 1px solid var(--border);
   box-shadow: var(--shadow); display: flex; flex-direction: column;
-  animation: slide 0.18s ease-out;
 }
 .drawer-sm { width: min(460px, 100vw); }
 @keyframes slide { from { transform: translateX(24px); opacity: 0; } }
@@ -385,9 +396,8 @@ a.cell-title:hover { color: var(--accent); }
 .drawer-body { padding: 18px 20px; overflow-y: auto; flex: 1; }
 .drawer-footer { padding: 12px 20px; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: flex-end; }
 .modal-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; }
-.modal { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); animation: pop 0.15s ease-out; }
+.modal { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
 .modal-lg { width: min(720px, 100%); }
-@keyframes pop { from { transform: scale(0.97); opacity: 0; } }
 .modal-header { padding: 16px 20px 0; }
 .modal-title { margin: 0; font-size: 16px; font-weight: 650; }
 .modal-body { padding: 16px 20px; }

@@ -17,6 +17,7 @@
   import { loadPrefs } from './lib/prefs.svelte.js'
   import { userGeneration } from './lib/user-state.js'
   import { theme, toggleTheme } from './lib/theme.svelte.js'
+  import { measurePill, isScrolled } from './lib/nav-pill.js'
   import { toasts, holdToasts, releaseToasts } from './lib/toast.svelte.js'
   import LogWatch from './components/LogWatch.svelte'
   import ConfirmDialog from './components/ConfirmDialog.svelte'
@@ -168,12 +169,50 @@
       accountDetails.querySelector('summary')?.focus()
     }
   }
-  // On a phone the nav scrolls sideways; keep the current page's link in view.
+  // On a phone the nav scrolls sideways; keep the current page's link in view,
+  // and position the sliding active-tab pill behind it.
   let nav = $state(null)
+  let pill = $state({ left: 0, width: 0, visible: false })
+  let pillReady = $state(false)
+  function syncPill() {
+    const next = measurePill(nav)
+    pill = next
+    if (next.visible && !pillReady) requestAnimationFrame(() => (pillReady = true))
+  }
   $effect(() => {
+    tab
     page
-    nav?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (!nav) return
+    nav.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    tick().then(syncPill)
   })
+  $effect(() => {
+    if (!nav) return
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(syncPill) : null
+    ro?.observe(nav)
+    document.fonts?.ready?.then(syncPill)
+    return () => ro?.disconnect()
+  })
+
+  // Header hairline appears softly once the page scrolls beneath the sticky bar.
+  let scrolled = $state(false)
+  $effect(() => {
+    const update = () => (scrolled = isScrolled(window.scrollY))
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    return () => window.removeEventListener('scroll', update)
+  })
+  $effect(() => {
+    route.entry
+    tick().then(() => (scrolled = isScrolled(window.scrollY)))
+  })
+
+  // Rotate the theme icon only when the user clicks it (not on initial paint).
+  let themeSpin = $state(false)
+  function onToggleTheme() {
+    themeSpin = true
+    toggleTheme()
+  }
 </script>
 
 <svelte:window onkeydown={onWindowKey} />
@@ -184,9 +223,17 @@
 {:else if !session.user}
   <Login />
 {:else}
-  <header class="bar">
+  <header class="bar" class:scrolled>
     <a class="brand" href="#/">metareel</a>
     <nav class="primary" aria-label="Primary" bind:this={nav}>
+      <span
+        class="nav-pill"
+        class:visible={pill.visible}
+        class:ready={pillReady}
+        style:transform="translateX({pill.left}px)"
+        style:width="{pill.width}px"
+        aria-hidden="true"
+      ></span>
       <a href="#/" aria-current={page === 'home' ? 'page' : undefined}>Home</a>
       <a href="#/charts" aria-current={page === 'charts' ? 'page' : undefined}>Charts</a>
       <a href="#/discover" aria-current={page === 'discover' ? 'page' : undefined}>Discover</a>
@@ -201,8 +248,10 @@
       <button class="search" type="button" onclick={() => (searchOpen = true)} aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}>
         <Icon name="search" size={15} /><span class="label">Search</span><kbd>{mac ? '⌘' : 'Ctrl'} K</kbd>
       </button>
-      <button class="icon-btn" type="button" onclick={toggleTheme} aria-label="Switch to {theme.effective === 'light' ? 'dark' : 'light'} mode" title="Switch to {theme.effective === 'light' ? 'dark' : 'light'} mode">
-        {theme.effective === 'light' ? '☾' : '☀'}
+      <button class="icon-btn" type="button" onclick={onToggleTheme} aria-label="Switch to {theme.effective === 'light' ? 'dark' : 'light'} mode" title="Switch to {theme.effective === 'light' ? 'dark' : 'light'} mode">
+        {#key theme.effective}
+          <span class="theme-glyph" class:spin={themeSpin} aria-hidden="true">{theme.effective === 'light' ? '☾' : '☀'}</span>
+        {/key}
       </button>
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <details class="account" bind:this={accountDetails} onkeydown={onAccountKey} ontoggle={(e) => (accountOpen = e.currentTarget.open)}>
@@ -282,11 +331,16 @@
 
 <style>
   .boot { min-height: 100vh; }
-  .bar { view-transition-name: top-bar; position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 26px; height: 64px; padding: 0 var(--gutter); background: color-mix(in srgb, var(--bg-canvas) 92%, transparent); backdrop-filter: saturate(140%) blur(10px); }
+  .bar { view-transition-name: top-bar; position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 22px; height: 64px; padding: 0 var(--gutter); background: color-mix(in srgb, var(--bg-canvas) 92%, transparent); backdrop-filter: saturate(140%) blur(10px); }
+  .bar::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--border-subtle); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-out); }
+  .bar.scrolled::after { opacity: 1; }
   .brand { font: 700 23px/1 var(--font-display); letter-spacing: -0.02em; text-decoration: none; }
-  .primary { display: flex; align-items: center; gap: 20px; font-size: 15px; font-weight: 600; }
-  .primary .sep { flex: none; width: 1px; height: 16px; background: var(--border-subtle); }
-  .primary a { display: inline-block; color: var(--text-muted); text-decoration: none; white-space: nowrap; transition: transform var(--dur-fast) var(--ease-out); }
+  .primary { position: relative; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; }
+  .nav-pill { position: absolute; left: 0; top: 50%; height: 30px; margin-top: -15px; border-radius: 99px; background: var(--bg-elevated); opacity: 0; pointer-events: none; z-index: 0; }
+  .nav-pill.visible { opacity: 1; }
+  .nav-pill.ready { transition: transform var(--dur-base) var(--ease-out), width var(--dur-base) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+  .primary .sep { flex: none; width: 1px; height: 16px; margin: 0 6px; background: var(--border-subtle); }
+  .primary a { position: relative; z-index: 1; display: inline-block; padding: 6px 10px; border-radius: 99px; color: var(--text-muted); text-decoration: none; white-space: nowrap; transition: color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
   /* Press feedback (app.css has the same for buttons). */
   .primary a:active, .brand:active, .search:active, .icon-btn:active, .account summary:active { transform: scale(0.97); }
   .brand, .search, .icon-btn, .account summary { transition: transform var(--dur-fast) var(--ease-out); }
@@ -297,6 +351,9 @@
   .search .label { min-width: 90px; text-align: left; }
   .search kbd { white-space: nowrap; padding: 3px 6px; border-radius: 5px; background: var(--bg-surface); color: var(--text-muted); font: 600 11px/1 var(--font-sans); }
   .icon-btn { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--bg-elevated); color: var(--text-primary); cursor: pointer; font-size: 15px; }
+  .theme-glyph { display: inline-block; line-height: 1; }
+  .theme-glyph.spin { animation: theme-spin var(--dur-slow) var(--ease-out); }
+  @keyframes theme-spin { from { opacity: 0; transform: rotate(-90deg) scale(0.72); } to { opacity: 1; transform: rotate(0deg) scale(1); } }
   .account { position: relative; }
   .account summary { list-style: none; cursor: pointer; border-radius: 50%; }
   .account summary::-webkit-details-marker { display: none; }
@@ -317,7 +374,8 @@
 
   @media (max-width: 1180px) and (min-width: 1024px) {
     .bar { gap: 16px; }
-    .primary { gap: 14px; }
+    .primary { gap: 2px; }
+    .primary a { padding: 6px 8px; }
     .search .label { display: none; }
   }
   @media (max-width: 1023px) {
@@ -326,11 +384,14 @@
     .tools { margin-left: auto; order: 2; }
     .primary { order: 3; flex-basis: 100%; }
     .search .label, .search kbd { display: none; }
-    .primary { max-width: 100%; gap: 14px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; padding-right: 20px; mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+    .primary { max-width: 100%; gap: 2px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; padding-right: 20px; mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+    .primary a { padding: 5px 9px; }
+    .nav-pill { height: 28px; margin-top: -14px; }
     .search { width: 32px; padding: 0; justify-content: center; }
   }
   @media (max-width: 440px) {
-    .primary { gap: 11px; font-size: 14px; padding-right: 0; mask-image: none; }
+    .primary { gap: 1px; font-size: 14px; padding-right: 0; mask-image: none; }
+    .primary a { padding: 5px 7px; }
     .primary .sep { display: none; }
   }
 </style>

@@ -167,20 +167,23 @@
         {#if inspected}
           <line x1={inspected.x} x2={inspected.x} y1={PAD.t} y2={H - PAD.b} class="guide" />
         {/if}
-        {#each graph.lines as l (l.provider)}
-          <path d={l.d} fill="none" stroke={l.color} stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
-          {#each l.pts as p (p.date)}
-            {@const hot = inspected?.date === p.date}
-            <circle
-              cx={graph.x(p.date)}
-              cy={graph.y(p.rank)}
-              r={hot ? 4.5 : graph.single ? 4 : 2.2}
-              fill={l.color}
-              stroke={hot ? 'var(--bg-surface)' : 'none'}
-              stroke-width={hot ? 2 : 0}
-            />
+        {#key country}
+          {#each graph.lines as l (l.provider)}
+            <path class="series-line" pathLength="1" d={l.d} fill="none" stroke={l.color} stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+            {#each l.pts as p (p.date)}
+              {@const hot = inspected?.date === p.date}
+              <circle
+                class="series-pt"
+                cx={graph.x(p.date)}
+                cy={graph.y(p.rank)}
+                r={hot ? 4.5 : graph.single ? 4 : 2.2}
+                fill={l.color}
+                stroke={hot ? 'var(--bg-surface)' : 'none'}
+                stroke-width={hot ? 2 : 0}
+              />
+            {/each}
           {/each}
-        {/each}
+        {/key}
       </svg>
       {#if inspected}
         <div
@@ -212,6 +215,10 @@
   .plot { position: relative; width: 100%; min-width: 0; border-radius: 8px; touch-action: pan-y; cursor: crosshair; }
   svg { display: block; }
   .grid { stroke: var(--border-subtle); stroke-width: 1; }
+  .series-line { stroke-dasharray: 1.02; stroke-dashoffset: 0; animation: line-draw 600ms var(--ease-out) both; }
+  .series-pt { animation: pt-in var(--dur-base) var(--ease-out) 220ms both; }
+  @keyframes line-draw { from { stroke-dashoffset: 1.02; } to { stroke-dashoffset: 0; } }
+  @keyframes pt-in { from { opacity: 0; } to { opacity: 1; } }
   .guide { stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 3 3; }
   .axis { fill: var(--text-muted); font: 600 11px var(--font-sans); }
   .tip {

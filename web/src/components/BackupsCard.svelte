@@ -7,6 +7,7 @@
   import { href } from '../lib/router.svelte.js'
   import Icon from './Icon.svelte'
   import InfoTip from './InfoTip.svelte'
+  import { createPollTracker, changedClass } from '../lib/poll-diff.js'
 
   let items = $state([])
   let dir = $state('')
@@ -17,11 +18,16 @@
   // 403: listing and downloading need a signed-in admin, even when the
   // console is open without a sign-in (archives hold password hashes).
   let locked = $state(false)
+  let changed = $state({})
+
+  const pollTracker = createPollTracker({ onChange: (m) => (changed = m) })
+  $effect(() => () => pollTracker.destroy())
 
   // True when the list loaded.
   async function load() {
     try {
       const r = await listBackups()
+      pollTracker.update('backups', r.items ?? [], (b) => b.name, (b) => `${b.bytes}|${b.created_at}`)
       items = r.items
       dir = r.dir
       error = ''
@@ -108,7 +114,7 @@
           <tr><td colspan="4"><div class="muted small">Loading…</div></td></tr>
         {:else}
           {#each items as b (b.name)}
-            <tr>
+            <tr class={changedClass(changed, b.name)}>
               <td class="mono small">{b.name}</td>
               <td class="nowrap" title={dateTime(b.created_at)}>{relativeTime(b.created_at)}</td>
               <td class="right">{size(b.bytes)}</td>
