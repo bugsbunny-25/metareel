@@ -1,9 +1,11 @@
 import { Image, type ImageProps } from 'expo-image';
 import { StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { AuthenticatedImage } from '@/components/AuthenticatedImage';
 import { Text } from '@/components/Text';
 import { tmdbImage } from '@/lib/format';
+import { duration, easeOut, useReduceMotion } from '@/lib/motion';
 import { fonts, useTheme } from '@/theme';
 
 import { caseOf, coverOf, type DiscRelease, imageOf, isBoxSet } from './vocab';
@@ -64,6 +66,7 @@ export function DiscCase({ release, width }: { release: DiscRelease; width: numb
  * Thickness follows the number of discs; a box set is a wide block.
  */
 export function DiscSpine({ release, height, lifted }: { release: DiscRelease; height: number; lifted?: boolean }) {
+  const reduced = useReduceMotion();
   const look = caseOf(release.media_format);
   const spine = imageOf(release, 'spine');
   const cover = coverOf(release);
@@ -75,7 +78,8 @@ export function DiscSpine({ release, height, lifted }: { release: DiscRelease; h
   const poster = cover.poster ? tmdbImage(cover.poster, 'w185') : null;
   const band = 16;
   return (
-    <View
+    <Animated.View
+      testID={`disc-spine-${release.id}`}
       style={[
         styles.spine,
         {
@@ -84,6 +88,13 @@ export function DiscSpine({ release, height, lifted }: { release: DiscRelease; h
           backgroundColor: look.band,
           transform: [{ translateY: lifted ? -14 : 0 }],
         },
+        reduced
+          ? null
+          : {
+              transitionProperty: 'transform',
+              transitionDuration: duration.fast,
+              transitionTimingFunction: easeOut,
+            },
       ]}
     >
       {spine ? (
@@ -134,7 +145,7 @@ export function DiscSpine({ release, height, lifted }: { release: DiscRelease; h
           </View>
         </>
       )}
-    </View>
+    </Animated.View>
   );
 }
 

@@ -3,6 +3,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { unwrap } from '@/api/client';
@@ -18,7 +19,7 @@ import { useWindowClass } from '@/layout/window-class';
 import { isBookSplit, isTabletop, useFold } from 'fold-info';
 import { attempt } from '@/lib/attempt';
 import { errorHaptic, successHaptic, tickHaptic } from '@/lib/haptics';
-import { BUSY_DELAY, useDelayed } from '@/lib/motion';
+import { BUSY_DELAY, layoutTransition, useDelayed } from '@/lib/motion';
 import { currencyFor, deviceTimeZone, episodeCode } from '@/lib/format';
 import { blankForm, buildInput, DetailsError, FORM_VERSION, formDay, formFromEntry, type LogForm, planOnDay, suggestPlan } from '@/log/form';
 import { MoreDetails, PictureSection, Section, TakeSection, WhenSection, WhereSection } from '@/log/sections';
@@ -155,10 +156,12 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
     >
       <FormBody f={{ ...f, currency, dimUnit }} set={set} isNew country={prefs.data?.country} reveal={reveal} />
       {canShow ? (
-        <Section title="Watching it now?">
-          <Text variant="muted">Keep it on your lock screen until it ends, then log it from there with this form filled in.</Text>
-          <Button kind="quiet" title="Start Now showing" onPress={startShowing} />
-        </Section>
+        <Animated.View layout={layoutTransition}>
+          <Section title="Watching it now?">
+            <Text variant="muted">Keep it on your lock screen until it ends, then log it from there with this form filled in.</Text>
+            <Button kind="quiet" title="Start Now showing" onPress={startShowing} />
+          </Section>
+        </Animated.View>
       ) : null}
     </Sheet>
   );

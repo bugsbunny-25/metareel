@@ -231,8 +231,9 @@
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; }
   .ptile { display: grid; gap: 5px; align-content: start; min-width: 0; color: inherit; text-decoration: none; }
   .ptile:hover .name { text-decoration: underline; text-underline-offset: 3px; }
-  .pwrap { position: relative; display: block; transition: transform var(--dur-fast) var(--ease-out); }
-  .ptile:hover .pwrap { transform: translateY(-2px); }
+  .pwrap { position: relative; display: block; border-radius: 10px; transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .ptile:hover .pwrap { transform: translateY(-4px) scale(1.015); box-shadow: var(--shadow-art); }
+  .ptile:active .pwrap { transform: translateY(-1px) scale(0.98); }
   .pwrap :global(.poster) { width: 100% !important; }
   .corner { position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 8px; background: rgb(11 11 12 / 0.82); color: var(--accent-yours); font-size: 12.5px; font-weight: 700; }
   .ptile .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 15.5px/1.25 var(--font-display); }

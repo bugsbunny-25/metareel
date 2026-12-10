@@ -208,9 +208,10 @@
 
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 26px 20px; margin: 0; padding: 0; list-style: none; }
   .card { position: relative; display: grid; gap: 10px; align-content: start; }
-  .art { position: relative; display: block; border-radius: 10px; transition: transform var(--dur-fast) var(--ease-out); }
+  .art { position: relative; display: block; border-radius: 10px; transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
   .art :global(.poster) { width: 100% !important; }
-  .art:hover { transform: translateY(-3px); }
+  .art:hover { transform: translateY(-4px) scale(1.015); box-shadow: var(--shadow-art); }
+  .art:active { transform: translateY(-1px) scale(0.98); }
   .fav { position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-yours); color: var(--bg-canvas); }
   .info { display: grid; gap: 2px; min-width: 0; padding-right: 36px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 16px/1.25 var(--font-display); text-decoration: none; }

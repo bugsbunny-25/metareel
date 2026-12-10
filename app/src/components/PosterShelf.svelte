@@ -25,10 +25,13 @@
   li { min-width: 0; }
   li :global(.poster) { width: 100% !important; }
   @media (max-width: 600px) {
-    .shelf { display: flex; overflow-x: auto; padding-bottom: 8px; }
+    .shelf { display: flex; overflow-x: auto; padding: 6px 0 8px; }
     li { flex: none; width: var(--w); }
   }
   a { display: grid; gap: 5px; color: inherit; text-decoration: none; }
+  a :global(.poster) { transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  a:hover :global(.poster) { transform: translateY(-4px) scale(1.015); box-shadow: var(--shadow-art); }
+  a:active :global(.poster) { transform: translateY(-1px) scale(0.98); }
   a:hover .name { text-decoration: underline; text-underline-offset: 3px; }
   .bar { height: 4px; border-radius: 2px; background: var(--bg-elevated); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--accent-yours); transition: width var(--dur-slow) var(--ease-out); }

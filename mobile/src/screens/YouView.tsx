@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useSignedIn } from '@/auth/session';
 import { PosterTile, ProgressBar } from '@/components/Media';
+import { PressScale } from '@/components/PressScale';
 import { Text } from '@/components/Text';
 import { recentDistinct } from '@/data/collections';
 import { useAccount, useDetailedStats, useRecentWatches, useSavings, useShowQueue } from '@/data/queries';
@@ -111,7 +112,12 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
             const done = month?.watches ?? 0;
             const saved = p.saved_minor ?? 0;
             return (
-              <Pressable key={p.id} onPress={() => router.push('/subscriptions')} accessibilityRole="button">
+              <PressScale
+                key={p.id}
+                onPress={() => router.push('/subscriptions')}
+                accessibilityRole="button"
+                style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+              >
                 <Card
                   title={p.plan}
                   right={
@@ -140,7 +146,7 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
                     over {p.watches ?? 0} covered {p.watches === 1 ? 'film' : 'films'}
                   </Text>
                 </Card>
-              </Pressable>
+              </PressScale>
             );
           })}
         </>

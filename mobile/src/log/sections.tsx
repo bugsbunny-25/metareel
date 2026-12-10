@@ -3,6 +3,7 @@ import { selectionHaptic } from '@/lib/haptics';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { unwrap } from '@/api/client';
 import type { components } from '@/api/schema';
@@ -19,6 +20,7 @@ import { Toggle as Switch } from '@/components/Toggle';
 import { findNearby, type NearbyResult } from '@/data/nearby';
 import { useFormats, useServices, useSubscriptions } from '@/data/queries';
 import { deviceTimeZone } from '@/lib/format';
+import { duration, layoutTransition } from '@/lib/motion';
 import { useTheme } from '@/theme';
 
 import {
@@ -163,6 +165,7 @@ const MONTHS = Array.from(
 export function WhenSection({ f, set, isNew }: { f: LogForm; set: Set; isNew: boolean }) {
   const zone = zoneOf(f);
   const away = zone !== deviceTimeZone() ? zone : '';
+  const [quickTouched, setQuickTouched] = useState(false);
   return (
     <Section
       title="When"
@@ -173,12 +176,25 @@ export function WhenSection({ f, set, isNew }: { f: LogForm; set: Set; isNew: bo
       {isNew ? (
         <Wrap>
           {QUICK.map((w) => (
-            <Chip key={w.value} label={w.label} selected={f.quick === w.value} onPress={() => set({ quick: w.value })} />
+            <Chip
+              key={w.value}
+              label={w.label}
+              selected={f.quick === w.value}
+              onPress={() => {
+                setQuickTouched(true);
+                set({ quick: w.value });
+              }}
+            />
           ))}
         </Wrap>
       ) : null}
       {f.quick === 'exact' ? (
-        <>
+        <Animated.View
+          entering={quickTouched ? FadeIn.duration(duration.base) : undefined}
+          exiting={FadeOut.duration(duration.fast)}
+          layout={layoutTransition}
+          style={{ gap: 8 }}
+        >
           <Choice options={PRECISIONS} value={f.precision} clearable={false} onChange={(precision) => precision && set({ precision })} />
           {f.precision === 'minute' ? <DateTimeField value={f.wall} onChange={(wall) => set({ wall, day: wall.slice(0, 10) })} max={new Date()} /> : null}
           {f.precision === 'day' ? <DateTimeField value={f.day} withTime={false} onChange={(day) => set({ day })} max={new Date()} /> : null}
@@ -199,7 +215,7 @@ export function WhenSection({ f, set, isNew }: { f: LogForm; set: Set; isNew: bo
             </>
           ) : null}
           {f.precision === 'year' ? <Field label="Year" keyboardType="number-pad" maxLength={4} value={f.year} onChangeText={(year) => set({ year })} /> : null}
-        </>
+        </Animated.View>
       ) : null}
     </Section>
   );
@@ -241,22 +257,47 @@ const PLACES: [Place, string][] = [
 ];
 
 export function WhereSection({ f, set, country }: { f: LogForm; set: Set; country?: string }) {
+  const [placeTouched, setPlaceTouched] = useState(false);
+  const placeEnter = placeTouched ? FadeIn.duration(duration.base) : undefined;
   return (
-    <>
+    <Animated.View layout={layoutTransition} style={{ gap: 16 }}>
       <Section title="Where">
-        <Choice options={PLACES} value={f.place} onChange={(place) => set({ place })} />
+        <Choice
+          options={PLACES}
+          value={f.place}
+          onChange={(place) => {
+            setPlaceTouched(true);
+            set({ place });
+          }}
+        />
       </Section>
-      {f.place === 'theater' ? <CinemaFields f={f} set={set} /> : null}
-      {f.place === 'streaming' ? <StreamingFields f={f} set={set} country={country} /> : null}
-      {f.place === 'physical' ? <PhysicalFields f={f} set={set} /> : null}
+      {f.place === 'theater' ? (
+        <Animated.View key="theater" entering={placeEnter} exiting={FadeOut.duration(duration.fast)} layout={layoutTransition} style={{ gap: 16 }}>
+          <CinemaFields f={f} set={set} />
+        </Animated.View>
+      ) : null}
+      {f.place === 'streaming' ? (
+        <Animated.View key="streaming" entering={placeEnter} exiting={FadeOut.duration(duration.fast)} layout={layoutTransition} style={{ gap: 16 }}>
+          <StreamingFields f={f} set={set} country={country} />
+        </Animated.View>
+      ) : null}
+      {f.place === 'physical' ? (
+        <Animated.View key="physical" entering={placeEnter} exiting={FadeOut.duration(duration.fast)} layout={layoutTransition} style={{ gap: 16 }}>
+          <PhysicalFields f={f} set={set} />
+        </Animated.View>
+      ) : null}
       {f.place === 'broadcast' ? (
-        <>
+        <Animated.View key="broadcast" entering={placeEnter} exiting={FadeOut.duration(duration.fast)} layout={layoutTransition} style={{ gap: 16 }}>
           <Field label="Channel" placeholder="BBC One" value={f.channel} onChangeText={(channel) => set({ channel })} />
           <Suggest label="Device" value={f.device} onChange={(device) => set({ device })} options={DEVICES} placeholder="TV" />
-        </>
+        </Animated.View>
       ) : null}
-      {moneyShown(f) && f.place !== 'theater' ? <Money f={f} set={set} /> : null}
-    </>
+      {moneyShown(f) && f.place !== 'theater' ? (
+        <Animated.View entering={FadeIn.duration(duration.base)} exiting={FadeOut.duration(duration.fast)} layout={layoutTransition}>
+          <Money f={f} set={set} />
+        </Animated.View>
+      ) : null}
+    </Animated.View>
   );
 }
 
@@ -601,16 +642,21 @@ export function MoreDetails({ f, reveal = 0, children }: { f: LogForm; reveal?: 
   // (or a failed check of a field inside) opens or closes it, so clearing
   // the tags or the place doesn't snap it shut under the keyboard.
   const [open, setOpen] = useState(() => summary !== '');
+  const [touched, setTouched] = useState(false);
   // Each failed save of a field in here bumps reveal: open to show it.
   const [revealed, setRevealed] = useState(reveal);
   if (reveal !== revealed) {
     setRevealed(reveal);
     setOpen(true);
+    setTouched(true);
   }
   return (
-    <View style={{ gap: 16 }}>
+    <Animated.View layout={layoutTransition} style={{ gap: 16 }}>
       <Pressable
-        onPress={() => setOpen(!open)}
+        onPress={() => {
+          setTouched(true);
+          setOpen(!open);
+        }}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         style={[styles.disclosure, { backgroundColor: colors.bgElevated }]}
@@ -625,8 +671,17 @@ export function MoreDetails({ f, reveal = 0, children }: { f: LogForm; reveal?: 
         </View>
         <Icon name={open ? 'chevron-down' : 'chevron'} size={16} color={colors.textMuted} />
       </Pressable>
-      {open ? children : null}
-    </View>
+      {open ? (
+        <Animated.View
+          entering={touched ? FadeIn.duration(duration.base) : undefined}
+          exiting={FadeOut.duration(duration.fast)}
+          layout={layoutTransition}
+          style={{ gap: 16 }}
+        >
+          {children}
+        </Animated.View>
+      ) : null}
+    </Animated.View>
   );
 }
 
@@ -634,10 +689,14 @@ export function PictureSection({ f, set }: { f: LogForm; set: Set }) {
   const { colors } = useTheme();
   const filled = pictureFilled(f);
   const [open, setOpen] = useState(filled);
+  const [touched, setTouched] = useState(false);
   return (
-    <View style={{ gap: 12 }}>
+    <Animated.View layout={layoutTransition} style={{ gap: 12 }}>
       <Pressable
-        onPress={() => setOpen((o) => !o)}
+        onPress={() => {
+          setTouched(true);
+          setOpen((o) => !o);
+        }}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         style={[styles.disclosure, { backgroundColor: colors.bgElevated }]}
@@ -649,7 +708,12 @@ export function PictureSection({ f, set }: { f: LogForm; set: Set }) {
         <Icon name={open ? 'chevron-down' : 'chevron'} size={16} color={colors.textMuted} />
       </Pressable>
       {open ? (
-        <>
+        <Animated.View
+          entering={touched ? FadeIn.duration(duration.base) : undefined}
+          exiting={FadeOut.duration(duration.fast)}
+          layout={layoutTransition}
+          style={{ gap: 12 }}
+        >
           <Section title="3D">
             <Choice options={DIMENSIONS} value={f.dimension} onChange={(dimension) => set({ dimension })} />
           </Section>
@@ -686,9 +750,9 @@ export function PictureSection({ f, set }: { f: LogForm; set: Set }) {
               </Wrap>
             </View>
           </Pair>
-        </>
+        </Animated.View>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 

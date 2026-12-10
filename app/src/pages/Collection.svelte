@@ -3,6 +3,8 @@
      details). The whole collection is loaded once; filters and sorting are instant.
      URL: ?format=uhd_bluray|bluray|...&sort=added|title|purchased|price&view=cases|shelf|list&q= -->
 <script>
+  import { flip } from 'svelte/animate'
+  import { flipOpts } from '../lib/motion.js'
   import DiscCase from '../components/DiscCase.svelte'
   import DiscSpine from '../components/DiscSpine.svelte'
   import DiscEditor from '../components/DiscEditor.svelte'
@@ -136,7 +138,7 @@
     {:else if view === 'cases'}
       <ul class="grid" aria-label="{rows.length} releases">
         {#each rows as c (c.id)}
-          <li>
+          <li animate:flip={flipOpts(rows.length)}>
             <a class="card" href="#/collection/{c.id}">
               <span class="lift"><DiscCase release={c.release} width={176} /></span>
               <span class="name">{c.release.title}</span>
@@ -158,7 +160,7 @@
             <h2 class="shelf-h">{l} <span class="num">{cs.length}</span></h2>
             <div class="spines">
               {#each cs as c (c.id)}
-                <a class="spine-link" href="#/collection/{c.id}" title="{c.release.title}{c.release.edition ? ` · ${c.release.edition}` : ''}" aria-label={c.release.title}>
+                <a class="spine-link" href="#/collection/{c.id}" title="{c.release.title}{c.release.edition ? ` · ${c.release.edition}` : ''}" aria-label={c.release.title} animate:flip={flipOpts(cs.length)}>
                   <DiscSpine release={c.release} height={210} />
                 </a>
               {/each}
@@ -174,7 +176,7 @@
           <thead><tr><th scope="col">Release</th><th scope="col">Format</th><th scope="col" class="right">Discs</th><th scope="col">Picture &amp; sound</th><th scope="col">Bought</th><th scope="col">Retailer</th><th scope="col" class="right">Price</th></tr></thead>
           <tbody>
             {#each rows as c (c.id)}
-              <tr>
+              <tr animate:flip={flipOpts(rows.length)}>
                 <td class="t"><a class="cell" href="#/collection/{c.id}"><DiscCase release={c.release} width={34} /><span class="text"><span class="nm">{c.release.title}</span><span class="meta">{[c.release.edition, label('packaging', c.release.packaging)].filter((x) => x && x !== '—').join(' · ')}</span></span></a></td>
                 <td>{label('format', c.release.media_format)}</td>
                 <td class="right num">{c.release.disc_count || '–'}</td>
@@ -231,9 +233,10 @@
 
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 28px 22px; margin: 0; padding: 0; list-style: none; }
   .card { display: grid; gap: 4px; align-content: start; color: inherit; text-decoration: none; }
-  .lift { display: block; margin-bottom: 8px; transition: transform var(--dur-fast) var(--ease-out); }
+  .lift { display: block; margin-bottom: 8px; border-radius: 8px; transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
   .lift :global(.case) { width: 100% !important; }
-  .card:hover .lift { transform: translateY(-3px); }
+  .card:hover .lift { transform: translateY(-4px) scale(1.015); box-shadow: var(--shadow-art); }
+  .card:active .lift { transform: translateY(-1px) scale(0.98); }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 16px/1.25 var(--font-display); }
   .card:hover .name { text-decoration: underline; text-underline-offset: 3px; }
   .meta { color: var(--text-muted); font-size: 12.5px; }

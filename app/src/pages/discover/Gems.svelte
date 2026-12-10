@@ -183,8 +183,9 @@
   .link { border: 0; background: none; color: var(--text-muted); font: 600 13px/1 var(--font-sans); cursor: pointer; text-decoration: underline; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 16px; margin: 0; padding: 0; list-style: none; }
   .tile { display: grid; gap: 5px; align-content: start; min-width: 0; }
-  .art { position: relative; display: block; transition: transform var(--dur-fast) var(--ease-out); }
-  .art:hover { transform: translateY(-2px); }
+  .art { position: relative; display: block; border-radius: 10px; transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .art:hover { transform: translateY(-4px) scale(1.015); box-shadow: var(--shadow-art); }
+  .art:active { transform: translateY(-1px) scale(0.98); }
   .art :global(.poster) { width: 100% !important; }
   .score { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 8px; background: rgb(0 0 0 / 0.72); color: #f5c518; font-size: 12.5px; font-weight: 700; }
   .tt { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; margin-top: 4px; }

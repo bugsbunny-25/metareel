@@ -1,19 +1,87 @@
+import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { useSharedValue } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { selectionHaptic } from '@/lib/haptics';
 import { useTheme } from '@/theme';
 
 const STAR = 'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z';
+const STAR_GAP = 6;
+
+/** Map a local horizontal position inside the 5-star row to a 1..10 half-star value (or null past the left edge). */
+export function starAtX(x: number, size: number, gap = STAR_GAP): number | null {
+  'worklet';
+  if (x < -size * 0.25) return null;
+  if (x <= 0) return 1;
+  const step = size + gap;
+  const maxX = 5 * size + 4 * gap;
+  if (x >= maxX) return 10;
+  const index = Math.min(4, Math.floor(x / step));
+  const inSlot = x - index * step;
+  return inSlot < size / 2 ? index * 2 + 1 : index * 2 + 2;
+}
 
 /**
  * Five stars, Letterboxd style: the value is 1..10 half-stars. Tap the left
- * half of a star for a half; tap the current value again to clear.
+ * half of a star for a half; tap the current value again to clear; or drag
+ * horizontally across the row to scrub half-stars with a tick on each step.
  */
 export function Stars({ value, onChange, size = 36 }: { value: number | null; onChange?: (v: number | null) => void; size?: number }) {
   const { colors } = useTheme();
-  return (
-    <View style={styles.row} accessibilityRole="adjustable" accessibilityLabel="Rating" accessibilityValue={{ text: value ? `${value / 2} of 5 stars` : 'not rated' }}
+  // Mirror prop into a shared value so onBegin seeds lastScrub without firing a spurious haptic on the current value.
+  const current = useSharedValue<number | null>(value);
+  const lastScrub = useSharedValue<number | null>(value);
+  useEffect(() => {
+    current.set(value);
+  }, [value, current]);
+
+  function commitScrub(next: number | null) {
+    selectionHaptic();
+    onChange?.(next);
+  }
+
+  const pan = usePanGesture({
+    enabled: !!onChange,
+    // Horizontal drag activates scrubbing while vertical drags fail immediately so ScrollViews scroll smoothly.
+    activeOffsetX: [-6, 6],
+    failOffsetY: [-14, 14],
+    hitSlop: { top: 8, bottom: 8, left: 16, right: 16 },
+    onBegin: () => {
+      'worklet';
+      lastScrub.set(current.get());
+    },
+    onActivate: (e) => {
+      'worklet';
+      const next = starAtX(e.x, size, STAR_GAP);
+      if (next !== lastScrub.get()) {
+        lastScrub.set(next);
+        scheduleOnRN(commitScrub, next);
+      }
+    },
+    onUpdate: (e) => {
+      'worklet';
+      const next = starAtX(e.x, size, STAR_GAP);
+      if (next !== lastScrub.get()) {
+        lastScrub.set(next);
+        scheduleOnRN(commitScrub, next);
+      }
+    },
+    onFinalize: () => {
+      'worklet';
+      lastScrub.set(current.get());
+    },
+  });
+
+  const row = (
+    <View
+      style={styles.row}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel="Rating"
+      accessibilityValue={{ text: value ? `${value / 2} of 5 stars` : 'not rated' }}
       accessibilityActions={onChange ? [{ name: 'increment' }, { name: 'decrement' }] : undefined}
       onAccessibilityAction={(e) => {
         if (!onChange) return;
@@ -62,9 +130,11 @@ export function Stars({ value, onChange, size = 36 }: { value: number | null; on
       })}
     </View>
   );
+
+  return onChange ? <GestureDetector gesture={pan}>{row}</GestureDetector> : row;
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 6 },
+  row: { flexDirection: 'row', gap: STAR_GAP },
   halves: { flex: 1, flexDirection: 'row' },
 });

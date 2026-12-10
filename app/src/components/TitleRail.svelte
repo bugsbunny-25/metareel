@@ -41,10 +41,13 @@
 
 <style>
   .wrap { position: relative; }
-  .rail { display: flex; gap: 14px; margin: 0; padding: 2px 0 6px; list-style: none; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .rail { display: flex; gap: 14px; margin: 0; padding: 6px 0 8px; list-style: none; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
   .rail::-webkit-scrollbar { display: none; }
   li { flex: none; scroll-snap-align: start; }
   a { display: grid; gap: 5px; color: inherit; text-decoration: none; }
+  a :global(.poster) { transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  a:hover :global(.poster) { transform: translateY(-4px) scale(1.015); box-shadow: var(--shadow-art); }
+  a:active :global(.poster) { transform: translateY(-1px) scale(0.98); }
   a:hover .name { text-decoration: underline; text-underline-offset: 3px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 15px/1.25 var(--font-display); }
   .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: var(--text-muted); font-size: 12.5px; }

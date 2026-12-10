@@ -24,6 +24,8 @@
   import TitleRail from '../components/TitleRail.svelte'
   import Numeral from '../components/Numeral.svelte'
   import { SvelteSet } from 'svelte/reactivity'
+  import { flip } from 'svelte/animate'
+  import { flipOpts } from '../lib/motion.js'
 
   let { onlog } = $props()
 
@@ -264,7 +266,7 @@
       <ul>
         {#each upNext as s (s.tmdb_id)}
           {@const ep = s.next_episode}
-          <li>
+          <li animate:flip={flipOpts(upNext.length)}>
             <a class="un-art" href="#/episode/{s.tmdb_id}/{ep.season_number}/{ep.episode_number}" tabindex="-1" aria-hidden="true"><Poster path={s.poster_path} seed={s.tmdb_id} title={s.title} kind="tv" tmdbId={s.tmdb_id} width={52} radius={6} size="w185" /></a>
             <a class="un-body" href="#/episode/{s.tmdb_id}/{ep.season_number}/{ep.episode_number}">
               <b>{s.title}</b>
@@ -469,7 +471,9 @@
     /* The tint is sampled from the poster after it loads; it fades in rather than snapping. */
     transition: --tint var(--dur-slow) var(--ease-out);
   }
-  .hero-art { display: block; box-shadow: var(--shadow-art); border-radius: 10px; }
+  .hero-art { display: block; box-shadow: var(--shadow-art); border-radius: 10px; transition: transform var(--dur-fast) var(--ease-out); }
+  .hero-art:hover { transform: translateY(-3px) scale(1.015); }
+  .hero-art:active { transform: translateY(-1px) scale(0.98); }
   .eyebrow { margin: 0 0 8px; color: var(--delta-up); font: 700 12px/1 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; }
   h1 { margin: 0; font: 700 40px/1.05 var(--font-display); letter-spacing: -0.015em; }
   h1 a { text-decoration: none; }
@@ -504,8 +508,9 @@
   /* The numeral's font box is taller than its 0.78 line; clipping to the line (digits sit inside
      it) keeps the rail free of vertical overflow, so it only ever scrolls sideways. */
   :global(.numeral.big) { margin-right: -18px; font-size: 150px; }
-  .tile { position: relative; z-index: 1; display: block; border-radius: 8px; transition: transform var(--dur-fast) var(--ease-out); }
-  .tile:hover { transform: translateY(-3px); }
+  .tile { position: relative; z-index: 1; display: block; border-radius: 8px; transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .tile:hover { transform: translateY(-4px) scale(1.015); box-shadow: var(--shadow-art); }
+  .tile:active { transform: translateY(-1px) scale(0.98); }
   .mark { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-yours); color: var(--bg-canvas); }
 
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 32px var(--gutter) 0; }

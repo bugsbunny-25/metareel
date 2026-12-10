@@ -1,9 +1,11 @@
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import type { components } from '@/api/schema';
 import { Poster } from '@/components/Poster';
 import { Text } from '@/components/Text';
 import { episodeCode, starText, year } from '@/lib/format';
+import { duration, easeOut, useReduceMotion } from '@/lib/motion';
 import { useTheme } from '@/theme';
 
 // The diary's pieces: the recent posters, the ratings chart, the totals and
@@ -48,9 +50,17 @@ export function RecentRow({ title, watches, width, onOpen }: { title: string; wa
 /** Half-star buckets as bars, one star on the left and five on the right. */
 export function RatingsChart({ buckets, rated, average }: { buckets: Bucket[]; rated: number; average?: number }) {
   const { colors } = useTheme();
+  const reduced = useReduceMotion();
   const counts = Array.from({ length: 10 }, (_, i) => buckets.find((b) => b.rating === i + 1)?.watches ?? 0);
   const max = Math.max(1, ...counts);
   const H = 72;
+  const transition = reduced
+    ? null
+    : {
+        transitionProperty: 'height' as const,
+        transitionDuration: duration.slow,
+        transitionTimingFunction: easeOut,
+      };
   return (
     <View style={{ gap: 8 }} accessible accessibilityLabel={`Ratings: ${rated} rated${average ? `, average ${average.toFixed(1)} out of 10` : ''}`}>
       <View style={styles.chartHead}>
@@ -68,13 +78,16 @@ export function RatingsChart({ buckets, rated, average }: { buckets: Bucket[]; r
         <View style={[styles.bars, { height: H }]}>
           {counts.map((n, i) => (
             <View key={i} style={styles.barSlot}>
-              <View
-                style={{
-                  height: Math.max(2, Math.round((n / max) * H)),
-                  backgroundColor: n ? colors.borderStrong : colors.borderSubtle,
-                  borderTopLeftRadius: 2,
-                  borderTopRightRadius: 2,
-                }}
+              <Animated.View
+                testID="ratings-bar-fill"
+                style={[
+                  styles.barFill,
+                  {
+                    height: Math.max(2, Math.round((n / max) * H)),
+                    backgroundColor: n ? colors.borderStrong : colors.borderSubtle,
+                  },
+                  transition,
+                ]}
               />
             </View>
           ))}
@@ -162,7 +175,8 @@ const styles = StyleSheet.create({
   chartHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   chartRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   bars: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
-  barSlot: { flex: 1, justifyContent: 'flex-end' },
+  barSlot: { flex: 1, height: '100%', position: 'relative' },
+  barFill: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 2, borderTopRightRadius: 2 },
   // Wraps the count under the label when large text leaves no room beside it.
   total: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, minHeight: 52, borderTopWidth: StyleSheet.hairlineWidth },
   band: { paddingVertical: 10, marginTop: 8, marginBottom: 4 },

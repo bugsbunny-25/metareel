@@ -5,6 +5,8 @@
      episode opens the episode first; its page links to the whole series. -->
 <script>
   import { untrack } from 'svelte'
+  import { flip } from 'svelte/animate'
+  import { flipOpts } from '../lib/motion.js'
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
   import Columns from '../components/Columns.svelte'
@@ -225,7 +227,7 @@
               <div class="tiles">
                 {#each list as s (s.tmdb_id)}
                   {@const ep = s.next_episode}
-                  <a class="ptile" href={nextHref(s)} class:stalled={s.stage === 'stalled'}>
+                  <a class="ptile" href={nextHref(s)} class:stalled={s.stage === 'stalled'} animate:flip={flipOpts(list.length)}>
                     <span class="pwrap">
                       <Poster path={s.poster_path} seed={s.tmdb_id} title={s.title} kind="tv" tmdbId={s.tmdb_id} width={150} radius={10} size="w342" />
                       {#if ep}<span class="corner num">{epCode(ep.season_number, ep.episode_number)}</span>{/if}
@@ -251,7 +253,7 @@
                 {@const ep = s.next_episode}
                 {@const t = library.get('tv', s.tmdb_id)}
                 {@const going = (key === 'new_episodes' || key === 'watching' || key === 'stalled') && ep}
-                <li class:stalled={key === 'stalled'}>
+                <li class:stalled={key === 'stalled'} animate:flip={flipOpts(list.length)}>
                   <a class="art" href={going ? nextHref(s) : `#/show/${s.tmdb_id}`} tabindex="-1" aria-hidden="true"><Poster path={s.poster_path} seed={s.tmdb_id} title={s.title} kind="tv" tmdbId={s.tmdb_id} width={44} radius={5} size="w92" /></a>
                   <div class="rbody">
                     <a class="name" href="#/show/{s.tmdb_id}">{s.title}</a>
@@ -380,8 +382,9 @@
   .seg.view button { display: grid; place-items: center; width: 38px; padding: 0; }
   .ptile { display: grid; gap: 5px; align-content: start; min-width: 0; color: inherit; text-decoration: none; }
   .ptile:hover .name { text-decoration: underline; text-underline-offset: 3px; }
-  .pwrap { position: relative; display: block; transition: transform var(--dur-fast) var(--ease-out); }
-  .ptile:hover .pwrap { transform: translateY(-2px); }
+  .pwrap { position: relative; display: block; border-radius: 10px; transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .ptile:hover .pwrap { transform: translateY(-4px) scale(1.015); box-shadow: var(--shadow-art); }
+  .ptile:active .pwrap { transform: translateY(-1px) scale(0.98); }
   .pwrap :global(.poster) { width: 100% !important; }
   .corner { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 8px; background: rgb(11 11 12 / 0.82); color: #f5f5f7; font-size: 12.5px; font-weight: 700; }
   .corner.right { left: auto; top: auto; right: 8px; bottom: 8px; color: var(--accent-yours); }

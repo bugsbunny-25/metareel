@@ -2,10 +2,12 @@ import { Image } from 'expo-image';
 import { type Href, Link } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { pressPrefetch } from '@/data/prefetch';
 import { useTop10Of } from '@/data/top10now';
 import { tmdbImage } from '@/lib/format';
+import { duration, easeOut, useReduceMotion } from '@/lib/motion';
 import { onArtwork, useTheme } from '@/theme';
 
 import { Icon } from './Icon';
@@ -185,10 +187,17 @@ export function PosterTile({
 
 export function ProgressBar({ percent }: { percent: number }) {
   const { colors } = useTheme();
+  const reduced = useReduceMotion();
   const p = Math.max(0, Math.min(100, percent));
   return (
     <View style={[styles.bar, { backgroundColor: colors.bgElevated }]} accessible accessibilityLabel={`${Math.round(p)}% watched`}>
-      <View style={{ width: `${p}%`, height: '100%', backgroundColor: p >= 100 ? colors.deltaUp : colors.accentYours, borderRadius: 2, borderCurve: 'continuous' }} />
+      <Animated.View
+        style={[
+          styles.barFill,
+          { width: `${p}%`, backgroundColor: p >= 100 ? colors.deltaUp : colors.accentYours },
+          reduced ? null : { transitionProperty: 'width', transitionDuration: duration.slow, transitionTimingFunction: easeOut },
+        ]}
+      />
     </View>
   );
 }
@@ -268,7 +277,8 @@ const styles = StyleSheet.create({
   top10: { position: 'absolute', top: 5, right: 5 },
   badge: { position: 'absolute', bottom: 6, backgroundColor: 'rgba(11,11,12,0.78)', borderRadius: 8, borderCurve: 'continuous', paddingHorizontal: 7, paddingVertical: 3 },
   badgeText: { color: onArtwork, fontSize: 12.5 },
-  bar: { height: 4, borderRadius: 2, overflow: 'hidden' },
+  bar: { height: 4, borderRadius: 2, overflow: 'hidden', position: 'relative' },
+  barFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2, borderCurve: 'continuous' },
   tick: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   pill: { borderRadius: 6, borderCurve: 'continuous', paddingHorizontal: 6, paddingVertical: 2, alignSelf: 'flex-start' },
 });

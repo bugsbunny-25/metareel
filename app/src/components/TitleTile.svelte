@@ -47,8 +47,9 @@
 
 <style>
   .tile { display: grid; gap: 5px; align-content: start; min-width: 0; }
-  .art { position: relative; display: block; transition: transform var(--dur-fast) var(--ease-out); }
-  a.art:hover { transform: translateY(-2px); }
+  .art { position: relative; display: block; border-radius: 10px; transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  a.art:hover { transform: translateY(-4px) scale(1.015); box-shadow: var(--shadow-art); }
+  a.art:active { transform: translateY(-1px) scale(0.98); }
   .art :global(.poster) { width: 100% !important; }
   .badge { position: absolute; left: 8px; bottom: 8px; padding: 3px 7px; border-radius: 8px; background: rgb(0 0 0 / 0.74); color: #fff; font-size: 12px; font-weight: 700; }
   .badge.gold { color: #f5c518; }
