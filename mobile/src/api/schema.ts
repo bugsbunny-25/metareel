@@ -1499,7 +1499,7 @@ export interface paths {
         put?: never;
         /**
          * Log a watch
-         * @description Records one watch. A rewatch is another watch, with its own rating and tags, so this is called again rather than updating the first. Sending the same `client_key` twice returns the watch stored the first time with 200 instead of creating a duplicate, which makes a retried request safe.
+         * @description Records one watch. A rewatch is another watch, with its own rating and tags, so this is called again rather than updating the first. Sending the same `client_key` twice returns the watch stored the first time with 200 instead of creating a duplicate, which makes a retried request safe. Logging a movie whose status is "watchlist" or "watching" moves it to "completed", taking it off the watchlist; any other status is left alone.
          */
         post: operations["logWatch"];
         delete?: never;

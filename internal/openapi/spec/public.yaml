@@ -2693,7 +2693,9 @@ paths:
         tags, so this is called again rather than updating the first.
         Sending the same `client_key` twice returns the watch stored the first
         time with 200 instead of creating a duplicate, which makes a retried
-        request safe.
+        request safe. Logging a movie whose status is "watchlist" or "watching"
+        moves it to "completed", taking it off the watchlist; any other status
+        is left alone.
       security:
         - BearerSession: []
         - SessionCookie: []

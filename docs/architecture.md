@@ -1221,6 +1221,12 @@ episodes are marked and unmarked, so the up-next queue works without a status
 being set by hand. It only ever changes a status that is empty, `watchlist`,
 `watching` or `completed`; one the user chose is left alone.
 
+Movies have the same rule in one direction: `LogWatch` calls `completeMovie`,
+which moves a movie from `watchlist` or `watching` to `completed` (dropping its
+watchlist position). Deleting a watch does not move it back, since the status
+it had before is not kept. Migration 000047 completed the logged movies that
+were left on the watchlist before this rule existed.
+
 Progress is counted, not stored: the denominator is the episodes that have
 aired, and it moves as a show airs. `UpNext` picks the first aired, unwatched
 episode per show with a `ROW_NUMBER()` window, skipping specials.

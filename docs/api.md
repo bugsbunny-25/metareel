@@ -340,6 +340,11 @@ stored the first time (with `200` rather than `201`), so a retry from a flaky
 connection cannot create a duplicate. Keys are per user, and a genuine
 rewatch uses a new one.
 
+Logging a movie whose status is `watchlist` or `watching` moves it to
+`completed`, which takes it off the watchlist (favourite and note are kept).
+Any other status, including none, is left alone. To see a film again, put it
+back on the watchlist; the next watch logged completes it again.
+
 Deletes are permanent; there is no trash.
 
 ### Shows and episodes
