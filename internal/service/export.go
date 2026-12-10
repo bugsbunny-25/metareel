@@ -187,6 +187,8 @@ discs.csv          the discs you own, with the release each is a copy of;
 Ratings are half-stars from 1 to 10 (5 stars: 7 = 3.5 stars). Amounts
 (*_minor) are in the minor unit of their currency (cents: 1250 USD = 12.50).
 Times (*_at) are UTC; watched_on is the local day of the watch.
+Text that starts with = + - @ is written with a leading ' so spreadsheets
+show it as text instead of running it as a formula.
 `
 
 func (e *PersonalExport) writeCSVZip(w io.Writer) error {
@@ -256,6 +258,11 @@ func (e *PersonalExport) writeCSVZip(w io.Writer) error {
 		var buf bytes.Buffer
 		cw := csv.NewWriter(&buf)
 		_ = cw.Write(f.head)
+		for _, row := range f.rows {
+			for i, cell := range row {
+				row[i] = csvSafe(cell)
+			}
+		}
 		_ = cw.WriteAll(f.rows)
 		if err := cw.Error(); err != nil {
 			return err
@@ -265,6 +272,23 @@ func (e *PersonalExport) writeCSVZip(w io.Writer) error {
 		}
 	}
 	return zw.Close()
+}
+
+// csvSafe keeps a spreadsheet from running a cell as a formula (CSV
+// injection): text starting with =, +, -, @, a tab or a carriage return gets
+// a leading apostrophe, which spreadsheets show as plain text. Disc releases
+// are shared rows any user can edit, so one user could otherwise plant
+// =HYPERLINK(...) in another's export. Plain numbers (prices, ids, a
+// negative amount) are left as they are. Only the CSV zip: Letterboxd's
+// importer reads its files as data, and a quote there would change titles.
+func csvSafe(cell string) string {
+	if cell == "" || !strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+		return cell
+	}
+	if _, err := strconv.ParseFloat(cell, 64); err == nil {
+		return cell
+	}
+	return "'" + cell
 }
 
 // watchlist is the titles on the watchlist, in the user's order.

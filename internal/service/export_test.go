@@ -238,3 +238,59 @@ func TestValidExportFormat(t *testing.T) {
 		t.Errorf("xml: %v", err)
 	}
 }
+
+// A shared disc release (any user can edit it) must not run as a formula in
+// another user's CSV export; numbers keep their values and Letterboxd files
+// are left alone.
+func TestExportCSVNeutralizesFormulas(t *testing.T) {
+	for in, want := range map[string]string{
+		`=HYPERLINK("https://evil.example","x")`: `'=HYPERLINK("https://evil.example","x")`,
+		"+cmd":                                   "'+cmd",
+		"-2+3":                                   "'-2+3",
+		"@SUM(A1)":                               "'@SUM(A1)",
+		"\tdata":                                 "'\tdata",
+		"\rdata":                                 "'\rdata",
+		"-1500":                                  "-1500",
+		"+12.5":                                  "+12.5",
+		"Blade Runner":                           "Blade Runner",
+		"":                                       "",
+	} {
+		if got := csvSafe(in); got != want {
+			t.Errorf("csvSafe(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	evil := `=HYPERLINK("https://evil.example","Click")`
+	e := &PersonalExport{
+		Watches: []repository.ExportWatch{{ID: 1, SubjectKind: "movie", TmdbKind: "movie", TmdbID: "550", Title: evil, WatchedOn: "2026-03-01",
+			TimePrecision: "day", PriceMinor: new(int64(-500))}},
+		Discs: []repository.ExportDisc{{ReleaseTitle: evil, Edition: "@x", MediaFormat: "bluray"}},
+	}
+	var buf bytes.Buffer
+	if err := e.Write(&buf, ExportCSV); err != nil {
+		t.Fatal(err)
+	}
+	files := unzip(t, buf.Bytes())
+	for _, name := range []string{"discs.csv", "watches.csv"} {
+		if strings.Contains(files[name], `,"=HYPERLINK`) || strings.HasPrefix(strings.SplitN(files[name], "\n", 2)[1], `"=`) {
+			t.Errorf("%s still starts a cell with a formula:\n%s", name, files[name])
+		}
+		if !strings.Contains(files[name], `"'=HYPERLINK(""https://evil.example"",""Click"")"`) {
+			t.Errorf("%s lacks the neutralized title:\n%s", name, files[name])
+		}
+	}
+	if !strings.Contains(files["discs.csv"], ",'@x,") {
+		t.Errorf("discs.csv edition not neutralized:\n%s", files["discs.csv"])
+	}
+	if !strings.Contains(files["watches.csv"], ",-500,") {
+		t.Errorf("a negative number was changed:\n%s", files["watches.csv"])
+	}
+
+	buf.Reset()
+	if err := e.Write(&buf, ExportLetterboxd); err != nil {
+		t.Fatal(err)
+	}
+	if d := unzip(t, buf.Bytes())["letterboxd-diary.csv"]; !strings.Contains(d, `"=HYPERLINK(\"https://evil.example\",\"Click\")"`) {
+		t.Errorf("Letterboxd title changed:\n%s", d)
+	}
+}
