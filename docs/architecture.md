@@ -1432,7 +1432,9 @@ stateDiagram-v2
   seen -> on_hold, followed and not started -> watchlist), favourites carry
   over, and a status the user chose (dropped, on hold, not interested) is
   never overridden; shows then move between watching and completed as when
-  marked by hand. Watches are tagged with `source` (tvtime / suite) and
+  marked by hand, and a movie on the watchlist that the import adds a new
+  watch of is completed, as when logged (a duplicate-only re-import leaves it
+  alone). Watches are tagged with `source` (tvtime / suite) and
   `import_id`.
 - **Undo** deletes the watches with that `import_id` and puts back each
   title's state from `prev_state`, saved when it was written.

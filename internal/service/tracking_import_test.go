@@ -432,6 +432,50 @@ func TestImportFindsTranslatedTitlesByRelease(t *testing.T) {
 	}
 }
 
+// An imported watch of a movie on the watchlist completes it, as logging one
+// does; a re-import that adds nothing leaves a film put back on the watchlist
+// where it is, and undo restores the watchlist.
+func TestImportCompletesWatchlistedMovies(t *testing.T) {
+	s, tracking, alice, _, _ := newImportEnv(t)
+	ctx := context.Background()
+	status := func() string {
+		t.Helper()
+		st, err := tracking.read.UserTitle(ctx, alice, "movie", "27205")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st == nil {
+			return "<none>"
+		}
+		return st.Status
+	}
+	watchlist := func() {
+		t.Helper()
+		if _, err := tracking.SetTitleState(ctx, alice, "movie", "27205", TitleStateInput{Status: new(StatusWatchlist)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	watchlist()
+	first := runImport(t, s, alice, suiteExport(t)) // has a watch of Inception
+	if got := status(); got != StatusCompleted {
+		t.Fatalf("after importing a watch = %q, want completed", got)
+	}
+
+	watchlist()
+	runImport(t, s, alice, suiteExport(t)) // the same watch again: a duplicate
+	if got := status(); got != StatusWatchlist {
+		t.Fatalf("after a re-import with nothing new = %q, want watchlist", got)
+	}
+
+	if _, err := s.Undo(ctx, alice, first); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(); got != StatusWatchlist {
+		t.Fatalf("after undo = %q, want watchlist", got)
+	}
+}
+
 // Undo removes what an import wrote and puts the title state back, but
 // keeps watches logged by hand.
 func TestImportUndo(t *testing.T) {
