@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/bugsbunny-25/metareel/internal/config"
@@ -52,5 +54,45 @@ func TestBackupsNeedAdminSession(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A backup is already gzipped: the download must not be compressed again,
+// which would drop Content-Length and break resumed (Range) downloads.
+func TestBackupDownloadNotGzippedTwice(t *testing.T) {
+	dir := t.TempDir()
+	const name = "metareel-backup-20261201T030000Z.tar.gz"
+	body := strings.Repeat("archive bytes ", 200)
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	a := newAuthEnvWithHandler(t, true, &config.Config{}, func(h *handler.Handler) {
+		h.Backups = service.NewBackupService(slog.New(slog.NewTextHandler(io.Discard, nil)), "", "", dir, 7)
+	})
+	admin := a.adminLogin(t, "root")
+	admin["Accept-Encoding"] = "gzip"
+	rec := a.do(http.MethodGet, "/api/v1/admin/backups/"+name, "", admin)
+	if rec.Code != http.StatusOK || rec.Body.String() != body {
+		t.Fatalf("full download: %d, %d bytes", rec.Code, rec.Body.Len())
+	}
+	if ce := rec.Header().Get("Content-Encoding"); ce != "" {
+		t.Errorf("Content-Encoding %q, want none", ce)
+	}
+	if cl := rec.Header().Get("Content-Length"); cl != strconv.Itoa(len(body)) {
+		t.Errorf("Content-Length %q, want %d", cl, len(body))
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/gzip" {
+		t.Errorf("Content-Type %q", ct)
+	}
+	admin["Range"] = "bytes=0-6"
+	rec = a.do(http.MethodGet, "/api/v1/admin/backups/"+name, "", admin)
+	if rec.Code != http.StatusPartialContent || rec.Body.String() != body[:7] {
+		t.Fatalf("range: %d %q", rec.Code, rec.Body)
+	}
+	if ce := rec.Header().Get("Content-Encoding"); ce != "" {
+		t.Errorf("range Content-Encoding %q, want none", ce)
+	}
+	if cr := rec.Header().Get("Content-Range"); cr != "bytes 0-6/"+strconv.Itoa(len(body)) {
+		t.Errorf("Content-Range %q", cr)
 	}
 }

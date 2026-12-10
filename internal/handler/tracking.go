@@ -38,7 +38,7 @@ func NoStore(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		h := c.Response().Header()
 		h.Set("Cache-Control", "private, no-store")
-		h.Set("Vary", "Authorization, Cookie")
+		h.Add("Vary", "Authorization, Cookie") // keeps Gzip's Accept-Encoding
 		return next(c)
 	}
 }

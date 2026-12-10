@@ -163,7 +163,7 @@ func TestTrackingResponsesAreNotCacheable(t *testing.T) {
 	if got := rec.Header().Get("Cache-Control"); got != "private, no-store" {
 		t.Errorf("Cache-Control = %q, want %q", got, "private, no-store")
 	}
-	if got := rec.Header().Get("Vary"); !strings.Contains(got, "Cookie") || !strings.Contains(got, "Authorization") {
+	if got := strings.Join(rec.Header().Values("Vary"), ", "); !strings.Contains(got, "Cookie") || !strings.Contains(got, "Authorization") {
 		t.Errorf("Vary = %q, want Authorization and Cookie", got)
 	}
 	if got := rec.Header().Get("ETag"); got != "" {

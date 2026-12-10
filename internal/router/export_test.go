@@ -69,3 +69,33 @@ func TestExportMine(t *testing.T) {
 		}
 	}
 }
+
+// The zip exports are already compressed, so Gzip leaves them alone; the JSON
+// one is gzipped and its Vary keeps both Accept-Encoding and the caller.
+func TestExportCompression(t *testing.T) {
+	a := newTrackingEnv(t)
+	alice := a.login(t, "alice")
+	alice["Accept-Encoding"] = "gzip"
+	for _, format := range []string{"csv", "letterboxd"} {
+		rec := a.do(http.MethodGet, "/api/v1/me/export?format="+format, "", alice)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d", format, rec.Code)
+		}
+		if ce := rec.Header().Get("Content-Encoding"); ce != "" {
+			t.Errorf("%s: Content-Encoding %q, want none", format, ce)
+		}
+		if _, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len())); err != nil {
+			t.Errorf("%s: not a plain zip: %v", format, err)
+		}
+	}
+	rec := a.do(http.MethodGet, "/api/v1/me/export?format=json", "", alice)
+	if rec.Header().Get("Content-Encoding") != "gzip" {
+		t.Errorf("json: Content-Encoding %q, want gzip", rec.Header().Get("Content-Encoding"))
+	}
+	vary := strings.Join(rec.Header().Values("Vary"), ", ")
+	for _, want := range []string{"Accept-Encoding", "Cookie"} {
+		if !strings.Contains(vary, want) {
+			t.Errorf("Vary %q lacks %s", vary, want)
+		}
+	}
+}

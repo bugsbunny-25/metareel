@@ -32,6 +32,7 @@ func (h *Handler) DownloadBackup(c *echo.Context) error {
 	hd := c.Response().Header()
 	hd.Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	hd.Set("X-Content-Type-Options", "nosniff")
+	hd.Set("Content-Type", "application/gzip") // ServeContent would sniff it
 	if info, err := f.Stat(); err == nil {
 		http.ServeContent(c.Response(), c.Request(), name, info.ModTime(), f)
 		return nil
