@@ -57,9 +57,11 @@
     rotationError = ''
     if (key === rotationKey) return
     const ctrl = new AbortController()
+    // A request superseded (or the tab left) may still settle after the
+    // abort, e.g. a response already read: it must not overwrite the newer one.
     api.rotation(cc, params, ctrl.signal)
-      .then((r) => { rotation = r; rotationKey = key })
-      .catch((err) => { if (err.name !== 'AbortError') rotationError = err.message })
+      .then((r) => { if (ctrl.signal.aborted) return; rotation = r; rotationKey = key })
+      .catch((err) => { if (!ctrl.signal.aborted && err.name !== 'AbortError') rotationError = err.message })
     return () => ctrl.abort()
   })
   const families = $derived(familyMap(rotation?.services))
