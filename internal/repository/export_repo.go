@@ -34,7 +34,7 @@ func (r *ExportRepository) Snapshot(ctx context.Context, fn func(*ExportReposito
 // ExportWatch is one watch, with its title and everything logged with it.
 type ExportWatch struct {
 	ID                 int64    `json:"id"`
-	SubjectKind        string   `json:"subject_kind"` // movie | episode | season | show
+	SubjectKind        string   `json:"subject_kind"` // movie | episode
 	TmdbKind           string   `json:"tmdb_kind"`
 	TmdbID             string   `json:"tmdb_id"`
 	ImdbID             string   `json:"imdb_id,omitempty"`

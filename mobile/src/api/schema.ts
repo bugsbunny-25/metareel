@@ -2422,7 +2422,7 @@ export interface paths {
         };
         /**
          * Download everything you entered
-         * @description Your own data only: every watch (the diary, with where, how, what it cost, tags and notes), your state per title (watchlist and its order, status, title rating, favourite), tags, cinema subscriptions with their billing runs and prices, the discs you own and your preferences. `json` is one document (PersonalExport); `csv` is a zip with one CSV per section and a README; `letterboxd` is a zip of CSVs in Letterboxd's import format (films only, notes left out: a diary with ratings, rewatches and tags, ratings without a watch, and the watchlist; split into parts under Letterboxd's 1 MB limit). Ratings are half-stars 1..10; amounts are minor units. Sent as an attachment; never cached.
+         * @description Your own data only: every watch (the diary, with where, how, what it cost, tags and notes), your state per title (watchlist and its order, status, title rating, favourite), tags, cinema subscriptions with their billing runs and prices, the discs you own and your preferences. `json` is one document (PersonalExport); `csv` is a zip with one CSV per section (box-set parts in disc_parts.csv), the preferences as preferences.json and a README; `letterboxd` is a zip of CSVs in Letterboxd's import format (films only, notes left out: a diary with ratings, rewatches and tags, ratings without a watch, and the watchlist; split into parts under Letterboxd's 1 MB limit). Ratings are half-stars 1..10; amounts are minor units. Sent as an attachment; never cached.
          */
         get: operations["exportMine"];
         put?: never;
@@ -2985,10 +2985,8 @@ export interface components {
             preferences?: {
                 [key: string]: unknown;
             };
-            /** @description Every watch, oldest first; the fields of WatchEntry plus title, year, imdb_id, tags and format slugs */
-            watches?: {
-                [key: string]: unknown;
-            }[];
+            /** @description Every watch, oldest first */
+            watches?: components["schemas"]["ExportWatch"][];
             /** @description Your state per title (status, rating, favorite, watchlist_position, watchlist_note, watch_count) */
             titles?: {
                 [key: string]: unknown;
@@ -3002,9 +3000,147 @@ export interface components {
             subscriptions?: {
                 [key: string]: unknown;
             }[];
-            /** @description Your disc copies with their release and its TMDB titles */
-            discs?: {
+            /** @description Your disc copies with their release (its discs, special features and notes) and TMDB titles; a box set lists its parts in order, each with its own titles */
+            discs?: components["schemas"]["ExportDisc"][];
+        };
+        /** @description One watch as exported. Optional fields are left out when empty. Ratings are half-stars 1..10; amounts are minor units of currency. */
+        ExportWatch: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            subject_kind: "movie" | "episode";
+            /** @enum {string} */
+            tmdb_kind: "movie" | "tv";
+            tmdb_id: string;
+            imdb_id?: string;
+            title: string;
+            year?: number;
+            season_number?: number;
+            episode_number?: number;
+            /** @description UTC */
+            ended_at: string;
+            started_at?: string;
+            /** @description IANA zone the watch is filed in */
+            tz?: string;
+            utc_offset_minutes?: number;
+            /**
+             * Format: date
+             * @description The local day of the watch
+             */
+            watched_on: string;
+            /** @enum {string} */
+            time_precision: "minute" | "day" | "month" | "year";
+            rating?: number;
+            liked: boolean;
+            rewatch: boolean;
+            watch_number: number;
+            notes?: string;
+            tags: string[];
+            /** @description Watch format slugs */
+            formats: string[];
+            venue_kind?: string;
+            source: string;
+            /** @description The venue's name at the time of the watch */
+            venue?: string;
+            venue_city?: string;
+            screen?: string;
+            screen_number?: number;
+            seat?: string;
+            screening_type?: string;
+            event_name?: string;
+            with_qa: boolean;
+            /** @description The cinema plan's name */
+            subscription?: string;
+            tickets_count?: number;
+            price_minor?: number;
+            fees_minor?: number;
+            concessions_minor?: number;
+            face_value_minor?: number;
+            currency?: string;
+            booking_source?: string;
+            provider?: string;
+            monetization?: string;
+            media?: string;
+            edition?: string;
+            device?: string;
+            dimension?: string;
+            resolution?: string;
+            hdr?: string;
+            audio_format?: string;
+            frame_rate?: number;
+            audio_language?: string;
+            subtitle_language?: string;
+            aspect_ratio?: string;
+            aspect_ratio_changes: boolean;
+            screen_aspect_ratio?: number;
+            screen_width?: number;
+            screen_height?: number;
+            screen_dim_unit?: string;
+            created_at: string;
+            updated_at: string;
+        };
+        /** @description One disc copy as exported, with its release. */
+        ExportDisc: {
+            /** Format: int64 */
+            id: number;
+            purchased_on?: string;
+            price_minor?: number;
+            currency?: string;
+            retailer?: string;
+            condition?: string;
+            /** @description Your notes on the copy */
+            notes?: string;
+            created_at: string;
+            /** Format: int64 */
+            release_id: number;
+            barcode?: string;
+            release_title: string;
+            edition?: string;
+            media_format: string;
+            packaging?: string;
+            slipcover: boolean;
+            region?: string;
+            country?: string;
+            studio?: string;
+            label?: string;
+            release_date?: string;
+            titles: {
                 [key: string]: unknown;
+            }[];
+            /** @description The release's per-disc specs as stored */
+            discs: {
+                [key: string]: unknown;
+            }[];
+            special_features: {
+                [key: string]: unknown;
+            }[];
+            release_notes?: string;
+            /** @description A box set's releases, in order; empty for a single release */
+            parts: {
+                /** Format: int64 */
+                release_id: number;
+                position: number;
+                barcode?: string;
+                title: string;
+                edition?: string;
+                media_format: string;
+                packaging?: string;
+                slipcover: boolean;
+                region?: string;
+                country?: string;
+                studio?: string;
+                label?: string;
+                release_date?: string;
+                titles: {
+                    [key: string]: unknown;
+                }[];
+                discs: {
+                    [key: string]: unknown;
+                }[];
+                special_features: {
+                    [key: string]: unknown;
+                }[];
+                notes?: string;
             }[];
         };
         WatchlistInsights: {

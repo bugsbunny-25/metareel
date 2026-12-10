@@ -94,6 +94,13 @@ graph TB
     Echo -.->|static fallback| WebUI
 ```
 
+Gzip skips responses that are already compressed (`router.precompressed`):
+backup downloads (`/api/v1/admin/backups/…`, `application/gzip`), disc
+pictures (`/api/v1/disc-images/…`) and the `csv` / `letterboxd` export zips.
+Compressing them again would only drop `Content-Length` and break `Range`
+requests (resumed backup downloads). `NoStore` adds `Authorization, Cookie`
+to `Vary` rather than replacing Gzip's `Accept-Encoding`.
+
 ---
 
 ## Startup & Initialization Flow
@@ -1327,24 +1334,33 @@ existing schema without changing it.
 
 `GET /api/v1/me/export` on the `/me` group (`RequireUser` + `NoStore`, no
 ETag). `ExportRepository` reads only rows with the caller's `user_id`
-(`db/queries/export.sql`): watches (with title, year, IMDb ID, tags and format
-slugs as JSON arrays, the plan's name), `user_titles` (status, title rating,
-favourite, watchlist order and note), tags with their watch counts, cinema
-subscriptions with periods and prices, disc copies with their release and its
-TMDB titles, and the preferences document. Shared rows (titles, releases) are
-reached only through the user's own. The handler builds the file in memory
-(personal data is small) so a failure is a 500, not half a download:
+(`db/queries/export.sql`) on the read pool, all in one read-only transaction
+(`ExportRepository.Snapshot`) so the sections agree: watches (with title and
+year from the TMDB title row, else the cached one, IMDb ID, tags and format
+slugs as JSON arrays, the plan's name, the screen's name and number, the UTC
+offset), `user_titles` (status, title rating, favourite, watchlist order and
+note), tags with their watch counts, cinema subscriptions with periods and
+prices, disc copies with their release (its discs, special features and
+notes) and TMDB titles, a box set's parts in order with their own titles, and
+the preferences document. Lists built with `json_group_array` are ordered.
+Shared rows (titles, releases) are reached only through the user's own. The
+handler builds the file in memory (personal data is small) so a failure is a
+500, not half a download:
 
 - `json`: one `PersonalExport` document.
 - `csv`: a zip of `watches`, `titles`, `watchlist`, `tags`, `subscriptions`,
-  `discs` CSVs and a README (units: half-stars, minor units, UTC). Text cells
-  starting with `=`, `+`, `-`, `@`, a tab or CR get a leading `'` (`csvSafe`)
+  `discs` and `disc_parts` (box-set parts, by `box_release_id`) CSVs,
+  `preferences.json` and a README (units: half-stars, minor units, UTC).
+  Text cells starting with a tab, CR or LF, or with `=`, `+`, `-`, `@` after
+  leading spaces / a BOM / control characters, get a leading `'` (`csvSafe`)
   so spreadsheets don't run them as formulas: disc releases are shared rows
-  any user can edit. Plain numbers are left as they are.
+  any user can edit. Plain decimal numbers are left as they are (`+Inf` and
+  `-NaN` are not numbers there).
 - `letterboxd`: a zip in Letterboxd's import format (`tmdbID`, `imdbID`,
-  `Title`, `Year`, `WatchedDate`, `Rating` 0.5–5, `Rewatch`, `Tags`; every
-  field quoted, quotes backslash-escaped as its importer reads them): the film
-  diary (month / year precision watches get no `WatchedDate`), films rated
+  `Title`, `Year`, `WatchedDate`, `Rating` 0.5–5, `Rewatch`, `Tags`; RFC 4180
+  CSV via `encoding/csv`, quotes doubled, line breaks in titles and tags
+  turned into spaces): the film diary (month / year precision watches get no
+  `WatchedDate` and no `Rewatch`), films rated
   without a watch, and the film watchlist. TV is left out (Letterboxd has none)
   and so are notes (private here, public as a review there). Files are split
   into parts under 950 kB, each with the header (the importer's limit is 1 MB).
