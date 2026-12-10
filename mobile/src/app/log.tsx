@@ -20,7 +20,7 @@ import { isBookSplit, isTabletop, useFold } from 'fold-info';
 import { attempt } from '@/lib/attempt';
 import { currencyFor, deviceTimeZone, episodeCode } from '@/lib/format';
 import { blankForm, buildInput, FORM_VERSION, formDay, formFromEntry, type LogForm, planOnDay, suggestPlan } from '@/log/form';
-import { PictureSection, Section, TakeSection, WhenSection, WhereSection } from '@/log/sections';
+import { MoreDetails, PictureSection, Section, TakeSection, WhenSection, WhereSection } from '@/log/sections';
 import { loggedTitle, startNowShowing, useNowShowing } from '@/nowshowing';
 import { enqueue } from '@/offline';
 import { queryClient } from '@/query/client';
@@ -138,16 +138,6 @@ function FormBody({ f, set, isNew, country }: { f: LogForm; set: (p: Partial<Log
     <>
       <WhenSection f={f} set={set} isNew={isNew} />
       <TakeSection f={f} set={set} />
-      <WhereSection f={f} set={set} country={country} />
-      <PictureSection f={f} set={set} />
-      <Field
-        label="Tags"
-        placeholder="imax, with friends"
-        autoCapitalize="none"
-        value={f.tags}
-        onChangeText={(tags) => set({ tags })}
-        hint="Separate with commas."
-      />
       <Field
         label="Notes"
         multiline
@@ -155,6 +145,18 @@ function FormBody({ f, set, isNew, country }: { f: LogForm; set: (p: Partial<Log
         onChangeText={(notes) => set({ notes })}
         style={{ minHeight: 80, paddingTop: 12, textAlignVertical: 'top' }}
       />
+      <MoreDetails f={f}>
+        <WhereSection f={f} set={set} country={country} />
+        <PictureSection f={f} set={set} />
+        <Field
+          label="Tags"
+          placeholder="imax, with friends"
+          autoCapitalize="none"
+          value={f.tags}
+          onChangeText={(tags) => set({ tags })}
+          hint="Separate with commas."
+        />
+      </MoreDetails>
     </>
   );
 }

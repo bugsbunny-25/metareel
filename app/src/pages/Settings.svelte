@@ -26,6 +26,25 @@
     return () => ctrl.abort()
   })
 
+  // Personal export: downloads as a file named by the server.
+  const EXPORTS = [
+    ['json', 'JSON', 'One file with everything, for keeping or for scripts'],
+    ['csv', 'CSV (zip)', 'One spreadsheet per section'],
+    ['letterboxd', 'Letterboxd (zip)', 'Films only, ready for Letterboxd’s importer; notes stay out'],
+  ]
+  let exporting = $state('')
+  async function exportAs(format) {
+    exporting = format
+    try {
+      const name = await api.exportMine(format)
+      toast(`Saved ${name}.`)
+    } catch (err) {
+      toast(`Couldn’t export: ${err.message}`, 'error')
+    } finally {
+      exporting = ''
+    }
+  }
+
   // Preferences form: a draft of the saved values, with this device's scope as the fallback.
   const CURRENCIES = ['USD', 'GBP', 'EUR', 'INR', 'CAD', 'AUD', 'JPY', 'KRW', 'BRL', 'MXN', 'CHF', 'SEK', 'SGD', 'AED']
   let draft = $state(null)
@@ -248,10 +267,23 @@
 
   <CinemaPlans {onconfirm} />
 
-  <section class="panel pad" aria-labelledby="s-import">
+  <section class="panel pad" aria-labelledby="s-data">
+    <div class="sh"><h2 id="s-data">Your data</h2><span class="hint">Yours to bring in and take out</span></div>
     <div class="row first">
-      <div class="lab"><b id="s-import">Import your history</b><span class="hint">Bring watches, watchlists and shows in from TV Time or Suite. You review the matches first, and anything you’ve already logged is skipped.</span></div>
+      <div class="lab"><b>Import your history</b><span class="hint">Bring watches, watchlists and shows in from TV Time or Suite. You review the matches first, and anything you’ve already logged is skipped.</span></div>
       <div class="ctl"><a class="btn-secondary sm" href="#/import">Import…</a></div>
+    </div>
+    <div class="row">
+      <div class="lab">
+        <b id="s-export">Export everything</b>
+        <span class="hint">Every watch with its notes, tags, cinema and tickets; your watchlist, ratings and statuses; tags, cinema plans and discs. Only your own data.</span>
+      </div>
+      <div class="ctl exports" role="group" aria-labelledby="s-export">
+        {#each EXPORTS as [format, label, hint] (format)}
+          <button type="button" class="btn-secondary sm" onclick={() => exportAs(format)} disabled={!!exporting} aria-describedby="x-{format}">{exporting === format ? 'Preparing…' : label}</button>
+          <span class="hint" id="x-{format}">{hint}</span>
+        {/each}
+      </div>
     </div>
   </section>
 
@@ -348,6 +380,9 @@
   .seg button[aria-pressed='true'] { background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); }
   .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
   .err { flex: 1 1 100%; margin: 0; color: var(--delta-down); font-size: 13.5px; }
+
+  .exports { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 12px; justify-items: stretch; }
+  .exports .btn-secondary { justify-self: start; white-space: nowrap; }
 
   .pw { display: grid; gap: 12px; max-width: 420px; }
   .pw label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); }

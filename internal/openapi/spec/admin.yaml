@@ -428,7 +428,8 @@ paths:
         mapping.refresh is queued automatically after mapping changes; run by
         hand it first recomputes every linked title's mapping. countries limits
         venues.import (cinemas from OpenStreetMap) to those countries instead of
-        VENUES_IMPORT_COUNTRIES.
+        VENUES_IMPORT_COUNTRIES. backup.create writes a backup archive to
+        BACKUP_DIR (see /backups).
       parameters:
         - name: type
           in: path
@@ -460,6 +461,80 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: The same job is already queued or running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/backups:
+    get:
+      operationId: listBackups
+      summary: List backup archives
+      description: >
+        The archives in BACKUP_DIR, newest first. Each holds a consistent copy
+        of the database without its cache tables (VACUUM INTO) and every file
+        in MEDIA_DIR. Make one with POST /jobs/backup.create/run (or a
+        schedule); restore one with `metareel restore <archive>` while the
+        server is stopped. Never cached (Cache-Control no-store).
+        A signed-in admin only (the console's session), even when
+        AUTH_REQUIRE_ADMIN_LOGIN is off and the rest of the admin API is open:
+        archives hold password and API-key hashes and webhook secrets. 403
+        otherwise.
+      responses:
+        "200":
+          description: Archives
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dir: { type: string, description: BACKUP_DIR }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string, example: metareel-backup-20261210T030000Z.tar.gz }
+                        bytes: { type: integer, format: int64 }
+                        created_at: { type: string, format: date-time }
+        "403":
+          description: No signed-in admin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/backups/{name}:
+    get:
+      operationId: downloadBackup
+      summary: Download a backup archive
+      description: >
+        Streams the archive (gzipped tar: manifest.json, metareel.db, media/)
+        to copy it off the server. Supports Range requests. Never cached.
+        Only regular files in BACKUP_DIR (a symlink there is not followed).
+        A signed-in admin only (the console's session), even when
+        AUTH_REQUIRE_ADMIN_LOGIN is off and the rest of the admin API is open:
+        archives hold password and API-key hashes and webhook secrets. 403
+        otherwise.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string, example: metareel-backup-20261210T030000Z.tar.gz }
+      responses:
+        "200":
+          description: The archive
+          content:
+            application/gzip:
+              schema: { type: string, format: binary }
+        "403":
+          description: No signed-in admin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such archive
           content:
             application/json:
               schema:
@@ -2562,7 +2637,7 @@ components:
       properties:
         task_type:
           type: string
-          enum: [flixpatrol.top10.scrape, titles.enrich, titles.metadata, ratings.prewarm, netflix.top10.import, netflix.titles.match, imdb.ratings.import, mapping.refresh, notifications.dispatch, maintenance]
+          enum: [flixpatrol.top10.scrape, titles.enrich, titles.metadata, ratings.prewarm, netflix.top10.import, netflix.titles.match, imdb.ratings.import, tmdb.popularity.import, wikipedia.pageviews.import, netflix.engagement.import, tmdb.episodes.refresh, tmdb.credits.refresh, tracked.titles.refresh, venues.import, mapping.refresh, notifications.dispatch, maintenance, backup.create]
           description: See GET /api/v1/admin/task-types
         name:
           type: string

@@ -22,6 +22,10 @@ app, an admin console, iOS and Android apps, and an API.
 - Each title's run: rank history, a timeline of what happened to it, Wikipedia
   attention, TMDB popularity, and where it charts abroad.
 - Trending today and what's in cinemas near you.
+- Patterns across the charts: genres, how long hits last, whether critics and
+  charts agree, weekly versus all-at-once seasons, theaters to home, how titles
+  travel between countries, and the actors, directors and writers whose titles
+  chart most.
 
 **Ratings and where to watch**
 - IMDb, Rotten Tomatoes (critics and Popcornmeter), TMDB and more on every title.
@@ -33,7 +37,8 @@ app, an admin console, iOS and Android apps, and an API.
 - A watchlist that tells you which titles are charting, streaming now or gone.
 - A diary of every watch: when (to the minute, or just the year), where (cinema
   and screen, streaming service, disc, TV), how (IMAX, Dolby, 70mm, 3D…),
-  rating, tags and notes. Rewatches are their own entries.
+  rating, tags and notes. Rewatches are their own entries. A quick log takes
+  only when, rating, heart and notes; the rest waits under "More details".
 - Shows episode by episode: new series and seasons, up next, continue
   watching, upcoming episodes and reminders.
 - Statistics and a year in review: time watched, streaks, genres, people,
@@ -61,7 +66,14 @@ app, an admin console, iOS and Android apps, and an API.
   [release](https://github.com/bugsbunny-25/metareel/releases); iOS ships
   through TestFlight.
 - **Admin console** at `/admin`: data health, title mapping fixes, schedules,
-  users, API keys, cinemas and premium formats.
+  users, API keys, cinemas, premium formats and backups.
+
+**Your data stays yours**
+- Backups: `metareel backup` (or a button in the admin console, or a schedule)
+  writes one archive with the database and the disc pictures, leaving out data
+  that is downloaded again; `metareel restore` puts one back.
+- Export everything you entered (watches, watchlist, ratings, tags, cinema
+  plans, discs) as JSON or CSV, or as Letterboxd import files.
 
 **For your own tools**
 - A public REST API (API key or user session) with OpenAPI docs at `/docs`,

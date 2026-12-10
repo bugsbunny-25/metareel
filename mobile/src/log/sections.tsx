@@ -558,9 +558,9 @@ function PhysicalFields({ f, set }: { f: LogForm; set: Set }) {
 
 // --- picture and sound (tucked away; open when the watch has any)
 
-export function PictureSection({ f, set }: { f: LogForm; set: Set }) {
-  const { colors } = useTheme();
-  const filled = !!(
+/** Whether any picture-and-sound field is filled. */
+export function pictureFilled(f: LogForm): boolean {
+  return !!(
     f.dimension ||
     f.resolution ||
     f.hdr ||
@@ -571,8 +571,61 @@ export function PictureSection({ f, set }: { f: LogForm; set: Set }) {
     f.aspect ||
     f.screenAspect ||
     f.screenW ||
-    f.screenH
+    f.screenH ||
+    f.aspectVariable
   );
+}
+
+/** What "More details" holds, for its row while closed ('' when nothing). */
+export function detailsSummary(f: LogForm): string {
+  const parts: string[] = [];
+  if (f.place) parts.push((f.place === 'theater' && f.venue?.name) || PLACES.find(([v]) => v === f.place)?.[1] || f.place);
+  if (pictureFilled(f)) parts.push('picture and sound');
+  const tags = f.tags
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean).length;
+  if (tags) parts.push(tags === 1 ? '1 tag' : `${tags} tags`);
+  return parts.join(' · ');
+}
+
+// --- more details: the quick log is when, rating, heart and notes; where (and
+// what it cost), picture and sound, and tags are tucked away here. Open by
+// itself while any of them is filled (an edited watch, a restored draft),
+// until you close it.
+
+export function MoreDetails({ f, children }: { f: LogForm; children: ReactNode }) {
+  const { colors } = useTheme();
+  const summary = detailsSummary(f);
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? summary !== '';
+  return (
+    <View style={{ gap: 16 }}>
+      <Pressable
+        onPress={() => setChosen(!open)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityHint={open ? undefined : summary || 'Where, tickets, picture and sound, tags'}
+        style={[styles.disclosure, { backgroundColor: colors.bgElevated }]}
+      >
+        <View style={{ flex: 1, gap: 2, paddingVertical: 8 }}>
+          <Text variant="label">More details</Text>
+          {!open ? (
+            <Text variant="muted" numberOfLines={1} style={{ fontSize: 13 }}>
+              {summary || 'Where, tickets, picture and sound, tags'}
+            </Text>
+          ) : null}
+        </View>
+        <Icon name={open ? 'chevron-down' : 'chevron'} size={16} color={colors.textMuted} />
+      </Pressable>
+      {open ? children : null}
+    </View>
+  );
+}
+
+export function PictureSection({ f, set }: { f: LogForm; set: Set }) {
+  const { colors } = useTheme();
+  const filled = pictureFilled(f);
   const [open, setOpen] = useState(filled);
   return (
     <View style={{ gap: 12 }}>

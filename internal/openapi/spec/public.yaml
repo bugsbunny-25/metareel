@@ -4263,6 +4263,42 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
 
+  /api/v1/me/export:
+    get:
+      operationId: exportMine
+      tags: [Tracking]
+      summary: Download everything you entered
+      description: >
+        Your own data only: every watch (the diary, with where, how, what it
+        cost, tags and notes), your state per title (watchlist and its order,
+        status, title rating, favourite), tags, cinema subscriptions with
+        their billing runs and prices, the discs you own and your
+        preferences. `json` is one document (PersonalExport); `csv` is a zip
+        with one CSV per section and a README; `letterboxd` is a zip of CSVs
+        in Letterboxd's import format (films only, notes left out: a diary
+        with ratings, rewatches and tags, ratings without a watch, and the
+        watchlist; split into parts under Letterboxd's 1 MB limit). Ratings
+        are half-stars 1..10; amounts are minor units. Sent as an attachment;
+        never cached.
+      security:
+        - BearerSession: []
+        - SessionCookie: []
+      parameters:
+        - { name: format, in: query, required: false, schema: { type: string, enum: [json, csv, letterboxd], default: json } }
+      responses:
+        "200":
+          description: The export
+          headers:
+            Content-Disposition:
+              schema: { type: string, example: 'attachment; filename="metareel-alice-2026-12-10.json"' }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonalExport" }
+            application/zip:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+
   /api/v1/me/watchlist/insights:
     get:
       operationId: getWatchlistInsights
@@ -5273,6 +5309,40 @@ components:
             longest: { type: integer }
             longest_ended: { type: string }
             days_watched: { type: integer }
+    PersonalExport:
+      type: object
+      description: Everything one user entered (GET /api/v1/me/export).
+      properties:
+        format: { type: string, example: metareel-export }
+        version: { type: integer, example: 1 }
+        exported_at: { type: string, format: date-time }
+        username: { type: string }
+        preferences: { type: object, additionalProperties: true }
+        watches:
+          type: array
+          description: Every watch, oldest first; the fields of WatchEntry plus title, year, imdb_id, tags and format slugs
+          items: { type: object, additionalProperties: true }
+        titles:
+          type: array
+          description: Your state per title (status, rating, favorite, watchlist_position, watchlist_note, watch_count)
+          items: { type: object, additionalProperties: true }
+        tags:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              watches: { type: integer }
+              created_at: { type: string }
+        subscriptions:
+          type: array
+          description: Cinema plans with periods and prices
+          items: { type: object, additionalProperties: true }
+        discs:
+          type: array
+          description: Your disc copies with their release and its TMDB titles
+          items: { type: object, additionalProperties: true }
+
     WatchlistInsights:
       type: object
       properties:

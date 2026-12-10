@@ -196,6 +196,13 @@ func NotificationsDispatchJob(p *service.PushService) JobFunc {
 	}
 }
 
+// BackupJob writes a backup archive (backup.create).
+func BackupJob(b *service.BackupService) JobFunc {
+	return func(ctx context.Context, _ tasks.JobPayload, run *Run) (any, error) {
+		return b.Run(ctx, run.Log)
+	}
+}
+
 func MaintenanceJob(m *service.MaintenanceService) JobFunc {
 	return func(ctx context.Context, _ tasks.JobPayload, run *Run) (any, error) {
 		return m.Run(ctx, run.Log)

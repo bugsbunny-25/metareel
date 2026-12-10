@@ -56,6 +56,8 @@ type Handler struct {
 	Discs          *service.DiscService
 	Push           *service.PushService
 	Lists          *service.TitleListsService
+	Backups        *service.BackupService
+	Export         *service.ExportService
 }
 
 func (h *Handler) logger() *slog.Logger {

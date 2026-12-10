@@ -1,9 +1,10 @@
-<!-- "Log a watch" and "Edit watch" dialog. Shows need a season and episode (one episode per
-     watch). The time goes out as a UTC instant with the browser's time zone (or as the start of
-     a day, month or year when that's all you remember), so the server files it under the right
-     local day. "Where" opens the fields for that kind of watch: a cinema, its screen, formats and
-     tickets; a streaming service and plan; a disc. Picture and sound details are optional and
-     tucked away. New watches carry a client key, so a double submit is harmless. An edit replaces
+<!-- "Log a watch" and "Edit watch" dialog: a quick log (when, rating, heart, notes) with every
+     other field under "More details", which opens by itself when an edited watch has any of them.
+     Shows need a season and episode (one episode per watch). The time goes out as a UTC instant
+     with the browser's time zone (or as the start of a day, month or year when that's all you
+     remember), so the server files it under the right local day. "Where" opens the fields for
+     that kind of watch: a cinema, its screen, formats and tickets; a streaming service and plan;
+     a disc. Picture and sound details are tucked away again inside. New watches carry a client key, so a double submit is harmless. An edit replaces
      the whole watch (PUT), so every field the watch has is sent back, not just the visible ones. -->
 <script>
   import { api } from '../lib/api.js'
@@ -112,8 +113,21 @@
     if (f.disc) f.media = ''
   }
 
-  const pictureSet = (x) => !!(x.dimension || x.resolution || x.hdr || x.audioFormat || x.frameRate || x.audioLang || x.subLang || x.aspect || x.screenAspect || x.screenW || x.screenH)
+  const pictureSet = (x) => !!(x.dimension || x.resolution || x.hdr || x.audioFormat || x.frameRate || x.audioLang || x.subLang || x.aspect || x.screenAspect || x.screenW || x.screenH || x.aspectVariable)
   let pictureOpen = $state(false)
+  // "More details": where (and what it cost), picture and sound, tags. Closed for a quick log;
+  // open when the watch being edited has any of them.
+  const moreSet = (x) => !!(x.place || x.tagText.trim() || pictureSet(x))
+  let moreOpen = $state(false)
+  // What "More details" holds, for its summary line while it's closed.
+  const moreSummary = $derived.by(() => {
+    const parts = []
+    if (f.place) parts.push((f.place === 'theater' && f.venue?.name) || PLACES.find(([v]) => v === f.place)?.[1] || f.place)
+    if (pictureSet(f)) parts.push('picture and sound')
+    const n = tags().length
+    if (n) parts.push(n === 1 ? '1 tag' : `${n} tags`)
+    return parts.join(' · ')
+  })
 
   $effect(() => {
     if (!dialog) return
@@ -127,6 +141,7 @@
       // Your saved currency, else the one you used last time, else the country's.
       if (!f.currency) f.currency = prefs.values.currency ?? recall('currency') ?? currencyFor(scope.country)
       pictureOpen = pictureSet(f)
+      moreOpen = moreSet(f)
       error = ''
       incomplete = false
       key = uuid()
@@ -138,6 +153,7 @@
             if (target?.watch?.id !== w.id) return
             f = fromWatch(full.watch ?? full)
             pictureOpen = pictureSet(f)
+            moreOpen = moreOpen || moreSet(f)
           })
           .catch((err) => {
             incomplete = true
@@ -274,6 +290,9 @@
     try {
       input = payload()
     } catch (err) {
+      // Every check is on a field under "More details" (amounts, sizes): show it.
+      moreOpen = true
+      if (pictureSet(f)) pictureOpen = true
       error = err.message
       return
     }
@@ -339,153 +358,162 @@
           <h3 id="sec-take">Your take</h3>
           <div class="take">
             <RatingInput bind:value={f.rating} />
-            <label class="check"><input type="checkbox" bind:checked={f.liked} /> Liked it</label>
+            <button type="button" class="heart" aria-pressed={f.liked} onclick={() => (f.liked = !f.liked)}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.6-9.3C1 7.9 3.1 4.5 6.6 4.5c2.1 0 3.6 1.2 5.4 3.2 1.8-2 3.3-3.2 5.4-3.2 3.5 0 5.6 3.4 4.2 6.7-2.1 4.7-9.6 9.3-9.6 9.3z" /></svg>
+              {f.liked ? 'Loved it' : 'Heart'}
+            </button>
           </div>
         </section>
 
-        <section aria-labelledby="sec-where">
-          <h3 id="sec-where">Where</h3>
-          <div class="places" role="group" aria-label="Where you watched">
-            {#each PLACES as [v, l]}<button type="button" class="chip" aria-pressed={f.place === v} onclick={() => (f.place = v)}>{l}</button>{/each}
-          </div>
+        <label>Notes <span class="muted">(only you see these)</span><textarea rows="3" bind:value={f.notes} maxlength="2000"></textarea></label>
 
-          {#if f.place === 'theater'}
-            <div class="ctx">
-              <div class="field"><span class="lbl">Cinema</span><VenuePicker bind:venue={f.venue} bind:screenId={f.screenId} country={scope.country} /></div>
-              <div class="row two">
-                <label>Seat<input bind:value={f.seat} placeholder="e.g. H12" maxlength="40" /></label>
-                <label>Screening<select bind:value={f.screening}>{#each SCREENINGS as [v, l]}<option value={v}>{l}</option>{/each}</select></label>
+        <details class="more" bind:open={moreOpen}>
+          <summary>More details {#if !moreOpen}<span class="hint">{moreSummary || 'where, tickets, picture and sound, tags'}</span>{/if}</summary>
+          <div class="more-body">
+            <section aria-labelledby="sec-where">
+              <h3 id="sec-where">Where</h3>
+              <div class="places" role="group" aria-label="Where you watched">
+                {#each PLACES as [v, l]}<button type="button" class="chip" aria-pressed={f.place === v} onclick={() => (f.place = v)}>{l}</button>{/each}
               </div>
-              {#if f.screening}
-                <label>Event<input bind:value={f.eventName} placeholder="e.g. MAMI Film Festival" maxlength="120" /></label>
-              {/if}
-              <label class="check"><input type="checkbox" bind:checked={f.withQA} /> With a Q&amp;A or introduction</label>
-              <div class="field"><span class="lbl">Formats</span><FormatPicker bind:selected={f.formats} /></div>
-            </div>
-          {:else if f.place === 'streaming'}
-            <div class="ctx">
-              <div class="row two">
-                <label>Service
-                  <input bind:value={f.provider} list="log-services" placeholder="e.g. Netflix" maxlength="80" />
-                  <datalist id="log-services">{#each services as s}<option value={s}></option>{/each}</datalist>
-                </label>
-                <label>Plan<select bind:value={f.monetization}>{#each PLANS as [v, l]}<option value={v}>{l}</option>{/each}</select></label>
-              </div>
-              <label>Device<input bind:value={f.device} list="log-devices" placeholder="e.g. TV" maxlength="60" /></label>
-            </div>
-          {:else if f.place === 'physical'}
-            <div class="ctx">
-              <div class="field">
-                <span class="lbl">Disc</span>
-                <div class="chips" role="group" aria-label="Disc">
-                  {#each media.discs as d (d.slug)}
-                    <button type="button" class="pick" aria-pressed={f.disc === d.slug} onclick={() => pickDisc(d.slug)}>
-                      {#if d.logo_url}<span class="plate" aria-hidden="true"><img class:mono={d.logo_display === 'mono'} src={d.logo_url} alt="" /></span>{/if}{d.label}
-                    </button>
-                  {/each}
-                  <label class="other">or
-                    <select value={f.disc ? '' : f.media} aria-label="Other media" onchange={(e) => { f.media = e.currentTarget.value; if (f.media) f.disc = '' }}>
-                      {#each OTHER_MEDIA as [v, l]}<option value={v}>{v ? l : 'Other media'}</option>{/each}
-                    </select>
-                  </label>
+
+              {#if f.place === 'theater'}
+                <div class="ctx">
+                  <div class="field"><span class="lbl">Cinema</span><VenuePicker bind:venue={f.venue} bind:screenId={f.screenId} country={scope.country} /></div>
+                  <div class="row two">
+                    <label>Seat<input bind:value={f.seat} placeholder="e.g. H12" maxlength="40" /></label>
+                    <label>Screening<select bind:value={f.screening}>{#each SCREENINGS as [v, l]}<option value={v}>{l}</option>{/each}</select></label>
+                  </div>
+                  {#if f.screening}
+                    <label>Event<input bind:value={f.eventName} placeholder="e.g. MAMI Film Festival" maxlength="120" /></label>
+                  {/if}
+                  <label class="check"><input type="checkbox" bind:checked={f.withQA} /> With a Q&amp;A or introduction</label>
+                  <div class="field"><span class="lbl">Formats</span><FormatPicker bind:selected={f.formats} /></div>
                 </div>
-              </div>
-              {#if media.labels.length}
-                <div class="field">
-                  <span class="lbl">Label <span class="muted">(who released it)</span></span>
-                  <div class="chips" role="group" aria-label="Label">
-                    {#each media.labels as l (l.slug)}
-                      <button type="button" class="pick" aria-pressed={f.label === l.slug} onclick={() => (f.label = f.label === l.slug ? '' : l.slug)}>
-                        {#if l.logo_url}<span class="plate" aria-hidden="true"><img class:mono={l.logo_display === 'mono'} src={l.logo_url} alt="" /></span>{/if}{l.label}
-                      </button>
-                    {/each}
+              {:else if f.place === 'streaming'}
+                <div class="ctx">
+                  <div class="row two">
+                    <label>Service
+                      <input bind:value={f.provider} list="log-services" placeholder="e.g. Netflix" maxlength="80" />
+                      <datalist id="log-services">{#each services as s}<option value={s}></option>{/each}</datalist>
+                    </label>
+                    <label>Plan<select bind:value={f.monetization}>{#each PLANS as [v, l]}<option value={v}>{l}</option>{/each}</select></label>
+                  </div>
+                  <label>Device<input bind:value={f.device} list="log-devices" placeholder="e.g. TV" maxlength="60" /></label>
+                </div>
+              {:else if f.place === 'physical'}
+                <div class="ctx">
+                  <div class="field">
+                    <span class="lbl">Disc</span>
+                    <div class="chips" role="group" aria-label="Disc">
+                      {#each media.discs as d (d.slug)}
+                        <button type="button" class="pick" aria-pressed={f.disc === d.slug} onclick={() => pickDisc(d.slug)}>
+                          {#if d.logo_url}<span class="plate" aria-hidden="true"><img class:mono={d.logo_display === 'mono'} src={d.logo_url} alt="" /></span>{/if}{d.label}
+                        </button>
+                      {/each}
+                      <label class="other">or
+                        <select value={f.disc ? '' : f.media} aria-label="Other media" onchange={(e) => { f.media = e.currentTarget.value; if (f.media) f.disc = '' }}>
+                          {#each OTHER_MEDIA as [v, l]}<option value={v}>{v ? l : 'Other media'}</option>{/each}
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+                  {#if media.labels.length}
+                    <div class="field">
+                      <span class="lbl">Label <span class="muted">(who released it)</span></span>
+                      <div class="chips" role="group" aria-label="Label">
+                        {#each media.labels as l (l.slug)}
+                          <button type="button" class="pick" aria-pressed={f.label === l.slug} onclick={() => (f.label = f.label === l.slug ? '' : l.slug)}>
+                            {#if l.logo_url}<span class="plate" aria-hidden="true"><img class:mono={l.logo_display === 'mono'} src={l.logo_url} alt="" /></span>{/if}{l.label}
+                          </button>
+                        {/each}
+                      </div>
+                    </div>
+                  {/if}
+                  <div class="row two">
+                    <label>Edition<input bind:value={f.edition} placeholder="e.g. Director's cut, 4K restoration" maxlength="80" /></label>
+                    <label>Device<input bind:value={f.device} list="log-devices" placeholder="e.g. Projector" maxlength="60" /></label>
+                  </div>
+                </div>
+              {:else if f.place === 'broadcast'}
+                <div class="ctx">
+                  <div class="row two">
+                    <label>Channel<input bind:value={f.channel} placeholder="e.g. BBC One" maxlength="80" /></label>
+                    <label>Device<input bind:value={f.device} list="log-devices" placeholder="e.g. TV" maxlength="60" /></label>
                   </div>
                 </div>
               {/if}
-              <div class="row two">
-                <label>Edition<input bind:value={f.edition} placeholder="e.g. Director's cut, 4K restoration" maxlength="80" /></label>
-                <label>Device<input bind:value={f.device} list="log-devices" placeholder="e.g. Projector" maxlength="60" /></label>
-              </div>
-            </div>
-          {:else if f.place === 'broadcast'}
-            <div class="ctx">
-              <div class="row two">
-                <label>Channel<input bind:value={f.channel} placeholder="e.g. BBC One" maxlength="80" /></label>
-                <label>Device<input bind:value={f.device} list="log-devices" placeholder="e.g. TV" maxlength="60" /></label>
-              </div>
-            </div>
-          {/if}
-          <datalist id="log-devices">{#each DEVICES as d}<option value={d}></option>{/each}</datalist>
+              <datalist id="log-devices">{#each DEVICES as d}<option value={d}></option>{/each}</datalist>
 
-          {#if money}
-            <fieldset class="money">
-              <legend>{f.place === 'theater' ? 'Tickets' : f.monetization === 'rent' ? 'Rental' : 'Purchase'}</legend>
-              <div class="row money-row" class:three={f.place === 'theater'}>
-                {#if f.place === 'theater'}<label>Tickets<input type="number" min="1" bind:value={f.tickets} placeholder="1" /></label>{/if}
-                <label>{f.place === 'theater' ? (f.subId ? 'Paid on top' : 'Tickets cost') : 'Price'}<input inputmode="decimal" bind:value={f.price} placeholder="0.00" /></label>
-                <label>Currency<input bind:value={f.currency} maxlength="3" class="cc" aria-describedby="cur-hint" /></label>
-              </div>
-              {#if f.place === 'theater' && subChoices.length}
-                <div class="row two">
-                  <label>Covered by
-                    <select value={f.subId ?? ''} onchange={(e) => { f.subId = e.currentTarget.value ? Number(e.currentTarget.value) : null; f.subTouched = true; usePlanCurrency(subs.find((x) => x.id === f.subId)) }}>
-                      <option value="">Not covered: I paid</option>
-                      {#each subChoices as s (s.id)}<option value={s.id}>{s.plan}{s.ended_on && s.ended_on < today ? ' (ended)' : ''}</option>{/each}
-                    </select>
-                  </label>
-                  {#if f.subId}<label>Ticket’s face value<input inputmode="decimal" bind:value={f.faceValue} placeholder="usual price" aria-describedby="face-hint" /></label>{/if}
-                </div>
-                {#if f.subId}<p class="hint" id="face-hint">What the ticket would have cost without {subPlan?.plan ?? 'the plan'}. Left blank, your usual ticket price at {subPlan?.chain || 'cinemas'} is used. “Paid on top” is any upcharge or fee you still paid.</p>{/if}
+              {#if money}
+                <fieldset class="money">
+                  <legend>{f.place === 'theater' ? 'Tickets' : f.monetization === 'rent' ? 'Rental' : 'Purchase'}</legend>
+                  <div class="row money-row" class:three={f.place === 'theater'}>
+                    {#if f.place === 'theater'}<label>Tickets<input type="number" min="1" bind:value={f.tickets} placeholder="1" /></label>{/if}
+                    <label>{f.place === 'theater' ? (f.subId ? 'Paid on top' : 'Tickets cost') : 'Price'}<input inputmode="decimal" bind:value={f.price} placeholder="0.00" /></label>
+                    <label>Currency<input bind:value={f.currency} maxlength="3" class="cc" aria-describedby="cur-hint" /></label>
+                  </div>
+                  {#if f.place === 'theater' && subChoices.length}
+                    <div class="row two">
+                      <label>Covered by
+                        <select value={f.subId ?? ''} onchange={(e) => { f.subId = e.currentTarget.value ? Number(e.currentTarget.value) : null; f.subTouched = true; usePlanCurrency(subs.find((x) => x.id === f.subId)) }}>
+                          <option value="">Not covered: I paid</option>
+                          {#each subChoices as s (s.id)}<option value={s.id}>{s.plan}{s.ended_on && s.ended_on < today ? ' (ended)' : ''}</option>{/each}
+                        </select>
+                      </label>
+                      {#if f.subId}<label>Ticket’s face value<input inputmode="decimal" bind:value={f.faceValue} placeholder="usual price" aria-describedby="face-hint" /></label>{/if}
+                    </div>
+                    {#if f.subId}<p class="hint" id="face-hint">What the ticket would have cost without {subPlan?.plan ?? 'the plan'}. Left blank, your usual ticket price at {subPlan?.chain || 'cinemas'} is used. “Paid on top” is any upcharge or fee you still paid.</p>{/if}
+                  {/if}
+                  {#if f.place === 'theater'}
+                    <div class="row two">
+                      <label>Booking fees<input inputmode="decimal" bind:value={f.fees} placeholder="0.00" /></label>
+                      <label>Snacks<input inputmode="decimal" bind:value={f.snacks} placeholder="0.00" /></label>
+                    </div>
+                    <label>Booked through<input bind:value={f.booking} placeholder="e.g. Box office, BookMyShow" maxlength="80" /></label>
+                  {/if}
+                  <p class="hint" id="cur-hint">Totals, in one currency. Stats never convert between currencies.</p>
+                </fieldset>
               {/if}
-              {#if f.place === 'theater'}
-                <div class="row two">
-                  <label>Booking fees<input inputmode="decimal" bind:value={f.fees} placeholder="0.00" /></label>
-                  <label>Snacks<input inputmode="decimal" bind:value={f.snacks} placeholder="0.00" /></label>
-                </div>
-                <label>Booked through<input bind:value={f.booking} placeholder="e.g. Box office, BookMyShow" maxlength="80" /></label>
-              {/if}
-              <p class="hint" id="cur-hint">Totals, in one currency. Stats never convert between currencies.</p>
-            </fieldset>
-          {/if}
-        </section>
+            </section>
 
-        <details class="picture" bind:open={pictureOpen}>
-          <summary>Picture and sound <span class="hint">optional</span></summary>
-          <div class="ctx">
-            <div class="row three">
-              <label>3D<select bind:value={f.dimension}>{#each DIMENSIONS as [v, l]}<option value={v}>{l}</option>{/each}</select></label>
-              <label>Resolution<select bind:value={f.resolution}>{#each RESOLUTIONS as [v, l]}<option value={v}>{l}</option>{/each}</select></label>
-              <label>HDR<select bind:value={f.hdr}>{#each HDRS as [v, l]}<option value={v}>{l}</option>{/each}</select></label>
-            </div>
-            <div class="row two">
-              <label>Audio<input bind:value={f.audioFormat} list="log-audio" placeholder="e.g. Dolby Atmos" maxlength="60" /></label>
-              <label>Frame rate<input inputmode="decimal" bind:value={f.frameRate} placeholder="e.g. 24" /></label>
-            </div>
-            <datalist id="log-audio">{#each AUDIO as a}<option value={a}></option>{/each}</datalist>
-            <div class="row two">
-              <label>Audio language<input bind:value={f.audioLang} placeholder="e.g. Hindi" maxlength="40" /></label>
-              <label>Subtitles<input bind:value={f.subLang} placeholder="e.g. English" maxlength="40" /></label>
-            </div>
-            <div class="row two">
-              <label>Film's aspect ratio<input bind:value={f.aspect} list="log-aspects" placeholder="e.g. 2.39:1" maxlength="12" /></label>
-              <label>Screen's aspect ratio<input bind:value={f.screenAspect} list="log-aspects" placeholder="e.g. 1.90:1" maxlength="12" /></label>
-            </div>
-            <datalist id="log-aspects">{#each ASPECTS as a}<option value={a}></option>{/each}</datalist>
-            <label class="check"><input type="checkbox" bind:checked={f.aspectVariable} /> The aspect ratio changes during the film</label>
-            <div class="row size">
-              <label>Screen width<input inputmode="decimal" bind:value={f.screenW} /></label>
-              <label>Height<input inputmode="decimal" bind:value={f.screenH} /></label>
-              <label>Unit<select bind:value={f.dimUnit}><option value="m">m</option><option value="ft">ft</option></select></label>
-            </div>
-            {#if f.place === 'theater' && f.screenId}<p class="hint">Left empty, the screen's own size and shape are used.</p>{/if}
+            <details class="picture" bind:open={pictureOpen}>
+              <summary>Picture and sound <span class="hint">optional</span></summary>
+              <div class="ctx">
+                <div class="row three">
+                  <label>3D<select bind:value={f.dimension}>{#each DIMENSIONS as [v, l]}<option value={v}>{l}</option>{/each}</select></label>
+                  <label>Resolution<select bind:value={f.resolution}>{#each RESOLUTIONS as [v, l]}<option value={v}>{l}</option>{/each}</select></label>
+                  <label>HDR<select bind:value={f.hdr}>{#each HDRS as [v, l]}<option value={v}>{l}</option>{/each}</select></label>
+                </div>
+                <div class="row two">
+                  <label>Audio<input bind:value={f.audioFormat} list="log-audio" placeholder="e.g. Dolby Atmos" maxlength="60" /></label>
+                  <label>Frame rate<input inputmode="decimal" bind:value={f.frameRate} placeholder="e.g. 24" /></label>
+                </div>
+                <datalist id="log-audio">{#each AUDIO as a}<option value={a}></option>{/each}</datalist>
+                <div class="row two">
+                  <label>Audio language<input bind:value={f.audioLang} placeholder="e.g. Hindi" maxlength="40" /></label>
+                  <label>Subtitles<input bind:value={f.subLang} placeholder="e.g. English" maxlength="40" /></label>
+                </div>
+                <div class="row two">
+                  <label>Film's aspect ratio<input bind:value={f.aspect} list="log-aspects" placeholder="e.g. 2.39:1" maxlength="12" /></label>
+                  <label>Screen's aspect ratio<input bind:value={f.screenAspect} list="log-aspects" placeholder="e.g. 1.90:1" maxlength="12" /></label>
+                </div>
+                <datalist id="log-aspects">{#each ASPECTS as a}<option value={a}></option>{/each}</datalist>
+                <label class="check"><input type="checkbox" bind:checked={f.aspectVariable} /> The aspect ratio changes during the film</label>
+                <div class="row size">
+                  <label>Screen width<input inputmode="decimal" bind:value={f.screenW} /></label>
+                  <label>Height<input inputmode="decimal" bind:value={f.screenH} /></label>
+                  <label>Unit<select bind:value={f.dimUnit}><option value="m">m</option><option value="ft">ft</option></select></label>
+                </div>
+                {#if f.place === 'theater' && f.screenId}<p class="hint">Left empty, the screen's own size and shape are used.</p>{/if}
+              </div>
+            </details>
+
+            <label>Tags <span class="muted">(comma separated)</span>
+              <input bind:value={f.tagText} list="known-tags" placeholder="with friends, rainy day" maxlength="600" />
+              <datalist id="known-tags">{#each known as t}<option value={t}></option>{/each}</datalist>
+            </label>
           </div>
         </details>
-
-        <label>Tags <span class="muted">(comma separated)</span>
-          <input bind:value={f.tagText} list="known-tags" placeholder="with friends, rainy day" maxlength="600" />
-          <datalist id="known-tags">{#each known as t}<option value={t}></option>{/each}</datalist>
-        </label>
-        <label>Notes <span class="muted">(only you see these)</span><textarea rows="3" bind:value={f.notes} maxlength="2000"></textarea></label>
       </div>
 
       <footer>
@@ -547,6 +575,17 @@
   .ctx input, .ctx select, .ctx :global(input), .ctx :global(select) { background: var(--bg-surface); }
   .money { display: grid; gap: 10px; margin: 0; padding: 14px; border: 1px solid var(--border-subtle); border-radius: 14px; }
   legend { padding: 0 4px; color: var(--text-primary); font: 700 14px/1 var(--font-display); }
+  .heart { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px 0 11px; border: 1px solid var(--border-subtle); border-radius: 17px; background: none; color: var(--text-primary); font: 500 14px/1 var(--font-sans); cursor: pointer; }
+  .heart svg { fill: none; stroke: currentColor; stroke-width: 1.8; }
+  .heart:hover { border-color: var(--border-strong); }
+  .heart[aria-pressed='true'] { border-color: var(--accent-yours); color: var(--accent-yours); font-weight: 600; }
+  .heart[aria-pressed='true'] svg { fill: currentColor; }
+  .more { border-top: 1px solid var(--border-subtle); padding-top: 12px; }
+  .more > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 4px 0; font: 700 16px/1.2 var(--font-display); cursor: pointer; list-style: none; }
+  .more > summary::-webkit-details-marker { display: none; }
+  .more > summary::before { content: '›'; display: inline-block; width: 12px; color: var(--text-muted); transition: transform 0.15s ease; }
+  .more[open] > summary::before { transform: rotate(90deg); }
+  .more-body { display: grid; gap: 18px; margin-top: 12px; }
   .picture summary { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; font: 700 16px/1.2 var(--font-display); cursor: pointer; list-style: none; }
   .picture summary::-webkit-details-marker { display: none; }
   .picture summary::before { content: '›'; display: inline-block; width: 12px; color: var(--text-muted); transition: transform 0.15s ease; }

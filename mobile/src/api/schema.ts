@@ -2413,6 +2413,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download everything you entered
+         * @description Your own data only: every watch (the diary, with where, how, what it cost, tags and notes), your state per title (watchlist and its order, status, title rating, favourite), tags, cinema subscriptions with their billing runs and prices, the discs you own and your preferences. `json` is one document (PersonalExport); `csv` is a zip with one CSV per section and a README; `letterboxd` is a zip of CSVs in Letterboxd's import format (films only, notes left out: a diary with ratings, rewatches and tags, ratings without a watch, and the watchlist; split into parts under Letterboxd's 1 MB limit). Ratings are half-stars 1..10; amounts are minor units. Sent as an attachment; never cached.
+         */
+        get: operations["exportMine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/watchlist/insights": {
         parameters: {
             query?: never;
@@ -2952,6 +2972,40 @@ export interface components {
                 longest_ended?: string;
                 days_watched?: number;
             };
+        };
+        /** @description Everything one user entered (GET /api/v1/me/export). */
+        PersonalExport: {
+            /** @example metareel-export */
+            format?: string;
+            /** @example 1 */
+            version?: number;
+            /** Format: date-time */
+            exported_at?: string;
+            username?: string;
+            preferences?: {
+                [key: string]: unknown;
+            };
+            /** @description Every watch, oldest first; the fields of WatchEntry plus title, year, imdb_id, tags and format slugs */
+            watches?: {
+                [key: string]: unknown;
+            }[];
+            /** @description Your state per title (status, rating, favorite, watchlist_position, watchlist_note, watch_count) */
+            titles?: {
+                [key: string]: unknown;
+            }[];
+            tags?: {
+                name?: string;
+                watches?: number;
+                created_at?: string;
+            }[];
+            /** @description Cinema plans with periods and prices */
+            subscriptions?: {
+                [key: string]: unknown;
+            }[];
+            /** @description Your disc copies with their release and its TMDB titles */
+            discs?: {
+                [key: string]: unknown;
+            }[];
         };
         WatchlistInsights: {
             country?: string;
@@ -10500,6 +10554,32 @@ export interface operations {
                         job?: string;
                         people?: components["schemas"]["PersonStat"][];
                     };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["TrackingUnauthorized"];
+        };
+    };
+    exportMine: {
+        parameters: {
+            query?: {
+                format?: "json" | "csv" | "letterboxd";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalExport"];
+                    "application/zip": string;
                 };
             };
             400: components["responses"]["BadRequest"];

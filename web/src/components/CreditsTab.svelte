@@ -1,7 +1,6 @@
 <script>
   // A TMDB title's top-billed cast and key crew (tmdb.credits.refresh).
   import { getCredits } from '../lib/api.js'
-  import { href } from '../lib/router.svelte.js'
   import Icon from './Icon.svelte'
 
   let { tmdbKind = '', tmdbId = '' } = $props()
@@ -32,7 +31,7 @@
     }
     return [...groups].sort((a, b) => JOB_ORDER.indexOf(a[0]) - JOB_ORDER.indexOf(b[0]))
   })
-  const personHref = (id) => href('/insights', { tab: 'people', person: id })
+  const personHref = (id) => `/#/person/${id}` // the person's page in the user app
 </script>
 
 {#if !tmdbId}

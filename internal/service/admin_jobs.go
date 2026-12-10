@@ -57,6 +57,8 @@ var taskTypeInfo = map[string]TaskTypeInfo{
 		Description: "Sends the mobile app's push notifications: a title on someone's watchlist arriving on one of their streaming services in their country (users opt in on the phone). Follows watch provider changes from where the last run stopped (the first run only starts following), sends each title once per user through Expo's push service, and disables devices whose token is gone. Does nothing unless PUSH_ENABLED is set."},
 	tasks.TypeMaintenance: {Label: "Maintenance",
 		Description: "Deletes old task runs, alerts on stale charts, marks interrupted runs failed and optimises the database."},
+	tasks.TypeBackup: {Label: "Backup",
+		Description: "Writes a backup archive to BACKUP_DIR: a consistent copy of the database (VACUUM INTO, taken while the server keeps running) without the cache tables a job downloads again (IMDb dataset ratings, job log lines, poster colours), plus every file in MEDIA_DIR. Keeps the newest BACKUP_KEEP archives. Restore one with `metareel restore <archive>` while the server is stopped. Copy the archives off the machine for a real backup."},
 }
 
 // TaskTypes lists the job types a schedule can run.

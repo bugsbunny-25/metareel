@@ -7,6 +7,7 @@
   import Icon from '../components/Icon.svelte'
   import Modal from '../components/Modal.svelte'
   import WebhooksCard from '../components/WebhooksCard.svelte'
+  import BackupsCard from '../components/BackupsCard.svelte'
   import { auth } from '../lib/auth.svelte.js'
   import { href } from '../lib/router.svelte.js'
 
@@ -128,7 +129,7 @@
 <div class="page">
   <PageHeader
     title="Settings & API keys"
-    desc="Who can use the public API (/api/v1, everything except /api/v1/admin) with API keys, and where metareel sends webhook events. Users who sign in are managed under Users & sessions."
+    desc="Who can use the public API (/api/v1, everything except /api/v1/admin) with API keys, where metareel sends webhook events, and backups. Users who sign in are managed under Users & sessions."
   />
 
   {#if error}<div class="alert alert-error"><Icon name="alert" />{error}</div>{/if}
@@ -208,6 +209,8 @@
     </div>
 
     <WebhooksCard />
+
+    <BackupsCard />
   {/if}
 </div>
 
