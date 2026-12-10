@@ -1,4 +1,4 @@
-<!-- Discover (#/discover?tab=new|calendar|gems|elsewhere|leaderboard|netflix|trends|services), for
+<!-- Discover (#/discover?tab=new|calendar|gems|elsewhere|leaderboard|people|netflix|trends|patterns|services), for
      the country (and, where a tab is per service, the service) picked beside the heading. The rotation
      response is loaded here and shared by the tabs that use it (Episode calendar, Hidden gems,
      Popular elsewhere: its services group offers into the service you'd pay for; Which services
@@ -12,6 +12,8 @@
   import Leaderboards from './discover/Leaderboards.svelte'
   import NetflixTop10 from './discover/NetflixTop10.svelte'
   import Trends from './discover/Trends.svelte'
+  import Patterns from './discover/Patterns.svelte'
+  import People from './discover/People.svelte'
   import ScopePicker from '../components/ScopePicker.svelte'
   import '../discover.css'
   import { api } from '../lib/api.js'
@@ -23,16 +25,19 @@
   let { onlog } = $props()
 
   const TABS = [['new', 'New & upcoming'], ['calendar', 'Episode calendar'], ['gems', 'Hidden gems'], ['elsewhere', 'Popular elsewhere'],
-    ['leaderboard', 'Leaderboards'], ['netflix', 'Netflix Top 10'], ['trends', 'Trends'], ['services', 'Which services to pay for']]
+    ['leaderboard', 'Leaderboards'], ['people', 'People'], ['netflix', 'Netflix Top 10'], ['trends', 'Trends'], ['patterns', 'Patterns'],
+    ['services', 'Which services to pay for']]
   const tab = $derived(TABS.some(([t]) => t === route.query.tab) ? route.query.tab : 'new')
   // Every tab's own query keys, cleared on a tab switch.
-  const TAB_KEYS = ['slots', 'days', 'kind', 'rating', 'seen', 'service', 'when', 'only', 'period', 'where', 'cat', 'nf', 'week', 'range', 'svc']
+  const TAB_KEYS = ['slots', 'days', 'kind', 'rating', 'seen', 'service', 'when', 'only', 'period', 'where', 'cat', 'nf', 'week', 'range', 'svc', 'role']
   const SUBS = {
     new: () => `What ${providerName(scope.provider)} added in ${inCountry(scope.country)} lately, and what it has announced.`,
     calendar: () => `New episodes of the shows streaming in ${inCountry(scope.country)}, day by day.`,
     leaderboard: () => 'The titles that held the Top 10 longest and highest.',
     netflix: () => 'Netflix’s own weekly Top 10, with views, and its all-time most popular.',
     trends: () => `What the charts in ${inCountry(scope.country)} say about genres, staying power and originals.`,
+    patterns: () => `How titles behave on the charts: ratings, release schedules, theatrical windows and how hits travel.`,
+    people: () => 'The actors, directors and writers whose titles earned the most Top 10 points.',
   }
   const sub = $derived(SUBS[tab]?.() ?? `What’s worth watching in ${inCountry(scope.country)} that the charts don’t show you.`)
   function choose(t) {
@@ -93,6 +98,10 @@
     <Elsewhere country={scope.country} {families} />
   {:else if tab === 'leaderboard'}
     <Leaderboards country={scope.country} provider={scope.provider} />
+  {:else if tab === 'people'}
+    <People country={scope.country} provider={scope.provider} />
+  {:else if tab === 'patterns'}
+    <Patterns country={scope.country} provider={scope.provider} />
   {:else if tab === 'netflix'}
     <NetflixTop10 country={scope.country} />
   {:else if tab === 'trends'}
@@ -112,7 +121,7 @@
   .tabs button { flex: none; height: 36px; padding: 0 16px; white-space: nowrap; border: 0; border-radius: 18px; background: var(--bg-surface); color: var(--text-muted); font: 600 14px/1 var(--font-sans); cursor: pointer; }
   .tabs button:hover { color: var(--text-primary); }
   .tabs button[aria-selected='true'] { background: var(--accent-primary); color: var(--accent-on); }
-  /* Eight tabs: one scrolling row on phones instead of four wrapped ones. */
+  /* Ten tabs: one scrolling row on phones instead of four wrapped ones. */
   @media (max-width: 640px) {
     .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); }
     .tabs::-webkit-scrollbar { display: none; }

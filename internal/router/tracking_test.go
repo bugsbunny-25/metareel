@@ -93,6 +93,7 @@ func newTrackingEnv(t *testing.T) trackingEnv {
 		APIKeys: keys, Sessions: sessions, Users: users,
 		Auth:     service.NewAuthService(keys, sessions),
 		Tracking: service.NewTrackingService(log, repo, repo, titles),
+		Export:   service.NewExportService(repository.NewExportRepository(db)),
 	}, &config.Config{})
 	return trackingEnv{e: e, apiKey: key.Key}
 }

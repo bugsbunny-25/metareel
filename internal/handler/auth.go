@@ -122,6 +122,19 @@ func (h *Handler) AuthSession(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// RequireAdminSession lets a request through only with a signed-in admin
+// (the console's session), even when AUTH_REQUIRE_ADMIN_LOGIN is off and
+// AdminAuth lets anyone in. For routes that hand out secrets, such as backup
+// archives (password and key hashes, webhook secrets). Use after AdminAuth.
+func RequireAdminSession(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		if p, ok := PrincipalFrom(c); ok && p.Kind == service.PrincipalUser && p.Role == service.RoleAdmin {
+			return next(c)
+		}
+		return c.JSON(http.StatusForbidden, map[string]any{"error": "backups need an admin sign-in, even when the admin console is open without one"})
+	}
+}
+
 // isAdminAPI reports whether the request came through the admin API (AdminAuth).
 func isAdminAPI(c *echo.Context) bool {
 	v, _ := c.Get(adminAPIKey).(bool)

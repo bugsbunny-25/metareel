@@ -40,7 +40,9 @@ func (r *etagRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 func ETag(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		req := c.Request()
-		if req.Method != http.MethodGet || strings.Contains(req.URL.Path, "/export/") {
+		// Streams are never buffered: rankings exports and backup archives
+		// (hundreds of MB).
+		if req.Method != http.MethodGet || strings.Contains(req.URL.Path, "/export/") || strings.Contains(req.URL.Path, "/backups/") {
 			return next(c)
 		}
 		orig := c.Response()

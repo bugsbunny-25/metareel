@@ -29,8 +29,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	if len(os.Args) > 1 && os.Args[1] == "user" {
-		if err := runUserCommand(cfg, os.Args[2:], os.Stdin, os.Stdout); err != nil {
+	if cmd := subcommand(os.Args[1:]); cmd != nil {
+		if err := cmd(cfg, os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}
@@ -45,6 +45,23 @@ func main() {
 		log.Error("server failed", slog.Any("err", err))
 		os.Exit(1)
 	}
+}
+
+// subcommand returns the CLI command args name ("user", "backup",
+// "restore"), or nil to run the server.
+func subcommand(args []string) func(*config.Config, []string) error {
+	if len(args) == 0 {
+		return nil
+	}
+	switch args[0] {
+	case "user":
+		return func(cfg *config.Config, a []string) error { return runUserCommand(cfg, a, os.Stdin, os.Stdout) }
+	case "backup":
+		return func(cfg *config.Config, a []string) error { return runBackupCommand(cfg, a, os.Stdout) }
+	case "restore":
+		return func(cfg *config.Config, a []string) error { return runRestoreCommand(cfg, a, os.Stdout) }
+	}
+	return nil
 }
 
 func newLogger(level string, filePath string) (*slog.Logger, func()) {

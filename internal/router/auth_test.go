@@ -38,6 +38,12 @@ func newAuthEnvWith(t *testing.T, requireAdminLogin bool) authEnv {
 }
 
 func newAuthEnvCfg(t *testing.T, requireAdminLogin bool, cfg *config.Config) authEnv {
+	return newAuthEnvWithHandler(t, requireAdminLogin, cfg, nil)
+}
+
+// newAuthEnvWithHandler lets a test add services to the handler (with, before
+// it is registered).
+func newAuthEnvWithHandler(t *testing.T, requireAdminLogin bool, cfg *config.Config, with func(*handler.Handler)) authEnv {
 	t.Helper()
 	ctx := context.Background()
 	db := repotest.Open(t, "../../db/migrations", filepath.Join(tempDBDir(t), "test.db"))
@@ -60,8 +66,12 @@ func newAuthEnvCfg(t *testing.T, requireAdminLogin bool, cfg *config.Config) aut
 		t.Fatal(err)
 	}
 	e := echo.New()
-	Register(e, &handler.Handler{APIKeys: keys, Sessions: sessions, Users: users, Auth: service.NewAuthService(keys, sessions),
-		AdminLoginRequired: requireAdminLogin}, cfg)
+	h := &handler.Handler{APIKeys: keys, Sessions: sessions, Users: users, Auth: service.NewAuthService(keys, sessions),
+		AdminLoginRequired: requireAdminLogin}
+	if with != nil {
+		with(h)
+	}
+	Register(e, h, cfg)
 	return authEnv{e: e, apiKey: key.Key, db: db}
 }
 

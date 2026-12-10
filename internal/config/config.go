@@ -27,6 +27,7 @@ type Config struct {
 	Ratings      Ratings
 	MDBList      MDBList
 	Discs        Discs
+	Backup       Backup
 	Imports      Imports
 	Alerts       Alerts
 	Webhooks     Webhooks
@@ -181,6 +182,17 @@ type Discs struct {
 	// is cached, so a barcode is looked up once.
 	BarcodeLookup bool   `env:"BARCODE_LOOKUP_ENABLED" envDefault:"true"`
 	UPCItemDBKey  string `env:"UPCITEMDB_API_KEY" envDefault:""`
+}
+
+// Backup configures `metareel backup` and the backup.create job.
+type Backup struct {
+	// Dir receives the backup archives (metareel-backup-<UTC time>.tar.gz):
+	// the database without its cache tables plus MEDIA_DIR. Put it on another
+	// disk, or copy the archives off the machine, for a real backup.
+	Dir string `env:"BACKUP_DIR" envDefault:"./data/backups"`
+	// Keep is how many archives to keep in Dir; older ones are deleted after
+	// each backup. 0 keeps all.
+	Keep int `env:"BACKUP_KEEP" envDefault:"7"`
 }
 
 // Imports configures the Netflix Top 10 and IMDb dataset imports.

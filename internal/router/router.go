@@ -154,6 +154,8 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	me.GET("/stats/people", h.GetStatsPeople)
 	me.GET("/stats/detailed", h.GetStatsDetailed)
 	me.GET("/watchlist/insights", h.GetWatchlistInsights)
+	// Everything the caller entered, as JSON, a zip of CSVs or Letterboxd CSVs.
+	me.GET("/export", h.ExportMine, handler.ExtendDeadlines(handler.ExportTimeout))
 	// Imports from TV Time and Suite (export zips).
 	me.GET("/imports", h.ListImports)
 	// Uploads get longer than the server's read/write timeouts (slow phone
@@ -198,6 +200,11 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	admin.GET("/task-types", h.GetTaskTypes)
 	admin.POST("/jobs/:type/run", h.RunJob)
 	admin.POST("/backfill", h.Backfill)
+	// Backup archives (the database and MEDIA_DIR: every user's data).
+	// Archives hold password and key hashes and webhook secrets: a signed-in
+	// admin only, even with AUTH_REQUIRE_ADMIN_LOGIN off.
+	admin.GET("/backups", h.ListBackups, handler.RequireAdminSession, handler.NoStore)
+	admin.GET("/backups/:name", h.DownloadBackup, handler.RequireAdminSession, handler.ExtendDeadlines(handler.ExportTimeout), handler.NoStore)
 	admin.GET("/data-quality", h.GetDataQuality)
 	admin.GET("/titles/:id/candidates", h.GetTitleCandidates)
 	admin.GET("/netflix/titles", h.ListNetflixTitles)
