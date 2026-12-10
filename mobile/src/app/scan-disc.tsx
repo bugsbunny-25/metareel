@@ -15,6 +15,7 @@ import { Text } from '@/components/Text';
 import { usePreferences } from '@/data/queries';
 import { addDisc, lookupDisc, searchTitles } from '@/discs/data';
 import { DiscCase } from '@/discs/parts';
+import { ScanReticle } from '@/discs/ScanReticle';
 import { type Condition, CONDITIONS, type DiscLookup, label, MEDIA_FORMATS, type MediaFormat, type Packaging } from '@/discs/vocab';
 import { attempt } from '@/lib/attempt';
 import { currencyFor, toMinor } from '@/lib/format';
@@ -136,7 +137,7 @@ export default function ScanDisc() {
                   )}
                 </View>
               )}
-              {perm?.granted ? <View style={[styles.target, { pointerEvents: 'none', borderColor: colors.accentPrimary }]} /> : null}
+              {perm?.granted ? <ScanReticle paused={busy} /> : null}
               {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.accentPrimary} /> : null}
             </View>
             <Field
@@ -369,17 +370,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   permission: { padding: 20, gap: 14, alignItems: 'center' },
-  target: {
-    position: 'absolute',
-    left: '12%',
-    right: '12%',
-    top: '38%',
-    height: '24%',
-    borderWidth: 2,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    opacity: 0.8,
-  },
   known: { flexDirection: 'row', gap: 14, alignItems: 'center' },
   pic: {
     width: 90,

@@ -1,3 +1,4 @@
+import { GestureExclusion } from 'gesture-exclusion';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -96,8 +97,8 @@ export function Stars({ value, onChange, size = 36 }: { value: number | null; on
             <Svg width={size} height={size} viewBox="0 0 24 24">
               <Defs>
                 <LinearGradient id={`half${i}`} x1="0" x2="1" y1="0" y2="0">
-                  <Stop offset="0.5" stopColor={colors.accentYours} />
-                  <Stop offset="0.5" stopColor="transparent" />
+                  <Stop offset="0.5" stopColor={colors.accentYours} stopOpacity="1" />
+                  <Stop offset="0.5" stopColor={colors.accentYours} stopOpacity="0" />
                 </LinearGradient>
               </Defs>
               <Path
@@ -131,10 +132,19 @@ export function Stars({ value, onChange, size = 36 }: { value: number | null; on
     </View>
   );
 
-  return onChange ? <GestureDetector gesture={pan}>{row}</GestureDetector> : row;
+  if (!onChange) return row;
+  return (
+    <View style={styles.wrap}>
+      {/* Excludes the star band (reaching the left screen edge) from Android's edge-to-edge back gesture. */}
+      <GestureExclusion testID="stars-gesture-exclusion" style={styles.exclusion} />
+      <GestureDetector gesture={pan}>{row}</GestureDetector>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  wrap: { position: 'relative' },
+  exclusion: { position: 'absolute', top: -8, bottom: -8, left: -24, right: -16 },
   row: { flexDirection: 'row', gap: STAR_GAP },
   halves: { flex: 1, flexDirection: 'row' },
 });

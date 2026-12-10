@@ -1,0 +1,7 @@
+{
+  "name": "gesture-exclusion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Android system gesture exclusion rects (API 29+) so horizontal scrubbers near screen edges don't trigger edge-to-edge back",
+  "main": "src/index.tsx"
+}

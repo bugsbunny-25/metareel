@@ -6,6 +6,7 @@
   import Drawer from '../components/Drawer.svelte'
   import Icon from '../components/Icon.svelte'
   import RunStatus from '../components/RunStatus.svelte'
+  import { createPollTracker, changedClass } from '../lib/poll-diff.js'
 
   let { id, scheduleName, onclose, onchange } = $props()
 
@@ -17,10 +18,23 @@
   let showRawError = $state(false)
   let follow = $state(true)
   let logBox = $state()
+  let changedTargets = $state({})
+  let changedLogs = $state({})
+
+  const targetTracker = createPollTracker({ onChange: (m) => (changedTargets = m) })
+  const logTracker = createPollTracker({ onChange: (m) => (changedLogs = m) })
+  const targetKey = (t, i) => `${t.country}:${t.provider}:${t.date}:${i}`
+  const targetFp = (t) => `${t.status}|${t.movies ?? ''}|${t.tv_shows ?? ''}|${t.new_titles ?? ''}|${t.error ?? ''}`
+  const logKey = (l) => l.id
+  const logFp = (l) => `${l.level}|${l.message}`
+  $effect(() => () => { targetTracker.destroy(); logTracker.destroy() })
 
   async function load() {
+    const scope = id
     try {
       const [r, l] = await Promise.all([getRun(id), getRunLogs(id)])
+      targetTracker.update(scope, r?.summary?.targets ?? [], targetKey, targetFp)
+      logTracker.update(scope, l ?? [], logKey, logFp)
       run = r
       logs = l
       error = ''
@@ -127,8 +141,8 @@
         <table class="table">
           <thead><tr><th>Chart</th><th>Date</th><th>Status</th><th class="right">Movies</th><th class="right">TV</th><th class="right">New titles</th><th>Error</th></tr></thead>
           <tbody>
-            {#each targetRows as t, i (i)}
-              <tr>
+            {#each targetRows as t, i (targetKey(t, i))}
+              <tr class={changedClass(changedTargets, targetKey(t, i))}>
                 <td class="nowrap">{t.country} · {t.provider}</td>
                 <td class="nowrap mono small">{t.date}</td>
                 <td><span class="badge {t.status === 'succeeded' ? 'badge-success' : t.status === 'failed' ? 'badge-danger' : t.status === 'not_fresh' ? 'badge-warning' : ''}">{t.status.replace('_', ' ')}</span></td>
@@ -168,7 +182,7 @@
     </div>
     <div class="logs" bind:this={logBox}>
       {#each shown as l (l.id)}
-        <div class="log-line log-{l.level}">
+        <div class="log-line log-{l.level} {changedClass(changedLogs, l.id)}">
           <span class="log-time" title={dateTime(l.created_at)}>{time(l.created_at)}</span>
           <span class="log-level">{l.level}</span>
           <span class="log-msg">{l.message}</span>

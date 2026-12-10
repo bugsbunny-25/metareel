@@ -1,4 +1,5 @@
 <script>
+  import { flip } from 'svelte/animate'
   import PageHeader from '../components/PageHeader.svelte'
   import { define } from '../lib/glossary.js'
   import { listRuns, listSchedules, listTaskTypes, getStats } from '../lib/api.js'
@@ -7,6 +8,8 @@
   import Legend from '../components/Legend.svelte'
   import { route, setQuery, intParam } from '../lib/router.svelte.js'
   import { relativeTime, dateTime, dateTimeUTC, duration, shortError } from '../lib/format.js'
+  import { flipOpts, pageDirection, rowEnter } from '../lib/motion.js'
+  import { createPollTracker, changedClass } from '../lib/poll-diff.js'
   import Icon from '../components/Icon.svelte'
   import Pagination from '../components/Pagination.svelte'
   import RunStatus from '../components/RunStatus.svelte'
@@ -31,7 +34,15 @@
   let loadedKey = $state('') // the filter/page that loadedAt belongs to
   let autoRefresh = $state(true)
   let tick = $state(0)
+  let changed = $state({})
+  let hasLoaded = $state(false)
+  let pageDir = $state(0)
+  let prevPage = 1
   const queryKey = $derived(JSON.stringify({ status, schedule, taskType, size, page }))
+  const runKey = (r) => r.id
+  const runFp = (r) => `${r.status}|${r.targets_succeeded ?? ''}|${r.targets_skipped ?? ''}|${r.targets_failed ?? ''}|${r.retry_count}|${r.finished_at ?? ''}|${r.error_message ?? ''}`
+  const pollTracker = createPollTracker({ onChange: (m) => (changed = m) })
+  $effect(() => () => pollTracker.destroy())
 
   $effect(() => {
     listSchedules().then((s) => (schedules = s)).catch(() => {})
@@ -41,11 +52,22 @@
   $effect(() => {
     const params = { status, schedule_id: schedule, task_type: taskType, limit: size, offset: (page - 1) * size }
     const key = queryKey
+    pageDir = pageDirection(prevPage, page)
+    prevPage = page
     tick
     loading = true
     let cancelled = false
     listRuns(params)
-      .then((d) => { if (!cancelled) { data = d; error = ''; loadedAt = new Date(); loadedKey = key } })
+      .then((d) => {
+        if (!cancelled) {
+          pollTracker.update(key, d.items, runKey, runFp)
+          data = d
+          error = ''
+          loadedAt = new Date()
+          loadedKey = key
+          queueMicrotask(() => (hasLoaded = true))
+        }
+      })
       .catch((e) => { if (!cancelled) error = e.message })
       .finally(() => { if (!cancelled) loading = false })
     return () => { cancelled = true }
@@ -127,7 +149,13 @@
         </thead>
         <tbody>
           {#each data.items as r (r.id)}
-            <tr class="clickable" class:selected={openId === r.id} onclick={() => setQuery({ open: r.id })}>
+            <tr
+              class="clickable {changedClass(changed, r.id)}"
+              class:selected={openId === r.id}
+              animate:flip={flipOpts(data.items.length)}
+              in:rowEnter={{ count: data.items.length, dir: pageDir, animate: hasLoaded }}
+              onclick={() => setQuery({ open: r.id })}
+            >
               <td class="mono">#{r.id}</td>
               <td class="nowrap">{scheduleName(r.schedule_id, r.task_type)}</td>
               <td><RunStatus status={r.status} /></td>

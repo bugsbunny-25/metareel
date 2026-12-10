@@ -18,7 +18,7 @@
   <button class="th-sort" class:active onclick={click}>
     {label}
     {#if active}
-      <Icon name={desc ? 'arrowDown' : 'arrowUp'} size={12} />
+      <span class="th-sort-arrow" class:desc><Icon name="arrowUp" size={12} /></span>
     {:else}
       <span class="muted" style="opacity:.5"><Icon name="sort" size={12} /></span>
     {/if}

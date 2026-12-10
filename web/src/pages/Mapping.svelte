@@ -1,7 +1,9 @@
 <script>
+  import { flip } from 'svelte/animate'
   import { listMappings, syncMappings, listMappingRefs } from '../lib/api.js'
   import { route, setQuery, intParam } from '../lib/router.svelte.js'
   import { dateOnly, links, downloadCSV, ID_SOURCES } from '../lib/format.js'
+  import { flipOpts, pageDirection, rowEnter, chipTransition } from '../lib/motion.js'
   import { toast } from '../lib/toast.svelte.js'
   import Icon from '../components/Icon.svelte'
   import Delayed from '../components/Delayed.svelte'
@@ -30,14 +32,19 @@
   let error = $state('')
   let reload = $state(0)
   let syncing = $state(false)
+  let hasLoaded = $state(false)
+  let pageDir = $state(0)
+  let prevPage = 1
 
   $effect(() => {
     const params = { q, kind, flag, limit: size, offset: (page - 1) * size }
+    pageDir = pageDirection(prevPage, page)
+    prevPage = page
     void reload
     loading = true
     let cancelled = false
     listMappings(params)
-      .then((d) => { if (!cancelled) { data = d; error = '' } })
+      .then((d) => { if (!cancelled) { data = d; error = ''; queueMicrotask(() => (hasLoaded = true)) } })
       .catch((e) => { if (!cancelled) error = e.message })
       .finally(() => { if (!cancelled) loading = false })
     return () => { cancelled = true }
@@ -135,7 +142,7 @@
   {#if activeFilters.length}
     <div class="filter-chips">
       {#each activeFilters as [key, label] (key)}
-        <span class="chip">{label}<button onclick={() => set({ [key]: '' })} aria-label="Remove filter"><Icon name="x" size={11} /></button></span>
+        <span class="chip" transition:chipTransition>{label}<button onclick={() => set({ [key]: '' })} aria-label="Remove filter"><Icon name="x" size={11} /></button></span>
       {/each}
       <button class="btn btn-ghost btn-sm" onclick={() => set({ q: '', kind: '', flag: '' })}>Clear all</button>
     </div>
@@ -160,7 +167,13 @@
         <tbody>
           {#each data.items as e (e.tmdb_kind + e.tmdb_id)}
             {@const key = `${e.tmdb_kind}:${e.tmdb_id}`}
-            <tr class="clickable" class:selected={open === key} onclick={() => setQuery({ open: key })}>
+            <tr
+              class="clickable"
+              class:selected={open === key}
+              animate:flip={flipOpts(data.items.length)}
+              in:rowEnter={{ count: data.items.length, dir: pageDir, animate: hasLoaded }}
+              onclick={() => setQuery({ open: key })}
+            >
               <td>
                 <div class="cell-title">{entryName(e)}{e.year ? ` (${e.year})` : ''}</div>
                 <div class="cell-sub mono"><a href={links.tmdb(e.tmdb_kind, e.tmdb_id)} target="_blank" rel="noopener" onclick={(ev) => ev.stopPropagation()}>TMDB {e.tmdb_id}</a>{#if !e.title}<span class="muted" title="The TMDB metadata job fills it in"> · TMDB details pending</span>{/if}</div>

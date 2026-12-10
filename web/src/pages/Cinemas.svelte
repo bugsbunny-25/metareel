@@ -1,7 +1,9 @@
 <script>
+  import { flip } from 'svelte/animate'
   import PageHeader from '../components/PageHeader.svelte'
   import Drawer from '../components/Drawer.svelte'
   import Icon from '../components/Icon.svelte'
+  import { flipOpts, rowEnter } from '../lib/motion.js'
   import {
     listVenues, getVenue, createVenue, updateVenue, deleteVenue, mergeVenue,
     addVenueAlias, deleteVenueAlias, createScreen, updateScreen, deleteScreen, runJob,
@@ -25,6 +27,7 @@
 
   let venues = $state([])
   let loading = $state(true)
+  let hasLoaded = $state(false)
   let error = $state('')
   let search = $state(route.query.q ?? '')
 
@@ -34,6 +37,7 @@
       const data = await listVenues({ q, country, include_closed: showClosed ? 'true' : '' })
       venues = data.venues ?? []
       error = ''
+      queueMicrotask(() => (hasLoaded = true))
     } catch (e) {
       error = e.message
     } finally {
@@ -292,7 +296,13 @@
         <thead><tr><th>Name</th><th>City</th><th>Postcode</th><th>Country</th><th>Time zone</th><th class="num">Screens</th><th>Status</th></tr></thead>
         <tbody>
           {#each venues as v (v.id)}
-            <tr class="clickable" class:dim={v.status === 'closed'} onclick={() => setQuery({ open: v.id })}>
+            <tr
+              class="clickable"
+              class:dim={v.status === 'closed'}
+              animate:flip={flipOpts(venues.length)}
+              in:rowEnter={{ count: venues.length, animate: hasLoaded }}
+              onclick={() => setQuery({ open: v.id })}
+            >
               <td><a href="#/cinemas?open={v.id}" onclick={(e) => { e.preventDefault(); setQuery({ open: v.id }) }}>{v.name}</a>{#if v.chain}<div class="muted">{v.chain}</div>{/if}</td>
               <td>{v.city ?? '—'}{#if v.region}<span class="muted">, {v.region}</span>{/if}</td>
               <td class="muted">{v.postcode ?? '—'}</td>

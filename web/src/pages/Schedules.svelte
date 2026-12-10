@@ -1,5 +1,7 @@
 <script>
+  import { flip } from 'svelte/animate'
   import PageHeader from '../components/PageHeader.svelte'
+  import { flipOpts } from '../lib/motion.js'
   import { define } from '../lib/glossary.js'
   import { listSchedules, getSchedule, updateSchedule, runScheduleNow, getStats, listTaskTypes } from '../lib/api.js'
   import { href } from '../lib/router.svelte.js'
@@ -99,7 +101,7 @@
         <tbody>
           {#each schedules as s (s.id)}
             {@const h = health[s.id]}
-            <tr>
+            <tr animate:flip={flipOpts(schedules.length)}>
               <td>
                 <button class="switch" class:on={s.enabled} role="switch" aria-checked={s.enabled} aria-label="Enabled" disabled={busy[s.id]} onclick={() => toggle(s)}></button>
               </td>
