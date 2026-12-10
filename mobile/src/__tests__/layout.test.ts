@@ -1,3 +1,4 @@
+import { posterGrid } from '@/layout/grid';
 import { windowClass } from '@/layout/window-class';
 import { resolveScheme } from '@/theme';
 import { tokens } from '@/theme/tokens';
@@ -17,4 +18,12 @@ test('the theme is dark first', () => {
   expect(resolveScheme('light', 'dark')).toBe('light');
   expect(Object.keys(tokens.dark)).toEqual(Object.keys(tokens.light));
   expect(tokens.dark.accentYours).toBe('#ff8a4c');
+});
+
+test('the poster grid fits between the actual side paddings', () => {
+  // 390 wide, 16 each side plus a 47 pt landscape cutout on the left.
+  const { cols, tileWidth } = posterGrid(390, 16 + 47, 16, 12);
+  expect(cols * tileWidth + 12 * (cols - 1)).toBeLessThanOrEqual(390 - 16 - 47 - 16);
+  // Same paddings both sides: as before.
+  expect(posterGrid(390, 16, 16, 12)).toEqual({ cols: 3, tileWidth: Math.floor((358 - 24) / 3) });
 });
