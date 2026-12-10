@@ -175,7 +175,7 @@ metadata and where to watch instead of a 404.
 | `tmdb.popularity.import` | `TMDBPopularityImporter` | TMDB daily ID exports (`movie_ids_MM_DD_YYYY.json.gz`, `tv_series_ids_…`): popularity of known TMDB titles into `tmdb_popularity_history`; yesterday's file until today's is out |
 | `mapping.refresh` | `TitleMappingService.Refresh` | Queued by the mapping writer after mapping changes, and by `TitleFactsService` (`MappingWriter.QueueRefresh`) for chart rows without TMDB details (payload: `tmdb_refs`, `netflix_title_ids`; not unique): TMDB details (skipped if fetched within 24 h and an IMDb ID is known) + Wikidata IDs (titles never looked up; the metadata job rechecks the rest) of the TMDB titles now mapped to, seasons of the Netflix titles that changed or sit on those TMDB titles, ranking season tags. Run by hand (empty payload) it first runs a mapping sync |
 | `maintenance` | `MaintenanceService` | Retention, stale-chart alerts, deletes `tmdb_people` without any `tmdb_credits` or `tracked_title_credits` left and expired / idle `sessions`, `PRAGMA optimize` |
-| `backup.create` | `BackupService` | `VACUUM INTO` on a connection of its own (one read transaction: consistent, doesn't hold the writer) into a work dir inside `BACKUP_DIR`; empties `BackupCacheTables` (`imdb_ratings`, `task_run_logs`, `poster_colors`) and the `imdb.ratings` import marker, `VACUUM`; tars `manifest.json` + `metareel.db` + `MEDIA_DIR` (gzip), renames it into place, deletes archives beyond `BACKUP_KEEP`. Same code as `metareel backup`; restore is `service.Restore`, CLI only (see [data.md](data.md#backup-and-restore)) |
+| `backup.create` | `BackupService` | `VACUUM INTO` on a connection of its own (one read transaction: consistent, doesn't hold the writer) into a work dir inside `BACKUP_DIR`; empties `BackupCacheTables` (`imdb_ratings`, `task_run_logs`, `poster_colors`), `BackupSignedOutTables` (`sessions`: no live sign-ins in an archive) and the `imdb.ratings` import marker, `VACUUM`; tars `manifest.json` + `metareel.db` + `MEDIA_DIR` (gzip), renames it into place, deletes archives beyond `BACKUP_KEEP`. Same code as `metareel backup`; restore is `service.Restore`, CLI only (see [data.md](data.md#backup-and-restore)) |
 
 FlixPatrol fetches from every job go through one `flixpatrol.SerialFetcher`:
 one page at a time, `SCRAPER_MIN_INTERVAL` apart.
@@ -1066,7 +1066,11 @@ needs a session (cookie or `Bearer mrs_…`) of a user with role `admin`:
 401 without one, 403 for readers; API keys are ignored there. Admin requests
 skip the public rate limit (`AuthService.AuthenticateSession`). Without the
 setting a valid session still identifies the caller (for "you" in the UI and
-the self-protection rules) but nothing is refused.
+the self-protection rules) but nothing is refused, except the backup list and
+download: `handler.RequireAdminSession` answers 403 there unless a signed-in
+admin made the request, because archives hold password and API-key hashes
+and webhook secrets. The console has no sign-in screen with the setting off,
+so there it says to turn admin sign-in on or copy archives from `BACKUP_DIR`.
 
 - `GET /api/v1/auth/session` tells the console whether to show its sign-in
   screen (`admin_login_required`, `user`); the console also returns to it on
@@ -1327,7 +1331,10 @@ reached only through the user's own. The handler builds the file in memory
 
 - `json`: one `PersonalExport` document.
 - `csv`: a zip of `watches`, `titles`, `watchlist`, `tags`, `subscriptions`,
-  `discs` CSVs and a README (units: half-stars, minor units, UTC).
+  `discs` CSVs and a README (units: half-stars, minor units, UTC). Text cells
+  starting with `=`, `+`, `-`, `@`, a tab or CR get a leading `'` (`csvSafe`)
+  so spreadsheets don't run them as formulas: disc releases are shared rows
+  any user can edit. Plain numbers are left as they are.
 - `letterboxd`: a zip in Letterboxd's import format (`tmdbID`, `imdbID`,
   `Title`, `Year`, `WatchedDate`, `Rating` 0.5–5, `Rewatch`, `Tags`; every
   field quoted, quotes backslash-escaped as its importer reads them): the film

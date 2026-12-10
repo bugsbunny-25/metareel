@@ -49,6 +49,15 @@ provider changes). `tmdb_watch_providers` stays although it is re-fetched,
 because it is the baseline the next metadata run diffs against: empty, every
 offer would be recorded (and pushed) as newly arrived.
 
+`sessions` is emptied too, so an archive carries no live sign-ins (token
+hashes, IPs, user agents): after a restore everyone signs in again, and push
+subscriptions tied to a session are registered again at that sign-in. The
+archive still holds password and API-key hashes and webhook secrets, so treat
+it like the database itself: `BACKUP_DIR` is made `0750`, and listing and
+downloading archives in the console need an admin sign-in even when
+`AUTH_REQUIRE_ADMIN_LOGIN=false` (without one, copy them from `BACKUP_DIR`
+on the server).
+
 `BACKUP_KEEP` (default 7) archives are kept; older ones are deleted after each
 backup. The archives sit next to the data by default (`./data/backups`): copy
 them elsewhere (the console's Download button, or `GET
@@ -65,7 +74,9 @@ docker compose start metareel
 It refuses while a server is running on the database (the server holds a
 shared lock on `<db>.lock`; restore needs it exclusively, and a server can't
 start mid-restore), and refuses an archive from a newer schema than the binary.
-It unpacks and checks the archive (paths, manifest, `PRAGMA quick_check`)
+It unpacks and checks the archive (the manifest first, regular files with
+clean paths only, each part no more than a few times the size the manifest
+states, `PRAGMA quick_check`)
 beside the files it replaces, then swaps them in by rename: the current
 database (with its `-wal` / `-shm`) becomes `metareel.db.pre-restore-<time>`
 and `MEDIA_DIR` becomes `media.pre-restore-<time>`. Delete those when the
