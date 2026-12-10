@@ -114,30 +114,67 @@ func Restore(ctx context.Context, o RestoreOptions) (*RestoreResult, error) {
 	}
 
 	res := &RestoreResult{Manifest: *man}
-	// Database: move the current file and its WAL / shared-memory files aside
-	// together (the WAL may hold the latest writes), then the copy in.
+	mediaDir := filepath.Clean(o.MediaDir)
+	// The staged media came from MkdirTemp (0700); give it the mode a
+	// normal MEDIA_DIR has before it takes that place.
+	if err := os.Chmod(stageMedia, 0o750); err != nil {
+		return nil, err
+	}
+
+	// Database: move the current file and its WAL / shared-memory / rollback
+	// journal aside together (the WAL may hold the latest writes; a leftover
+	// journal or WAL would be replayed into the restored file), even when
+	// the database file itself is missing. Then the copy goes in.
 	aside := dbPath + ".pre-restore-" + stamp
-	if _, err := os.Stat(dbPath); err == nil {
-		for _, suffix := range []string{"", "-wal", "-shm"} {
-			if err := os.Rename(dbPath+suffix, aside+suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return nil, fmt.Errorf("move the current database aside: %w", err)
-			}
+	var moved []string // suffixes moved aside, to put back on failure
+	putBack := func() {
+		for _, suffix := range moved {
+			_ = os.Rename(aside+suffix, dbPath+suffix)
 		}
+	}
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		err := os.Rename(dbPath+suffix, aside+suffix)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			putBack()
+			return nil, fmt.Errorf("move the current database aside (%s to %s): %w", dbPath+suffix, aside+suffix, err)
+		}
+		moved = append(moved, suffix)
+	}
+	if len(moved) > 0 {
 		res.PreviousDB = aside
 	}
 	if err := os.Rename(filepath.Join(stageDB, backupDBName), dbPath); err != nil {
+		putBack()
 		return nil, fmt.Errorf("move the restored database into place: %w", err)
 	}
+	// undoDB takes the restored database out again and puts the old one
+	// back, best effort, when the media step fails.
+	undoDB := func() string {
+		if err := os.Rename(dbPath, filepath.Join(stageDB, backupDBName)); err != nil {
+			return fmt.Sprintf("the database is restored and could not be rolled back (the old one is %s)", aside)
+		}
+		putBack()
+		return "the database was rolled back"
+	}
 
-	mediaAside := filepath.Clean(o.MediaDir) + ".pre-restore-" + stamp
-	if _, err := os.Stat(o.MediaDir); err == nil {
-		if err := os.Rename(o.MediaDir, mediaAside); err != nil {
-			return nil, fmt.Errorf("move the current media aside (the database is already restored; the old one is %s): %w", aside, err)
+	mediaAside := mediaDir + ".pre-restore-" + stamp
+	if _, err := os.Lstat(mediaDir); err == nil {
+		if err := os.Rename(mediaDir, mediaAside); err != nil {
+			return nil, fmt.Errorf("move the current media aside (%s to %s; %s): %w", mediaDir, mediaAside, undoDB(), err)
 		}
 		res.PreviousMedia = mediaAside
 	}
-	if err := os.Rename(stageMedia, o.MediaDir); err != nil {
-		return nil, fmt.Errorf("move the restored media into place: %w", err)
+	if err := os.Rename(stageMedia, mediaDir); err != nil {
+		msg := ""
+		if res.PreviousMedia != "" {
+			if rerr := os.Rename(mediaAside, mediaDir); rerr != nil {
+				msg = fmt.Sprintf("the old media are still at %s; ", mediaAside)
+			}
+		}
+		return nil, fmt.Errorf("move the restored media into place (%s%s): %w", msg, undoDB(), err)
 	}
 	return res, nil
 }
@@ -159,7 +196,8 @@ func unpackArchive(ctx context.Context, archive, dbDest, mediaDest string) (*Bac
 	tr := tar.NewReader(gz)
 	var man *BackupManifest
 	haveDB := false
-	var mediaBytes int64
+	var mediaBytes, mediaFiles int64
+	mediaRoot := filepath.Clean(mediaDest) + string(filepath.Separator)
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -175,7 +213,7 @@ func unpackArchive(ctx context.Context, archive, dbDest, mediaDest string) (*Bac
 		if h.Typeflag == tar.TypeDir {
 			continue
 		}
-		if h.Typeflag != tar.TypeReg || name != path.Clean(name) || path.IsAbs(name) || strings.HasPrefix(name, "../") || name == ".." {
+		if h.Typeflag != tar.TypeReg || h.Size < 0 || strings.Contains(name, "\\") || name != path.Clean(name) || path.IsAbs(name) || strings.HasPrefix(name, "../") || name == ".." {
 			return nil, &ValidationError{Message: fmt.Sprintf("unexpected entry %q in archive", name)}
 		}
 		// The manifest comes first: everything after it is held to the sizes
@@ -194,7 +232,10 @@ func unpackArchive(ctx context.Context, archive, dbDest, mediaDest string) (*Bac
 			}
 			man = &m
 		case name == backupDBName:
-			if haveDB || h.Size > sizeCap(man.DBBytes) {
+			if haveDB {
+				return nil, &ValidationError{Message: "archive has two databases"}
+			}
+			if h.Size > sizeCap(man.DBBytes, maxRestoreDBBytes) {
 				return nil, &ValidationError{Message: fmt.Sprintf("database in archive is %d bytes, more than the manifest's %d allows", h.Size, man.DBBytes)}
 			}
 			if err := extractTo(io.LimitReader(tr, h.Size), dbDest); err != nil {
@@ -203,11 +244,19 @@ func unpackArchive(ctx context.Context, archive, dbDest, mediaDest string) (*Bac
 			haveDB = true
 		case strings.HasPrefix(name, backupMediaDir+"/"):
 			rel := strings.TrimPrefix(name, backupMediaDir+"/")
-			mediaBytes += h.Size
-			if h.Size < 0 || mediaBytes > sizeCap(man.MediaBytes) {
+			// Checked as a difference, so the running sum can't overflow.
+			if h.Size > sizeCap(man.MediaBytes, maxRestoreMediaBytes)-mediaBytes {
 				return nil, &ValidationError{Message: fmt.Sprintf("media in archive are more than the manifest's %d bytes allow", man.MediaBytes)}
 			}
-			if err := extractTo(io.LimitReader(tr, h.Size), filepath.Join(mediaDest, filepath.FromSlash(rel))); err != nil {
+			mediaBytes += h.Size
+			if mediaFiles++; mediaFiles > maxRestoreMediaFiles {
+				return nil, &ValidationError{Message: fmt.Sprintf("archive has more than %d media files", maxRestoreMediaFiles)}
+			}
+			dest := filepath.Join(mediaDest, filepath.FromSlash(rel))
+			if !strings.HasPrefix(dest, mediaRoot) {
+				return nil, &ValidationError{Message: fmt.Sprintf("unexpected entry %q in archive", name)}
+			}
+			if err := extractTo(io.LimitReader(tr, h.Size), dest); err != nil {
 				return nil, err
 			}
 		default:
@@ -220,12 +269,24 @@ func unpackArchive(ctx context.Context, archive, dbDest, mediaDest string) (*Bac
 	return man, nil
 }
 
+// Hard limits on what a restore extracts, whatever the manifest says: a
+// crafted manifest can't claim room to fill the disk. Variables for tests.
+var (
+	maxRestoreDBBytes    int64 = 64 << 30
+	maxRestoreMediaBytes int64 = 256 << 30
+	maxRestoreMediaFiles int64 = 1_000_000
+)
+
 // sizeCap is how much an archive may extract for a part the manifest says is
-// n bytes: a few times n, plus slack for an empty or tiny part.
-func sizeCap(n int64) int64 {
+// n bytes: a few times n, plus slack for an empty or tiny part, never more
+// than hard.
+func sizeCap(n, hard int64) int64 {
 	const slack = 1 << 20
 	if n < 0 {
-		return slack
+		return min(slack, hard)
+	}
+	if n > (hard-slack)/4 { // 4n+slack would pass hard (or overflow)
+		return hard
 	}
 	return 4*n + slack
 }
