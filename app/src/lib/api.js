@@ -30,18 +30,24 @@ async function request(method, path, { body, raw, type, signal } = {}) {
     body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body),
   })
   if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized()
-  if (!res.ok) {
-    let message = res.statusText || `HTTP ${res.status}`
-    try {
-      message = (await res.json()).error ?? message
-    } catch {
-      // non-JSON error body; keep the status text
-    }
-    if (res.status === 429) message = `Too many requests. Try again in ${res.headers.get('Retry-After') ?? 'a minute'} seconds.`
-    throw new ApiError(res.status, message)
-  }
+  if (!res.ok) throw await apiError(res)
   if (res.status === 204) return null
   return res.json()
+}
+
+/** The ApiError for a failed response: its JSON error, or a retry hint on a 429. */
+async function apiError(res) {
+  let message = res.statusText || `HTTP ${res.status}`
+  try {
+    message = (await res.json()).error ?? message
+  } catch {
+    // non-JSON error body; keep the status text
+  }
+  if (res.status === 429) {
+    const after = res.headers.get('Retry-After')
+    message = after ? `Too many requests. Try again in ${after} seconds.` : 'Too many requests. Try again in a minute.'
+  }
+  return new ApiError(res.status, message)
 }
 
 /**
@@ -51,15 +57,7 @@ async function request(method, path, { body, raw, type, signal } = {}) {
 async function download(path) {
   const res = await fetch(BASE + path, { credentials: 'same-origin' })
   if (res.status === 401) onUnauthorized()
-  if (!res.ok) {
-    let message = res.statusText || `HTTP ${res.status}`
-    try {
-      message = (await res.json()).error ?? message
-    } catch {
-      // non-JSON error body; keep the status text
-    }
-    throw new ApiError(res.status, message)
-  }
+  if (!res.ok) throw await apiError(res)
   const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'metareel-export'
   const url = URL.createObjectURL(await res.blob())
   const a = Object.assign(document.createElement('a'), { href: url, download: name })
@@ -152,7 +150,9 @@ export const api = {
   endSession: (id) => request('DELETE', `/me/sessions/${id}`),
   endOtherSessions: () => request('DELETE', '/me/sessions'),
   preferences: (signal) => request('GET', '/me/preferences', { signal }),
-  setPreferences: (prefs) => request('PUT', '/me/preferences', { body: prefs }),
+  // PATCH merges the keys sent (null clears one), so two devices changing different
+  // preferences don't overwrite each other, as a whole-object PUT would.
+  patchPreferences: (patch) => request('PATCH', '/me/preferences', { body: patch }),
 
   // The signed-in user's library
   myTitles: (offset = 0, signal) => request('GET', `/me/titles${qs({ limit: 200, offset })}`, { signal }),

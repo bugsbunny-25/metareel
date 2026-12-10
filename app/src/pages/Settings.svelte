@@ -5,7 +5,7 @@
   import { api } from '../lib/api.js'
   import { session, signOut } from '../lib/session.svelte.js'
   import { scope, reference, setScope, hasOwnScope, providerName } from '../lib/scope.svelte.js'
-  import { prefs, savePrefs } from '../lib/prefs.svelte.js'
+  import { prefs, updatePrefs } from '../lib/prefs.svelte.js'
   import { theme, setTheme } from '../lib/theme.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import { fromUTC, sinceDay } from '../lib/dates.js'
@@ -88,8 +88,8 @@
     if (cur && !/^[A-Z]{3}$/.test(cur)) { prefsError = 'A currency is a 3-letter code, e.g. USD.'; return }
     saving = true
     try {
-      const v = await savePrefs({
-        ...prefs.values, // keeps what this form doesn't edit (the services you pay for)
+      const v = await updatePrefs({
+        // Only what this form edits: the rest (the services you pay for) stays as stored.
         country: draft.country, provider: draft.provider, currency: cur || null,
         screen_unit: draft.screen_unit, stale_days: days, countries: draft.countries,
       })

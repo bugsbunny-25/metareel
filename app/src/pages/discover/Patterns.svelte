@@ -24,7 +24,10 @@
     const cc = country, today = currentDay(), from = addDays(today, -(range - 1)), p = svc ? provider : undefined
     const ctrl = new AbortController()
     rvp = patterns = windows = spread = similar = null
-    const load = (name, params, set) => api.analytics(name, params, ctrl.signal).then(set).catch((err) => { if (err.name !== 'AbortError') set({ failed: err.message }) })
+    // A response or error that lands after the filters changed belongs to the old ones.
+    const load = (name, params, set) => api.analytics(name, params, ctrl.signal)
+      .then((d) => { if (!ctrl.signal.aborted) set(d) })
+      .catch((err) => { if (!ctrl.signal.aborted && err.name !== 'AbortError') set({ failed: err.message }) })
     load('ratings-vs-popularity', { country: cc, provider: p, from, to: today }, (d) => (rvp = d))
     // Premieres need a finished window and films take weeks to reach digital, so a year of both.
     const year = addDays(today, -364)
@@ -47,7 +50,19 @@
   const pairs = $derived((similar?.pairs ?? []).slice(0, 10).map((x) => ({ label: `${countryName(x.a)} · ${countryName(x.b)}`, value: Math.round(x.jaccard * 100), note: `${x.shared} shared` })))
   const here = $derived((spread?.countries ?? []).find((c) => c.country === country))
   const WINDOWS = $derived(windows?.movies ? [['Theaters → digital', windows.theatrical_to_digital], ['Theaters → streaming', windows.theatrical_to_streaming], ['Digital → streaming', windows.digital_to_streaming]] : [])
-  const firstService = $derived((windows?.streaming_by_provider ?? []).slice(0, 6).map((s) => ({ label: providerName(s.provider), value: Math.round(s.lag.median_days), note: `${s.lag.titles} films` })))
+  // One service can appear twice: seen as an offer and seen on its chart. Say which.
+  const BASIS = { offer_added: 'offer seen', first_chart: 'first charted' }
+  const firstService = $derived.by(() => {
+    const rows = (windows?.streaming_by_provider ?? []).slice(0, 6)
+    const count = {}
+    for (const s of rows) count[providerName(s.provider)] = (count[providerName(s.provider)] ?? 0) + 1
+    return rows.map((s) => {
+      const name = providerName(s.provider)
+      return { label: count[name] > 1 ? `${name} (${BASIS[s.basis] ?? s.basis})` : name, value: Math.round(s.lag.median_days), note: `${s.lag.titles} films` }
+    })
+  })
+  // A KPI's footnote: didn't load, still loading, or what the panel found.
+  const sub = (d, text) => (failed(d) ? 'didn’t load' : !d ? 'loading…' : text())
 </script>
 
 <div class="d-filters">
@@ -62,10 +77,10 @@
 </div>
 
 <section class="d-kpis" aria-label="Patterns at a glance">
-  <div class="d-kpi"><span class="k-label">Critics and charts</span><b class="num">{rvp?.correlation_points_imdb != null ? `r = ${rvp.correlation_points_imdb.toFixed(2)}` : '–'}</b><span class="k-sub">{rvp?.with_imdb ? `IMDb rating vs points, ${rvp.with_imdb} titles` : rvp ? 'too few rated titles' : 'loading…'}</span></div>
-  <div class="d-kpi"><span class="k-label">Weekly seasons last</span><b class="num">{weekly ? `${weekly.median_days_in_top10} d` : '–'}</b><span class="k-sub">{weekly && binge ? `in a Top 10; all at once ${binge.median_days_in_top10} d` : patterns ? 'no finished seasons' : 'loading…'}</span></div>
-  <div class="d-kpi"><span class="k-label">Theaters to digital</span><b class="num">{days(windows?.theatrical_to_digital?.median_days)}</b><span class="k-sub">{windows?.movies ? `median, ${windows.movies} films in ${inCountry(windows.country)}` : windows ? 'no theatrical releases' : 'loading…'}</span></div>
-  <div class="d-kpi yours"><span class="k-label">Reaching {countryName(country)}</span><b class="num">{days(here?.arrival_lag?.median_days)}</b><span class="k-sub">{here ? `after the first country, ${here.arrived} titles` : spread ? 'no arrivals here' : 'loading…'}</span></div>
+  <div class="d-kpi"><span class="k-label">Critics and charts</span><b class="num">{rvp?.correlation_points_imdb != null ? `r = ${rvp.correlation_points_imdb.toFixed(2)}` : '–'}</b><span class="k-sub">{sub(rvp, () => (rvp.with_imdb ? `IMDb rating vs points, ${rvp.with_imdb} titles` : 'too few rated titles'))}</span></div>
+  <div class="d-kpi"><span class="k-label">Weekly seasons last</span><b class="num">{weekly ? `${weekly.median_days_in_top10} d` : '–'}</b><span class="k-sub">{sub(patterns, () => (weekly && binge ? `in a Top 10; all at once ${binge.median_days_in_top10} d` : weekly ? 'in a Top 10; no all-at-once seasons to compare' : 'no finished weekly seasons'))}</span></div>
+  <div class="d-kpi"><span class="k-label">Theaters to digital</span><b class="num">{days(windows?.theatrical_to_digital?.median_days)}</b><span class="k-sub">{sub(windows, () => (windows.movies ? `median, ${windows.movies} films in ${inCountry(windows.country)}` : 'no theatrical releases'))}</span></div>
+  <div class="d-kpi yours"><span class="k-label">Reaching {countryName(country)}</span><b class="num">{days(here?.arrival_lag?.median_days)}</b><span class="k-sub">{sub(spread, () => (here ? `after the first country, ${here.arrived} titles` : 'no arrivals here'))}</span></div>
 </section>
 
 <div class="grid">
