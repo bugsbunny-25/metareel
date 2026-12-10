@@ -10,13 +10,92 @@ import (
 	"database/sql"
 )
 
+const exportDiscParts = `-- name: ExportDiscParts :many
+SELECT
+    p.id, p.parent_id, p.position, p.barcode, p.title, p.edition, p.media_format, p.packaging,
+    p.has_slipcover, p.region, p.country, p.studio, p.label, p.release_date,
+    p.discs, p.special_features, p.notes,
+    CAST(COALESCE((SELECT json_group_array(json_object('tmdb_kind', x.tmdb_kind, 'tmdb_id', x.tmdb_id, 'season_number', x.season_number)) FROM (
+        SELECT rt.tmdb_kind, rt.tmdb_id, rt.season_number FROM disc_release_titles rt WHERE rt.release_id = p.id
+        ORDER BY rt.position) x), '[]') AS TEXT) AS titles_json
+FROM disc_releases p
+WHERE p.parent_id IN (SELECT c.release_id FROM disc_copies c WHERE c.user_id = ?1)
+ORDER BY p.parent_id, p.position, p.id
+`
+
+type ExportDiscPartsRow struct {
+	ID              int64          `json:"id"`
+	ParentID        sql.NullInt64  `json:"parent_id"`
+	Position        int64          `json:"position"`
+	Barcode         sql.NullString `json:"barcode"`
+	Title           string         `json:"title"`
+	Edition         string         `json:"edition"`
+	MediaFormat     string         `json:"media_format"`
+	Packaging       string         `json:"packaging"`
+	HasSlipcover    int64          `json:"has_slipcover"`
+	Region          string         `json:"region"`
+	Country         sql.NullString `json:"country"`
+	Studio          string         `json:"studio"`
+	Label           sql.NullString `json:"label"`
+	ReleaseDate     sql.NullString `json:"release_date"`
+	Discs           string         `json:"discs"`
+	SpecialFeatures string         `json:"special_features"`
+	Notes           sql.NullString `json:"notes"`
+	TitlesJson      string         `json:"titles_json"`
+}
+
+// ExportDiscParts is the parts of the box sets the user owns a copy of.
+func (q *Queries) ExportDiscParts(ctx context.Context, userID int64) ([]ExportDiscPartsRow, error) {
+	rows, err := q.db.QueryContext(ctx, exportDiscParts, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportDiscPartsRow{}
+	for rows.Next() {
+		var i ExportDiscPartsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ParentID,
+			&i.Position,
+			&i.Barcode,
+			&i.Title,
+			&i.Edition,
+			&i.MediaFormat,
+			&i.Packaging,
+			&i.HasSlipcover,
+			&i.Region,
+			&i.Country,
+			&i.Studio,
+			&i.Label,
+			&i.ReleaseDate,
+			&i.Discs,
+			&i.SpecialFeatures,
+			&i.Notes,
+			&i.TitlesJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportDiscs = `-- name: ExportDiscs :many
 SELECT
     c.id, c.purchased_on, c.price_minor, c.currency, c.retailer, c.condition, c.notes, c.created_at,
     r.id AS release_id, r.barcode, r.title AS release_title, r.edition, r.media_format, r.packaging,
     r.has_slipcover, r.region, r.country, r.studio, r.label, r.release_date,
-    CAST(COALESCE((SELECT json_group_array(json_object('tmdb_kind', rt.tmdb_kind, 'tmdb_id', rt.tmdb_id, 'season_number', rt.season_number))
-        FROM disc_release_titles rt WHERE rt.release_id = r.id), '[]') AS TEXT) AS titles_json
+    r.discs, r.special_features, r.notes AS release_notes,
+    CAST(COALESCE((SELECT json_group_array(json_object('tmdb_kind', x.tmdb_kind, 'tmdb_id', x.tmdb_id, 'season_number', x.season_number)) FROM (
+        SELECT rt.tmdb_kind, rt.tmdb_id, rt.season_number FROM disc_release_titles rt WHERE rt.release_id = r.id
+        ORDER BY rt.position) x), '[]') AS TEXT) AS titles_json
 FROM disc_copies c
 JOIN disc_releases r ON r.id = c.release_id
 WHERE c.user_id = ?1
@@ -24,27 +103,30 @@ ORDER BY c.created_at, c.id
 `
 
 type ExportDiscsRow struct {
-	ID           int64          `json:"id"`
-	PurchasedOn  sql.NullString `json:"purchased_on"`
-	PriceMinor   sql.NullInt64  `json:"price_minor"`
-	Currency     sql.NullString `json:"currency"`
-	Retailer     string         `json:"retailer"`
-	Condition    string         `json:"condition"`
-	Notes        sql.NullString `json:"notes"`
-	CreatedAt    string         `json:"created_at"`
-	ReleaseID    int64          `json:"release_id"`
-	Barcode      sql.NullString `json:"barcode"`
-	ReleaseTitle string         `json:"release_title"`
-	Edition      string         `json:"edition"`
-	MediaFormat  string         `json:"media_format"`
-	Packaging    string         `json:"packaging"`
-	HasSlipcover int64          `json:"has_slipcover"`
-	Region       string         `json:"region"`
-	Country      sql.NullString `json:"country"`
-	Studio       string         `json:"studio"`
-	Label        sql.NullString `json:"label"`
-	ReleaseDate  sql.NullString `json:"release_date"`
-	TitlesJson   string         `json:"titles_json"`
+	ID              int64          `json:"id"`
+	PurchasedOn     sql.NullString `json:"purchased_on"`
+	PriceMinor      sql.NullInt64  `json:"price_minor"`
+	Currency        sql.NullString `json:"currency"`
+	Retailer        string         `json:"retailer"`
+	Condition       string         `json:"condition"`
+	Notes           sql.NullString `json:"notes"`
+	CreatedAt       string         `json:"created_at"`
+	ReleaseID       int64          `json:"release_id"`
+	Barcode         sql.NullString `json:"barcode"`
+	ReleaseTitle    string         `json:"release_title"`
+	Edition         string         `json:"edition"`
+	MediaFormat     string         `json:"media_format"`
+	Packaging       string         `json:"packaging"`
+	HasSlipcover    int64          `json:"has_slipcover"`
+	Region          string         `json:"region"`
+	Country         sql.NullString `json:"country"`
+	Studio          string         `json:"studio"`
+	Label           sql.NullString `json:"label"`
+	ReleaseDate     sql.NullString `json:"release_date"`
+	Discs           string         `json:"discs"`
+	SpecialFeatures string         `json:"special_features"`
+	ReleaseNotes    sql.NullString `json:"release_notes"`
+	TitlesJson      string         `json:"titles_json"`
 }
 
 func (q *Queries) ExportDiscs(ctx context.Context, userID int64) ([]ExportDiscsRow, error) {
@@ -77,6 +159,9 @@ func (q *Queries) ExportDiscs(ctx context.Context, userID int64) ([]ExportDiscsR
 			&i.Studio,
 			&i.Label,
 			&i.ReleaseDate,
+			&i.Discs,
+			&i.SpecialFeatures,
+			&i.ReleaseNotes,
 			&i.TitlesJson,
 		); err != nil {
 			return nil, err
@@ -105,10 +190,12 @@ func (q *Queries) ExportPreferences(ctx context.Context, userID int64) (string, 
 
 const exportSubscriptions = `-- name: ExportSubscriptions :many
 SELECT id, plan, chain, price_minor, currency, period, started_on, ended_on, note, created_at,
-    CAST(COALESCE((SELECT json_group_array(json_object('started_on', p.started_on, 'ended_on', p.ended_on))
-        FROM cinema_subscription_periods p WHERE p.subscription_id = s.id), '[]') AS TEXT) AS periods_json,
-    CAST(COALESCE((SELECT json_group_array(json_object('effective_on', pr.effective_on, 'price_minor', pr.price_minor))
-        FROM cinema_subscription_prices pr WHERE pr.subscription_id = s.id), '[]') AS TEXT) AS prices_json
+    CAST(COALESCE((SELECT json_group_array(json_object('started_on', x.started_on, 'ended_on', x.ended_on)) FROM (
+        SELECT p.started_on, p.ended_on FROM cinema_subscription_periods p WHERE p.subscription_id = s.id
+        ORDER BY p.started_on, p.rowid) x), '[]') AS TEXT) AS periods_json,
+    CAST(COALESCE((SELECT json_group_array(json_object('effective_on', x.effective_on, 'price_minor', x.price_minor)) FROM (
+        SELECT pr.effective_on, pr.price_minor FROM cinema_subscription_prices pr WHERE pr.subscription_id = s.id
+        ORDER BY pr.effective_on, pr.rowid) x), '[]') AS TEXT) AS prices_json
 FROM cinema_subscriptions s
 WHERE s.user_id = ?1
 ORDER BY s.started_on, s.id
@@ -206,8 +293,8 @@ const exportTitles = `-- name: ExportTitles :many
 SELECT
     u.tmdb_kind, u.tmdb_id, u.status, u.rating, u.favorite, u.watchlist_position, u.watchlist_note,
     u.first_watched_at, u.last_watched_at, u.watch_count, u.episodes_watched, u.created_at, u.updated_at,
-    CAST(COALESCE(tt.title, t.title, '') AS TEXT) AS title,
-    CAST(COALESCE(tt.year, CAST(substr(t.release_date, 1, 4) AS INTEGER), 0) AS INTEGER) AS year,
+    CAST(COALESCE(NULLIF(t.title, ''), NULLIF(tt.title, ''), '') AS TEXT) AS title,
+    CAST(COALESCE(CAST(substr(COALESCE(NULLIF(t.release_date, ''), NULLIF(tt.release_date, '')), 1, 4) AS INTEGER), tt.year, 0) AS INTEGER) AS year,
     CAST(COALESCE(t.imdb_id, '') AS TEXT) AS imdb_id
 FROM user_titles u
 LEFT JOIN tracked_titles tt ON tt.tmdb_kind = u.tmdb_kind AND tt.tmdb_id = u.tmdb_id
@@ -287,19 +374,22 @@ SELECT
     w.dimension, w.resolution, w.hdr, w.audio_format, w.frame_rate, w.audio_language, w.subtitle_language,
     w.content_aspect_ratio_text, w.content_aspect_variable, w.screen_aspect_ratio,
     w.screen_width, w.screen_height, w.screen_dim_unit,
-    w.created_at, w.updated_at,
-    CAST(COALESCE(tt.title, t.title, '') AS TEXT) AS title,
-    CAST(COALESCE(tt.year, CAST(substr(t.release_date, 1, 4) AS INTEGER), 0) AS INTEGER) AS year,
+    w.created_at, w.updated_at, w.utc_offset_minutes,
+    CAST(COALESCE(vs.name, '') AS TEXT) AS screen_name,
+    vs.number AS screen_number,
+    CAST(COALESCE(NULLIF(t.title, ''), NULLIF(tt.title, ''), '') AS TEXT) AS title,
+    CAST(COALESCE(CAST(substr(COALESCE(NULLIF(t.release_date, ''), NULLIF(tt.release_date, '')), 1, 4) AS INTEGER), tt.year, 0) AS INTEGER) AS year,
     CAST(COALESCE(t.imdb_id, '') AS TEXT) AS imdb_id,
     CAST(COALESCE(s.plan, '') AS TEXT) AS subscription_plan,
-    CAST(COALESCE((SELECT json_group_array(ut.name) FROM watch_entry_tags wt JOIN user_tags ut ON ut.id = wt.tag_id
-        WHERE wt.entry_id = w.id AND ut.user_id = w.user_id), '[]') AS TEXT) AS tags_json,
-    CAST(COALESCE((SELECT json_group_array(f.slug) FROM watch_entry_formats wf JOIN watch_formats f ON f.id = wf.format_id
-        WHERE wf.entry_id = w.id), '[]') AS TEXT) AS formats_json
+    CAST(COALESCE((SELECT json_group_array(x.name) FROM (SELECT ut.name FROM watch_entry_tags wt JOIN user_tags ut ON ut.id = wt.tag_id
+        WHERE wt.entry_id = w.id AND ut.user_id = w.user_id ORDER BY ut.name COLLATE NOCASE, ut.id) x), '[]') AS TEXT) AS tags_json,
+    CAST(COALESCE((SELECT json_group_array(x.slug) FROM (SELECT f.slug FROM watch_entry_formats wf JOIN watch_formats f ON f.id = wf.format_id
+        WHERE wf.entry_id = w.id ORDER BY f.slug) x), '[]') AS TEXT) AS formats_json
 FROM watch_entries w
 LEFT JOIN tracked_titles tt ON tt.tmdb_kind = w.tmdb_kind AND tt.tmdb_id = w.tmdb_id
 LEFT JOIN tmdb_titles t ON t.tmdb_kind = w.tmdb_kind AND t.tmdb_id = w.tmdb_id
 LEFT JOIN cinema_subscriptions s ON s.id = w.subscription_id AND s.user_id = w.user_id
+LEFT JOIN venue_screens vs ON vs.id = w.screen_id
 WHERE w.user_id = ?1
 ORDER BY w.ended_at, w.id
 `
@@ -356,6 +446,9 @@ type ExportWatchesRow struct {
 	ScreenDimUnit          sql.NullString  `json:"screen_dim_unit"`
 	CreatedAt              string          `json:"created_at"`
 	UpdatedAt              string          `json:"updated_at"`
+	UtcOffsetMinutes       sql.NullInt64   `json:"utc_offset_minutes"`
+	ScreenName             string          `json:"screen_name"`
+	ScreenNumber           sql.NullInt64   `json:"screen_number"`
 	Title                  string          `json:"title"`
 	Year                   int64           `json:"year"`
 	ImdbID                 string          `json:"imdb_id"`
@@ -428,6 +521,9 @@ func (q *Queries) ExportWatches(ctx context.Context, userID int64) ([]ExportWatc
 			&i.ScreenDimUnit,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.UtcOffsetMinutes,
+			&i.ScreenName,
+			&i.ScreenNumber,
 			&i.Title,
 			&i.Year,
 			&i.ImdbID,

@@ -12,17 +12,29 @@ import (
 // ExportRepository reads one user's own data for the personal export. Every
 // read is scoped by user ID.
 type ExportRepository struct {
-	q *sqlc.Queries
+	db *sql.DB
+	q  *sqlc.Queries
 }
 
 func NewExportRepository(db *sql.DB) *ExportRepository {
-	return &ExportRepository{q: sqlc.New(db)}
+	return &ExportRepository{db: db, q: sqlc.New(db)}
+}
+
+// Snapshot runs fn with a repository whose reads all happen in one read-only
+// transaction, so the sections of an export agree with each other.
+func (r *ExportRepository) Snapshot(ctx context.Context, fn func(*ExportRepository) error) error {
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("export: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	return fn(&ExportRepository{db: r.db, q: r.q.WithTx(tx)})
 }
 
 // ExportWatch is one watch, with its title and everything logged with it.
 type ExportWatch struct {
 	ID                 int64    `json:"id"`
-	SubjectKind        string   `json:"subject_kind"`
+	SubjectKind        string   `json:"subject_kind"` // movie | episode | season | show
 	TmdbKind           string   `json:"tmdb_kind"`
 	TmdbID             string   `json:"tmdb_id"`
 	ImdbID             string   `json:"imdb_id,omitempty"`
@@ -33,6 +45,7 @@ type ExportWatch struct {
 	EndedAt            string   `json:"ended_at"`
 	StartedAt          *string  `json:"started_at,omitempty"`
 	TZ                 *string  `json:"tz,omitempty"`
+	UTCOffsetMinutes   *int64   `json:"utc_offset_minutes,omitempty"`
 	WatchedOn          string   `json:"watched_on"`
 	TimePrecision      string   `json:"time_precision"`
 	Rating             *int64   `json:"rating,omitempty"` // 1..10 half-stars
@@ -46,6 +59,8 @@ type ExportWatch struct {
 	Source             string   `json:"source"`
 	Venue              *string  `json:"venue,omitempty"`
 	VenueCity          *string  `json:"venue_city,omitempty"`
+	Screen             string   `json:"screen,omitempty"`
+	ScreenNumber       *int64   `json:"screen_number,omitempty"`
 	Seat               *string  `json:"seat,omitempty"`
 	ScreeningType      *string  `json:"screening_type,omitempty"`
 	EventName          *string  `json:"event_name,omitempty"`
@@ -147,6 +162,41 @@ type ExportDisc struct {
 	Label        *string           `json:"label,omitempty"`
 	ReleaseDate  *string           `json:"release_date,omitempty"`
 	Titles       []json.RawMessage `json:"titles"`
+	// Discs and SpecialFeatures are the release's JSON documents as stored.
+	Discs           json.RawMessage `json:"discs"`
+	SpecialFeatures json.RawMessage `json:"special_features"`
+	ReleaseNotes    *string         `json:"release_notes,omitempty"`
+	// Parts are a box set's releases, in order (none for a single release).
+	Parts []ExportDiscPart `json:"parts"`
+}
+
+// ExportDiscPart is one release inside a box set.
+type ExportDiscPart struct {
+	ReleaseID       int64             `json:"release_id"`
+	Position        int64             `json:"position"`
+	Barcode         *string           `json:"barcode,omitempty"`
+	Title           string            `json:"title"`
+	Edition         string            `json:"edition,omitempty"`
+	MediaFormat     string            `json:"media_format"`
+	Packaging       string            `json:"packaging,omitempty"`
+	Slipcover       bool              `json:"slipcover"`
+	Region          string            `json:"region,omitempty"`
+	Country         *string           `json:"country,omitempty"`
+	Studio          string            `json:"studio,omitempty"`
+	Label           *string           `json:"label,omitempty"`
+	ReleaseDate     *string           `json:"release_date,omitempty"`
+	Titles          []json.RawMessage `json:"titles"`
+	Discs           json.RawMessage   `json:"discs"`
+	SpecialFeatures json.RawMessage   `json:"special_features"`
+	Notes           *string           `json:"notes,omitempty"`
+}
+
+// storedJSON is a stored JSON document, or def when it isn't valid JSON.
+func storedJSON(s, def string) json.RawMessage {
+	if !json.Valid([]byte(s)) {
+		return json.RawMessage(def)
+	}
+	return json.RawMessage(s)
 }
 
 func nullFloat(v sql.NullFloat64) *float64 {
@@ -190,11 +240,11 @@ func (r *ExportRepository) Watches(ctx context.Context, userID int64) ([]ExportW
 		out = append(out, ExportWatch{
 			ID: w.ID, SubjectKind: w.SubjectKind, TmdbKind: w.TmdbKind, TmdbID: w.TmdbID, ImdbID: w.ImdbID,
 			Title: w.Title, Year: w.Year, SeasonNumber: nullInt64Ptr(w.SeasonNumber), EpisodeNumber: nullInt64Ptr(w.EpisodeNumber),
-			EndedAt: w.EndedAt, StartedAt: nullStringPtr(w.StartedAt), TZ: nullStringPtr(w.Tz), WatchedOn: w.WatchedOn,
+			EndedAt: w.EndedAt, StartedAt: nullStringPtr(w.StartedAt), TZ: nullStringPtr(w.Tz), UTCOffsetMinutes: nullInt64Ptr(w.UtcOffsetMinutes), WatchedOn: w.WatchedOn,
 			TimePrecision: w.TimePrecision, Rating: nullInt64Ptr(w.Rating), Liked: w.Liked != 0, Rewatch: w.IsRewatch != 0,
 			WatchNumber: w.WatchNumber, Notes: nullStringPtr(w.Notes), Tags: tags, Formats: formats,
 			VenueKind: nullStringPtr(w.VenueKind), Source: w.Source, Venue: nullStringPtr(w.VenueNameAtWatch),
-			VenueCity: nullStringPtr(w.VenueCityAtWatch), Seat: nullStringPtr(w.Seat), ScreeningType: nullStringPtr(w.ScreeningType),
+			VenueCity: nullStringPtr(w.VenueCityAtWatch), Screen: w.ScreenName, ScreenNumber: nullInt64Ptr(w.ScreenNumber), Seat: nullStringPtr(w.Seat), ScreeningType: nullStringPtr(w.ScreeningType),
 			EventName: nullStringPtr(w.EventName), WithQA: w.WithQa != 0, Subscription: w.SubscriptionPlan,
 			TicketsCount: nullInt64Ptr(w.TicketsCount), PriceMinor: nullInt64Ptr(w.PriceMinor), FeesMinor: nullInt64Ptr(w.FeesMinor),
 			ConcessionsMinor: nullInt64Ptr(w.ConcessionsMinor), FaceValueMinor: nullInt64Ptr(w.FaceValueMinor),
@@ -270,6 +320,23 @@ func (r *ExportRepository) Discs(ctx context.Context, userID int64) ([]ExportDis
 	if err != nil {
 		return nil, fmt.Errorf("export discs: %w", err)
 	}
+	partRows, err := r.q.ExportDiscParts(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("export disc parts: %w", err)
+	}
+	parts := map[int64][]ExportDiscPart{}
+	for _, p := range partRows {
+		titles, err := jsonObjects(p.TitlesJson)
+		if err != nil {
+			return nil, fmt.Errorf("export disc part %d titles: %w", p.ID, err)
+		}
+		parts[p.ParentID.Int64] = append(parts[p.ParentID.Int64], ExportDiscPart{
+			ReleaseID: p.ID, Position: p.Position, Barcode: nullStringPtr(p.Barcode), Title: p.Title, Edition: p.Edition,
+			MediaFormat: p.MediaFormat, Packaging: p.Packaging, Slipcover: p.HasSlipcover != 0, Region: p.Region,
+			Country: nullStringPtr(p.Country), Studio: p.Studio, Label: nullStringPtr(p.Label), ReleaseDate: nullStringPtr(p.ReleaseDate),
+			Titles: titles, Discs: storedJSON(p.Discs, "[]"), SpecialFeatures: storedJSON(p.SpecialFeatures, "[]"), Notes: nullStringPtr(p.Notes),
+		})
+	}
 	out := make([]ExportDisc, 0, len(rows))
 	for _, d := range rows {
 		titles, err := jsonObjects(d.TitlesJson)
@@ -282,7 +349,8 @@ func (r *ExportRepository) Discs(ctx context.Context, userID int64) ([]ExportDis
 			ReleaseID: d.ReleaseID, Barcode: nullStringPtr(d.Barcode), ReleaseTitle: d.ReleaseTitle, Edition: d.Edition,
 			MediaFormat: d.MediaFormat, Packaging: d.Packaging, Slipcover: d.HasSlipcover != 0, Region: d.Region,
 			Country: nullStringPtr(d.Country), Studio: d.Studio, Label: nullStringPtr(d.Label), ReleaseDate: nullStringPtr(d.ReleaseDate),
-			Titles: titles,
+			Titles: titles, Discs: storedJSON(d.Discs, "[]"), SpecialFeatures: storedJSON(d.SpecialFeatures, "[]"),
+			ReleaseNotes: nullStringPtr(d.ReleaseNotes), Parts: append([]ExportDiscPart{}, parts[d.ReleaseID]...),
 		})
 	}
 	return out, nil
