@@ -107,6 +107,7 @@ func TestForwardedHostOnlyFromTrustedProxies(t *testing.T) {
 		req.RemoteAddr = remote
 		req.Header.Set("Origin", "https://admin.example")
 		req.Header.Set("X-Forwarded-Host", "admin.example")
+		req.Header.Set("X-Forwarded-Proto", "https")
 		rec := httptest.NewRecorder()
 		func() {
 			defer func() { _ = recover() }() // allowed requests reach handlers with nil services

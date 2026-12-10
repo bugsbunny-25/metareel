@@ -79,6 +79,7 @@ func (h *Handler) AdminAuth(next echo.HandlerFunc) echo.HandlerFunc {
 				signedIn = true
 			case errors.Is(err, service.ErrSessionInvalid):
 			case errors.Is(err, service.ErrRateLimited):
+				c.Response().Header().Set("Retry-After", "1")
 				return c.JSON(http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 			default:
 				return InternalError(c, err)
@@ -105,18 +106,19 @@ func (h *Handler) AdminAuth(next echo.HandlerFunc) echo.HandlerFunc {
 func (h *Handler) AuthSession(c *echo.Context) error {
 	out := map[string]any{"admin_login_required": h.AdminLoginRequired, "user": nil}
 	r := c.Request()
+	c.Response().Header().Set("Cache-Control", "no-store")
 	if token := sessionToken(r, adminClient(c)); token != "" && h.Auth != nil {
 		p, err := h.Auth.AuthenticateSession(r.Context(), token, c.RealIP())
 		switch {
 		case err == nil:
 			out["user"] = service.SessionUser{ID: p.ID, Username: p.Name, Role: p.Role}
 		case errors.Is(err, service.ErrRateLimited):
+			c.Response().Header().Set("Retry-After", "1")
 			return c.JSON(http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 		case !errors.Is(err, service.ErrSessionInvalid):
 			return InternalError(c, err)
 		}
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.JSON(http.StatusOK, out)
 }
 
@@ -264,12 +266,22 @@ func (h *Handler) Probe(c *echo.Context) error {
 
 // Logout: POST /api/v1/auth/logout ends the request's session (Bearer token
 // or cookie) and clears the cookie: the app's, or the admin console's with
-// ?client=admin (the other sign-in stays). Always 204.
+// ?client=admin (the other sign-in stays): 204. When legacy session digests
+// are rate limited it answers 429 and keeps the cookie (the session may
+// still be valid).
 func (h *Handler) Logout(c *echo.Context) error {
 	r := c.Request()
 	admin := adminClient(c)
 	if token := sessionToken(r, admin); token != "" {
-		if err := h.Sessions.Logout(r.Context(), token, c.RealIP()); err != nil {
+		err := h.Sessions.Logout(r.Context(), token, c.RealIP())
+		switch {
+		case errors.Is(err, service.ErrRateLimited):
+			// The session may still be valid: keep the cookie so the client
+			// can retry instead of believing it signed out.
+			c.Response().Header().Set("Retry-After", "1")
+			c.Response().Header().Set("Cache-Control", "no-store")
+			return c.JSON(http.StatusTooManyRequests, map[string]any{"error": err.Error()})
+		case err != nil:
 			return InternalError(c, err)
 		}
 	}
@@ -299,7 +311,7 @@ func sessionCookie(r *http.Request, name, value string, expires time.Time) *http
 		Expires:  expires,
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
-		Secure:   r.TLS != nil || strings.EqualFold(forwardedValue(r.Header, "X-Forwarded-Proto"), "https"),
+		Secure:   effectiveScheme(r) == "https",
 	}
 	if value == "" {
 		ck.MaxAge = -1

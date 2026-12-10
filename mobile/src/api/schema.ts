@@ -6222,6 +6222,16 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Too many unknown session tokens from this client IP while sessions stored in the old (PBKDF2) format remain. Nothing was ended and the cookie is kept (the session may still be valid); retry after Retry-After seconds. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     authSession: {
@@ -6255,9 +6265,10 @@ export interface operations {
                     };
                 };
             };
-            /** @description Too many unknown session tokens from this client IP while sessions stored in the old (PBKDF2) format remain; retry shortly. */
+            /** @description Too many unknown session tokens from this client IP while sessions stored in the old (PBKDF2) format remain; retry after Retry-After seconds. */
             429: {
                 headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

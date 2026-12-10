@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -25,6 +26,7 @@ import (
 type authEnv struct {
 	e      *echo.Echo
 	apiKey string
+	db     *sql.DB
 }
 
 func newAuthEnv(t *testing.T) authEnv {
@@ -70,7 +72,7 @@ func newAuthEnvWithHandler(t *testing.T, requireAdminLogin bool, cfg *config.Con
 		with(h)
 	}
 	Register(e, h, cfg)
-	return authEnv{e: e, apiKey: key.Key}
+	return authEnv{e: e, apiKey: key.Key, db: db}
 }
 
 func (a authEnv) do(method, path, body string, headers map[string]string) *httptest.ResponseRecorder {
@@ -478,5 +480,44 @@ func TestAdminSensitiveRoutesNoStore(t *testing.T) {
 	rec := a.do(http.MethodGet, "/api/v1/admin/test", "", nil)
 	if rec.Code != http.StatusOK || rec.Header().Get("ETag") == "" {
 		t.Errorf("admin read route: %d, ETag %q; want an ETag", rec.Code, rec.Header().Get("ETag"))
+	}
+}
+
+// Past the per-IP legacy digest allowance, a logout whose token may be a
+// legacy session answers 429 and keeps the cookie (the session may still be
+// valid); the session checks in AdminAuth and AuthSession answer 429 with
+// Retry-After too, and AuthSession's is not cacheable.
+func TestLegacyRateLimit429s(t *testing.T) {
+	a := newAuthEnv(t)
+	// One legacy-format session keeps the PBKDF2 fallback switched on.
+	a.login(t, "root")
+	if _, err := a.db.Exec(`UPDATE sessions SET token_hash = 'legacy0' WHERE user_id = (SELECT id FROM users WHERE username = 'root')`); err != nil {
+		t.Fatal(err)
+	}
+	// A well-formed token that matches no session.
+	tok := a.login(t, "alice")["Cookie"]
+	tok = tok[:len(tok)-1] + map[bool]string{true: "b", false: "a"}[strings.HasSuffix(tok, "a")]
+	cookie := map[string]string{"Cookie": tok}
+
+	for i := range 20 {
+		if rec := a.do(http.MethodGet, "/api/v1/auth/session", "", cookie); rec.Code != http.StatusOK {
+			t.Fatalf("session check %d: %d", i, rec.Code)
+		}
+	}
+	rec := a.do(http.MethodGet, "/api/v1/auth/session", "", cookie)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "1" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("auth/session over the limit: %d Retry-After=%q Cache-Control=%q", rec.Code, rec.Header().Get("Retry-After"), rec.Header().Get("Cache-Control"))
+	}
+	bearer := map[string]string{"Authorization": "Bearer " + strings.TrimPrefix(tok, handler.SessionCookie+"=")}
+	rec = a.do(http.MethodGet, "/api/v1/admin/sessions", "", bearer)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "1" {
+		t.Fatalf("admin over the limit: %d Retry-After=%q", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	rec = a.do(http.MethodPost, "/api/v1/auth/logout", "", cookie)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "1" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("logout over the limit: %d Retry-After=%q Cache-Control=%q", rec.Code, rec.Header().Get("Retry-After"), rec.Header().Get("Cache-Control"))
+	}
+	if ck := rec.Result().Cookies(); len(ck) != 0 {
+		t.Fatalf("logout over the limit cleared cookies: %+v", ck)
 	}
 }

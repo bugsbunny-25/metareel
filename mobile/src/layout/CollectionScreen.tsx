@@ -9,6 +9,7 @@ import type { Group } from '@/data/collections';
 import { chunk } from '@/lib/chunk';
 import { useTheme } from '@/theme';
 
+import { posterGrid } from './grid';
 import { ListDetail } from './ListDetail';
 import { nativeRootHeader, type RootAction, RootActions, RootTitle, searchAction, useRootSideInsets } from './root-header';
 
@@ -110,9 +111,7 @@ export function CollectionScreen<T, S extends string>({
   const padLeft = pad + (nativeRootHeader ? 0 : side.left);
   const padRight = pad + (nativeRootHeader ? 0 : side.right);
   const gap = 12;
-  const inner = Math.max(0, width - pad * 2);
-  const cols = Math.max(3, Math.min(8, Math.floor((inner + gap) / (104 + gap))));
-  const tileWidth = Math.floor((inner - gap * (cols - 1)) / cols);
+  const { cols, tileWidth } = posterGrid(width, padLeft, padRight, gap);
 
   type Row = { key: string; items: T[] };
   // React Compiler memoizes this on what it reads.

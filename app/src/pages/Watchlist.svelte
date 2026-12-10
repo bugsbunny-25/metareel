@@ -54,14 +54,21 @@
       else same.on_my_services ||= s.on_my_services
     }
     // Plan tiers ("Netflix Standard with Ads", "… Amazon Channel") are the same service to a
-    // viewer: keep the base name when it's there, on your services if any of its tiers is.
+    // viewer: keep the base name when it's there, on your services (with that tier's link) if any of its tiers is.
     for (const r of out.values()) {
       r.streaming = r.streaming.filter((s) => {
         // The shortest matching name is the root service, so a flag never lands on a tier that goes too.
         const base = r.streaming
           .filter((o) => o !== s && s.provider_name.startsWith(o.provider_name + ' '))
           .sort((a, b) => a.provider_name.length - b.provider_name.length)[0]
-        if (base) base.on_my_services ||= s.on_my_services
+        // A tier you pay for, folded into a base you don't: its link is the one you can use.
+        if (base && s.on_my_services && !base.on_my_services) {
+          base.on_my_services = true
+          if (s.url || s.link) {
+            base.url = s.url
+            base.link = s.link
+          }
+        }
         return !base
       })
     }

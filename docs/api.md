@@ -219,7 +219,8 @@ valid (a wrong key is rejected even when a valid cookie is present).
   `{token, expires_at, session_id, probe_key, remember_device, user}` and sets the `metareel_session` cookie (HttpOnly,
   SameSite=Strict, `Secure` when the request came over HTTPS, including via a
   proxy listed in `SERVER_TRUSTED_PROXIES` that sets `X-Forwarded-Proto: https`). `POST /api/v1/auth/logout` ends
-  the session; `GET /api/v1/auth/me` says who a request is authenticated as.
+  the session (429 with `Retry-After`, keeping the cookie, when the legacy-token
+  limit below refuses the check, since the session may still be valid); `GET /api/v1/auth/me` says who a request is authenticated as.
   The admin console signs in separately (`?client=admin` on login, logout and
   `/auth/session`) with its own `metareel_admin_session` cookie, the only
   cookie the admin API reads: being signed in to the app at `/` doesn't sign

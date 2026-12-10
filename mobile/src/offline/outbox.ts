@@ -65,8 +65,11 @@ export class Outbox {
   private snapshot: OutboxItem[];
   private running: Promise<FlushResult> | null = null;
   private runningForced = false;
-  /** A forced flush waiting for the current (normal) run to end. */
+  /** The wakeGen the current run started in (it re-arms the timer only if unchanged). */
+  private runningGen = 0;
+  /** A forced flush waiting for the current (normal) run to end, and the wakeGen it was asked for in. */
   private forceNext: Promise<FlushResult> | null = null;
+  private forceNextGen = 0;
   private wakeTimer: ReturnType<typeof setTimeout> | null = null;
   /** Bumped by cancelWake, so a run already under way doesn't re-arm the timer when it ends. */
   private wakeGen = 0;
@@ -121,23 +124,32 @@ export class Outbox {
    * `force` sends now, ignoring each item's backoff: for when the user asks
    * (tapping "waiting to sync") or the network comes back, either of which
    * makes an earlier failure stale. Runs never overlap: a forced flush asked
-   * for during a normal run starts once that run ends.
+   * for during a normal run starts once that run ends, unless cancelWake
+   * (sign-out) runs first: it belonged to the old session. A forced flush
+   * asked for after that (the next sign-in) queues its own.
    */
   flush({ force = false }: { force?: boolean } = {}): Promise<FlushResult> {
     if (this.running) {
-      if (!force || this.runningForced) return this.running;
-      if (!this.forceNext) {
-        const next = () => {
-          this.forceNext = null;
+      if (!force || (this.runningForced && this.runningGen === this.wakeGen)) return this.running;
+      if (!this.forceNext || this.forceNextGen !== this.wakeGen) {
+        const gen = this.wakeGen;
+        const next = (): Promise<FlushResult> => {
+          if (this.forceNext === queued) this.forceNext = null;
+          if (this.wakeGen !== gen) {
+            return Promise.resolve({ sent: 0, failed: 0, waiting: this.pendingCount() });
+          }
           return this.flush({ force: true });
         };
-        this.forceNext = this.running.then(next, next);
+        const queued: Promise<FlushResult> = this.running.then(next, next);
+        this.forceNext = queued;
+        this.forceNextGen = gen;
       }
       return this.forceNext;
     }
     this.runningForced = force;
     this.clearWakeTimer();
     const gen = this.wakeGen;
+    this.runningGen = gen;
     const sent: OutboxOp[] = [];
     this.running = this.run(force, sent).finally(() => {
       this.running = null;

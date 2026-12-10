@@ -9,14 +9,20 @@ let mockOwnScope = false;
 type Prefs = { country?: string; provider?: string; currency?: string; services?: number[]; screen_unit?: 'm' | 'ft'; stale_days?: number };
 let mockPrefs: Prefs | undefined;
 let mockRotation: { provider_id: number; provider_name: string; logo_path?: string }[] = [];
+let mockFetchStatus: 'idle' | 'fetching' | 'paused' = 'idle';
+let mockRotationPaused = false;
+const mockRefetch = jest.fn();
 
 jest.mock('@/data/preferences', () => ({ updatePreferences: (p: object) => mockUpdate(p) }));
 jest.mock('@/query/client', () => ({ queryClient: { invalidateQueries: (k: object) => mockInvalidate(k) } }));
 jest.mock('@/auth/session', () => ({ api: {} }));
 jest.mock('@/components/ServiceLogo', () => ({ ServiceLogo: () => null }));
 jest.mock('@/data/queries', () => ({
-  usePreferences: () => ({ data: mockPrefs, isError: false, isFetching: false, refetch: jest.fn() }),
-  useRotation: () => ({ data: { services: mockRotation }, isPending: false, isError: false, isFetching: false, refetch: jest.fn() }),
+  usePreferences: () => ({ data: mockPrefs, isError: false, isFetching: false, fetchStatus: mockFetchStatus, refetch: mockRefetch }),
+  useRotation: () =>
+    mockRotationPaused
+      ? { data: undefined, isPending: true, isError: false, isFetching: false, fetchStatus: 'paused', refetch: jest.fn() }
+      : { data: { services: mockRotation }, isPending: false, isError: false, isFetching: false, fetchStatus: 'idle', refetch: jest.fn() },
 }));
 jest.mock('@/data/scope', () => ({
   ...jest.requireActual<typeof import('@/data/scope')>('@/data/scope'),
@@ -36,6 +42,7 @@ jest.mock('@/data/scope', () => ({
     },
     isError: false,
     isFetching: false,
+    fetchStatus: 'idle',
     refetch: jest.fn(),
   }),
 }));
@@ -47,6 +54,9 @@ beforeEach(() => {
   mockSetScope.mockClear();
   mockInvalidate.mockClear();
   mockOwnScope = false;
+  mockFetchStatus = 'idle';
+  mockRotationPaused = false;
+  mockRefetch.mockClear();
 });
 afterEach(() => jest.useRealTimers());
 
@@ -192,5 +202,32 @@ describe('StaleDays', () => {
     expect(parseStaleDays(' 7 ')).toBe(7);
     expect(parseStaleDays('365')).toBe(365);
     for (const bad of ['', '6', '366', '1.5', '-10', 'abc']) expect(parseStaleDays(bad)).toBeNull();
+  });
+});
+
+// Offline with nothing cached, the preferences query pauses rather than
+// failing: that needs the same Retry as an error, not a spinner forever.
+describe('paused offline', () => {
+  it('DefaultCharts offers a retry, and the other fields no spinner', async () => {
+    mockPrefs = undefined;
+    mockFetchStatus = 'paused';
+    await render(
+      <>
+        <DefaultCharts />
+        <CurrencyPicker />
+        <StaleDays />
+      </>,
+    );
+    expect(screen.getByText("Couldn't load your preferences.")).toBeOnTheScreen();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    await press('Try again');
+    expect(mockRefetch).toHaveBeenCalled();
+  });
+
+  it('MyServices offers a retry when the services list is paused', async () => {
+    mockPrefs = { country: 'US', services: [] };
+    mockRotationPaused = true;
+    await render(<MyServices />);
+    expect(screen.getByText("Couldn't load the services.")).toBeOnTheScreen();
   });
 });

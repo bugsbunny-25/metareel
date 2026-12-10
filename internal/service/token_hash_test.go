@@ -281,3 +281,108 @@ func TestLegacyFallbackThrottledPerIP(t *testing.T) {
 		t.Fatalf("legacy state after the last legacy logout = %d, want legacyNone", got)
 	}
 }
+
+// A logout whose legacy digest is over the per-IP allowance must not report
+// success: the legacy session stays valid, so it fails with ErrRateLimited.
+func TestLogoutLegacyRateLimited(t *testing.T) {
+	ctx := context.Background()
+	f := newAuthFixture(t)
+	if _, err := f.users.Create(ctx, "alice", "long enough pw", RoleReader); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.sessions.Login(ctx, LoginInput{Username: "alice", Password: "long enough pw", IP: "10.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sqlDB.ExecContext(ctx, `UPDATE sessions SET token_hash = ? WHERE id = ?`, legacySessionHash(res.Token), res.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	f.sessions.legacy.Store(legacyUnknown)
+	const ip = "203.0.113.7"
+	for range legacyLookupBurst {
+		allowLegacy(f.sessions.legacyLimits, ip)
+	}
+	if err := f.sessions.Logout(ctx, res.Token, ip); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("logout over the legacy allowance: err = %v, want ErrRateLimited", err)
+	}
+	if rec, err := f.sessions.LookupFrom(ctx, res.Token, "198.51.100.1"); err != nil || rec.ID != res.SessionID {
+		t.Fatalf("session after the refused logout: %+v, %v (want still valid)", rec, err)
+	}
+	// Another IP can log it out.
+	if err := f.sessions.Logout(ctx, res.Token, "198.51.100.2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sessions.Lookup(ctx, res.Token); !errors.Is(err, ErrSessionInvalid) {
+		t.Fatalf("after logout: err = %v, want ErrSessionInvalid", err)
+	}
+}
+
+// Deleting the last legacy session by id, or with all of a user's sessions,
+// switches the legacy fallback off at once.
+func TestRevokeSettlesLegacyState(t *testing.T) {
+	ctx := context.Background()
+	cases := map[string]func(f *authFixture, res *LoginResult) error{
+		"Revoke": func(f *authFixture, res *LoginResult) error { return f.sessions.Revoke(ctx, res.SessionID) },
+		"RevokeForUser": func(f *authFixture, res *LoginResult) error {
+			rec, err := f.sessions.Lookup(ctx, res.Token)
+			if err != nil {
+				return err
+			}
+			return f.sessions.RevokeForUser(ctx, rec.UserID, res.SessionID)
+		},
+		"RevokeUser": func(f *authFixture, _ *LoginResult) error {
+			_, err := f.sessions.RevokeUser(ctx, "alice")
+			return err
+		},
+		"RevokeUserExcept": func(f *authFixture, _ *LoginResult) error {
+			_, err := f.sessions.RevokeUserExcept(ctx, "alice", -1)
+			return err
+		},
+	}
+	for name, revoke := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newAuthFixture(t)
+			if _, err := f.users.Create(ctx, "alice", "long enough pw", RoleReader); err != nil {
+				t.Fatal(err)
+			}
+			res, err := f.sessions.Login(ctx, LoginInput{Username: "alice", Password: "long enough pw", IP: "10.0.0.1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.sqlDB.ExecContext(ctx, `UPDATE sessions SET token_hash = ? WHERE id = ?`, legacySessionHash(res.Token), res.SessionID); err != nil {
+				t.Fatal(err)
+			}
+			f.sessions.legacy.Store(legacyPresent)
+			if err := revoke(&f, res); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.sessions.legacy.Load(); got != legacyNone {
+				t.Fatalf("legacy state = %d, want legacyNone", got)
+			}
+		})
+	}
+}
+
+// legacyNone is terminal: a refresh can't move the state back to present.
+func TestRefreshLegacyNoneIsTerminal(t *testing.T) {
+	ctx := context.Background()
+	f := newAuthFixture(t)
+	if _, err := f.users.Create(ctx, "alice", "long enough pw", RoleReader); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.sessions.Login(ctx, LoginInput{Username: "alice", Password: "long enough pw", IP: "10.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A row that looks legacy (as an older read could have seen).
+	if _, err := f.sqlDB.ExecContext(ctx, `UPDATE sessions SET token_hash = ? WHERE id = ?`, legacySessionHash(res.Token), res.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	f.sessions.legacy.Store(legacyNone)
+	if f.sessions.refreshLegacy(ctx) {
+		t.Fatal("refreshLegacy reported legacy sessions after legacyNone")
+	}
+	if got := f.sessions.legacy.Load(); got != legacyNone {
+		t.Fatalf("legacy state = %d, want legacyNone", got)
+	}
+}

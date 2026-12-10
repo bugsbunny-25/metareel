@@ -64,6 +64,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		return fmt.Errorf("migrate db: %w", err)
 	}
 	log.Info("database ready", slog.String("dsn", cfg.Database.URL))
+	handler.RemoveStaleImportSpools(log, os.TempDir(), time.Now())
 
 	// Read-only pool for the read API (charts, analytics, title overviews):
 	// WAL lets these read while the single writer connection is busy.

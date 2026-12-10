@@ -451,9 +451,15 @@ refuses non-GET requests a browser marks as cross-site (`Sec-Fetch-Site`
 other than same-origin / none, or an `Origin` whose host is not the request's
 `Host` / `X-Forwarded-Host`, the latter only from `SERVER_TRUSTED_PROXIES`:
 `handler.TrustForwarded`, an `e.Pre` middleware, deletes forwarded host /
-scheme headers from every other peer), so pages on other sites can't drive the
+scheme headers from every other peer; or whose scheme is not the request's,
+`handler.effectiveScheme`: https over TLS or with a trusted
+`X-Forwarded-Proto: https`, else http, the same rule that makes session
+cookies `Secure`), so pages on other sites can't drive the
 admin API (open, or signed in with a SameSite=Strict cookie); clients without
-those headers (curl) pass.
+those headers (curl) pass. Forwarded values are read leftmost-first across
+every header line, skipping blank entries, so a trusted proxy must overwrite
+or strip the client's own `X-Forwarded-Host` / `-Proto` rather than append to
+them.
 
 ## Push notifications (`service/push_notify.go`)
 
@@ -1834,7 +1840,7 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `SERVER_READ_TIMEOUT` | `15s` | Time to read a request, body included. Import uploads (20 min), disc picture uploads (10 min) and rankings exports (10 min) get longer, per route (`handler.ExtendDeadlines`) |
 | `SERVER_WRITE_TIMEOUT` | `15s` | Time to write a response; extended on the same routes as the read timeout |
 | `SERVER_SHUTDOWN_TIMEOUT` | `10s` | Graceful shutdown window |
-| `SERVER_TRUSTED_PROXIES` | (empty) | Reverse proxies (IPs/CIDRs, comma separated) whose `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` are believed; from other peers (and when empty) forwarded headers are ignored. While it is empty, the first request carrying such headers logs one warning (header names and peer only) |
+| `SERVER_TRUSTED_PROXIES` | (empty) | Reverse proxies (IPs/CIDRs, comma separated) whose `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` are believed; from other peers (and when empty) forwarded headers are ignored. A listed proxy must overwrite or strip client-supplied `X-Forwarded-Host` / `-Proto` (the leftmost value wins), and a TLS proxy must send `X-Forwarded-Proto: https` (admin writes and sign-in compare the `Origin` scheme). While it is empty, the first request carrying such headers logs one warning (header names and peer only) |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 | `LOG_FILE_PATH` | *(empty)* | Also append the JSON log to this file (its directory is created); empty logs to stdout only. In the container use a path under `/app/data`, e.g. `/app/data/metareel.log` |
 | `DATABASE_URL` | `file:./data/metareel.db?...` | SQLite DSN (WAL + busy timeout + FK enforcement). Whatever it says, `repository.Open` turns foreign keys on, raises `busy_timeout` to at least 5000 ms and (writer only, unless the DSN sets `_txlock`) begins write transactions `IMMEDIATE` |

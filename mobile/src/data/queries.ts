@@ -5,6 +5,9 @@ import { api } from '@/auth/session';
 
 type Kind = 'movie' | 'tv';
 
+/** Retry a failed query twice, but never a 404: the thing isn't there. */
+export const retryUnlessNotFound = (n: number, err: unknown) => !(err instanceof ApiError && err.status === 404) && n < 2;
+
 /** Up next: one episode per show in progress. */
 export function useUpNext(limit = 20) {
   return useQuery({
@@ -48,7 +51,7 @@ export function useTitleOverview(kind: Kind, id: string, country?: string) {
     queryKey: ['title', kind, id, country ?? ''],
     // 404: metareel has no catalogue entry (never charted); the screen then
     // shows what /me/titles knows, like the web app.
-    retry: (n, err) => !(err instanceof ApiError && err.status === 404) && n < 2,
+    retry: retryUnlessNotFound,
     queryFn: async ({ signal }) =>
       unwrap(
         await api.GET('/api/v1/titles/tmdb/{kind}/{id}', {
@@ -64,6 +67,9 @@ export function useMyTitle(kind: Kind, id: string, enabled = true) {
   return useQuery({
     queryKey: ['my-title', kind, id],
     enabled: enabled && !!id,
+    // 404: you have no state for a title nobody has tracked (with a 404
+    // overview the screen then says the title can't be found).
+    retry: retryUnlessNotFound,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/me/titles/{kind}/{id}', { params: { path: { kind, id } }, signal })),
   });
 }
@@ -369,7 +375,7 @@ export function useTitleCredits(kind: Kind, id: string) {
   return useQuery({
     queryKey: ['credits', kind, id],
     staleTime: 24 * 60 * 60_000,
-    retry: (n, err) => !(err instanceof ApiError && err.status === 404) && n < 2,
+    retry: retryUnlessNotFound,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/titles/tmdb/{kind}/{id}/credits', { params: { path: { kind, id } }, signal })),
   });
 }
@@ -379,7 +385,7 @@ export function usePerson(id: number) {
   return useQuery({
     queryKey: ['person', id],
     staleTime: 60 * 60_000,
-    retry: (n, err) => !(err instanceof ApiError && err.status === 404) && n < 2,
+    retry: retryUnlessNotFound,
     queryFn: async ({ signal }) =>
       unwrap(await api.GET('/api/v1/people/{id}', { params: { path: { id }, query: { seasons: true } }, signal })),
   });

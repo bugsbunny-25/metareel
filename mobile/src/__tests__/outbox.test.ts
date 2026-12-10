@@ -296,6 +296,66 @@ describe('wake-up timer', () => {
     expect(jest.getTimerCount()).toBe(1);
   });
 
+  // An outbox whose sends wait for release(); offline answers a network error.
+  function held() {
+    const pending: (() => void)[] = [];
+    let online = false;
+    const sent: string[] = [];
+    const wakes = jest.fn();
+    const box: Outbox = new Outbox(
+      new MemoryStore(),
+      (o) =>
+        new Promise((resolve, reject) => {
+          pending.push(() => {
+            if (!online) return reject(new TypeError('Network request failed'));
+            sent.push(o.label);
+            resolve({ status: 201 });
+          });
+        }),
+      Date.now,
+      () => {},
+      wakes,
+    );
+    const release = async () => {
+      while (pending.length) pending.shift()!();
+      await Promise.resolve();
+    };
+    return { box, sent, wakes, release, goOnline: () => (online = true) };
+  }
+
+  test('a forced flush queued before a sign-out does nothing once the run ends', async () => {
+    const { box, sent, release, goOnline } = held();
+    box.enqueue(op('a'));
+    const run = box.flush();
+    const forced = box.flush({ force: true }); // queued behind the run
+    box.cancelWake(); // signed out while both wait
+    await release(); // offline: a backs off
+    await run;
+    goOnline(); // a forced run would now send a at once
+    await release();
+    await forced;
+    expect(sent).toEqual([]); // the queued forced run was the old session's
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test('a sign-in during a run the old session left settling queues its own forced run, which arms the timer', async () => {
+    for (const firstForced of [false, true]) {
+      const { box, release } = held();
+      box.enqueue(op('a'));
+      const old = box.flush({ force: firstForced });
+      if (!firstForced) void box.flush({ force: true }); // the old session's queued forced run
+      box.cancelWake(); // 401 → signed out while the send is out
+      const fresh = box.flush({ force: true }); // signed in again
+      await release(); // old run: offline, backs off
+      await old;
+      await release(); // the new session's run: still offline
+      await fresh;
+      expect(box.items()[0].attempts).toBe(2);
+      expect(jest.getTimerCount()).toBe(1); // armed for the new session
+      box.clear();
+    }
+  });
+
   test('without onWake no timer is set', async () => {
     const box = new Outbox(new MemoryStore(), async () => ({ status: 503 }));
     box.enqueue(op('a'));
