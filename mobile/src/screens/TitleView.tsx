@@ -62,13 +62,16 @@ export function TitleView({ kind: k, id, embedded }: { kind: string; id: string;
         facts={[year(m?.release_date ?? snap?.release_date), runtimeText(m?.runtime ?? snap?.runtime)].filter(Boolean).join(' · ')}
         lines={[(m?.genres ?? []).slice(0, 3).join(', ')]}
       >
-        <View style={styles.actions}>
-          {kind === 'movie' ? <Button grow title="Log" onPress={() => openLog({ kind, id, title, poster })} /> : null}
-          <Button grow kind="quiet" title={onWatchlist ? 'On watchlist' : 'Watchlist'} onPress={() => setWatchlist({ kind, id, title }, !onWatchlist)} />
-        </View>
+        {missing ? null : (
+          <View style={styles.actions}>
+            {kind === 'movie' ? <Button grow title="Log" onPress={() => openLog({ kind, id, title, poster })} /> : null}
+            <Button grow kind="quiet" title={onWatchlist ? 'On watchlist' : 'Watchlist'} onPress={() => setWatchlist({ kind, id, title }, !onWatchlist)} />
+          </View>
+        )}
       </Hero>
 
-      {overview.isLoading ? <ActivityIndicator color={colors.textMuted} /> : null}
+      {/* With a 404 overview, what shows comes from /me/titles: wait for it too. */}
+      {overview.isLoading || (overviewMissing && mine.isLoading) ? <ActivityIndicator testID="title-loading" color={colors.textMuted} /> : null}
       {missing ? (
         <Text variant="muted">This title couldn&apos;t be found.</Text>
       ) : loadFailed ? (

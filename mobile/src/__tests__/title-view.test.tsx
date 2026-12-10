@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { render, screen } from '@testing-library/react-native';
 
 import { ApiError } from '@/api/client';
@@ -12,7 +13,12 @@ jest.mock('@/components/Top10Graph', () => ({ Top10Graph: () => null }));
 jest.mock('@/screens/cast-parts', () => ({ CastAndCrew: () => null }));
 jest.mock('@/screens/title-parts', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
-  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, Hero: ({ title }: { title: string }) => <Text>{title}</Text> };
+  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, Hero: ({ title, children }: { title: string; children?: ReactNode }) => (
+      <>
+        <Text>{title}</Text>
+        {children}
+      </>
+    ) };
 });
 
 type Q = { data?: object; error: unknown; isError: boolean; isLoading: boolean; isFetching: boolean; fetchStatus: 'idle' | 'fetching' | 'paused'; refetch: () => Promise<void> };
@@ -39,12 +45,30 @@ describe('TitleView load states', () => {
     expect(screen.queryByText(/couldn.t be found/)).toBeNull();
   });
 
-  it('says a title is missing when both lookups 404', async () => {
+  it('says a title is missing when both lookups 404, with no Log or Watchlist', async () => {
     mockOverview = notFound();
     mockMine = notFound();
     await render(<TitleView kind="movie" id="1" />);
     expect(screen.getByText("This title couldn't be found.")).toBeOnTheScreen();
     expect(screen.queryByText(connection)).toBeNull();
+    expect(screen.queryByText('Log')).toBeNull();
+    expect(screen.queryByText('Watchlist')).toBeNull();
+  });
+
+  it('offers Log and Watchlist for a title it knows', async () => {
+    mockOverview = notFound();
+    mockMine = q({ data: mineData });
+    await render(<TitleView kind="movie" id="1" />);
+    expect(screen.getByText('Log')).toBeOnTheScreen();
+    expect(screen.getByText('Watchlist')).toBeOnTheScreen();
+  });
+
+  it('keeps the spinner while the overview 404s and your state is still loading', async () => {
+    mockOverview = notFound();
+    mockMine = q({ isLoading: true, isFetching: true, fetchStatus: 'fetching' });
+    await render(<TitleView kind="movie" id="1" />);
+    expect(screen.getByTestId('title-loading')).toBeOnTheScreen();
+    expect(screen.queryByText(/couldn.t be found/)).toBeNull();
   });
 
   it('still offers a retry on a network error or offline pause', async () => {
