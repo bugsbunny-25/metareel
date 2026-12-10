@@ -84,9 +84,10 @@ dialog[open]::backdrop { animation: backdrop-in var(--dur-base) var(--ease-out);
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-base); animation-timing-function: var(--ease-out); }
 
 /* Covers CSS only. Svelte transitions run on the Web Animations API and ignore this rule:
-   take their durations from lib/motion.js. ::backdrop isn't matched by `*`, so it is listed. */
+   take their durations from lib/motion.js. Pseudo-elements like ::backdrop and ::details-content
+   aren't matched by `*`, so they are listed. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; }
+  *, *::before, *::after, ::backdrop, ::details-content { animation: none !important; transition: none !important; }
 }
 
 /* Route changes move focus to the page's heading (lib/route-focus.js); no ring unless the

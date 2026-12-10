@@ -1,9 +1,11 @@
 import { router, Stack } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
+import { PressScale } from '@/components/PressScale';
 import { Panel } from '@/components/Screen';
 import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { useDiscs } from '@/discs/data';
@@ -13,6 +15,7 @@ import { chunk } from '@/lib/chunk';
 import { formatMoney } from '@/lib/format';
 import { tabBodyScroll } from '@/layout/TabbedRoot';
 import { useTabScrollToTop } from '@/layout/tab-scroll';
+import { duration, layoutTransition } from '@/lib/motion';
 import { usePullToRefresh } from '@/lib/refresh';
 import { StatTile } from '@/screens/stats-parts';
 import { useTheme } from '@/theme';
@@ -34,6 +37,7 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
   const { width } = useWindowDimensions();
   const [view, setView] = useState<'shelf' | 'cases'>('shelf');
   const [format, setFormat] = useState<MediaFormat | ''>('');
+  const [filtered, setFiltered] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
 
   const items = discs.data?.items ?? [];
@@ -132,9 +136,24 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
                 </View>
 
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                  <Chip label="Everything" selected={!format} onPress={() => setFormat('')} />
+                  <Chip
+                    label="Everything"
+                    selected={!format}
+                    onPress={() => {
+                      setFiltered(true);
+                      setFormat('');
+                    }}
+                  />
                   {formats.map(([f, l]) => (
-                    <Chip key={f} label={l} selected={format === f} onPress={() => setFormat(format === f ? '' : f)} />
+                    <Chip
+                      key={f}
+                      label={l}
+                      selected={format === f}
+                      onPress={() => {
+                        setFiltered(true);
+                        setFormat(format === f ? '' : f);
+                      }}
+                    />
                   ))}
                   <View style={{ width: 8 }} />
                   <Chip label="Shelf" selected={view === 'shelf'} onPress={() => setView('shelf')} />
@@ -144,7 +163,8 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
             ) : null}
 
             {view === 'shelf' && items.length ? (
-              <View
+              <Animated.View
+                layout={layoutTransition}
                 style={[
                   styles.cabinet,
                   {
@@ -155,7 +175,13 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
                 ]}
               >
                 {shelves.map(([f, l, cs]) => (
-                  <View key={f} style={{ gap: 8 }}>
+                  <Animated.View
+                    key={f}
+                    entering={filtered ? FadeIn.duration(duration.base) : undefined}
+                    exiting={FadeOut.duration(duration.fast)}
+                    layout={layoutTransition}
+                    style={{ gap: 8 }}
+                  >
                     <Text variant="label">
                       {l} <Text variant="muted">{cs.length}</Text>
                     </Text>
@@ -178,10 +204,19 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
                       )}
                     />
                     <View style={[styles.plank, { backgroundColor: colors.bgElevated }]} />
-                    {pickedCopy?.release && cs.some((c) => c.id === picked) ? <PulledOut copy={pickedCopy} /> : null}
-                  </View>
+                    {pickedCopy?.release && cs.some((c) => c.id === picked) ? (
+                      <Animated.View
+                        key={pickedCopy.id}
+                        entering={FadeIn.duration(duration.base)}
+                        exiting={FadeOut.duration(duration.fast)}
+                        layout={layoutTransition}
+                      >
+                        <PulledOut copy={pickedCopy} />
+                      </Animated.View>
+                    ) : null}
+                  </Animated.View>
                 ))}
-              </View>
+              </Animated.View>
             ) : null}
           </View>
         </>
@@ -189,9 +224,9 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
       renderItem={({ item: row }) => (
         <View style={[styles.column, styles.caseRow]}>
           {row.map((c) => (
-            <Pressable
+            <PressScale
               key={c.id}
-              style={{ width: caseW, gap: 4 }}
+              style={({ pressed }) => ({ width: caseW, gap: 4, opacity: pressed ? 0.85 : 1 })}
               onPress={() =>
                 router.push({
                   pathname: '/disc/[id]',
@@ -208,7 +243,7 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
                 {label(c.release!.media_format)}
                 {c.release!.edition ? ` · ${c.release!.edition}` : ''}
               </Text>
-            </Pressable>
+            </PressScale>
           ))}
         </View>
       )}
@@ -223,10 +258,13 @@ function PulledOut({ copy }: { copy: DiscCopy }) {
   const { colors, radius } = useTheme();
   const r = copy.release!;
   return (
-    <Pressable
+    <PressScale
       onPress={() => router.push({ pathname: '/disc/[id]', params: { id: String(copy.id) } })}
       accessibilityRole="button"
-      style={[styles.pulled, { backgroundColor: colors.bgElevated, borderRadius: radius.panel, borderCurve: 'continuous' }]}
+      style={({ pressed }) => [
+        styles.pulled,
+        { backgroundColor: colors.bgElevated, borderRadius: radius.panel, borderCurve: 'continuous', opacity: pressed ? 0.85 : 1 },
+      ]}
     >
       <DiscCase release={r} width={104} />
       <View style={{ flex: 1, gap: 4 }}>
@@ -255,7 +293,7 @@ function PulledOut({ copy }: { copy: DiscCopy }) {
           {[copy.price_minor != null ? formatMoney(copy.price_minor, copy.currency) : '', copy.retailer].filter(Boolean).join(' · ') || 'Open for details'}
         </Text>
       </View>
-    </Pressable>
+    </PressScale>
   );
 }
 

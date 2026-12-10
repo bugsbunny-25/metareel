@@ -588,6 +588,8 @@
   .other { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; color: var(--text-muted); font-size: 13px; font-weight: 400; }
   .other select { padding: 5px 8px; font-size: 13px; }
   .ctx { display: grid; gap: 12px; padding: 14px; border-radius: 14px; background: var(--bg-canvas); }
+  section > .ctx, .money { animation: ctx-in var(--dur-fast) var(--ease-out); }
+  @keyframes ctx-in { from { opacity: 0; transform: translateY(4px); } }
   .ctx input, .ctx select, .ctx :global(input), .ctx :global(select) { background: var(--bg-surface); }
   .money { display: grid; gap: 10px; margin: 0; padding: 14px; border: 1px solid var(--border-subtle); border-radius: 14px; }
   legend { padding: 0 4px; color: var(--text-primary); font: 700 14px/1 var(--font-display); }
@@ -607,6 +609,24 @@
   .picture summary::before { content: '›'; display: inline-block; width: 12px; color: var(--text-muted); transition: transform var(--dur-fast) var(--ease-out); }
   .picture[open] summary::before { transform: rotate(90deg); }
   .picture .ctx { margin-top: 8px; }
+  /* Progressive enhancement for browsers supporting interpolate-size & ::details-content.
+     Older browsers open and close instantly; reduced-motion disables the transition globally. */
+  @supports (interpolate-size: allow-keywords) {
+    .more, .picture { interpolate-size: allow-keywords; }
+    .more::details-content, .picture::details-content {
+      overflow: clip;
+      block-size: 0;
+      opacity: 0;
+      transition:
+        block-size var(--dur-base) var(--ease-out),
+        opacity var(--dur-base) var(--ease-out),
+        content-visibility var(--dur-base) allow-discrete;
+    }
+    .more[open]::details-content, .picture[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
   .hint { margin: 0; color: var(--text-muted); font: 400 12.5px/1.4 var(--font-sans); }
   .muted { font-weight: 400; }
   .err { flex: 1 1 100%; margin: 0; color: var(--delta-down); font-size: 13.5px; }

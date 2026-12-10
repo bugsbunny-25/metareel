@@ -3,9 +3,13 @@
 // transitions run on the Web Animations API, which that rule doesn't reach, so they take
 // their durations from here.
 import { prefersReducedMotion } from 'svelte/motion'
+import { cubicOut } from 'svelte/easing'
 
 // Mirrors --dur-* in tokens.css, read from there when a document is available.
 const FALLBACK = { fast: 120, base: 200, slow: 320 }
+
+/** Max visible items to FLIP-animate at once; larger lists reorder instantly to avoid jank. */
+export const FLIP_LIMIT = 80
 
 /** A token duration in ms (`fast`, `base`, `slow`), or 0 when the user asks for reduced motion. */
 export function duration(name, reduced = prefersReducedMotion.current) {
@@ -15,6 +19,11 @@ export function duration(name, reduced = prefersReducedMotion.current) {
     if (v !== null) return v
   }
   return FALLBACK[name]
+}
+
+/** Options for Svelte's `animate:flip`: honours reduced motion and skips very large lists. */
+export function flipOpts(count, limit = FLIP_LIMIT, reduced = prefersReducedMotion.current) {
+  return { duration: count <= limit ? duration('slow', reduced) : 0, easing: cubicOut }
 }
 
 /** A CSS time in ms: the build minifies `200ms` to `.2s`, so both units come back. */

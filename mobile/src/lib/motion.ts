@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo } from 'react-native';
-import { cubicBezier } from 'react-native-reanimated';
+import { cubicBezier, Easing, LinearTransition } from 'react-native-reanimated';
 
 import { tokens } from '@/theme/tokens';
 
@@ -9,6 +9,12 @@ export const duration = tokens.duration;
 
 /** The web's --ease-out, for Reanimated CSS transitions and animations. */
 export const easeOut = cubicBezier(...tokens.easing.out);
+
+/** The web's --ease-out, for Reanimated worklet / layout animations. */
+export const easeOutWorklet = Easing.bezier(...tokens.easing.out);
+
+/** Shared layout reflow transition (follows the system's Reduce Motion setting). */
+export const layoutTransition = LinearTransition.duration(duration.base).easing(easeOutWorklet);
 
 /** How long a write may run before its button swaps the label for a spinner. */
 export const BUSY_DELAY = 200;

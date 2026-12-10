@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { duration, after, toMs, SKELETON_DELAY } from './motion.js'
+import { duration, after, toMs, flipOpts, FLIP_LIMIT, SKELETON_DELAY } from './motion.js'
 
 // The browser's setting, as Svelte reports it: here, reduce.
 const media = vi.hoisted(() => ({ current: true }))
@@ -54,5 +54,18 @@ describe('delayed placeholders', () => {
     vi.advanceTimersByTime(1)
     expect(shown).toHaveBeenCalledOnce()
     expect(SKELETON_DELAY).toBe(250)
+  })
+})
+
+describe('flipOpts', () => {
+  test('uses slow duration up to the item limit when motion is allowed', () => {
+    expect(flipOpts(10, FLIP_LIMIT, false).duration).toBe(320)
+    expect(flipOpts(FLIP_LIMIT, FLIP_LIMIT, false).duration).toBe(320)
+    expect(typeof flipOpts(10, FLIP_LIMIT, false).easing).toBe('function')
+  })
+
+  test('disables FLIP on large lists and under reduced motion', () => {
+    expect(flipOpts(FLIP_LIMIT + 1, FLIP_LIMIT, false).duration).toBe(0)
+    expect(flipOpts(5, FLIP_LIMIT, true).duration).toBe(0)
   })
 })

@@ -201,12 +201,12 @@ export default function Stats() {
                 value={period}
                 onChange={setPeriod}
               />
-              <BarChart key={`${kind}-${period}-${measure}`} bars={bars} format={fmt} />
+              <BarChart key={period} resetKey={`${kind}-${measure}`} bars={bars} format={fmt} />
             </Card>
 
             <Card title="Day of the week">
               <BarChart
-                key={`${kind}-weekday-${measure}`}
+                resetKey={`${kind}-${measure}`}
                 bars={(s.by_weekday ?? []).map((d) => ({
                   label: (d.label ?? '').slice(0, 3),
                   value: measure === 'time' ? (d.minutes ?? 0) : (d.watches ?? 0),

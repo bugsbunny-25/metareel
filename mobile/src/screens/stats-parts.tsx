@@ -1,12 +1,15 @@
 import { Image } from 'expo-image';
 import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import type { components } from '@/api/schema';
 import { Icon, type IconName } from '@/components/Icon';
 import { PillFill } from '@/components/PillFill';
+import { PressScale } from '@/components/PressScale';
 import { Text } from '@/components/Text';
 import { tmdbImage } from '@/lib/format';
+import { duration, easeOut, useReduceMotion } from '@/lib/motion';
 import { useTheme } from '@/theme';
 
 // The pieces the profile and the detailed statistics are built from: stat
@@ -51,7 +54,7 @@ export function SectionHead({ title, onMore, extra }: { title: string; onMore?: 
     </View>
   );
   return onMore ? (
-    <Pressable onPress={onMore} accessibilityRole="button" accessibilityHint="Shows more" hitSlop={6}>
+    <Pressable onPress={onMore} accessibilityRole="button" accessibilityHint="Shows more" hitSlop={6} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
       {body}
     </Pressable>
   ) : (
@@ -62,18 +65,9 @@ export function SectionHead({ title, onMore, extra }: { title: string; onMore?: 
 /** A number with what it counts, on a rounded tile. */
 export function StatTile({ value, label, icon, onPress, wide }: { value: string; label: string; icon?: IconName; onPress?: () => void; wide?: boolean }) {
   const { colors, radius } = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${value} ${label}`}
-      style={({ pressed }) => [
-        styles.tile,
-        wide && { minWidth: 160 },
-        { backgroundColor: colors.bgSurface, borderRadius: radius.panel, borderCurve: 'continuous', opacity: pressed ? 0.8 : 1 },
-      ]}
-    >
+  const baseStyle = [styles.tile, wide && { minWidth: 160 }, { backgroundColor: colors.bgSurface, borderRadius: radius.panel, borderCurve: 'continuous' as const }];
+  const inner = (
+    <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         {icon ? <Icon name={icon} size={24} color={colors.accentYours} /> : null}
         <Text variant="display" num style={{ fontSize: 30, lineHeight: 36 }}>
@@ -83,7 +77,24 @@ export function StatTile({ value, label, icon, onPress, wide }: { value: string;
       <Text variant="muted" numberOfLines={1}>
         {label}
       </Text>
-    </Pressable>
+    </>
+  );
+  if (!onPress) {
+    return (
+      <View accessible accessibilityLabel={`${value} ${label}`} style={baseStyle}>
+        {inner}
+      </View>
+    );
+  }
+  return (
+    <PressScale
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${value} ${label}`}
+      style={({ pressed }) => [...baseStyle, { opacity: pressed ? 0.8 : 1 }]}
+    >
+      {inner}
+    </PressScale>
   );
 }
 
@@ -144,7 +155,15 @@ const localeNumber = (n: number) => n.toLocaleString();
 
 export function BarList({ rows, format = localeNumber }: { rows: { label: string; value: number }[]; format?: (n: number) => string }) {
   const { colors } = useTheme();
+  const reduced = useReduceMotion();
   const max = Math.max(1, ...rows.map((r) => r.value));
+  const transition = reduced
+    ? null
+    : {
+        transitionProperty: 'width' as const,
+        transitionDuration: duration.slow,
+        transitionTimingFunction: easeOut,
+      };
   return (
     <View style={{ gap: 10 }}>
       {rows.map((r) => (
@@ -153,13 +172,16 @@ export function BarList({ rows, format = localeNumber }: { rows: { label: string
             {r.label}
           </Text>
           <View style={styles.barTrack}>
-            <View
-              style={{
-                width: `${Math.max(2, (r.value / max) * 100)}%`,
-                height: 10,
-                borderRadius: 5,
-                backgroundColor: r.value ? colors.accentYours : colors.bgElevated,
-              }}
+            <Animated.View
+              testID="bar-list-fill"
+              style={[
+                styles.barFill,
+                {
+                  width: `${Math.max(2, (r.value / max) * 100)}%`,
+                  backgroundColor: r.value ? colors.accentYours : colors.bgElevated,
+                },
+                transition,
+              ]}
             />
           </View>
           <Text variant="muted" num style={{ width: 52, textAlign: 'right' }}>
@@ -172,11 +194,35 @@ export function BarList({ rows, format = localeNumber }: { rows: { label: string
 }
 
 /** Vertical bars with labels under them; tapping one shows its value. */
-export function BarChart({ bars, format, height = 140 }: { bars: { label: string; value: number }[]; format: (n: number) => string; height?: number }) {
+export function BarChart({
+  bars,
+  format,
+  height = 140,
+  resetKey,
+}: {
+  bars: { label: string; value: number }[];
+  format: (n: number) => string;
+  height?: number;
+  /** Change to clear the tapped selection without unmounting the bars (so bar heights animate). */
+  resetKey?: string;
+}) {
   const { colors } = useTheme();
+  const reduced = useReduceMotion();
   const [picked, setPicked] = useState<number | null>(null);
+  const [prevKey, setPrevKey] = useState(resetKey);
+  if (resetKey !== prevKey) {
+    setPrevKey(resetKey);
+    setPicked(null);
+  }
   const max = Math.max(1, ...bars.map((b) => b.value));
   const shown = picked ?? bars.findLastIndex((b) => b.value > 0);
+  const transition = reduced
+    ? null
+    : {
+        transitionProperty: 'height' as const,
+        transitionDuration: duration.slow,
+        transitionTimingFunction: easeOut,
+      };
   return (
     <View style={{ gap: 6 }}>
       <Text variant="caption" num>
@@ -189,15 +235,18 @@ export function BarChart({ bars, format, height = 140 }: { bars: { label: string
             onPress={() => setPicked(i)}
             accessibilityRole="button"
             accessibilityLabel={`${b.label}: ${format(b.value)}`}
-            style={styles.chartSlot}
+            style={({ pressed }) => [styles.chartSlot, { opacity: pressed ? 0.75 : 1 }]}
           >
-            <View
-              style={{
-                height: Math.max(3, Math.round((b.value / max) * (height - 4))),
-                borderRadius: 4,
-                borderCurve: 'continuous',
-                backgroundColor: i === shown ? colors.accentYours : b.value ? colors.borderStrong : colors.bgElevated,
-              }}
+            <Animated.View
+              testID="bar-chart-fill"
+              style={[
+                styles.chartFill,
+                {
+                  height: Math.max(3, Math.round((b.value / max) * (height - 4))),
+                  backgroundColor: i === shown ? colors.accentYours : b.value ? colors.borderStrong : colors.bgElevated,
+                },
+                transition,
+              ]}
             />
           </Pressable>
         ))}
@@ -219,7 +268,13 @@ export function RankList({ rows }: { rows: { key: string; title: string; detail?
   return (
     <View style={{ gap: 4 }}>
       {rows.map((r, i) => (
-        <Pressable key={r.key} onPress={r.onPress} disabled={!r.onPress} style={styles.rank} accessibilityRole={r.onPress ? 'button' : undefined}>
+        <Pressable
+          key={r.key}
+          onPress={r.onPress}
+          disabled={!r.onPress}
+          style={({ pressed }) => [styles.rank, r.onPress && pressed && { backgroundColor: colors.bgElevated }]}
+          accessibilityRole={r.onPress ? 'button' : undefined}
+        >
           <Text variant="heading" num style={{ width: 26, color: colors.accentYours }}>
             {i + 1}
           </Text>
@@ -297,11 +352,13 @@ const styles = StyleSheet.create({
   card: { padding: 16, gap: 12 },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  barTrack: { flex: 1, justifyContent: 'center' },
+  barTrack: { flex: 1, height: 10, position: 'relative' },
+  barFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 5 },
   chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
-  chartSlot: { flex: 1, justifyContent: 'flex-end', height: '100%' },
+  chartSlot: { flex: 1, height: '100%', position: 'relative' },
+  chartFill: { position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: 4, borderCurve: 'continuous' },
   chartLabels: { flexDirection: 'row', gap: 4 },
-  rank: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40 },
+  rank: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, borderRadius: 8, borderCurve: 'continuous', paddingHorizontal: 4, marginHorizontal: -4 },
   face: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden' },
   mini: { flexDirection: 'row', borderRadius: 10, borderCurve: 'continuous', padding: 3 },
   miniItem: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 8, borderCurve: 'continuous' },
