@@ -7,6 +7,7 @@
   import Poster from '../../components/Poster.svelte'
   import Icon from '../../components/Icon.svelte'
   import { api } from '../../lib/api.js'
+  import { cached } from '../../lib/cache.js'
   import { library } from '../../lib/library.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry } from '../../lib/scope.svelte.js'
@@ -25,20 +26,21 @@
   let latest = $state({}) // view → latest week, to stop "next" there
   $effect(() => {
     const view = nf, w = week, cc = country
-    const ctrl = new AbortController()
     data = null
     error = ''
-    const req = view === 'alltime' ? api.netflixMostPopular(ctrl.signal) : api.netflixWeek(view === 'country' ? cc : '', w || undefined, ctrl.signal)
-    req.then((d) => {
-      data = d
-      if (view !== 'alltime' && !w && d.week) latest = { ...latest, [`${view}:${cc}`]: d.week }
-    }).catch((err) => {
-      if (err.name === 'AbortError') return
-      error = err.status === 404
-        ? view === 'country' ? `Netflix publishes no Top 10 for ${inCountry(cc)} that metareel has${w ? ' for that week' : ''}.` : 'Netflix has no Top 10 for that week.'
-        : err.message
+    const fetch = (signal) => (view === 'alltime' ? api.netflixMostPopular(signal) : api.netflixWeek(view === 'country' ? cc : '', w || undefined, signal))
+    return cached(`pub:netflix:${view}:${view === 'country' ? cc : ''}:${w}`, fetch, {
+      show: (d) => {
+        data = d
+        if (view !== 'alltime' && !w && d.week) latest = { ...latest, [`${view}:${cc}`]: d.week }
+      },
+      fail: (err, { cached }) => {
+        if (cached) return
+        error = err.status === 404
+          ? view === 'country' ? `Netflix publishes no Top 10 for ${inCountry(cc)} that metareel has${w ? ' for that week' : ''}.` : 'Netflix has no Top 10 for that week.'
+          : err.message
+      },
     })
-    return () => ctrl.abort()
   })
 
   const items = $derived(data?.items ?? [])

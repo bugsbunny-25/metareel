@@ -8,6 +8,7 @@
 <script>
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
+  import { cached } from '../../lib/cache.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, countryName, providerName } from '../../lib/scope.svelte.js'
   import { addDays } from '../../lib/dates.js'
@@ -22,20 +23,23 @@
   let rvp = $state(null), patterns = $state(null), windows = $state(null), spread = $state(null), similar = $state(null)
   $effect(() => {
     const cc = country, today = currentDay(), from = addDays(today, -(range - 1)), p = svc ? provider : undefined
-    const ctrl = new AbortController()
     rvp = patterns = windows = spread = similar = null
-    // A response or error that lands after the filters changed belongs to the old ones.
-    const load = (name, params, set) => api.analytics(name, params, ctrl.signal)
-      .then((d) => { if (!ctrl.signal.aborted) set(d) })
-      .catch((err) => { if (!ctrl.signal.aborted && err.name !== 'AbortError') set({ failed: err.message }) })
-    load('ratings-vs-popularity', { country: cc, provider: p, from, to: today }, (d) => (rvp = d))
+    // Each paints its last result first (lib/cache.js); a response or error that lands after
+    // the filters changed belongs to the old ones, and cached() drops it.
+    const load = (name, params, set) => cached(`pub:analytics:${name}:${JSON.stringify(params)}`, (signal) => api.analytics(name, params, signal), {
+      show: set,
+      fail: (err, { cached }) => { if (!cached) set({ failed: err.message }) },
+    })
     // Premieres need a finished window and films take weeks to reach digital, so a year of both.
     const year = addDays(today, -364)
-    load('release-patterns', { country: cc, provider: p, from: year, to: today }, (d) => (patterns = d))
-    load('release-windows', { country: cc, from: year, to: today }, (d) => (windows = d))
-    load('spread-lag', { provider: p, from, to: today }, (d) => (spread = d))
-    load('country-similarity', { provider: p, from, to: today }, (d) => (similar = d))
-    return () => ctrl.abort()
+    const stops = [
+      load('ratings-vs-popularity', { country: cc, provider: p, from, to: today }, (d) => (rvp = d)),
+      load('release-patterns', { country: cc, provider: p, from: year, to: today }, (d) => (patterns = d)),
+      load('release-windows', { country: cc, from: year, to: today }, (d) => (windows = d)),
+      load('spread-lag', { provider: p, from, to: today }, (d) => (spread = d)),
+      load('country-similarity', { provider: p, from, to: today }, (d) => (similar = d)),
+    ]
+    return () => stops.forEach((stop) => stop())
   })
 
   const PATTERN = { binge: 'All at once', batch: 'In batches', weekly: 'Weekly', daily: 'Daily', irregular: 'Irregular' }

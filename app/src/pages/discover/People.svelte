@@ -6,6 +6,7 @@
      People tab. -->
 <script>
   import { api } from '../../lib/api.js'
+  import { cached } from '../../lib/cache.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
   import { addDays, dayLabel } from '../../lib/dates.js'
@@ -26,13 +27,12 @@
     const today = currentDay()
     const params = { role, kind: cat || undefined, from: addDays(today, -(range - 1)), to: today, limit: 100,
       country: where === 'world' ? undefined : country, provider: where === 'service' ? provider : undefined }
-    const ctrl = new AbortController()
     data = null
     error = ''
-    api.analytics('people', params, ctrl.signal)
-      .then((d) => { if (!ctrl.signal.aborted) data = d })
-      .catch((err) => { if (!ctrl.signal.aborted && err.name !== 'AbortError') error = err.message })
-    return () => ctrl.abort()
+    return cached(`pub:analytics:people:${JSON.stringify(params)}`, (signal) => api.analytics('people', params, signal), {
+      show: (d) => (data = d),
+      fail: (err, { cached }) => { if (!cached) error = err.message },
+    })
   })
 
   let shown = $state(25)

@@ -1,3 +1,5 @@
+import { enter } from './scroll.js'
+
 // Minimal hash router. Routes look like "#/titles?q=foo&page=2"; the query
 // string holds page state (filters, sort, paging, open drawer) so it survives
 // reloads, works with back/forward and can be shared as a link.
@@ -8,12 +10,33 @@ function parse() {
   return { path: path || '/', query: Object.fromEntries(new URLSearchParams(qs)) }
 }
 
-export const route = $state(parse())
+// Every history entry gets an id in history.state, so the shell can tell a new page (an entry
+// without one: a link, navigate()) from Back or Forward to one it has seen (scroll.js keeps
+// each entry's scroll position under its id). entry.pop is true for Back and Forward.
+let seq = 0
+const newId = () => `${Date.now().toString(36)}-${(seq++).toString(36)}`
+
+function claim() {
+  const id = history.state?.entry
+  if (id) return { id, known: true }
+  const fresh = newId()
+  history.replaceState({ ...(history.state ?? {}), entry: fresh }, '')
+  return { id: fresh, known: false }
+}
+
+const first = claim()
+enter(first.id)
+export const route = $state({ ...parse(), entry: { id: first.id, pop: false, initial: true } })
 
 function sync() {
   const next = parse()
+  const { id, known } = claim()
   route.path = next.path
   route.query = next.query
+  if (id !== route.entry.id) {
+    enter(id) // scrolls from here on belong to the new entry
+    route.entry = { id, pop: known, initial: false }
+  }
 }
 
 window.addEventListener('hashchange', sync)
@@ -43,7 +66,7 @@ export function setQuery(patch, { replace = false } = {}) {
   const hash = build(route.path, query)
   if (hash === window.location.hash) return
   if (replace) {
-    history.replaceState(null, '', hash)
+    history.replaceState(history.state, '', hash) // keeps the entry's id (and its scroll position)
     sync()
   } else {
     window.location.hash = hash

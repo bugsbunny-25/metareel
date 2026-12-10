@@ -10,6 +10,7 @@
   import ProviderLogo from '../components/ProviderLogo.svelte'
   import Icon from '../components/Icon.svelte'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
   import { library, libKey } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { scope, providerName, inCountry, countryName } from '../lib/scope.svelte.js'
@@ -30,12 +31,11 @@
   $effect(() => {
     const country = scope.country
     const win = days
-    const ctrl = new AbortController()
     insightsError = ''
-    api.watchlistInsights(country, { days: win, services: 'all', signal: ctrl.signal })
-      .then((r) => (insights = r))
-      .catch((err) => { if (err.name !== 'AbortError') { insights = null; insightsError = err.message } })
-    return () => ctrl.abort()
+    return cached(`me:watchlist-insights:${country}:${win}:all`, (signal) => api.watchlistInsights(country, { days: win, services: 'all', signal }), {
+      show: (r) => { insights = r; insightsError = '' },
+      fail: (err, { cached }) => { if (!cached) { insights = null; insightsError = err.message } },
+    })
   })
 
   // One record per title from the three insight lists.

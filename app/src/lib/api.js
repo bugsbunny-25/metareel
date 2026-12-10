@@ -2,6 +2,8 @@
 // /api/v1/auth/login authenticates every call: the public data routes accept a user
 // session, and /api/v1/me/* requires one. The app never sends an API key.
 
+import { noteWrite } from './cache.js'
+
 const BASE = '/api/v1'
 
 let onUnauthorized = () => {}
@@ -18,7 +20,19 @@ export class ApiError extends Error {
 }
 
 // raw sends a Blob / File as the body as it is, with Content-Type type.
+// A /me write (anything but GET) empties the read cache's /me entries before it is sent and
+// again once it has an answer or fails, so no page paints what it showed before the write.
 async function request(method, path, { body, raw, type, signal } = {}) {
+  if (method === 'GET' || !path.startsWith('/me')) return send(method, path, { body, raw, type, signal })
+  noteWrite()
+  try {
+    return await send(method, path, { body, raw, type, signal })
+  } finally {
+    noteWrite()
+  }
+}
+
+async function send(method, path, { body, raw, type, signal } = {}) {
   const headers = { Accept: 'application/json' }
   if (raw !== undefined) headers['Content-Type'] = type ?? 'application/octet-stream'
   else if (body !== undefined) headers['Content-Type'] = 'application/json'

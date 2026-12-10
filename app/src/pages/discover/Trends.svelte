@@ -7,6 +7,7 @@
 <script>
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
+  import { cached } from '../../lib/cache.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
   import { seriesPath } from '../../lib/viz.js'
@@ -21,14 +22,19 @@
   let genres = $state(null), decay = $state(null), lag = $state(null), origins = $state(null)
   $effect(() => {
     const cc = country, from = addDays(currentDay(), -range), p = svc ? provider : undefined
-    const ctrl = new AbortController()
     genres = decay = lag = origins = null
-    const load = (name, params, set) => api.analytics(name, params, ctrl.signal).then(set).catch((err) => { if (err.name !== 'AbortError') set({ failed: err.message }) })
-    load('genres', { country: cc, provider: p, from }, (d) => (genres = d))
-    load('decay', { country: cc, provider: p, from }, (d) => (decay = d))
-    load('release-lag', { country: cc, from }, (d) => (lag = d))
-    load('origins', { country: cc, from }, (d) => (origins = d))
-    return () => ctrl.abort()
+    // Each paints its last result first (lib/cache.js).
+    const load = (name, params, set) => cached(`pub:analytics:${name}:${JSON.stringify(params)}`, (signal) => api.analytics(name, params, signal), {
+      show: set,
+      fail: (err, { cached }) => { if (!cached) set({ failed: err.message }) },
+    })
+    const stops = [
+      load('genres', { country: cc, provider: p, from }, (d) => (genres = d)),
+      load('decay', { country: cc, provider: p, from }, (d) => (decay = d)),
+      load('release-lag', { country: cc, from }, (d) => (lag = d)),
+      load('origins', { country: cc, from }, (d) => (origins = d)),
+    ]
+    return () => stops.forEach((stop) => stop())
   })
 
   const genreBars = $derived((genres?.items ?? []).slice(0, 10).map((g) => ({ label: g.genre, value: Math.round(g.share * 100), note: `${g.titles} titles` })))

@@ -8,6 +8,7 @@
   import BarList from '../components/BarList.svelte'
   import SubscriptionSavings from '../components/SubscriptionSavings.svelte'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { dayLabel } from '../lib/dates.js'
@@ -23,14 +24,13 @@
 
   $effect(() => {
     const yr = year
-    const ctrl = new AbortController()
     loading = true
     error = ''
-    Promise.all([api.statsYear(yr, ctrl.signal), api.statsRatings(`${yr}-01-01`, `${yr}-12-31`, ctrl.signal).catch(() => null)])
-      .then(([a, b]) => { y = a; r = b })
-      .catch((err) => { if (err.name !== 'AbortError') error = err.message })
-      .finally(() => { if (!ctrl.signal.aborted) loading = false })
-    return () => ctrl.abort()
+    const fetch = (signal) => Promise.all([api.statsYear(yr, signal), api.statsRatings(`${yr}-01-01`, `${yr}-12-31`, signal).catch(() => null)])
+    return cached(`me:stats-year:${yr}`, fetch, {
+      show: ([a, b]) => { y = a; r = b; error = ''; loading = false },
+      fail: (err, { cached }) => { if (!cached) error = err.message; loading = false },
+    })
   })
 
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

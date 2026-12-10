@@ -7,6 +7,7 @@
   import BarList from '../components/BarList.svelte'
   import PosterShelf from '../components/PosterShelf.svelte'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
   import { session } from '../lib/session.svelte.js'
   import { href } from '../lib/router.svelte.js'
   import { stars } from '../lib/rows.js'
@@ -21,16 +22,16 @@
   let error = $state('')
 
   $effect(() => {
-    const ctrl = new AbortController()
-    const s = ctrl.signal
-    // The rest of the page still works without these.
-    const soft = (p) => p.catch(() => null)
-    api.statsDetailed('', s).then((d) => (stats = d)).catch((err) => { if (err.name !== 'AbortError') error = err.message })
-    soft(api.account(s)).then((a) => (account = a))
-    soft(api.subscriptionSavings(s)).then((d) => (savings = d))
-    soft(api.showQueue(undefined, s)).then((q) => (queue = q))
-    soft(api.diary({ kind: 'movie', limit: 60 }, s)).then((r) => (films = r?.watches ?? []))
-    return () => ctrl.abort()
+    // Each paints its last result first (lib/cache.js). The rest of the page still works
+    // without all but the stats, so their failures leave them out.
+    const stops = [
+      cached('me:stats-detailed:', (signal) => api.statsDetailed('', signal), { show: (d) => (stats = d), fail: (err, { cached }) => { if (!cached) error = err.message } }),
+      cached('me:account', (signal) => api.account(signal), { show: (a) => (account = a) }),
+      cached('me:subscription-savings', (signal) => api.subscriptionSavings(signal), { show: (d) => (savings = d) }),
+      cached('me:show-queue', (signal) => api.showQueue(undefined, signal), { show: (q) => (queue = q) }),
+      cached('me:diary-films-60', (signal) => api.diary({ kind: 'movie', limit: 60 }, signal), { show: (r) => (films = r?.watches ?? []) }),
+    ]
+    return () => stops.forEach((stop) => stop())
   })
 
   const name = $derived(account?.user?.username ?? session.user.username)

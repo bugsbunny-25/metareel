@@ -8,6 +8,7 @@
   import ChartDatePicker from '../components/ChartDatePicker.svelte'
   import { loadCharts, offersFor, tmdbKind, chartDateParam } from '../lib/charts.js'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { scope, providerName, inCountry } from '../lib/scope.svelte.js'
@@ -26,14 +27,16 @@
   $effect(() => {
     const { country, provider } = scope
     const day = date
-    const ctrl = new AbortController()
     loading = true
     error = ''
-    Promise.all([loadCharts(country, provider, ctrl.signal, day), api.availabilityChanges(country, ctrl.signal).catch(() => ({ events: [] }))])
-      .then(([d, ch]) => { if (!ctrl.signal.aborted) { data = { ...d, country, provider }; events = ch.events ?? [] } })
-      .catch((err) => { if (err.name !== 'AbortError') error = err.message })
-      .finally(() => { if (!ctrl.signal.aborted) loading = false })
-    return () => ctrl.abort()
+    // Paints the last result first (lib/cache.js), then refreshes it.
+    const fetch = (signal) =>
+      Promise.all([loadCharts(country, provider, signal, day), api.availabilityChanges(country, signal).catch(() => ({ events: [] }))])
+        .then(([d, ch]) => ({ data: { ...d, country, provider }, events: ch.events ?? [] }))
+    return cached(`pub:charts:${country}:${provider}:${day}`, fetch, {
+      show: (r) => { data = r.data; events = r.events; error = ''; loading = false },
+      fail: (err, { cached }) => { if (!cached) error = err.message; loading = false },
+    })
   })
 
   const chart = $derived(data ? (cat === 'tv' ? data.tv : data.movies) : null)

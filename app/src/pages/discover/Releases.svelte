@@ -6,6 +6,7 @@
   import TitleTile from '../../components/TitleTile.svelte'
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
+  import { cached } from '../../lib/cache.js'
   import { library } from '../../lib/library.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
@@ -25,15 +26,14 @@
   let error = $state('')
   $effect(() => {
     const cc = country, svc = provider, w = when, n = days
-    const ctrl = new AbortController()
     data = null
     error = ''
-    const today = currentDay()
-    const req = w === 'new'
-      ? api.newOnService(cc, svc, { from: addDays(today, -(n - 1)), to: today }, ctrl.signal)
-      : api.upcomingOnService(cc, svc, {}, ctrl.signal)
-    req.then((d) => (data = d)).catch((err) => { if (err.name !== 'AbortError') error = err.message })
-    return () => ctrl.abort()
+    const today = currentDay(), from = addDays(today, -(n - 1))
+    const fetch = (signal) => (w === 'new' ? api.newOnService(cc, svc, { from, to: today }, signal) : api.upcomingOnService(cc, svc, {}, signal))
+    return cached(w === 'new' ? `pub:new:${cc}:${svc}:${from}:${today}` : `pub:upcoming:${cc}:${svc}`, fetch, {
+      show: (d) => (data = d),
+      fail: (err, { cached }) => { if (!cached) error = err.message },
+    })
   })
 
   const seen = (it) => {

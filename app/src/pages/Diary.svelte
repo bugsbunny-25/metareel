@@ -10,6 +10,7 @@
   import Columns from '../components/Columns.svelte'
   import { epCode } from '../lib/shows.js'
   import { api } from '../lib/api.js'
+  import { cached, peek, keep, generations } from '../lib/cache.js'
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { stars, starsLabel } from '../lib/rows.js'
@@ -30,11 +31,11 @@
   let summary = $state(null)
   let calendar = $state(null)
   $effect(() => {
-    const ctrl = new AbortController()
-    Promise.all([api.statsSummary(yearStart, today, ctrl.signal), api.statsCalendar(addDays(today, -370), today, ctrl.signal)])
-      .then(([s, c]) => { summary = s; calendar = c })
-      .catch(() => {}) // the diary still works without the overview
-    return () => ctrl.abort()
+    const from = yearStart, to = today
+    // The diary still works without the overview, so a failure just leaves it out.
+    return cached(`me:diary-overview:${from}:${to}`, (signal) => Promise.all([api.statsSummary(from, to, signal), api.statsCalendar(addDays(to, -370), to, signal)]), {
+      show: ([s, c]) => { summary = s; calendar = c },
+    })
   })
 
   // Recent: the latest watch of 4 films and 4 shows (a rewatch doesn't repeat a poster), and
@@ -42,13 +43,12 @@
   let recent = $state(null)
   let ratings = $state(null)
   $effect(() => {
-    const ctrl = new AbortController()
     const distinct = (ws) => ws.filter((w, i) => ws.findIndex((x) => x.tmdb_id === w.tmdb_id) === i).slice(0, 4)
-    Promise.all([api.diary({ kind: 'movie', limit: 20 }, ctrl.signal), api.diary({ kind: 'tv', limit: 40 }, ctrl.signal)])
-      .then(([f, s]) => (recent = { films: distinct(f.watches ?? []), shows: distinct(s.watches ?? []) }))
-      .catch(() => {})
-    api.statsRatings(undefined, undefined, ctrl.signal).then((r) => (ratings = r)).catch(() => {})
-    return () => ctrl.abort()
+    const recentDone = cached('me:diary-recent', (signal) =>
+      Promise.all([api.diary({ kind: 'movie', limit: 20 }, signal), api.diary({ kind: 'tv', limit: 40 }, signal)])
+        .then(([f, s]) => ({ films: distinct(f.watches ?? []), shows: distinct(s.watches ?? []) })), { show: (r) => (recent = r) })
+    const ratingsDone = cached('me:stats-ratings:all', (signal) => api.statsRatings(undefined, undefined, signal), { show: (r) => (ratings = r) })
+    return () => { recentDone(); ratingsDone() }
   })
   const dist = $derived((ratings?.distribution ?? []).map((b) => ({ label: `${Math.floor(b.stars) || ''}${b.rating % 2 ? '½' : ''}★`, value: b.watches, title: `${b.stars} ★: ${b.watches}` })))
   const recentHref = (w) => (w.subject_kind === 'episode' ? `#/episode/${w.tmdb_id}/${w.season_number}/${w.episode_number}` : `#/title/movie/${w.tmdb_id}`)
@@ -60,24 +60,43 @@
   let more = $state(false)
   let error = $state('')
 
+  // The cache keeps every page you loaded (loadMore adds to it), and the refresh asks for as many
+  // again, so Back to the diary paints all of it and can return to where you were.
+  const entriesKey = $derived(`me:diary:${kind}:${rated}:${day}`)
   $effect(() => {
     const params = { kind, rated, from: day || undefined, to: day || undefined }
-    const ctrl = new AbortController()
+    const key = entriesKey
+    const want = peek(key)?.watches.length ?? 0
     loading = true
     error = ''
-    api.diary(params, ctrl.signal)
-      .then((r) => { entries = r.watches ?? []; cursor = r.next_cursor ?? null })
-      .catch((err) => { if (err.name !== 'AbortError') error = err.message })
-      .finally(() => { if (!ctrl.signal.aborted) loading = false })
-    return () => ctrl.abort()
+    return cached(key, (signal) => diaryPages(params, want, signal), {
+      show: (r) => { entries = r.watches; cursor = r.next_cursor; error = ''; loading = false },
+      fail: (err, { cached }) => { if (!cached) error = err.message; loading = false },
+    })
   })
+
+  // At least want watches (up to 10 pages), as one page: { watches, next_cursor }.
+  async function diaryPages(params, want, signal) {
+    const watches = []
+    let next = undefined
+    for (let page = 0; page < 10; page++) {
+      const r = await api.diary({ ...params, cursor: next }, signal)
+      watches.push(...(r.watches ?? []))
+      next = r.next_cursor ?? null
+      if (!next || watches.length >= want) break
+    }
+    return { watches, next_cursor: next }
+  }
 
   async function loadMore() {
     more = true
+    const key = entriesKey
+    const gens = generations()
     try {
       const r = await api.diary({ kind, rated, from: day || undefined, to: day || undefined, cursor })
       entries = [...entries, ...(r.watches ?? [])]
       cursor = r.next_cursor ?? null
+      keep(key, { watches: entries, next_cursor: cursor }, gens)
     } catch (err) {
       toast(err.message, 'error')
     } finally {

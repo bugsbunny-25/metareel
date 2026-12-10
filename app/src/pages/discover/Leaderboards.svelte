@@ -7,6 +7,7 @@
   import Icon from '../../components/Icon.svelte'
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
+  import { cached } from '../../lib/cache.js'
   import { library } from '../../lib/library.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
@@ -27,13 +28,12 @@
   $effect(() => {
     const params = { period, category: cat || undefined, limit: 50,
       country: where === 'world' ? undefined : country, provider: where === 'service' ? provider : undefined }
-    const ctrl = new AbortController()
     data = null
     error = ''
-    api.leaderboard(params, ctrl.signal)
-      .then((d) => (data = d))
-      .catch((err) => { if (err.name !== 'AbortError') error = err.message })
-    return () => ctrl.abort()
+    return cached(`pub:leaderboard:${JSON.stringify(params)}`, (signal) => api.leaderboard(params, signal), {
+      show: (d) => (data = d),
+      fail: (err, { cached }) => { if (!cached) error = err.message },
+    })
   })
 
   let shown = $state(20)
