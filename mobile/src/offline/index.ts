@@ -78,14 +78,22 @@ export function enqueue(op: OutboxOp) {
 // Queued writes belong to the account that made them: when a different
 // user signs in, they are dropped; the same user gets them sent.
 const OWNER_KEY = 'outbox.owner';
+// The account this process last saw signed in, and whether it signed out
+// since: a sign-in after that is a new session.
+let seenOwner: string | null = null;
+let signedOutSince = false;
 subscribeSession(() => {
   const s = currentSession();
   if (!s) {
     // Signed out: no retries until someone signs in (that flush re-arms it).
     outbox.cancelWake();
+    if (seenOwner) signedOutSince = true;
     return;
   }
   const owner = `${s.server}#${s.user.id}`;
+  const newSession = signedOutSince || (seenOwner !== null && seenOwner !== owner);
+  seenOwner = owner;
+  signedOutSince = false;
   let previous: string | null = null;
   try {
     previous = Storage.getItemSync(OWNER_KEY);
@@ -94,7 +102,11 @@ subscribeSession(() => {
     // Without the owner record, keep the queue rather than lose writes.
   }
   if (previous && previous !== owner) outbox.clear();
-  void flushOutbox();
+  // A new session forces its flush: a normal one would join a run the old
+  // session left settling (a 401 mid-send), which then ends without arming
+  // the wake-up timer because the sign-out cancelled it. A forced one queues
+  // after that run and arms the timer for this session.
+  void flushOutbox(newSession ? { force: true } : undefined);
 });
 
 export function useOutbox(): OutboxItem[] {
