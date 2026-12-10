@@ -430,6 +430,63 @@ func TestLogWatchIsIdempotentPerClientKey(t *testing.T) {
 
 }
 
+// Logging a movie takes it off the watchlist (it is completed), keeping the
+// favourite and note; other statuses the user chose are left alone, and a
+// watched film put back on the watchlist stays there until the next watch.
+func TestLogWatchCompletesAWatchlistedMovie(t *testing.T) {
+	s, _, alice, _ := newTrackingEnv(t)
+	ctx := context.Background()
+	status := func(id string) map[string]any {
+		t.Helper()
+		got, err := s.GetTitleState(ctx, alice, "movie", id)
+		if err != nil {
+			t.Fatalf("state of %s: %v", id, err)
+		}
+		st, _ := got["state"].(*repository.UserTitle)
+		if st == nil {
+			return map[string]any{"status": "<none>"}
+		}
+		return map[string]any{"status": st.Status, "favorite": st.Favorite, "position": st.WatchlistPosition, "note": st.WatchlistNote}
+	}
+	set := func(id string, in TitleStateInput) {
+		t.Helper()
+		if _, err := s.SetTitleState(ctx, alice, "movie", id, in); err != nil {
+			t.Fatalf("set %s: %v", id, err)
+		}
+	}
+
+	set("27205", TitleStateInput{Status: new(StatusWatchlist), Favorite: new(true), WatchlistNote: new("with Sam")})
+	mustLog(t, s, alice, WatchInput{Kind: "movie", TmdbID: "27205", EndedAt: "2026-11-10T01:30:00Z"})
+	got := status("27205")
+	if got["status"] != StatusCompleted || got["favorite"] != true || got["position"] != (*int64)(nil) {
+		t.Errorf("after logging a watchlisted film: %v, want completed, favourite, no position", got)
+	}
+	if n, _ := got["note"].(*string); n == nil || *n != "with Sam" {
+		t.Errorf("note: %v, want kept", got["note"])
+	}
+
+	// Back on the watchlist to see again: only the next watch completes it.
+	set("27205", TitleStateInput{Status: new(StatusWatchlist)})
+	if got := status("27205"); got["status"] != StatusWatchlist {
+		t.Errorf("re-added to the watchlist: %v", got)
+	}
+	mustLog(t, s, alice, WatchInput{Kind: "movie", TmdbID: "27205", EndedAt: "2026-11-12T01:30:00Z"})
+	if got := status("27205"); got["status"] != StatusCompleted {
+		t.Errorf("after the rewatch: %v, want completed", got)
+	}
+
+	set("155", TitleStateInput{Status: new(StatusDropped)})
+	mustLog(t, s, alice, WatchInput{Kind: "movie", TmdbID: "155", EndedAt: "2026-11-10T01:30:00Z"})
+	if got := status("155"); got["status"] != StatusDropped {
+		t.Errorf("a chosen status changed: %v, want dropped", got)
+	}
+
+	mustLog(t, s, alice, WatchInput{Kind: "movie", TmdbID: "999", EndedAt: "2026-11-10T01:30:00Z"})
+	if got := status("999"); got["status"] != StatusNone {
+		t.Errorf("an untracked film got status %v, want none", got)
+	}
+}
+
 // One user must never see or change another's rows, and a miss looks like a
 // miss rather than a refusal, so ids do not leak.
 func TestWatchesAreScopedToTheirUser(t *testing.T) {

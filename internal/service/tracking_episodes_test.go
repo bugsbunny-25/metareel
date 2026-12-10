@@ -53,6 +53,64 @@ func TestLogEpisodeWatch(t *testing.T) {
 	}
 }
 
+// Logging and deleting episodes one at a time moves a show's status the same
+// way marking and unmarking do.
+func TestLoggedEpisodesAdvanceTheShowStatus(t *testing.T) {
+	s, _, alice, _ := newTrackingEnv(t)
+	ctx := context.Background()
+	status := func() string {
+		t.Helper()
+		st, err := s.read.UserTitle(ctx, alice, "tv", "1396")
+		if err != nil {
+			t.Fatalf("user title: %v", err)
+		}
+		if st == nil {
+			return "<none>"
+		}
+		return st.Status
+	}
+	logEp := func(season, episode int64) int64 {
+		t.Helper()
+		e := mustLog(t, s, alice, WatchInput{Kind: "tv", TmdbID: "1396", SeasonNumber: new(season),
+			EpisodeNumber: new(episode), EndedAt: "2026-11-12T20:00:00Z"})
+		return e.ID
+	}
+
+	if _, err := s.SetTitleState(ctx, alice, "tv", "1396", TitleStateInput{Status: new(StatusWatchlist)}); err != nil {
+		t.Fatalf("watchlist: %v", err)
+	}
+	first := logEp(1, 1)
+	if got := status(); got != StatusWatching {
+		t.Errorf("after the first episode = %q, want watching", got)
+	}
+	// Every aired episode (specials and the unaired S2E3 don't count).
+	var last int64
+	for _, ep := range [][2]int64{{1, 2}, {1, 3}, {2, 1}, {2, 2}} {
+		last = logEp(ep[0], ep[1])
+	}
+	if got := status(); got != StatusCompleted {
+		t.Errorf("after every aired episode = %q, want completed", got)
+	}
+	if err := s.DeleteWatch(ctx, alice, last); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if got := status(); got != StatusWatching {
+		t.Errorf("after deleting one = %q, want watching", got)
+	}
+
+	// A status the user chose is not overwritten by a log or a delete.
+	if _, err := s.SetTitleState(ctx, alice, "tv", "1396", TitleStateInput{Status: new(StatusOnHold)}); err != nil {
+		t.Fatalf("on hold: %v", err)
+	}
+	logEp(2, 2)
+	if err := s.DeleteWatch(ctx, alice, first); err != nil {
+		t.Fatalf("delete first: %v", err)
+	}
+	if got := status(); got != StatusOnHold {
+		t.Errorf("chosen status = %q, want on_hold", got)
+	}
+}
+
 func TestLogEpisodeRejectsBadCoordinates(t *testing.T) {
 	s, _, alice, _ := newTrackingEnv(t)
 	for _, tc := range []struct {

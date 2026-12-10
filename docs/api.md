@@ -340,6 +340,11 @@ stored the first time (with `200` rather than `201`), so a retry from a flaky
 connection cannot create a duplicate. Keys are per user, and a genuine
 rewatch uses a new one.
 
+Logging a movie whose status is `watchlist` or `watching` moves it to
+`completed`, which takes it off the watchlist (favourite and note are kept).
+Any other status, including none, is left alone. To see a film again, put it
+back on the watchlist; the next watch logged completes it again.
+
 Deletes are permanent; there is no trash.
 
 ### Shows and episodes
@@ -369,7 +374,9 @@ newest first. When TMDB can't be reached it answers with the cached name, air
 date and runtime and `live: false`; an episode TMDB doesn't list is a 404.
 
 Marking and unmarking also move a show between `watching` and `completed`, so
-the up-next queue works without setting a status by hand. A status you chose
+the up-next queue works without setting a status by hand. Logging or deleting a
+single episode watch (`POST /api/v1/me/watches`, `DELETE /api/v1/me/watches/:id`)
+does the same. A status you chose
 yourself -- `dropped`, `on_hold`, `not_interested` -- is never overwritten.
 
 Progress is counted against the episodes that have **aired**, and that

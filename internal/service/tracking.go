@@ -323,11 +323,43 @@ func (s *TrackingService) LogWatch(ctx context.Context, userID int64, in WatchIn
 	if err != nil {
 		return repository.WatchEntry{}, false, err
 	}
+	if err := s.advanceStatus(ctx, userID, in.Kind, in.TmdbID); err != nil {
+		return repository.WatchEntry{}, false, err
+	}
 	entry, err := s.write.Watch(ctx, userID, id)
 	if err != nil {
 		return repository.WatchEntry{}, false, err
 	}
 	return entry, true, nil
+}
+
+// advanceStatus updates a title's status after a watch is logged: a movie is
+// completed (completeMovie) and a show moves between watching and completed
+// from its episodes (advanceShowStatus), as when episodes are marked.
+func (s *TrackingService) advanceStatus(ctx context.Context, userID int64, kind, tmdbID string) error {
+	if kind == "tv" {
+		return s.advanceShowStatus(ctx, userID, tmdbID, false)
+	}
+	return s.completeMovie(ctx, userID, tmdbID)
+}
+
+// completeMovie moves a movie the user just watched from "watchlist" or
+// "watching" to "completed", taking it off the watchlist, as marking episodes
+// does for a show. No status stays none (the film shows as watched from its
+// watches), and a status the user chose otherwise is left alone. Putting a
+// watched film back on the watchlist to see it again keeps it there until the
+// next watch is logged.
+func (s *TrackingService) completeMovie(ctx context.Context, userID int64, tmdbID string) error {
+	st, err := s.write.UserTitle(ctx, userID, "movie", tmdbID)
+	if err != nil || st == nil {
+		return err
+	}
+	if st.Status != StatusWatchlist && st.Status != StatusWatching {
+		return nil
+	}
+	return s.write.SaveUserTitleState(ctx, userID, "movie", tmdbID, repository.UserTitleState{
+		Status: StatusCompleted, Favorite: st.Favorite, WatchlistNote: st.WatchlistNote,
+	})
 }
 
 // GetWatch returns one of the user's watches. Another user's watch is
@@ -396,6 +428,11 @@ func (s *TrackingService) DeleteWatch(ctx context.Context, userID, id int64) err
 	}
 	if !ok {
 		return sql.ErrNoRows
+	}
+	// A show's status follows its episodes, as when one is unmarked. A movie
+	// stays completed: the status it had before the watch is not kept.
+	if existing.Kind == "tv" {
+		return s.advanceShowStatus(ctx, userID, existing.TmdbID, false)
 	}
 	return nil
 }

@@ -1217,9 +1217,19 @@ sets neither. All the episodes in one mark share a time, which is why the
 precision defaults to a day.
 
 `advanceShowStatus` moves a show between `watching` and `completed` as
-episodes are marked and unmarked, so the up-next queue works without a status
+episodes are marked and unmarked, and as single episode watches are logged or
+deleted (`LogWatch` / `DeleteWatch`), so the up-next queue works without a status
 being set by hand. It only ever changes a status that is empty, `watchlist`,
 `watching` or `completed`; one the user chose is left alone.
+
+Movies have the same rule in one direction: `LogWatch` calls `completeMovie`,
+which moves a movie from `watchlist` or `watching` to `completed` (dropping its
+watchlist position). Deleting a watch does not move it back, since the status
+it had before is not kept. Migration 000047 completed the logged movies that
+were left on the watchlist before this rule existed, and 000048 applied the
+show rule to shows whose episodes were logged one at a time before logging
+advanced them (both only touch rows whose last change came from a watch, so a
+status set by hand afterwards stays).
 
 Progress is counted, not stored: the denominator is the episodes that have
 aired, and it moves as a show airs. `UpNext` picks the first aired, unwatched

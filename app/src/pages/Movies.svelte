@@ -1,5 +1,6 @@
-<!-- Movies (#/movies?seg=towatch|upcoming): films from your library. To watch: out already, on
-     your watchlist (or started), not watched yet, in watchlist order. Upcoming: not out yet, by
+<!-- Movies (#/movies?seg=towatch|upcoming): films from your library. To watch: out already and on
+     your watchlist, in watchlist order (logging a film takes it off; a film put back on the
+     watchlist to see again is listed again), the same rule as mobile. Upcoming: not out yet, by
      month of first release. As a list or a poster grid; the segment and the view are remembered
      in this browser (as on mobile). "On my services" narrows To watch to films streaming on a
      service you pay for in your country (the watchlist insights call, made only while it's on).
@@ -45,7 +46,7 @@
     // Undated films go last either way.
     const byRelease = (dir) => (a, b) => (!a.release_date ? 1 : !b.release_date ? -1 : dir * a.release_date.localeCompare(b.release_date)) || byAdded(a, b)
     const toWatch = all
-      .filter((t) => (t.status === 'watchlist' || t.status === 'watching') && !t.watch_count && out(t))
+      .filter((t) => t.status === 'watchlist' && out(t))
       .sort(sort.value === 'latest' ? byRelease(-1) : sort.value === 'earliest' ? byRelease(1) : byAdded)
     const upcoming = all
       .filter((t) => !out(t) && t.status !== 'dropped' && t.status !== 'not_interested')
