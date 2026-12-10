@@ -23,7 +23,7 @@ jest.mock('@/lib/actions', () => ({
   openTitle: jest.fn(),
   setWatchlist: jest.fn(),
 }));
-jest.mock('@/offline', () => ({ useOutbox: () => [], watchlistShown: () => false }));
+jest.mock('@/offline', () => ({ useOutbox: () => [], watchlistShown: () => false, episodeQueued: () => false }));
 jest.mock('@/data/top10now', () => ({ useTop10Of: () => null }));
 
 let mockEpisode: unknown;

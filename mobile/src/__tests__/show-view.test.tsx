@@ -7,7 +7,12 @@ jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Stack: { Screen: 
 jest.mock('@/auth/session', () => ({ api: { DELETE: jest.fn() } }));
 jest.mock('@/layout/root-header', () => ({ useDetailScroll: () => ({}) }));
 jest.mock('@/lib/actions', () => ({ markEpisode: jest.fn(), openEpisode: jest.fn(), openLog: jest.fn(), setWatchlist: jest.fn() }));
-jest.mock('@/offline', () => ({ useOutbox: () => [], watchlistShown: () => false }));
+let mockQueue: object[] = [];
+jest.mock('@/offline', () => ({
+  useOutbox: () => mockQueue,
+  watchlistShown: () => false,
+  episodeQueued: jest.requireActual('@/offline/settle').episodeQueued,
+}));
 jest.mock('@/query/client', () => ({ queryClient: { invalidateQueries: jest.fn() } }));
 jest.mock('@/components/Top10Graph', () => ({ Top10Graph: () => null }));
 jest.mock('@/screens/cast-parts', () => ({ CastAndCrew: () => null }));
@@ -50,6 +55,7 @@ function renderShow() {
 beforeEach(() => {
   jest.useFakeTimers();
   mockRefetch.mockClear();
+  mockQueue = [];
 });
 afterEach(() => jest.useRealTimers());
 
@@ -102,5 +108,34 @@ describe('ShowView aired episodes follow the local day', () => {
     await renderShow();
     expect(screen.getByRole('checkbox', { name: 'S01 E01 watched' })).toBeEnabled();
     expect(screen.getByRole('checkbox', { name: 'S01 E02 watched' })).toBeDisabled();
+  });
+});
+
+describe('ShowView pending ticks', () => {
+  const queued = (meta: object) => ({ id: 1, kind: 'episodes', status: 'pending', attempts: 0, createdAt: 0, nextAttemptAt: 0, lastError: null, meta: { show: '95396', ...meta } });
+
+  it('marks a queued tick busy and disabled, not by colour alone', async () => {
+    jest.setSystemTime(new Date(2026, 11, 10, 12));
+    mockShow = show([episode(1, '2026-12-01'), episode(2, '2026-12-02')]);
+    mockQueue = [queued({ season: 1, episode: 1, scope: 'episode' })];
+    await renderShow();
+    const tick = screen.getByRole('checkbox', { name: 'S01 E01 watched' });
+    expect(tick).toBeBusy();
+    expect(tick).toBeChecked();
+    expect(tick).toBeDisabled();
+    const next = screen.getByRole('checkbox', { name: 'S01 E02 watched' });
+    expect(next).not.toBeBusy();
+    expect(next).not.toBeChecked();
+    expect(next).toBeEnabled();
+  });
+
+  it('counts an "up to" mark as pending for the episodes it covers', async () => {
+    jest.setSystemTime(new Date(2026, 11, 10, 12));
+    mockShow = show([episode(1, '2026-12-01'), episode(2, '2026-12-02'), episode(3, '2026-12-03')]);
+    mockQueue = [queued({ season: 1, episode: 2, scope: 'up_to' })];
+    await renderShow();
+    expect(screen.getByRole('checkbox', { name: 'S01 E01 watched' })).toBeBusy();
+    expect(screen.getByRole('checkbox', { name: 'S01 E02 watched' })).toBeBusy();
+    expect(screen.getByRole('checkbox', { name: 'S01 E03 watched' })).not.toBeBusy();
   });
 });

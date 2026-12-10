@@ -16,7 +16,7 @@ import { localDay } from '@/data/collections';
 import { useMyTitle, usePreferences, useShow, useTitleOverview } from '@/data/queries';
 import { markEpisode, openEpisode, openLog, setWatchlist } from '@/lib/actions';
 import { episodeCode, year } from '@/lib/format';
-import { useOutbox, watchlistShown } from '@/offline';
+import { episodeQueued, useOutbox, watchlistShown } from '@/offline';
 import { queryClient } from '@/query/client';
 import { useTheme } from '@/theme';
 
@@ -43,7 +43,6 @@ export function ShowView({
   const detail = useDetailScroll(embedded);
   const show = useShow(id);
   const outboxItems = useOutbox();
-  const queued = outboxItems.filter((i) => i.kind === 'episodes' && i.meta?.show === id && i.status === 'pending');
   const onWatchlist = watchlistShown(outboxItems, 'tv', id, show.data?.state?.status === 'watchlist');
   const seasons = (show.data?.seasons ?? []).filter((s) => (s.season_number ?? 0) > 0 || (show.data?.seasons ?? []).length === 1);
   const [picked, setPicked] = useState<number | null>(null);
@@ -76,8 +75,7 @@ export function ShowView({
     onError: () => Alert.alert("Couldn't unmark", 'Unmarking needs a connection. Try again when you are online.'),
   });
 
-  const isQueued = (s: number, e: number) =>
-    queued.some((q) => q.meta?.season === s && (q.meta?.episode === e || (q.meta?.scope === 'up_to' && Number(q.meta?.episode) >= e)));
+  const isQueued = (s: number, e: number) => episodeQueued(outboxItems, id, s, e);
 
   const confirmUpTo = (s: number, e: number) =>
     Alert.alert(`Mark up to ${episodeCode(s, e)}?`, 'Every aired episode before it is marked watched too.', [
@@ -181,12 +179,17 @@ export function ShowView({
                           : markEpisode(id, title, e.season_number!, e.episode_number!)
                       }
                       accessibilityRole="checkbox"
-                      accessibilityState={{ checked: watched || pending, disabled: !aired }}
+                      // Pending: a clock instead of the tick (not colour alone), busy until it's sent.
+                      accessibilityState={{ checked: watched || pending, busy: pending, disabled: !aired || pending }}
                       accessibilityLabel={`${episodeCode(e.season_number, e.episode_number)} watched`}
                       hitSlop={8}
                       style={[styles.tick, { opacity: aired ? 1 : 0.3 }]}
                     >
-                      <Icon name="check-circle" size={28} color={watched ? colors.deltaUp : pending ? colors.accentYours : colors.borderStrong} />
+                      <Icon
+                        name={pending ? 'clock' : 'check-circle'}
+                        size={28}
+                        color={watched ? colors.deltaUp : pending ? colors.accentYours : colors.borderStrong}
+                      />
                     </Pressable>
                   </View>
                 );
