@@ -4,6 +4,7 @@
   import { dateOnly, dateTime, links, downloadCSV } from '../lib/format.js'
   import { toast } from '../lib/toast.svelte.js'
   import Icon from '../components/Icon.svelte'
+  import Delayed from '../components/Delayed.svelte'
   import Pagination from '../components/Pagination.svelte'
   import SortTh from '../components/SortTh.svelte'
   import KindBadge from '../components/KindBadge.svelte'
@@ -133,7 +134,7 @@
       <option value="manual">Fixed by hand</option>
     </select>
     <span class="spacer"></span>
-    {#if loading}<span class="spinner"></span>{/if}
+    {#if loading}<Delayed><span class="spinner" aria-label="Loading"></span></Delayed>{/if}
   </div>
 
   {#if activeFilters.length}
@@ -198,7 +199,7 @@
           {:else}
             <tr><td colspan="10">
               <div class="empty">
-                {#if loading}Loading…{:else}<div class="empty-title">No Netflix titles match</div>Try a different search or clear the filters. Titles appear after the "Netflix official Top 10" job has run.{/if}
+                {#if loading}<Delayed>Loading…</Delayed>{:else}<div class="empty-title">No Netflix titles match</div>Try a different search or clear the filters. Titles appear after the "Netflix official Top 10" job has run.{/if}
               </div>
             </td></tr>
           {/each}

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import type { components } from '@/api/schema';
 import { Button } from '@/components/Button';
@@ -22,6 +23,7 @@ import { changeText, type LibraryState, libraryMark, movement, providerName, use
 import { useWindowClass } from '@/layout/window-class';
 import { markEpisode, openEpisode, openLog, openTitle, titleHref } from '@/lib/actions';
 import { episodeCode, starText, tmdbKind } from '@/lib/format';
+import { duration } from '@/lib/motion';
 import { usePullToRefresh } from '@/lib/refresh';
 import { searchAction } from '@/layout/root-header';
 import { useTheme } from '@/theme';
@@ -99,7 +101,12 @@ export default function Tonight() {
             </Text>
           </View>
         </Pressable>
-        {picking ? <ScopePicker country={country} provider={provider} /> : null}
+        {/* Fades in and out (layout animations follow the system's Reduce Motion setting). */}
+        {picking ? (
+          <Animated.View entering={FadeIn.duration(duration.base)} exiting={FadeOut.duration(duration.fast)}>
+            <ScopePicker country={country} provider={provider} />
+          </Animated.View>
+        ) : null}
         <ChartRail query={top10} yours={yours} empty="No film chart for this service today." />
         <ViewAll label="All of today's Top 10 films" onPress={() => router.push({ pathname: '/charts', params: { cat: 'movies' } })} />
       </View>

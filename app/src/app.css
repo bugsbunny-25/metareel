@@ -51,6 +51,9 @@ img { max-width: 100%; }
 .btn-primary { background: var(--accent-primary); color: var(--accent-on); }
 .btn-secondary { background: var(--bg-elevated); color: var(--text-primary); }
 .btn-primary:disabled, .btn-secondary:disabled { opacity: 0.55; cursor: default; }
+/* Press feedback: a pressed button gives a little at once (the nav has the same, App.svelte). */
+.btn-primary, .btn-secondary { transition: transform var(--dur-fast) var(--ease-out); }
+.btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled) { transform: scale(0.97); }
 
 /* Loading and error states */
 .skeleton { border-radius: 10px; background: linear-gradient(90deg, var(--bg-surface), var(--bg-elevated), var(--bg-surface)); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }
@@ -68,6 +71,14 @@ dialog[open] { animation: dialog-in var(--dur-base) var(--ease-out); }
 dialog[open]::backdrop { animation: backdrop-in var(--dur-base) var(--ease-out); }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
 @keyframes backdrop-in { from { opacity: 0; } }
+/* Menus grow from their trigger: each sets transform-origin to the corner by its button.
+   Entrance only, like dialogs; closing is instant. */
+@keyframes menu-in { from { opacity: 0; transform: scale(0.96); } }
+
+/* Page changes cross-fade where the browser supports view transitions (lib/view-transition.js,
+   which also skips them under reduced motion). The top bar is the same on every page, so it
+   stays put instead of fading. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-base); animation-timing-function: var(--ease-out); }
 
 /* Covers CSS only. Svelte transitions run on the Web Animations API and ignore this rule:
    take their durations from lib/motion.js. ::backdrop isn't matched by `*`, so it is listed. */

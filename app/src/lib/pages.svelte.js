@@ -51,6 +51,9 @@ export function pageComponent(name) {
   return loaded[name]
 }
 
+/** Whether the page can render at once (its code is loaded), e.g. for a cross-fade to it. */
+export const pageReady = (name) => name === 'home' || name === 'missing' || !!loaded[name]
+
 /** Why the page's chunk failed to load (e.g. a new version replaced it), if it did. */
 export const pageError = (name) => failed[name]
 

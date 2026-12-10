@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import { ApiError, unwrap } from '@/api/client';
 import { api } from '@/auth/session';
@@ -47,7 +47,12 @@ export function usePreferences(enabled = true) {
 
 /** Everything about a title (metadata, ratings, where to watch, chart positions). */
 export function useTitleOverview(kind: Kind, id: string, country?: string) {
-  return useQuery({
+  return useQuery(titleOverviewQuery(kind, id, country));
+}
+
+/** The title overview query (shared with the press-in prefetch, data/prefetch.ts). */
+export function titleOverviewQuery(kind: Kind, id: string, country?: string) {
+  return queryOptions({
     queryKey: ['title', kind, id, country ?? ''],
     // 404: metareel has no catalogue entry (never charted); the screen then
     // shows what /me/titles knows, like the web app.

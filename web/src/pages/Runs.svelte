@@ -11,6 +11,9 @@
   import Pagination from '../components/Pagination.svelte'
   import RunStatus from '../components/RunStatus.svelte'
   import RunDrawer from './RunDrawer.svelte'
+  import Delayed from '../components/Delayed.svelte'
+  import Updated from '../components/Updated.svelte'
+  import RefreshError from '../components/RefreshError.svelte'
 
   const status = $derived(route.query.status ?? '')
   const schedule = $derived(route.query.schedule ?? '')
@@ -24,6 +27,7 @@
   let data = $state({ items: [], total: 0 })
   let loading = $state(false)
   let error = $state('')
+  let loadedAt = $state(null) // when the list on screen arrived
   let autoRefresh = $state(true)
   let tick = $state(0)
 
@@ -38,7 +42,7 @@
     loading = true
     let cancelled = false
     listRuns(params)
-      .then((d) => { if (!cancelled) { data = d; error = '' } })
+      .then((d) => { if (!cancelled) { data = d; error = ''; loadedAt = new Date() } })
       .catch((e) => { if (!cancelled) error = e.message })
       .finally(() => { if (!cancelled) loading = false })
     return () => { cancelled = true }
@@ -69,6 +73,7 @@
     info={`${define('Job run')} ${define('Partial run')}`}
   >
     {#snippet actions()}
+      <Updated at={loadedAt} />
       <label class="checkbox small"><input type="checkbox" bind:checked={autoRefresh} />Auto-refresh</label>
       <button class="btn" onclick={() => tick++} disabled={loading}><Icon name="refresh" />Refresh</button>
     {/snippet}
@@ -104,10 +109,11 @@
       {#each taskTypes as t (t.type)}<option value={t.type}>{t.label}</option>{/each}
     </select>
     <span class="spacer"></span>
-    {#if loading}<span class="spinner"></span>{/if}
+    {#if loading}<Delayed><span class="spinner" aria-label="Loading"></span></Delayed>{/if}
   </div>
 
-  {#if error}<div class="alert alert-error"><Icon name="alert" />{error}</div>{/if}
+  <!-- Refreshed every 10 s: a failed refresh keeps the last list and says how old it is. -->
+  {#if error}<RefreshError what="the job runs" {error} had={loadedAt !== null} at={loadedAt} onretry={() => tick++} busy={loading} style="margin-bottom:16px" />{/if}
 
   <div class="card">
     <div class="table-wrap">
@@ -133,7 +139,7 @@
             </tr>
           {:else}
             <tr><td colspan="8">
-              <div class="empty">{#if loading}Loading…{:else}<div class="empty-title">No runs</div>Nothing matches these filters yet.{/if}</div>
+              <div class="empty">{#if loading}<Delayed>Loading…</Delayed>{:else}<div class="empty-title">No runs</div>Nothing matches these filters yet.{/if}</div>
             </td></tr>
           {/each}
         </tbody>

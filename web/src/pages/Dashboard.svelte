@@ -14,11 +14,15 @@
   import Legend from '../components/Legend.svelte'
   import HBars from '../components/HBars.svelte'
   import InfoTip from '../components/InfoTip.svelte'
+  import Delayed from '../components/Delayed.svelte'
+  import Updated from '../components/Updated.svelte'
+  import RefreshError from '../components/RefreshError.svelte'
 
   let stats = $state(null)
   let quality = $state(null)
   let qualityError = $state('')
   let qualityLoading = $state(false)
+  let qualityAt = $state(null) // when the shown report arrived (the report carries no time)
   let failures = $state([])
   let error = $state('')
   let loading = $state(false)
@@ -44,6 +48,7 @@
     qualityLoading = true
     try {
       quality = await getDataQuality()
+      qualityAt = new Date()
       qualityError = ''
     } catch (e) {
       qualityError = e.message || 'Could not load the data-quality report'
@@ -143,20 +148,23 @@
     info="metareel scrapes daily streaming Top 10 charts, links every title to TMDB, IMDb and Rotten Tomatoes, and serves the result through an API. This page shows whether that pipeline is healthy."
   >
     {#snippet actions()}
-      {#if stats}<span class="muted small" title={dateTime(stats.generated_at)}>Updated {relativeTime(stats.generated_at)}</span>{/if}
+      {#if stats}<Updated at={stats.generated_at} />{/if}
       <button class="btn" onclick={() => { load(); loadQuality() }} disabled={loading}><Icon name="refresh" />Refresh</button>
     {/snippet}
   </PageHeader>
 
+  <!-- Polled every 30 s: a failed refresh keeps the last overview and says how old it is. -->
   {#if error}
-    <div class="alert alert-error"><Icon name="alert" />{error}</div>
+    <RefreshError what="the overview" {error} had={!!stats} at={stats?.generated_at} onretry={load} busy={loading} style="margin-bottom:16px" />
   {/if}
 
   {#if !stats}
-    <div class="grid grid-stats">
-      {#each [1, 2, 3, 4] as i (i)}<div class="card stat"><div class="skeleton" style="width:60%"></div><div class="skeleton" style="height:26px;margin-top:10px"></div><div class="skeleton" style="height:28px;margin-top:12px"></div></div>{/each}
-    </div>
-    <div class="skeleton" style="height:260px;border-radius:var(--radius)"></div>
+    {#if !error}<Delayed>
+      <div class="grid grid-stats" aria-busy="true" aria-label="Loading">
+        {#each [1, 2, 3, 4] as i (i)}<div class="card stat"><div class="skeleton" style="width:60%"></div><div class="skeleton" style="height:26px;margin-top:10px"></div><div class="skeleton" style="height:28px;margin-top:12px"></div></div>{/each}
+      </div>
+      <div class="skeleton" style="height:260px;border-radius:var(--radius)"></div>
+    </Delayed>{/if}
   {:else}
     {#if day.failed > 0 && day.ok === 0}
       <div class="alert alert-warning">
@@ -273,18 +281,14 @@
         <div class="card-body" style="padding-top:12px">
           <!-- A failed refresh says so above the last good report; with none, instead of a skeleton. -->
           {#if qualityError}
-            <div class="alert alert-error small" role="alert" style={quality === null ? '' : 'margin-bottom:12px'}>
-              <Icon name="alert" size={14} />
-              <span class="grow">Couldn't {quality === null ? 'load' : 'refresh'} the data-quality report: {shortError(qualityError)}</span>
-              <button class="btn btn-sm" onclick={loadQuality} disabled={qualityLoading}>{qualityLoading ? 'Retrying…' : 'Retry'}</button>
-            </div>
+            <RefreshError what="the data-quality report" error={qualityError} had={quality !== null} at={qualityAt} onretry={loadQuality} busy={qualityLoading} style={quality === null ? '' : 'margin-bottom:12px'} />
           {/if}
           {#if qualityError && quality === null}
             <!-- nothing to chart: the alert above stands in for it -->
           {:else if coverageWeeks.length > 1}
             <LineChart data={coverageWeeks} series={COVERAGE_SERIES} percent height={200} formatLabel={shortDay} labelEvery={Math.max(1, Math.ceil(coverageWeeks.length / 6))} ariaLabel="Weekly share of chart entries with a TMDB or Rotten Tomatoes ID" />
           {:else if quality === null}
-            <div class="skeleton" style="height:200px"></div>
+            <Delayed><div class="skeleton" style="height:200px"></div></Delayed>
           {:else}
             <div class="empty">Not enough weeks of charts yet.</div>
           {/if}

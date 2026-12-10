@@ -10,4 +10,6 @@ export default defineConfig({
       '/api': `http://localhost:${process.env.SERVER_PORT ?? 8080}`,
     },
   },
+  // Unit tests (npm test) cover the plain modules in src/lib.
+  test: { include: ['src/**/*.test.js'] },
 })

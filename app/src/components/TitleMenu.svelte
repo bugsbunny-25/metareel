@@ -94,12 +94,16 @@
   summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .pop { position: absolute; right: 0; top: 38px; z-index: 20; display: grid; gap: 1px; min-width: 220px; padding: 8px; border-radius: 14px; background: var(--bg-surface); box-shadow: 0 18px 50px -12px rgb(0 0 0 / 0.55), 0 0 0 1px var(--border-subtle); }
   .pop.left { right: auto; left: 0; }
+  /* Grows from the button (top right, or top left when aligned left); from the bottom as a sheet. */
+  .menu[open] .pop { animation: menu-in var(--dur-fast) var(--ease-out); transform-origin: top right; }
+  .menu[open] .pop.left { transform-origin: top left; }
   .scrim, .sheet-title { display: none; }
   /* Phones: a sheet along the bottom of the screen, so it never runs off either edge, over a
      scrim that a tap closes it from. Buttons get a finger-sized height. */
   @media (max-width: 600px) {
     .scrim { display: block; position: fixed; inset: 0; z-index: 59; background: rgb(0 0 0 / 0.5); }
     .pop, .pop.left { position: fixed; left: 12px; right: 12px; top: auto; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 60; max-height: calc(100dvh - 24px); overflow-y: auto; }
+    .menu[open] .pop, .menu[open] .pop.left { transform-origin: bottom center; }
     .sheet-title { display: block; margin: 4px 8px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 17px/1.25 var(--font-display); }
     button { min-height: 44px; }
   }

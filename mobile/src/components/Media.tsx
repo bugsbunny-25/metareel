@@ -3,6 +3,7 @@ import { type Href, Link } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { pressPrefetch } from '@/data/prefetch';
 import { useTop10Of } from '@/data/top10now';
 import { tmdbImage } from '@/lib/format';
 import { onArtwork, useTheme } from '@/theme';
@@ -120,6 +121,8 @@ export function PosterTile({
   const titleLines = useWindowDimensions().fontScale > LARGE_TEXT_SCALE ? 2 : 1;
   const tile = (
     <Pressable
+      // A finger on the tile starts the title's overview (after a short delay; a scroll cancels it).
+      {...(onPress || href ? pressPrefetch(kind, tmdbId) : null)}
       onPress={onPress}
       accessibilityRole={href ? 'link' : 'button'}
       accessibilityLabel={[title, badge, caption].filter(Boolean).join(', ')}
