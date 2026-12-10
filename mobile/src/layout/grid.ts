@@ -6,6 +6,7 @@
 export function posterGrid(width: number, padLeft: number, padRight: number, gap: number) {
   const inner = Math.max(0, width - padLeft - padRight);
   const cols = Math.max(3, Math.min(8, Math.floor((inner + gap) / (104 + gap))));
-  const tileWidth = Math.floor((inner - gap * (cols - 1)) / cols);
+  // Never negative: a container not laid out yet (width 0) has no room.
+  const tileWidth = Math.max(0, Math.floor((inner - gap * (cols - 1)) / cols));
   return { cols, tileWidth };
 }

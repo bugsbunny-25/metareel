@@ -27,3 +27,7 @@ test('the poster grid fits between the actual side paddings', () => {
   // Same paddings both sides: as before.
   expect(posterGrid(390, 16, 16, 12)).toEqual({ cols: 3, tileWidth: Math.floor((358 - 24) / 3) });
 });
+
+test('a grid not laid out yet (width 0) has no negative tile width', () => {
+  expect(posterGrid(0, 16, 16, 12)).toEqual({ cols: 3, tileWidth: 0 });
+});

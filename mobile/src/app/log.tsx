@@ -19,7 +19,7 @@ import { useWindowClass } from '@/layout/window-class';
 import { isBookSplit, isTabletop, useFold } from 'fold-info';
 import { attempt } from '@/lib/attempt';
 import { currencyFor, deviceTimeZone, episodeCode } from '@/lib/format';
-import { blankForm, buildInput, FORM_VERSION, formDay, formFromEntry, type LogForm, planOnDay, suggestPlan } from '@/log/form';
+import { blankForm, buildInput, DetailsError, FORM_VERSION, formDay, formFromEntry, type LogForm, planOnDay, suggestPlan } from '@/log/form';
 import { MoreDetails, PictureSection, Section, TakeSection, WhenSection, WhereSection } from '@/log/sections';
 import { loggedTitle, startNowShowing, useNowShowing } from '@/nowshowing';
 import { enqueue } from '@/offline';
@@ -54,6 +54,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
   const [f, setF] = useState<LogForm>(() => loadDraft(draftKey) ?? blankForm({ zone: deviceTimeZone() }));
   const set = (patch: Partial<LogForm>) => setF((x) => ({ ...x, ...patch }));
   const [error, setError] = useState<string | null>(null);
+  const [reveal, setReveal] = useState(0);
   usePlanSuggestion(f, set);
 
   // The currency follows your preference until you type one.
@@ -76,6 +77,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
       body = { ...buildInput({ ...f, currency, dimUnit }, { kind, id: p.id, season, episode }), client_key: Crypto.randomUUID() };
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Check the form.');
+      if (e instanceof DetailsError) setReveal((n) => n + 1);
       return;
     }
     const label = `${p.title ?? 'Title'}${season != null ? ` ${episodeCode(season, episode)}` : ''}`;
@@ -121,7 +123,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
       action={<SheetAction title="Log" onPress={submit} />}
       error={error}
     >
-      <FormBody f={{ ...f, currency, dimUnit }} set={set} isNew country={prefs.data?.country} />
+      <FormBody f={{ ...f, currency, dimUnit }} set={set} isNew country={prefs.data?.country} reveal={reveal} />
       {canShow ? (
         <Section title="Watching it now?">
           <Text variant="muted">Keep it on your lock screen until it ends, then log it from there with this form filled in.</Text>
@@ -133,7 +135,19 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
 }
 
 /** The form's sections, the same for a new watch and an edit. */
-function FormBody({ f, set, isNew, country }: { f: LogForm; set: (p: Partial<LogForm>) => void; isNew: boolean; country?: string }) {
+function FormBody({
+  f,
+  set,
+  isNew,
+  country,
+  reveal,
+}: {
+  f: LogForm;
+  set: (p: Partial<LogForm>) => void;
+  isNew: boolean;
+  country?: string;
+  reveal: number;
+}) {
   return (
     <>
       <WhenSection f={f} set={set} isNew={isNew} />
@@ -145,7 +159,7 @@ function FormBody({ f, set, isNew, country }: { f: LogForm; set: (p: Partial<Log
         onChangeText={(notes) => set({ notes })}
         style={{ minHeight: 80, paddingTop: 12, textAlignVertical: 'top' }}
       />
-      <MoreDetails f={f}>
+      <MoreDetails f={f} reveal={reveal}>
         <WhereSection f={f} set={set} country={country} />
         <PictureSection f={f} set={set} />
         <Field
@@ -206,6 +220,7 @@ function EditForm({ entry: e }: { entry: components['schemas']['WatchEntry'] }) 
   const set = (patch: Partial<LogForm>) => setF((x) => ({ ...x, ...patch }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reveal, setReveal] = useState(0);
   usePlanSuggestion(f, set);
   const currency = f.currency || prefs.data?.currency || currencyFor(prefs.data?.country);
   // So does the screen unit, unless the watch stored one or you picked one.
@@ -214,11 +229,14 @@ function EditForm({ entry: e }: { entry: components['schemas']['WatchEntry'] }) 
   async function save() {
     setError(null);
     const target = { kind: e.tmdb_kind ?? 'movie', id: e.tmdb_id ?? '', season: e.season_number, episode: e.episode_number };
-    let body: WatchInput | undefined;
-    const invalid = await attempt(() => {
+    let body: WatchInput;
+    try {
       body = buildInput({ ...f, currency, dimUnit }, target);
-    }, 'Check the form.');
-    if (invalid || !body) return setError(invalid);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Check the form.');
+      if (err instanceof DetailsError) setReveal((n) => n + 1);
+      return;
+    }
     setBusy(true);
     const id = e.id!;
     const input = body;
@@ -241,7 +259,7 @@ function EditForm({ entry: e }: { entry: components['schemas']['WatchEntry'] }) 
       action={<SheetAction title="Save" busy={busy} onPress={save} />}
       error={error}
     >
-      <FormBody f={{ ...f, currency, dimUnit }} set={set} isNew={false} country={prefs.data?.country} />
+      <FormBody f={{ ...f, currency, dimUnit }} set={set} isNew={false} country={prefs.data?.country} reveal={reveal} />
     </Sheet>
   );
 }
