@@ -1,12 +1,11 @@
 <script>
   import Icon from './Icon.svelte'
   import { GLOSSARY } from '../lib/glossary.js'
-  import { dialogLayer, currentFocus } from '../lib/layers.js'
+  import { dialogLayer, currentFocus, inertOnExit } from '../lib/layers.js'
   import { overlayTransition, drawerTransition } from '../lib/motion.js'
 
   let { onclose } = $props()
   const opener = currentFocus()
-  let exiting = $state(false)
   let filter = $state('')
   let input = $state()
   $effect(() => { input?.focus() })
@@ -19,16 +18,14 @@
 
 </script>
 
-<div class="overlay" class:exiting transition:overlayTransition|global onclick={onclose} role="presentation"></div>
+<div class="overlay" transition:overlayTransition|global use:inertOnExit onclick={onclose} role="presentation"></div>
 <div
   class="drawer drawer-sm"
-  class:exiting
   role="dialog"
   aria-modal="true"
   aria-labelledby="glossary-title"
   transition:drawerTransition|global
-  onoutrostart={() => (exiting = true)}
-  use:dialogLayer={{ onclose, opener, active: !exiting }}
+  use:dialogLayer={{ onclose, opener }}
 >
   <div class="drawer-header">
     <div class="grow">
