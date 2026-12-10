@@ -6,6 +6,7 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { components } from '@/api/schema';
 import { CertificationBadge } from '@/components/CertificationBadge';
 import { Poster } from '@/components/Poster';
+import { Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { RatingLogo } from '@/components/RatingLogo';
 import { Top10Badge } from '@/components/Top10Badge';
 import { Panel } from '@/components/Screen';
@@ -341,6 +342,37 @@ function Facts({ rows }: { rows: [string, string][] }) {
         </View>
       ))}
     </View>
+  );
+}
+
+/** The hero's shape while a show loads: poster and text lines at their real size. */
+export function HeroSkeleton() {
+  const { colors, radius } = useTheme();
+  const wide = useWindowClass() !== 'compact';
+  const w = wide ? 180 : 132;
+  return (
+    <View style={[styles.hero, wide && styles.heroWide, { backgroundColor: colors.bgSurface, borderRadius: radius.hero, borderCurve: 'continuous' }]}>
+      <Skeleton width={w} height={Math.round(w * 1.5)} radius={w > 100 ? 12 : 8} />
+      <View style={styles.heroText}>
+        <Skeleton width="80%" height={28} />
+        <Skeleton width="55%" height={16} />
+        <Skeleton width="65%" height={16} />
+      </View>
+    </View>
+  );
+}
+
+/** What a title's details hold while they load: the scores row, then a panel. */
+export function DetailSkeleton({ testID }: { testID?: string }) {
+  return (
+    <SkeletonGroup testID={testID} style={{ gap: 16 }}>
+      <View style={styles.scores}>
+        <Skeleton width="32%" height={64} radius={14} />
+        <Skeleton width="32%" height={64} radius={14} />
+        <Skeleton width="32%" height={64} radius={14} />
+      </View>
+      <Skeleton width="100%" height={160} radius={18} />
+    </SkeletonGroup>
   );
 }
 

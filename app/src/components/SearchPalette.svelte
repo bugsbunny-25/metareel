@@ -280,6 +280,7 @@
 <style>
   .palette { width: min(720px, calc(100vw - 24px)); max-height: min(640px, calc(100vh - 80px)); margin: 10vh auto auto; padding: 0; border: 0; border-radius: 20px; background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 40px 100px -20px rgb(0 0 0 / 0.65); }
   .palette::backdrop { background: rgb(0 0 0 / 0.55); }
+  .palette[open], .palette[open]::backdrop { animation-duration: var(--dur-fast); }
   .box { display: grid; grid-template-rows: auto 1fr auto; max-height: min(640px, calc(100vh - 80px)); }
   .field { display: flex; align-items: center; gap: 10px; padding: 14px 16px; box-shadow: inset 0 -1px 0 var(--border-subtle); color: var(--text-muted); }
   input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text-primary); font: 400 19px/1.3 var(--font-display); outline: none; }

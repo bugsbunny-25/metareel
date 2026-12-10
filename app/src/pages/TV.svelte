@@ -378,7 +378,7 @@
   .seg.view button { display: grid; place-items: center; width: 38px; padding: 0; }
   .ptile { display: grid; gap: 5px; align-content: start; min-width: 0; color: inherit; text-decoration: none; }
   .ptile:hover .name { text-decoration: underline; text-underline-offset: 3px; }
-  .pwrap { position: relative; display: block; transition: transform 0.15s ease; }
+  .pwrap { position: relative; display: block; transition: transform var(--dur-fast) var(--ease-out); }
   .ptile:hover .pwrap { transform: translateY(-2px); }
   .pwrap :global(.poster) { width: 100% !important; }
   .corner { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 8px; background: rgb(11 11 12 / 0.82); color: #f5f5f7; font-size: 12.5px; font-weight: 700; }

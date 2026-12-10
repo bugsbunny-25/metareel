@@ -13,7 +13,8 @@ jest.mock('@/components/Top10Graph', () => ({ Top10Graph: () => null }));
 jest.mock('@/screens/cast-parts', () => ({ CastAndCrew: () => null }));
 jest.mock('@/screens/title-parts', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
-  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, Hero: ({ title, children }: { title: string; children?: ReactNode }) => (
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, DetailSkeleton: ({ testID }: { testID?: string }) => <View testID={testID} />, Hero: ({ title, children }: { title: string; children?: ReactNode }) => (
       <>
         <Text>{title}</Text>
         {children}
@@ -63,7 +64,7 @@ describe('TitleView load states', () => {
     expect(screen.getByText('Watchlist')).toBeOnTheScreen();
   });
 
-  it('keeps the spinner while the overview 404s and your state is still loading', async () => {
+  it('keeps the loading skeleton while the overview 404s and your state is still loading', async () => {
     mockOverview = notFound();
     mockMine = q({ isLoading: true, isFetching: true, fetchStatus: 'fetching' });
     await render(<TitleView kind="movie" id="1" />);

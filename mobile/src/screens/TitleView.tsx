@@ -1,4 +1,4 @@
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { Button } from '@/components/Button';
@@ -15,7 +15,7 @@ import { useTheme } from '@/theme';
 import { Top10Graph } from '@/components/Top10Graph';
 
 import { CastAndCrew } from './cast-parts';
-import { About, Charting, Hero, Scores, WhereToWatch } from './title-parts';
+import { About, Charting, DetailSkeleton, Hero, Scores, WhereToWatch } from './title-parts';
 
 /**
  * A film: an artwork-tinted hero, scores, your watches, where to watch here,
@@ -71,7 +71,7 @@ export function TitleView({ kind: k, id, embedded }: { kind: string; id: string;
       </Hero>
 
       {/* With a 404 overview, what shows comes from /me/titles: wait for it too. */}
-      {overview.isLoading || (overviewMissing && mine.isLoading) ? <ActivityIndicator testID="title-loading" color={colors.textMuted} /> : null}
+      {overview.isLoading || (overviewMissing && mine.isLoading) ? <DetailSkeleton testID="title-loading" /> : null}
       {missing ? (
         <Text variant="muted">This title couldn&apos;t be found.</Text>
       ) : loadFailed ? (

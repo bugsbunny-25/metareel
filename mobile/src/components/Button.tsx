@@ -1,10 +1,14 @@
 import { ActivityIndicator, Pressable, type PressableProps, StyleSheet } from 'react-native';
 
+import { BUSY_DELAY, useDelayed } from '@/lib/motion';
 import { useTheme } from '@/theme';
 
 import { Text } from './Text';
 
-/** White primary action (the only coloured control), or a quiet surface button. */
+/**
+ * White primary action (the only coloured control), or a quiet surface button.
+ * busy disables it at once and shows a spinner after BUSY_DELAY.
+ */
 export function Button({
   title,
   kind = 'primary',
@@ -21,6 +25,8 @@ export function Button({
 }) {
   const { colors } = useTheme();
   const primary = kind === 'primary';
+  // Disabled at once; the spinner replaces the label only if the work is slow.
+  const spinner = useDelayed(!!busy, BUSY_DELAY);
   return (
     <Pressable
       accessibilityRole="button"
@@ -33,8 +39,8 @@ export function Button({
       ]}
       {...rest}
     >
-      {busy ? (
-        <ActivityIndicator color={primary ? colors.accentOn : colors.textPrimary} />
+      {spinner ? (
+        <ActivityIndicator testID="button-spinner" color={primary ? colors.accentOn : colors.textPrimary} />
       ) : (
         <Text variant="label" numberOfLines={1} style={{ color: primary ? colors.accentOn : colors.textPrimary, fontSize: 16, lineHeight: 21 }}>
           {title}

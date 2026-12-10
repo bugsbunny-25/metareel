@@ -23,6 +23,7 @@
   import { addDays, localDay } from '../lib/dates.js'
   import { toast } from '../lib/toast.svelte.js'
   import { fade } from 'svelte/transition'
+  import { duration } from '../lib/motion.js'
 
   let { kind, id, onlog } = $props()
   // Netflix-style: the best place this title holds in a Top 10 in your country today.
@@ -325,7 +326,7 @@
           {/if}
           <!-- A country's services fade in on a switch rather than jumping in. -->
           {#key where}
-          <div class="where-body" in:fade={{ duration: 180 }}>
+          <div class="where-body" in:fade={{ duration: duration('base') }}>
           {#if !d.catalogued}
             <p class="note">metareel hasn’t looked up where this streams yet.</p>
           {:else if errs.availability}
@@ -382,7 +383,7 @@
   .page { padding: 20px var(--gutter) 40px; }
   .head { display: flex; gap: 32px; align-items: flex-end; padding: 28px; border-radius: var(--radius-hero); background: linear-gradient(100deg, var(--tint) 0%, transparent 75%), var(--bg-surface);
     /* A sampled tint arrives after the poster; it fades in rather than snapping. */
-    transition: --tint 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+    transition: --tint var(--dur-slow) var(--ease-out); }
   .art { flex: none; box-shadow: var(--shadow-art); border-radius: 10px; }
   .copy { min-width: 0; }
   .t10 { margin-top: 16px; }

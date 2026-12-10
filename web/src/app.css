@@ -467,3 +467,11 @@ a.cell-title:hover { color: var(--accent); }
 .login-card .alert { margin-bottom: 12px; }
 .login-submit { width: 100%; justify-content: center; }
 .user-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+
+/* ── Reduced motion ──────────────────────────────────────────────── */
+/* Drawers, modals, toasts and skeleton shimmer go still. The spinner keeps turning: it is
+   the only sign that work is in progress, as on the phones' system spinners. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; }
+  .spinner { animation: spin 0.7s linear infinite !important; }
+}

@@ -111,7 +111,7 @@
   .actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
   .round {
     display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%;
-    background: var(--bg-elevated); color: var(--text-primary); cursor: pointer; transition: transform 0.12s ease;
+    background: var(--bg-elevated); color: var(--text-primary); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out);
   }
   tr:hover .round { background: var(--bg-surface); }
   .round:hover { transform: scale(1.06); }
