@@ -12,6 +12,9 @@
       ],
       "fold-info": [
         "./modules/fold-info/src"
+      ],
+      "gesture-exclusion": [
+        "./modules/gesture-exclusion/src"
       ]
     },
     "types": [
