@@ -54,6 +54,12 @@ var BackupCacheTables = []string{
 	"poster_colors", // average poster colours, recomputed on demand
 }
 
+// BackupSignedOutTables are emptied in the backup copy so an archive carries
+// no live credentials: sessions (token hashes, IPs, user agents). Everyone
+// signs in again after a restore; push subscriptions tied to a session go
+// with it (ON DELETE CASCADE) and are registered again at the next sign-in.
+var BackupSignedOutTables = []string{"sessions"}
+
 // backupCacheImports are data_imports markers of the cache tables: without
 // them the next import downloads the dataset again instead of skipping it as
 // unchanged.
@@ -66,6 +72,7 @@ type BackupManifest struct {
 	AppVersion    string    `json:"app_version,omitempty"`
 	SchemaVersion int64     `json:"schema_version"` // highest applied migration
 	CacheTables   []string  `json:"cache_tables"`   // emptied in the copy
+	ClearedTables []string  `json:"cleared_tables"` // emptied so the copy holds no sessions
 	DBBytes       int64     `json:"db_bytes"`
 	MediaFiles    int       `json:"media_files"`
 	MediaBytes    int64     `json:"media_bytes"`
@@ -122,7 +129,7 @@ func (s *BackupService) List() ([]BackupFile, error) {
 	}
 	out := []BackupFile{}
 	for _, e := range entries {
-		if e.IsDir() || !ValidBackupName(e.Name()) {
+		if !e.Type().IsRegular() || !ValidBackupName(e.Name()) { // no dirs, no symlinks
 			continue
 		}
 		info, err := e.Info()
@@ -141,7 +148,25 @@ func (s *BackupService) Open(name string) (*os.File, error) {
 	if !ValidBackupName(name) {
 		return nil, fs.ErrNotExist
 	}
-	return os.Open(filepath.Join(s.dir, name))
+	path := filepath.Join(s.dir, name)
+	// Only a regular file: a symlink planted in BACKUP_DIR is not followed.
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fs.ErrNotExist
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	// The file opened must be the one checked (not swapped in between).
+	if opened, err := f.Stat(); err != nil || !os.SameFile(info, opened) {
+		f.Close()
+		return nil, fs.ErrNotExist
+	}
+	return f, nil
 }
 
 func backupTime(name string, fallback time.Time) time.Time {
@@ -163,6 +188,11 @@ func (s *BackupService) Run(ctx context.Context, runLog func(level, msg string))
 	start := s.now()
 	if err := os.MkdirAll(s.dir, 0o750); err != nil {
 		return nil, fmt.Errorf("create backup dir: %w", err)
+	}
+	// MkdirAll leaves an existing directory's mode alone: archives hold
+	// password hashes, so only the owner and its group may read them.
+	if err := os.Chmod(s.dir, 0o750); err != nil {
+		return nil, fmt.Errorf("restrict backup dir: %w", err)
 	}
 	// Work files live in the backup directory itself, not in TMPDIR: the copy
 	// is as big as the database and the archive is renamed into place.
@@ -189,7 +219,7 @@ func (s *BackupService) Run(ctx context.Context, runLog func(level, msg string))
 
 	man := BackupManifest{
 		Format: backupFormat, CreatedAt: start.UTC().Truncate(time.Second), AppVersion: buildinfo.Get().Version,
-		SchemaVersion: schema, CacheTables: BackupCacheTables, DBBytes: dbInfo.Size(),
+		SchemaVersion: schema, CacheTables: BackupCacheTables, ClearedTables: BackupSignedOutTables, DBBytes: dbInfo.Size(),
 	}
 	media, err := listMedia(s.mediaDir, s.dir)
 	if err != nil {
@@ -283,7 +313,7 @@ func trimSnapshot(ctx context.Context, path string) (int64, error) {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	for _, t := range BackupCacheTables {
+	for _, t := range append(append([]string{}, BackupCacheTables...), BackupSignedOutTables...) {
 		if _, err := db.ExecContext(ctx, `DELETE FROM `+t); err != nil && !strings.Contains(err.Error(), "no such table") {
 			return 0, fmt.Errorf("empty %s in copy: %w", t, err)
 		}

@@ -14,6 +14,9 @@
   let loading = $state(true)
   let starting = $state(false)
   let waiting = $state(false) // a backup was started: refresh until it shows up
+  // 403: listing and downloading need a signed-in admin, even when the
+  // console is open without a sign-in (archives hold password hashes).
+  let locked = $state(false)
 
   async function load() {
     try {
@@ -21,8 +24,10 @@
       items = r.items
       dir = r.dir
       error = ''
+      locked = false
     } catch (e) {
-      error = e.message
+      locked = e.status === 403
+      error = locked ? '' : e.message
     } finally {
       loading = false
     }
@@ -51,8 +56,8 @@
     starting = true
     try {
       await runJob('backup.create')
-      toast.success('Backup started; it shows up here when it is written')
-      waiting = true
+      toast.success(locked ? 'Backup started; it is written to BACKUP_DIR' : 'Backup started; it shows up here when it is written')
+      waiting = !locked
     } catch (e) {
       toast.error(e.status === 409 ? 'A backup is already running' : e.message)
     } finally {
@@ -79,6 +84,12 @@
     </div>
   </div>
   {#if error}<div class="card-body"><div class="alert alert-error"><Icon name="alert" />{error}</div></div>{/if}
+  {#if locked}
+    <div class="card-body"><div class="alert alert-warning"><Icon name="lock" />
+      <div>Listing and downloading backups needs an admin sign-in, because archives hold password and API-key hashes and webhook secrets.
+      This console is open without one (<span class="mono">AUTH_REQUIRE_ADMIN_LOGIN=false</span>): turn admin sign-in on and sign in, or copy the archives from <span class="mono">BACKUP_DIR</span> on the server. Back up now still works.</div>
+    </div></div>
+  {:else}
   <div class="table-wrap">
     <table class="table">
       <thead><tr><th>Archive</th><th>Made</th><th class="right">Size</th><th></th></tr></thead>
@@ -100,6 +111,7 @@
       </tbody>
     </table>
   </div>
+  {/if}
   <div class="card-body small muted">
     Archives are written to <span class="mono">{dir || 'BACKUP_DIR'}</span>, next to the data: download them to keep a copy elsewhere.
     To restore, stop the server and run <span class="mono">metareel restore &lt;archive&gt;</span>; the current data is moved aside, not deleted.

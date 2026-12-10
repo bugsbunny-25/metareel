@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -37,6 +38,7 @@ func newBackupFixture(t *testing.T) backupFixture {
 		`INSERT INTO imdb_ratings (imdb_id, average_rating, num_votes) VALUES ('tt0137523', 8.8, 2000000)`,
 		`INSERT INTO data_imports (source, rows, imported_at) VALUES ('imdb.ratings', 1, CURRENT_TIMESTAMP), ('tmdb.popularity.movie', 5, CURRENT_TIMESTAMP)`,
 		`INSERT INTO poster_colors (poster_path, color) VALUES ('/a.jpg', '#112233')`,
+		`INSERT INTO sessions (user_id, token_hash, expires_at, user_agent, ip) VALUES (1, 'sha256:live', '2099-01-01', 'Firefox', '10.0.0.7')`,
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
@@ -78,6 +80,17 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	}
 	if !ValidBackupName(res.Name) || res.Manifest.MediaFiles != 1 || res.Manifest.SchemaVersion == 0 {
 		t.Fatalf("unexpected result %+v", res)
+	}
+	if len(res.Manifest.ClearedTables) != 1 || res.Manifest.ClearedTables[0] != "sessions" {
+		t.Errorf("cleared tables = %v, want [sessions]", res.Manifest.ClearedTables)
+	}
+	// The archive carries no live sessions (token hashes, IPs) and only the
+	// owner and group can read the directory.
+	if raw := archiveDB(t, res.Path); strings.Contains(raw, "sha256:live") || strings.Contains(raw, "10.0.0.7") {
+		t.Error("the archive's database still holds the session")
+	}
+	if info, err := os.Stat(f.backups); err != nil || info.Mode().Perm() != 0o750 {
+		t.Errorf("backup dir mode = %v (%v), want 0750", info.Mode().Perm(), err)
 	}
 	if len(logs) == 0 {
 		t.Error("no run log lines")
@@ -130,6 +143,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	// next import downloads the dataset again; other markers stay.
 	for q, want := range map[string]int{
 		`SELECT COUNT(*) FROM imdb_ratings`:                                        0,
+		`SELECT COUNT(*) FROM sessions`:                                            0,
 		`SELECT COUNT(*) FROM poster_colors`:                                       0,
 		`SELECT COUNT(*) FROM data_imports WHERE source = 'imdb.ratings'`:          0,
 		`SELECT COUNT(*) FROM data_imports WHERE source = 'tmdb.popularity.movie'`: 1,
@@ -178,24 +192,30 @@ func TestRestoreRefusesWhileServerRuns(t *testing.T) {
 func TestRestoreRejectsBadArchives(t *testing.T) {
 	ctx := context.Background()
 	f := newBackupFixture(t)
-	write := func(name string, entries map[string]string) string {
+	type entry struct{ name, body string }
+	write := func(name string, entries ...entry) string {
 		p := filepath.Join(f.dir, name)
 		out, _ := os.Create(p)
 		gz := gzip.NewWriter(out)
 		tw := tar.NewWriter(gz)
-		for n, body := range entries {
-			_ = tw.WriteHeader(&tar.Header{Name: n, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg})
-			_, _ = io.WriteString(tw, body)
+		for _, e := range entries {
+			_ = tw.WriteHeader(&tar.Header{Name: e.name, Mode: 0o644, Size: int64(len(e.body)), Typeflag: tar.TypeReg})
+			_, _ = io.WriteString(tw, e.body)
 		}
 		_ = tw.Close()
 		_ = gz.Close()
 		_ = out.Close()
 		return p
 	}
+	big := strings.Repeat("x", 2<<20) // more than a 0-byte part's 1 MiB slack
 	cases := map[string]string{
-		"traversal": write("a.tar.gz", map[string]string{"manifest.json": `{"format":1}`, "media/../../evil": "x"}),
-		"no db":     write("b.tar.gz", map[string]string{"manifest.json": `{"format":1}`}),
-		"newer":     write("c.tar.gz", map[string]string{"manifest.json": `{"format":1,"schema_version":999999}`, "metareel.db": "x"}),
+		"traversal":          write("a.tar.gz", entry{"manifest.json", `{"format":1}`}, entry{"media/../../evil", "x"}),
+		"no db":              write("b.tar.gz", entry{"manifest.json", `{"format":1}`}),
+		"newer":              write("c.tar.gz", entry{"manifest.json", `{"format":1,"schema_version":999999}`}, entry{"metareel.db", "x"}),
+		"manifest not first": write("d.tar.gz", entry{"metareel.db", "x"}, entry{"manifest.json", `{"format":1}`}),
+		"db over manifest":   write("e.tar.gz", entry{"manifest.json", `{"format":1,"db_bytes":10}`}, entry{"metareel.db", big}),
+		"media over manifest": write("f.tar.gz", entry{"manifest.json", `{"format":1,"db_bytes":1,"media_bytes":10}`},
+			entry{"metareel.db", "x"}, entry{"media/a.jpg", big}),
 	}
 	for name, archive := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -219,6 +239,66 @@ func TestRestoreRejectsBadArchives(t *testing.T) {
 			t.Errorf("left behind %s", e.Name())
 		}
 	}
+}
+
+// archiveDB is the raw bytes of the database inside an archive, as a string.
+func archiveDB(t *testing.T, archive string) string {
+	t.Helper()
+	f, err := os.Open(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			t.Fatalf("no %s in archive: %v", backupDBName, err)
+		}
+		if h.Name == backupDBName {
+			b, err := io.ReadAll(tr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(b)
+		}
+	}
+}
+
+func TestBackupOpenRefusesSymlinks(t *testing.T) {
+	f := newBackupFixture(t)
+	svc := NewBackupService(testLogger(), f.dsn, f.media, f.backups, 7)
+	res, err := svc.Run(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(f.dir, "secret.txt")
+	if err := os.WriteFile(secret, []byte("not a backup"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := "metareel-backup-20200101T000000Z.tar.gz"
+	if err := os.Symlink(secret, filepath.Join(f.backups, link)); err != nil {
+		t.Fatal(err)
+	}
+	if file, err := svc.Open(link); !errors.Is(err, fs.ErrNotExist) {
+		if file != nil {
+			file.Close()
+		}
+		t.Errorf("Open(symlink) err = %v, want fs.ErrNotExist", err)
+	}
+	list, err := svc.List()
+	if err != nil || len(list) != 1 || list[0].Name != res.Name {
+		t.Errorf("List = %v, %v; want only the real archive", list, err)
+	}
+	file, err := svc.Open(res.Name)
+	if err != nil {
+		t.Fatalf("Open(real archive): %v", err)
+	}
+	file.Close()
 }
 
 func TestBackupKeepsNewest(t *testing.T) {

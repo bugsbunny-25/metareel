@@ -201,8 +201,10 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	admin.POST("/jobs/:type/run", h.RunJob)
 	admin.POST("/backfill", h.Backfill)
 	// Backup archives (the database and MEDIA_DIR: every user's data).
-	admin.GET("/backups", h.ListBackups, handler.NoStore)
-	admin.GET("/backups/:name", h.DownloadBackup, handler.ExtendDeadlines(handler.ExportTimeout), handler.NoStore)
+	// Archives hold password and key hashes and webhook secrets: a signed-in
+	// admin only, even with AUTH_REQUIRE_ADMIN_LOGIN off.
+	admin.GET("/backups", h.ListBackups, handler.RequireAdminSession, handler.NoStore)
+	admin.GET("/backups/:name", h.DownloadBackup, handler.RequireAdminSession, handler.ExtendDeadlines(handler.ExportTimeout), handler.NoStore)
 	admin.GET("/data-quality", h.GetDataQuality)
 	admin.GET("/titles/:id/candidates", h.GetTitleCandidates)
 	admin.GET("/netflix/titles", h.ListNetflixTitles)

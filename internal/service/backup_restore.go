@@ -159,6 +159,7 @@ func unpackArchive(ctx context.Context, archive, dbDest, mediaDest string) (*Bac
 	tr := tar.NewReader(gz)
 	var man *BackupManifest
 	haveDB := false
+	var mediaBytes int64
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -177,21 +178,36 @@ func unpackArchive(ctx context.Context, archive, dbDest, mediaDest string) (*Bac
 		if h.Typeflag != tar.TypeReg || name != path.Clean(name) || path.IsAbs(name) || strings.HasPrefix(name, "../") || name == ".." {
 			return nil, &ValidationError{Message: fmt.Sprintf("unexpected entry %q in archive", name)}
 		}
+		// The manifest comes first: everything after it is held to the sizes
+		// it states, so a crafted archive can't fill the disk.
+		if man == nil && name != backupManifest {
+			return nil, &ValidationError{Message: fmt.Sprintf("%s is not a metareel backup (%q before the manifest)", archive, name)}
+		}
 		switch {
 		case name == backupManifest:
+			if man != nil {
+				return nil, &ValidationError{Message: "archive has two manifests"}
+			}
 			var m BackupManifest
 			if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(&m); err != nil {
 				return nil, &ValidationError{Message: fmt.Sprintf("read manifest: %v", err)}
 			}
 			man = &m
 		case name == backupDBName:
-			if err := extractTo(tr, dbDest); err != nil {
+			if haveDB || h.Size > sizeCap(man.DBBytes) {
+				return nil, &ValidationError{Message: fmt.Sprintf("database in archive is %d bytes, more than the manifest's %d allows", h.Size, man.DBBytes)}
+			}
+			if err := extractTo(io.LimitReader(tr, h.Size), dbDest); err != nil {
 				return nil, err
 			}
 			haveDB = true
 		case strings.HasPrefix(name, backupMediaDir+"/"):
 			rel := strings.TrimPrefix(name, backupMediaDir+"/")
-			if err := extractTo(tr, filepath.Join(mediaDest, filepath.FromSlash(rel))); err != nil {
+			mediaBytes += h.Size
+			if h.Size < 0 || mediaBytes > sizeCap(man.MediaBytes) {
+				return nil, &ValidationError{Message: fmt.Sprintf("media in archive are more than the manifest's %d bytes allow", man.MediaBytes)}
+			}
+			if err := extractTo(io.LimitReader(tr, h.Size), filepath.Join(mediaDest, filepath.FromSlash(rel))); err != nil {
 				return nil, err
 			}
 		default:
@@ -202,6 +218,16 @@ func unpackArchive(ctx context.Context, archive, dbDest, mediaDest string) (*Bac
 		return nil, &ValidationError{Message: fmt.Sprintf("%s is not a metareel backup (no manifest or database)", archive)}
 	}
 	return man, nil
+}
+
+// sizeCap is how much an archive may extract for a part the manifest says is
+// n bytes: a few times n, plus slack for an empty or tiny part.
+func sizeCap(n int64) int64 {
+	const slack = 1 << 20
+	if n < 0 {
+		return slack
+	}
+	return 4*n + slack
 }
 
 func extractTo(r io.Reader, dest string) error {
