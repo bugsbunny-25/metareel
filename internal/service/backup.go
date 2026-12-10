@@ -2,6 +2,7 @@ package service
 
 import (
 	"archive/tar"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"database/sql"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -138,8 +140,27 @@ func (s *BackupService) List() ([]BackupFile, error) {
 		}
 		out = append(out, BackupFile{Name: e.Name(), Bytes: info.Size(), CreatedAt: backupTime(e.Name(), info.ModTime())})
 	}
-	slices.SortFunc(out, func(a, b BackupFile) int { return strings.Compare(b.Name, a.Name) })
+	// Newest first; two archives of one second by their counter (-2, -10),
+	// which a plain name sort gets wrong.
+	slices.SortFunc(out, func(a, b BackupFile) int {
+		if c := b.CreatedAt.Compare(a.CreatedAt); c != 0 {
+			return c
+		}
+		return cmp.Compare(backupCounter(b.Name), backupCounter(a.Name))
+	})
 	return out, nil
+}
+
+// backupCounter is an archive name's same-second counter: 1 for none, 2 for
+// …-2.tar.gz.
+func backupCounter(name string) int {
+	stamp := strings.TrimSuffix(strings.TrimPrefix(name, backupNamePrefix), backupNameSuffix)
+	if _, n, ok := strings.Cut(stamp, "-"); ok {
+		if i, err := strconv.Atoi(n); err == nil {
+			return i
+		}
+	}
+	return 1
 }
 
 // Open opens an archive for download. Unknown or malformed names are
@@ -190,10 +211,17 @@ func (s *BackupService) Run(ctx context.Context, runLog func(level, msg string))
 		return nil, fmt.Errorf("create backup dir: %w", err)
 	}
 	// MkdirAll leaves an existing directory's mode alone: archives hold
-	// password hashes, so only the owner and its group may read them.
-	if err := os.Chmod(s.dir, 0o750); err != nil {
-		return nil, fmt.Errorf("restrict backup dir: %w", err)
+	// password hashes, so others must not read them. Only a directory open
+	// to others is changed: a group-writable mount owned by someone else
+	// (chmod would fail with EPERM) is left as it is.
+	if info, err := os.Stat(s.dir); err != nil {
+		return nil, fmt.Errorf("backup dir: %w", err)
+	} else if perm := info.Mode().Perm(); perm&0o007 != 0 {
+		if err := os.Chmod(s.dir, perm&^0o007); err != nil {
+			return nil, fmt.Errorf("restrict backup dir: %w", err)
+		}
 	}
+	s.removeStaleWork()
 	// Work files live in the backup directory itself, not in TMPDIR: the copy
 	// is as big as the database and the archive is renamed into place.
 	work, err := os.MkdirTemp(s.dir, ".backup-")
@@ -230,7 +258,10 @@ func (s *BackupService) Run(ctx context.Context, runLog func(level, msg string))
 		man.MediaBytes += m.size
 	}
 
-	name := s.archiveName(start)
+	name, err := s.archiveName(start)
+	if err != nil {
+		return nil, err
+	}
 	partial := filepath.Join(work, name)
 	if err := writeArchive(ctx, partial, man, snap, s.mediaDir, media); err != nil {
 		return nil, err
@@ -260,14 +291,41 @@ func (s *BackupService) Run(ctx context.Context, runLog func(level, msg string))
 
 // archiveName names an archive by its UTC start time, with a counter when two
 // start in the same second.
-func (s *BackupService) archiveName(t time.Time) string {
+func (s *BackupService) archiveName(t time.Time) (string, error) {
 	base := backupNamePrefix + t.UTC().Format(backupTimeLayout)
 	name := base + backupNameSuffix
 	for i := 2; ; i++ {
-		if _, err := os.Stat(filepath.Join(s.dir, name)); errors.Is(err, fs.ErrNotExist) {
-			return name
+		_, err := os.Lstat(filepath.Join(s.dir, name))
+		if errors.Is(err, fs.ErrNotExist) {
+			return name, nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("name archive: %w", err)
 		}
 		name = fmt.Sprintf("%s-%d%s", base, i, backupNameSuffix)
+	}
+}
+
+// staleWorkAge is how old a .backup-* work directory must be before a later
+// run removes it: one left by a run that crashed or was killed.
+const staleWorkAge = 2 * time.Hour
+
+func (s *BackupService) removeStaleWork() {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), ".backup-") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || s.now().Sub(info.ModTime()) < staleWorkAge {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(s.dir, e.Name())); err != nil {
+			s.log.Warn("remove stale backup work dir", slog.String("dir", e.Name()), slog.Any("err", err))
+		}
 	}
 }
 
@@ -347,29 +405,45 @@ type mediaFile struct {
 }
 
 // listMedia lists the regular files under dir (none when it doesn't exist),
-// leaving out skip (the backup directory, should it be inside MEDIA_DIR).
-// Symlinks and other special files are skipped.
+// leaving out skip (the backup directory, should it be inside MEDIA_DIR) and
+// uploads still being written (.upload-*). dir and skip may themselves be
+// symlinks (a mounted volume); symlinks and other special files inside dir
+// are skipped.
 func listMedia(dir, skip string) ([]mediaFile, error) {
 	var out []mediaFile
-	skip = filepath.Clean(skip)
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	root, err := resolveDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list media: %w", err)
+	}
+	if r, err := resolveDir(skip); err == nil {
+		skip = r
+	} else {
+		skip = filepath.Clean(skip)
+	}
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			if path == dir && errors.Is(err, fs.ErrNotExist) {
-				return filepath.SkipDir
+			if path != root && errors.Is(err, fs.ErrNotExist) {
+				return nil // deleted while the backup ran
 			}
 			return err
 		}
 		if d.IsDir() && filepath.Clean(path) == skip {
 			return filepath.SkipDir
 		}
-		if !d.Type().IsRegular() {
+		if !d.Type().IsRegular() || strings.HasPrefix(d.Name(), ".upload-") {
 			return nil
 		}
 		info, err := d.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(dir, path)
+		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
 		}
@@ -380,6 +454,15 @@ func listMedia(dir, skip string) ([]mediaFile, error) {
 		return nil, fmt.Errorf("list media: %w", err)
 	}
 	return out, nil
+}
+
+// resolveDir is dir as an absolute path with symlinks resolved.
+func resolveDir(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(abs)
 }
 
 func writeArchive(ctx context.Context, dest string, man BackupManifest, dbPath, mediaDir string, media []mediaFile) (err error) {
@@ -408,11 +491,18 @@ func writeArchive(ctx context.Context, dest string, man BackupManifest, dbPath, 
 	if err := addFile(tw, dbPath, backupDBName, man.CreatedAt); err != nil {
 		return err
 	}
+	if r, err := resolveDir(mediaDir); err == nil {
+		mediaDir = r
+	}
 	for _, m := range media {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := addFile(tw, filepath.Join(mediaDir, filepath.FromSlash(m.rel)), backupMediaDir+"/"+m.rel, time.Time{}); err != nil {
+		err := addFile(tw, filepath.Join(mediaDir, filepath.FromSlash(m.rel)), backupMediaDir+"/"+m.rel, time.Time{})
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // deleted since it was listed
+		}
+		if err != nil {
 			return err
 		}
 	}

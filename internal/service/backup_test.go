@@ -330,3 +330,102 @@ func TestBackupKeepsNewest(t *testing.T) {
 }
 
 func testLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+// Media listing skips uploads in progress, follows a symlinked MEDIA_DIR
+// root (a mounted volume) and tolerates a file deleted mid-backup.
+func TestBackupMediaListing(t *testing.T) {
+	ctx := context.Background()
+	f := newBackupFixture(t)
+	if err := os.WriteFile(filepath.Join(f.media, "discs", "ab", ".upload-123"), []byte("half"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(f.dir, "media-link")
+	if err := os.Symlink(f.media, link); err != nil {
+		t.Fatal(err)
+	}
+	media, err := listMedia(link, f.backups)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(media) != 1 || media[0].rel != "discs/ab/abc.jpg" {
+		t.Fatalf("listMedia = %+v, want only discs/ab/abc.jpg", media)
+	}
+	res, err := NewBackupService(testLogger(), f.dsn, link, f.backups, 7).Run(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Manifest.MediaFiles != 1 {
+		t.Errorf("media files through a symlinked MEDIA_DIR = %d, want 1", res.Manifest.MediaFiles)
+	}
+
+	// A file listed, then deleted before it is archived, is left out.
+	if err := os.Remove(filepath.Join(f.media, "discs", "ab", "abc.jpg")); err != nil {
+		t.Fatal(err)
+	}
+	snap := filepath.Join(t.TempDir(), "x.tar.gz")
+	if err := writeArchive(ctx, snap, BackupManifest{}, filepath.Join(f.dir, "metareel.db"), f.media, media); err != nil {
+		t.Fatalf("archive with a vanished media file: %v", err)
+	}
+}
+
+// Housekeeping: newest first even with same-second counters, a stale work
+// dir is removed, a dangling link doesn't get its name reused, and a
+// group-writable directory isn't chmodded (only others' bits go).
+func TestBackupHousekeeping(t *testing.T) {
+	f := newBackupFixture(t)
+	if err := os.MkdirAll(f.backups, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(f.backups, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewBackupService(testLogger(), f.dsn, f.media, f.backups, 0)
+	at := time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
+	for _, n := range []string{"", "-2", "-10"} {
+		name := "metareel-backup-20261201T030000Z" + n + ".tar.gz"
+		if err := os.WriteFile(filepath.Join(f.backups, name), []byte("x"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := svc.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, b := range list {
+		got = append(got, strings.TrimPrefix(b.Name, "metareel-backup-20261201T030000Z"))
+	}
+	if strings.Join(got, " ") != "-10.tar.gz -2.tar.gz .tar.gz" {
+		t.Errorf("List order = %v, want -10, -2, then the first", got)
+	}
+
+	stale := filepath.Join(f.backups, ".backup-old")
+	fresh := filepath.Join(f.backups, ".backup-running")
+	for _, d := range []string{stale, fresh} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-3 * time.Hour)
+	_ = os.Chtimes(stale, old, old)
+	if err := os.Symlink(filepath.Join(f.dir, "nowhere"), filepath.Join(f.backups, "metareel-backup-20261202T030000Z.tar.gz")); err != nil {
+		t.Fatal(err)
+	}
+	svc.now = func() time.Time { return at.Add(24 * time.Hour) }
+	if name, err := svc.archiveName(svc.now()); err != nil || name != "metareel-backup-20261202T030000Z-2.tar.gz" {
+		t.Errorf("archiveName next to a dangling link = %q, %v", name, err)
+	}
+	svc.now = time.Now
+	if _, err := svc.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Errorf("stale work dir kept: %v", err)
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Errorf("a running backup's work dir was removed: %v", err)
+	}
+	if info, _ := os.Stat(f.backups); info.Mode().Perm() != 0o770 {
+		t.Errorf("backup dir mode = %v, want 0770 (others' bits removed, group kept)", info.Mode().Perm())
+	}
+}
