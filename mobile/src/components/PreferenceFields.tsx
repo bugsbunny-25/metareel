@@ -53,12 +53,15 @@ function Status({ busy, error }: { busy: boolean; error: string | null }) {
  * opens on; watchlist arrival notifications follow the country too. A phone
  * that picked its own charts is switched to the new default as well.
  */
+/** A query that has no data and won't get it without help: it failed, or it is paused offline. */
+const stuck = (q: { isError: boolean; fetchStatus: string }) => q.isError || q.fetchStatus === 'paused';
+
 export function DefaultCharts() {
   const prefs = usePreferences();
   const ref = useChartReference();
   const { busy, error, save } = useSave();
   if (!prefs.data || !ref.data) {
-    return prefs.isError || ref.isError ? (
+    return stuck(prefs) || stuck(ref) ? (
       <LoadError message="Couldn't load your preferences." busy={prefs.isFetching || ref.isFetching} onRetry={() => void Promise.all([prefs.refetch(), ref.refetch()])} />
     ) : (
       <ActivityIndicator />
@@ -120,7 +123,7 @@ export function MyServices() {
   const country = prefs.data?.country;
   const rotation = useRotation(country);
   const { busy, error, save } = useSave();
-  if (!prefs.data) return prefs.isError ? null : <ActivityIndicator />;
+  if (!prefs.data) return stuck(prefs) ? null : <ActivityIndicator />; // DefaultCharts offers the retry
   if (!country) return <Text variant="muted">Pick your country above to choose the services you pay for.</Text>;
   const mine = new Set(prefs.data.services ?? []);
   const services = (rotation.data?.services ?? []).filter((s) => s.provider_id != null);
@@ -135,8 +138,8 @@ export function MyServices() {
           ? 'Your watchlist’s "On my services" and arrival notifications use these.'
           : 'Pick the ones you pay for, so your watchlist can show what you can already watch.'}
       </Text>
-      {rotation.isPending ? <ActivityIndicator /> : null}
-      {rotation.isError ? (
+      {rotation.isPending && !stuck(rotation) ? <ActivityIndicator /> : null}
+      {!rotation.data && stuck(rotation) ? (
         <LoadError message="Couldn't load the services." busy={rotation.isFetching} onRetry={() => rotation.refetch()} />
       ) : null}
       {rotation.data && !services.length ? <Text variant="muted">No streaming services known in {country} yet.</Text> : null}
@@ -160,7 +163,7 @@ export function MyServices() {
 export function CurrencyPicker() {
   const prefs = usePreferences();
   const { busy, error, save } = useSave();
-  if (!prefs.data) return prefs.isError ? null : <ActivityIndicator />;
+  if (!prefs.data) return stuck(prefs) ? null : <ActivityIndicator />; // DefaultCharts offers the retry
   const current = prefs.data.currency ?? '';
   const list = current && !CURRENCIES.includes(current) ? [current, ...CURRENCIES] : CURRENCIES;
   return (
@@ -185,7 +188,7 @@ export function CurrencyPicker() {
 export function ScreenUnitPicker() {
   const prefs = usePreferences();
   const { busy, error, save } = useSave();
-  if (!prefs.data) return prefs.isError ? null : <ActivityIndicator />;
+  if (!prefs.data) return stuck(prefs) ? null : <ActivityIndicator />; // DefaultCharts offers the retry
   const unit = prefs.data.screen_unit ?? 'm';
   const units = [
     { value: 'm', label: 'Metres' },
@@ -223,7 +226,7 @@ export function parseStaleDays(text: string): number | null {
  */
 export function StaleDays() {
   const prefs = usePreferences();
-  if (!prefs.data) return prefs.isError ? null : <ActivityIndicator />;
+  if (!prefs.data) return stuck(prefs) ? null : <ActivityIndicator />; // DefaultCharts offers the retry
   const saved = prefs.data.stale_days ?? STALE_DAYS_DEFAULT;
   // Keyed by the saved value, so a save from another device resets the draft.
   return <StaleDaysForm key={saved} saved={saved} />;
