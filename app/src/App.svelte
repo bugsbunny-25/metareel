@@ -2,7 +2,7 @@
      the "Log a watch" dialog and toasts. Signed out, it shows the sign-in screen instead. -->
 <script>
   import { untrack, tick } from 'svelte'
-  import { startRecording, savedPosition, restore } from './lib/scroll.js'
+  import { startRecording, savedPosition, record, restore } from './lib/scroll.js'
   import { focusHeading } from './lib/route-focus.js'
   import { route, navigate, setRouteTransition } from './lib/router.svelte.js'
   import { crossFade } from './lib/view-transition.js'
@@ -88,6 +88,7 @@
         logTarget = null
         confirmRequest = null
         searchOpen = false
+        accountOpen = false
         bootError = ''
       })
       return
@@ -141,10 +142,32 @@
       // and the first frame is already at the saved position.
       tick().then(() => {
         if (y !== undefined) restore(y)
+        else if (entry.pop) restore(0)
+        else record(window.scrollY)
         if (moved && !entry.initial && session.user) focusHeading()
       })
     })
   })
+  // Account menu closes on outside click or Escape (same pattern as TitleMenu).
+  let accountDetails = $state(null)
+  let accountOpen = $state(false)
+  const closeAccount = () => {
+    accountOpen = false
+    accountDetails?.removeAttribute('open')
+  }
+  $effect(() => {
+    if (!accountOpen) return
+    const away = (e) => { if (!accountDetails?.contains(e.target)) closeAccount() }
+    document.addEventListener('click', away, true)
+    return () => document.removeEventListener('click', away, true)
+  })
+  function onAccountKey(e) {
+    if (e.key === 'Escape' && accountDetails?.open) {
+      e.preventDefault()
+      closeAccount()
+      accountDetails.querySelector('summary')?.focus()
+    }
+  }
   // On a phone the nav scrolls sideways; keep the current page's link in view.
   let nav = $state(null)
   $effect(() => {
@@ -181,13 +204,14 @@
       <button class="icon-btn" type="button" onclick={toggleTheme} aria-label="Switch to {theme.effective === 'light' ? 'dark' : 'light'} mode" title="Switch to {theme.effective === 'light' ? 'dark' : 'light'} mode">
         {theme.effective === 'light' ? '☾' : '☀'}
       </button>
-      <details class="account">
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <details class="account" bind:this={accountDetails} onkeydown={onAccountKey} ontoggle={(e) => (accountOpen = e.currentTarget.open)}>
         <summary aria-label="Account: {session.user.username}"><span class="avatar" aria-hidden="true">{session.user.username.slice(0, 1).toUpperCase()}</span></summary>
         <div class="menu">
           <p class="who">Signed in as <b>{session.user.username}</b></p>
-          <a href="#/you" onclick={(e) => e.currentTarget.closest('details')?.removeAttribute('open')}>You</a>
-          <a href="#/settings" onclick={(e) => e.currentTarget.closest('details')?.removeAttribute('open')}>Settings</a>
-          <a href="#/import" onclick={(e) => e.currentTarget.closest('details')?.removeAttribute('open')}>Import history</a>
+          <a href="#/you" onclick={closeAccount}>You</a>
+          <a href="#/settings" onclick={closeAccount}>Settings</a>
+          <a href="#/import" onclick={closeAccount}>Import history</a>
           {#if session.user.role === 'admin'}<a href="/admin/">Admin console</a>{/if}
           <button type="button" onclick={signOut}>Sign out</button>
         </div>
@@ -252,7 +276,7 @@
 {/if}
 
 <!-- Pointer or focus on a toast keeps it up (WCAG 2.2.1); it fades in, and leaves at once. -->
-<div class="toasts" role="status" aria-live="polite" onpointerenter={holdToasts} onpointerleave={releaseToasts} onfocusin={holdToasts} onfocusout={releaseToasts}>
+<div class="toasts" role="status" aria-live="polite" onpointerenter={() => holdToasts('pointer')} onpointerleave={() => releaseToasts('pointer')} onfocusin={() => holdToasts('focus')} onfocusout={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) releaseToasts('focus') }}>
   {#each toasts.items as t (t.id)}<p class="toast" class:error={t.kind === 'error'}>{t.text}</p>{/each}
 </div>
 

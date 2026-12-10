@@ -1,7 +1,7 @@
-import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
+import { selectionHaptic } from '@/lib/haptics';
 import { useTheme } from '@/theme';
 
 const STAR = 'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z';
@@ -49,7 +49,7 @@ export function Stars({ value, onChange, size = 36 }: { value: number | null; on
                       style={{ flex: 1 }}
                       hitSlop={{ top: 8, bottom: 8 }}
                       onPress={() => {
-                        void Haptics.selectionAsync();
+                        selectionHaptic();
                         onChange(value === v ? null : v);
                       }}
                     />

@@ -86,11 +86,12 @@ export default function Movies() {
     return `${all.length} ${all.length === 1 ? 'film' : 'films'} coming · the next in ${next === 1 ? '1 day' : `${next} days`}`;
   }, [segment, split, shown, filtering, today]);
 
-  const open = (f: Film) => (twoPane ? setSelected(f.tmdb_id ?? null) : openTitle({ kind: 'movie', id: f.tmdb_id ?? '', title: f.title }));
+  const open = (f: Film) => (twoPane ? setSelected(f.tmdb_id ?? null) : openTitle({ kind: 'movie', id: f.tmdb_id ?? '', title: f.title, poster: f.poster_path }));
 
   return (
     <CollectionScreen<Film, 'towatch' | 'upcoming'>
       title="Movies"
+      tab="(movies)"
       view={view}
       onView={setView}
       segments={SEGMENTS}

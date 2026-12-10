@@ -4,7 +4,7 @@
      the bottom of the screen over a scrim. -->
 <script>
   import Icon from './Icon.svelte'
-  import { library } from '../lib/library.svelte.js'
+  import { library, libKey } from '../lib/library.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import { STATUSES } from '../lib/status.js'
 
@@ -13,6 +13,7 @@
 
   let details = $state(null)
   let open = $state(false)
+  const saving = $derived(library.pending.has(libKey(t.tmdb_kind, t.tmdb_id)))
   const shut = () => details?.removeAttribute('open')
 
   // A tap anywhere but the button or the menu closes it (on a phone, the scrim is "anywhere").
@@ -67,7 +68,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <details class="menu" bind:this={details} {onkeydown} ontoggle={(e) => (open = e.currentTarget.open)}>
-  <summary aria-label="Options for {t.title}" title="Options"><Icon name="more" size={16} /></summary>
+  <summary class:pending-write={saving} aria-busy={saving} aria-label="Options for {t.title}" title={saving ? 'Saving…' : 'Options'}><Icon name="more" size={16} /></summary>
   <div class="scrim" aria-hidden="true"></div>
   <div class="pop" class:left={align === 'left'}>
     <p class="sheet-title">{t.title}</p>

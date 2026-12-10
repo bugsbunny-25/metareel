@@ -89,8 +89,14 @@
   const pinSeason = () => { if (route.query.season === undefined) setQuery({ season: seasonNo }, { replace: true }) }
   async function run(control, action, done) {
     pinSeason()
+    const sp = specials
     try {
-      const res = await writes.run(control, action)
+      const res = await writes.run(control, async () => {
+        const r = await action(sp)
+        // If the user toggled specials while this write was in flight, drop .title so
+        // EpisodeWrites reloads the current view instead of overwriting it with the old one.
+        return sp === specials ? r : r ? { ...r, title: undefined } : r
+      })
       if (res && done) toast(done(res))
     } catch (err) {
       toast(err.message, 'error')
@@ -99,19 +105,23 @@
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
   async function markOne(e) {
     pinSeason()
+    const sp = specials
     const code = epCode(e.season_number, e.episode_number)
     try {
-      const res = await writes.tick(e.season_number, e.episode_number, () => markWatched(id, { season: e.season_number, episode: e.episode_number, includeSpecials: specials }))
+      const res = await writes.tick(e.season_number, e.episode_number, async () => {
+        const r = await markWatched(id, { season: e.season_number, episode: e.episode_number, includeSpecials: sp })
+        return sp === specials ? r : r ? { ...r, title: undefined } : r
+      })
       if (res) toast(`${code} watched.`)
     } catch (err) {
       toast(`${err.message.replace(/\.$/, '')}. ${code} is still unwatched.`, 'error')
     }
   }
-  const markUpTo = (e) => run(`upto:${epKey(e.season_number, e.episode_number)}`, () => markWatched(id, { scope: 'up_to', season: e.season_number, episode: e.episode_number, includeSpecials: specials }),
+  const markUpTo = (e) => run(`upto:${epKey(e.season_number, e.episode_number)}`, (sp) => markWatched(id, { scope: 'up_to', season: e.season_number, episode: e.episode_number, includeSpecials: sp }),
     (r) => (r.marked ? `Marked ${plural(r.marked, 'episode')} watched, up to ${epCode(e.season_number, e.episode_number)}.` : 'Those were already watched.'))
-  const markSeason = (n) => run(`season:${n}`, () => markWatched(id, { scope: 'season', season: n, includeSpecials: specials }),
+  const markSeason = (n) => run(`season:${n}`, (sp) => markWatched(id, { scope: 'season', season: n, includeSpecials: sp }),
     (r) => `${seasonName(n)}: marked ${plural(r.marked, 'episode')} watched.`)
-  const markAll = () => run('all', () => markWatched(id, { scope: 'all', includeSpecials: specials }),
+  const markAll = () => run('all', (sp) => markWatched(id, { scope: 'all', includeSpecials: sp }),
     (r) => `Marked ${plural(r.marked, 'episode')} watched. Caught up.`)
 
   function unmark(e) {
@@ -120,7 +130,7 @@
       body: `This deletes ${e.watch_count === 1 ? 'its watch' : `all ${e.watch_count} watches`} of “${e.name || 'this episode'}”, ratings and notes included. It can’t be undone.`,
       confirm: e.watch_count === 1 ? 'Delete watch' : 'Delete watches',
       danger: true,
-      run: () => run(`unmark:${epKey(e.season_number, e.episode_number)}`, () => unmarkWatched(id, { season: e.season_number, episode: e.episode_number, includeSpecials: specials }),
+      run: () => run(`unmark:${epKey(e.season_number, e.episode_number)}`, (sp) => unmarkWatched(id, { season: e.season_number, episode: e.episode_number, includeSpecials: sp }),
         () => `${epCode(e.season_number, e.episode_number)} marked unwatched.`),
     })
   }
@@ -131,7 +141,7 @@
       body: `This deletes ${plural(n, 'watch')} across ${plural(s.watched_episodes, 'episode')}, ratings and notes included. It can’t be undone.`,
       confirm: 'Delete watches',
       danger: true,
-      run: () => run(`unmark-season:${s.season_number}`, () => unmarkWatched(id, { scope: 'season', season: s.season_number, includeSpecials: specials }),
+      run: () => run(`unmark-season:${s.season_number}`, (sp) => unmarkWatched(id, { scope: 'season', season: s.season_number, includeSpecials: sp }),
         (r) => `${seasonName(s.season_number)}: removed ${plural(r.removed, 'watch')}.`),
     })
   }
@@ -261,7 +271,7 @@
                   <div class="pop">
                     {#if isAired}<button type="button" disabled={busy(`upto:${epKey(e.season_number, e.episode_number)}`)} onclick={(ev) => { shut(ev); markUpTo(e) }}><Icon name="check" size={14} />Watched up to here</button>{/if}
                     <button type="button" onclick={(ev) => { shut(ev); logEp(e) }}><Icon name="plus" size={14} />Log with date and rating…</button>
-                    {#if e.watch_count}<button type="button" class="danger" onclick={(ev) => { shut(ev); unmark(e) }}><Icon name="trash" size={14} />Mark unwatched</button>{/if}
+                    {#if e.watch_count && !saving}<button type="button" class="danger" disabled={removing} onclick={(ev) => { shut(ev); unmark(e) }}><Icon name="trash" size={14} />Mark unwatched</button>{/if}
                   </div>
                 </details>
               </li>

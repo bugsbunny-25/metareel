@@ -6,10 +6,18 @@
   import { relativeTime, shortError } from '../lib/format.js'
 
   let { what, error, had = false, at = null, onretry, busy = false, style = '' } = $props()
+  // Keep "Showing what was loaded …" fresh while an error stays up (matches Updated.svelte).
+  let now = $state(Date.now())
+  $effect(() => {
+    if (!had || !at) return
+    const t = setInterval(() => (now = Date.now()), 15000)
+    return () => clearInterval(t)
+  })
+  const age = $derived(had && at ? (now, relativeTime(at)) : '')
 </script>
 
 <div class="alert alert-error small" role="alert" {style}>
   <Icon name="alert" size={14} />
-  <span class="grow">Couldn't {had ? 'refresh' : 'load'} {what}: {shortError(error).replace(/\.?$/, '.')}{#if had && at}{' '}Showing what was loaded {relativeTime(at)}.{/if}</span>
+  <span class="grow">Couldn't {had ? 'refresh' : 'load'} {what}: {shortError(error).replace(/\.?$/, '.')}{#if age}{' '}Showing what was loaded {age}.{/if}</span>
   {#if onretry}<button class="btn btn-sm" onclick={onretry} disabled={busy}>{busy ? 'Retrying…' : 'Retry'}</button>{/if}
 </div>

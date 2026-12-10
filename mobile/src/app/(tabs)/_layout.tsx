@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/Icon';
 import { PillFill } from '@/components/PillFill';
 import { CHROME_MAX_SCALE, Text } from '@/components/Text';
+import { emitTabScrollToTop } from '@/layout/tab-scroll';
 import { useWindowClass } from '@/layout/window-class';
 import { useTheme } from '@/theme';
 
@@ -32,7 +33,7 @@ export default function TabsLayout() {
         <NavBar rail={rail}>
           {TABS.map((t) => (
             <TabTrigger key={t.name} name={t.name} href={t.href} asChild>
-              <NavItem rail={rail} label={t.label} icon={t.icon} />
+              <NavItem rail={rail} tabName={t.name} label={t.label} icon={t.icon} />
             </TabTrigger>
           ))}
           {/* On a wide window search sits in the rail with the tabs (as iOS's search
@@ -68,13 +69,15 @@ function NavBar({ rail, children, style, ...rest }: PropsWithChildren<ViewProps 
 
 function NavItem({
   rail,
+  tabName,
   label,
   icon,
   isFocused,
+  onPress,
   ref: _ref, // the trigger's ref targets a View; the Pressable doesn't need it
   style,
   ...rest
-}: TabTriggerSlotProps & { rail: boolean; label: string; icon: IconName }) {
+}: TabTriggerSlotProps & { rail: boolean; tabName: string; label: string; icon: IconName }) {
   const { colors } = useTheme();
   const color = isFocused ? colors.textPrimary : colors.textMuted;
   return (
@@ -83,6 +86,10 @@ function NavItem({
       accessibilityState={{ selected: !!isFocused }}
       accessibilityLabel={label}
       {...rest}
+      onPress={(e) => {
+        if (isFocused) emitTabScrollToTop(tabName);
+        onPress?.(e);
+      }}
       // TabTrigger's default style first, so the item layout wins.
       style={[typeof style === 'function' ? undefined : style, rail ? styles.railItem : styles.barItem]}
     >

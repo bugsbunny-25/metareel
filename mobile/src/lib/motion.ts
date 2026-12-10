@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { cubicBezier } from 'react-native-reanimated';
 
@@ -32,21 +32,46 @@ export function useDelayed(active: boolean, ms: number): boolean {
   return active && shown;
 }
 
+// One shared native subscription across all Skeleton / PressScale / PillFill / Progress mounts.
+// Subscribes lazily when the first consumer mounts and cleans up when the last unmounts.
+let reducedValue = false;
+const reduceListeners = new Set<() => void>();
+let reduceSub: { remove: () => void } | null = null;
+let reduceGen = 0;
+
+function setReduced(on: boolean) {
+  if (reducedValue === on) return;
+  reducedValue = on;
+  reduceListeners.forEach((fn) => fn());
+}
+
+function subscribeReduceMotion(onStoreChange: () => void) {
+  reduceListeners.add(onStoreChange);
+  if (!reduceSub) {
+    const gen = ++reduceGen;
+    AccessibilityInfo.isReduceMotionEnabled().then((on) => {
+      if (gen === reduceGen) setReduced(on);
+    }, () => undefined);
+    reduceSub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+  }
+  return () => {
+    reduceListeners.delete(onStoreChange);
+    if (!reduceListeners.size && reduceSub) {
+      reduceGen++;
+      reduceSub.remove();
+      reduceSub = null;
+      reducedValue = false;
+    }
+  };
+}
+
+const getReduceMotion = () => reducedValue;
+
 /**
  * The system's Reduce Motion setting, following changes while the app runs
  * (Reanimated's useReducedMotion reads it once, at start). Reanimated's CSS
  * animations and transitions ignore the setting in 4.7.1, so gate them on this.
  */
 export function useReduceMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    let live = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((on) => live && setReduced(on), () => undefined);
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-    return () => {
-      live = false;
-      sub.remove();
-    };
-  }, []);
-  return reduced;
+  return useSyncExternalStore(subscribeReduceMotion, getReduceMotion, getReduceMotion);
 }

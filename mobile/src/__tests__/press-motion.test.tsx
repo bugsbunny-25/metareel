@@ -44,6 +44,14 @@ describe('press scale', () => {
     expect(scaleOf(screen.getByRole('button'))).toBe(PRESSED_SCALE);
   });
 
+  it('does not scale a non-interactive Chip (no onPress)', async () => {
+    await render(<Chip label="Static" />);
+    const chip = screen.getByText('Static').parent!;
+    await act(async () => fireEvent(chip, 'pressIn'));
+    expect(scaleOf(chip)).toBe(1);
+    expect(inline(chip).opacity).toBe(1);
+  });
+
   it('does not scale under Reduce Motion (it still dims)', async () => {
     reduceMotion = true;
     await render(<Button title="Save" onPress={() => {}} />);

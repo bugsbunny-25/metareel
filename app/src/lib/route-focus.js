@@ -3,7 +3,7 @@
 // would fall back to <body>) or still in the nav. Pages render their <h1> when their data
 // arrives, so this waits for it (briefly). It never scrolls: scroll.js decides the position.
 
-const GIVE_UP_MS = 3000
+const GIVE_UP_MS = 6000
 let pending = null
 
 const editable = (el) => !!el?.closest?.('input, textarea, select, [contenteditable="true"]')

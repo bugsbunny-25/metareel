@@ -51,10 +51,10 @@ export default function TV() {
   const setView = segment === 'towatch' ? setTowatchView : setUpcomingView;
   const today = localDay();
 
-  const open = (id: string, title?: string) => {
+  const open = (id: string, title?: string, poster?: string | null) => {
     setEpisodeSel(null);
     if (twoPane) setSelected(id);
-    else openTitle({ kind: 'tv', id, title });
+    else openTitle({ kind: 'tv', id, title, poster });
   };
   const openEpisodeOf = (show: string, season: number, episode: number) => {
     setSelected(null);
@@ -64,7 +64,7 @@ export default function TV() {
   const openEp = (ep: Episode) => openEpisodeOf(ep.tmdb_id ?? '', ep.season_number ?? 0, ep.episode_number ?? 1);
   // A show in To watch opens its next episode.
   const openNext = (s: Show) =>
-    s.next_episode ? openEpisodeOf(s.tmdb_id ?? '', s.next_episode.season_number ?? 0, s.next_episode.episode_number ?? 1) : open(s.tmdb_id ?? '', s.title);
+    s.next_episode ? openEpisodeOf(s.tmdb_id ?? '', s.next_episode.season_number ?? 0, s.next_episode.episode_number ?? 1) : open(s.tmdb_id ?? '', s.title, s.poster_path);
   const isSel = (ep: Episode) =>
     twoPane && episodeSel?.show === ep.tmdb_id && episodeSel?.season === ep.season_number && episodeSel?.episode === ep.episode_number;
   const isShowSel = (id?: string) => twoPane && !!id && (selected === id || episodeSel?.show === id);
@@ -100,6 +100,7 @@ export default function TV() {
   return (
     <CollectionScreen<Item, 'towatch' | 'upcoming'>
       title="TV"
+      tab="(tv)"
       view={view}
       onView={setView}
       segments={SEGMENTS}

@@ -79,13 +79,39 @@ describe('crossFade', () => {
     expect(e.preventDefault).toHaveBeenCalled()
   })
 
-  test('a click on a real control is left alone', () => {
+  test('a click on a real control is left alone and clears any pending replay (no ghost click)', async () => {
     const doc = fakeDoc()
-    crossFade(() => {}, doc, false)
-    doc.listeners.get('pointerdown')({ clientX: 1, clientY: 1 })
-    const e = { target: { tagName: 'A' }, preventDefault: vi.fn(), stopPropagation: vi.fn() }
-    doc.listeners.get('click')(e)
-    expect(e.preventDefault).not.toHaveBeenCalled()
+    const link = { click: vi.fn() }
+    doc.elementFromPoint.mockReturnValue({ closest: () => link })
+    const vt = crossFade(() => {}, doc, false)
+    doc.listeners.get('pointerdown')({ clientX: 1, clientY: 1, button: 0 })
+    doc.finish()
+    await vt.finished
+    await Promise.resolve()
+    const real = { target: { tagName: 'A' }, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+    doc.listeners.get('click')(real)
+    expect(real.preventDefault).not.toHaveBeenCalled()
+    expect(doc.listeners.has('click')).toBe(false)
+    expect(link.click).not.toHaveBeenCalled()
+  })
+
+  test('right-clicks, modifier-clicks and drags are not replayed', async () => {
+    for (const [down, up] of [
+      [{ clientX: 10, clientY: 20, button: 2 }, { clientX: 10, clientY: 20 }],
+      [{ clientX: 10, clientY: 20, button: 0, metaKey: true }, { clientX: 10, clientY: 20 }],
+      [{ clientX: 10, clientY: 20, button: 0 }, { clientX: 60, clientY: 20 }],
+    ]) {
+      const doc = fakeDoc()
+      const link = { click: vi.fn() }
+      doc.elementFromPoint.mockReturnValue({ closest: () => link })
+      const vt = crossFade(() => {}, doc, false)
+      doc.listeners.get('pointerdown')(down)
+      expect(vt.skipTransition).toHaveBeenCalledOnce()
+      const clickFn = doc.listeners.get('click')
+      const e = { target: doc.documentElement, ...up, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+      clickFn(e)
+      expect(link.click).not.toHaveBeenCalled()
+    }
   })
 
   test('canCrossFade', () => {

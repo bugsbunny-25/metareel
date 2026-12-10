@@ -18,6 +18,7 @@ export function TitleRow({
   selected,
   kind,
   tmdbId,
+  prefetch = true,
 }: {
   poster?: string | null;
   title: string;
@@ -30,12 +31,14 @@ export function TitleRow({
   /** With tmdbId: the Top 10 badge on the poster when the title charts today. */
   kind?: string | null;
   tmdbId?: string | null;
+  /** False when the row opens something other than the title overview (e.g. an episode). */
+  prefetch?: boolean;
 }) {
   const { colors } = useTheme();
   return (
     <Pressable
       // A finger on the row starts the title's overview (after a short delay; a scroll cancels it).
-      {...(onPress ? pressPrefetch(kind, tmdbId) : null)}
+      {...(onPress && prefetch ? pressPrefetch(kind, tmdbId) : null)}
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}

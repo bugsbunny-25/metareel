@@ -78,6 +78,16 @@ describe('prefetchOverview / takeOverview', () => {
     expect(prefetchOverview('movie', 3, load, 2)).toBe(true)
   })
 
+  test('a 404 prefetch keeps the cooldown without offering the rejected promise', async () => {
+    const load = vi.fn(() => Promise.reject(Object.assign(new Error('Not found'), { status: 404 })))
+    prefetchOverview('movie', 9, load, 0)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(takeOverview('movie', 9, 1)).toBeUndefined()
+    expect(prefetchOverview('movie', 9, load, 2)).toBe(false)
+    expect(prefetchOverview('movie', 9, load, PREFETCH_TTL)).toBe(true)
+  })
+
   test('emptied when the user changes', () => {
     prefetchOverview('movie', 4, () => Promise.resolve({}), 0)
     resetUserState()

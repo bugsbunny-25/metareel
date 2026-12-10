@@ -13,14 +13,25 @@
   import { route, setQuery } from '../lib/router.svelte.js'
   import { dayLabel } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
+  import { SKELETON_DELAY, after } from '../lib/motion.js'
 
   const thisYear = $derived(Number(currentDay().slice(0, 4)))
   const year = $derived(/^\d{4}$/.test(route.query.year ?? '') && +route.query.year <= thisYear ? +route.query.year : thisYear)
 
   let loading = $state(true)
+  let slow = $state(false)
   let error = $state('')
   let y = $state(null)
   let r = $state(null)
+
+  // Delayed loading cue when switching years while keeping the previous year on screen.
+  $effect(() => {
+    if (!loading || !y) {
+      slow = false
+      return
+    }
+    return after(SKELETON_DELAY, () => (slow = true))
+  })
 
   $effect(() => {
     const yr = year
@@ -106,6 +117,7 @@
       <span class="yr num" aria-live="polite">{year}</span>
       <button aria-label="Next year" disabled={year >= thisYear} onclick={() => setQuery({ year: year + 1 === thisYear ? '' : year + 1 })}>›</button>
     </div>
+    {#if slow}<span class="hint" aria-live="polite">Updating…</span>{/if}
   </header>
 
   {#if error}
@@ -118,7 +130,7 @@
       <p>Your stats fill in as you log watches. Try another year, or log something from the charts.</p>
     </section>
   {:else}
-    <div class="stack" aria-busy={loading}>
+    <div class="stack" class:updating={slow} aria-busy={loading}>
       <section class="kpis" aria-label="{year} at a glance">
         <div class="kpi"><span class="k-label">Watches</span><b class="num">{totals.watches}</b><span class="k-sub">{totals.movie_watches} films · {totals.episode_watches} episodes</span></div>
         <div class="kpi"><span class="k-label">Hours</span><b class="num">{Math.round(totals.hours)}</b><span class="k-sub">{(totals.hours / Math.max(1, totals.days)).toFixed(1)} h on a day you watched</span></div>
@@ -268,7 +280,8 @@
   .years button:hover:not(:disabled) { background: var(--bg-surface); }
   .years button:disabled { opacity: 0.35; cursor: default; }
   .yr { min-width: 48px; text-align: center; font: 700 18px/1 var(--font-display); }
-  .stack { display: grid; gap: 16px; }
+  .stack { display: grid; gap: 16px; transition: opacity var(--dur-base) var(--ease-out); }
+  .stack.updating { opacity: 0.7; }
 
   .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .kpi { display: grid; gap: 4px; padding: 16px 18px; border-radius: 16px; background: var(--bg-surface); }

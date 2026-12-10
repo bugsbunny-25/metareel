@@ -5,7 +5,9 @@ vi.mock('./api.js', () => ({
     addToWatchlist: vi.fn(),
     removeFromWatchlist: vi.fn(),
     setTitle: vi.fn(),
+    clearTitle: vi.fn(),
     myTitle: vi.fn(),
+    myTitles: vi.fn(),
   },
 }))
 
@@ -149,5 +151,38 @@ describe('setState', () => {
     d.resolve(reply({ tmdb_kind: 'tv', tmdb_id: 5, favorite: true }))
     await p
     expect(library.get('tv', 5).favorite).toBe(true)
+  })
+
+  test('load does not overwrite an in-flight optimistic write', async () => {
+    const loadPage = deferred()
+    api.myTitles.mockReturnValue(loadPage.promise)
+    const loading = library.load()
+    const add = deferred()
+    api.addToWatchlist.mockReturnValue(add.promise)
+    const adding = library.toggleWatchlist('movie', 7, { title: 'Dune' })
+    expect(library.get('movie', 7)?.status).toBe('watchlist')
+    loadPage.resolve({ total: 1, titles: [{ tmdb_kind: 'tv', tmdb_id: 1, title: 'Other', status: 'watching' }] })
+    await loading
+    expect(library.get('movie', 7)?.status).toBe('watchlist') // preserved while in flight
+    expect(library.get('tv', 1)?.status).toBe('watching')
+    add.resolve(reply({ tmdb_kind: 'movie', tmdb_id: 7, status: 'watchlist' }))
+    await adding
+    expect(library.get('movie', 7)?.status).toBe('watchlist')
+  })
+
+  test('clear queues behind an in-flight write on the same title', async () => {
+    const add = deferred()
+    api.addToWatchlist.mockReturnValue(add.promise)
+    api.clearTitle.mockResolvedValue(null)
+    const first = library.toggleWatchlist('movie', 7, { title: 'Dune' })
+    const second = library.clear('movie', 7)
+    await tick()
+    expect(api.clearTitle).not.toHaveBeenCalled()
+    add.resolve(reply({ tmdb_kind: 'movie', tmdb_id: 7, status: 'watchlist' }))
+    await first
+    await second
+    expect(api.clearTitle).toHaveBeenCalledTimes(1)
+    expect(library.get('movie', 7)).toBeNull()
+    expect(library.pending.size).toBe(0)
   })
 })

@@ -40,9 +40,9 @@ const px = (v) => {
 };
 
 const ms = (v) => {
-  const n = /^(\d+(?:\.\d+)?)ms$/.exec(v);
-  if (!n) throw new Error(`not a ms value: ${v}`);
-  return Number(n[1]);
+  const n = /^(\d*\.?\d+)(ms|s)$/.exec(v);
+  if (!n) throw new Error(`not a ms/s value: ${v}`);
+  return n[2] === 's' ? Math.round(Number(n[1]) * 1000) : Number(n[1]);
 };
 const bezier = (v) => {
   const n = /^cubic-bezier\(([^)]+)\)$/.exec(v);

@@ -11,7 +11,7 @@
   import TitleMenu from '../components/TitleMenu.svelte'
   import { api } from '../lib/api.js'
   import { cached } from '../lib/cache.js'
-  import { library } from '../lib/library.svelte.js'
+  import { library, libKey } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import { ago, sinceDay, daysUntil, dayLabel, weekdayLabel, addDays, hm } from '../lib/dates.js'
@@ -84,6 +84,8 @@
   $effect(() => {
     if (!queue || !library.loaded) return
     for (const [id, status] of seen) {
+      // Wait for an optimistic status write to settle on the server before re-reading the queue.
+      if (library.pending.has(libKey('tv', id))) continue
       if ((library.get('tv', id)?.status ?? null) !== status) {
         // Once per change: forget the snapshot until the new queue arrives, and bump nonce
         // without reading it here (that would make this effect re-run itself).

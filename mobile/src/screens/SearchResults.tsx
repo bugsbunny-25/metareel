@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import * as Haptics from 'expo-haptics';
+import { selectionHaptic } from '@/lib/haptics';
 import { ActivityIndicator, FlatList, type FlatListProps, Pressable, StyleSheet } from 'react-native';
 
 import { unwrap } from '@/api/client';
@@ -132,7 +132,7 @@ function WatchlistButton({ kind, id, title, on }: { kind: 'movie' | 'tv'; id: st
   return (
     <Pressable
       onPress={() => {
-        void Haptics.selectionAsync();
+        selectionHaptic();
         setWatchlist({ kind, id, title }, !on);
       }}
       hitSlop={8}

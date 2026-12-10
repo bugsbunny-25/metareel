@@ -21,7 +21,19 @@ import { About, Charting, DetailSkeleton, Hero, Scores, WhereToWatch } from './t
  * A film: an artwork-tinted hero, scores, your watches, where to watch here,
  * its charts and the facts. Shows use ShowView, which adds the episodes.
  */
-export function TitleView({ kind: k, id, embedded }: { kind: string; id: string; embedded?: boolean }) {
+export function TitleView({
+  kind: k,
+  id,
+  embedded,
+  initialTitle,
+  initialPoster,
+}: {
+  kind: string;
+  id: string;
+  embedded?: boolean;
+  initialTitle?: string;
+  initialPoster?: string | null;
+}) {
   const kind = k === 'tv' ? 'tv' : 'movie';
   const { colors, gutter } = useTheme();
   const detail = useDetailScroll(embedded);
@@ -34,8 +46,8 @@ export function TitleView({ kind: k, id, embedded }: { kind: string; id: string;
   const m = overview.data?.metadata;
   const snap = mine.data?.title;
   const state = mine.data?.state;
-  const title = m?.title ?? snap?.title ?? '';
-  const poster = m?.poster_path ?? snap?.poster_path;
+  const title = m?.title ?? snap?.title ?? initialTitle ?? '';
+  const poster = m?.poster_path ?? snap?.poster_path ?? initialPoster;
   const onWatchlist = watchlistShown(outboxItems, kind, id, state?.status === 'watchlist');
   // A 404 overview is expected (metareel has no catalogue entry; what /me/titles
   // knows is shown instead), so only other failures, or a pause offline, need a

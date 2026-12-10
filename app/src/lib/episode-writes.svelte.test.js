@@ -65,30 +65,41 @@ describe('EpisodeWrites', () => {
     expect(shown).not.toHaveBeenCalled()
   })
 
-  test('ticking one episode leaves the others free, and a second tap on it is ignored', async () => {
-    const w = new EpisodeWrites(vi.fn(), vi.fn())
-    const a = deferred()
-    const send = vi.fn(() => a.promise)
-    w.tick(1, 1, send)
-    expect(await w.tick(1, 1, send)).toBeNull()
-    expect(send).toHaveBeenCalledTimes(1)
-    const b = vi.fn(() => Promise.resolve(show(['1:2'])))
-    await w.tick(1, 2, b) // not blocked by the first
-    expect(b).toHaveBeenCalled()
-    expect(w.ticking.has('1:1')).toBe(true)
-    expect(w.busy.size).toBe(0)
-  })
-
-  test('an older reply never replaces a newer one', async () => {
+  test('ticking one episode leaves the others free, queues writes in order, and ignores a duplicate tap', async () => {
     const shown = []
     const w = new EpisodeWrites((res) => shown.push(res), vi.fn())
+    const a = deferred()
+    const send1 = vi.fn(() => a.promise)
+    const p1 = w.tick(1, 1, send1)
+    expect(await w.tick(1, 1, send1)).toBeNull()
+    const send2 = vi.fn(() => Promise.resolve(show(['1:1', '1:2'])))
+    const p2 = w.tick(1, 2, send2) // shows immediately while waiting for the first write
+    expect(w.ticking.has('1:1')).toBe(true)
+    expect(w.ticking.has('1:2')).toBe(true)
+    expect(w.busy.size).toBe(0)
+    await Promise.resolve()
+    expect(send1).toHaveBeenCalledTimes(1)
+    expect(send2).not.toHaveBeenCalled() // waits for the first write so replies stay in commit order
+    a.resolve(show(['1:1']))
+    await p1
+    await p2
+    expect(send2).toHaveBeenCalledTimes(1)
+    expect(shown).toEqual([show(['1:1']), show(['1:1', '1:2'])])
+    expect(w.ticking.size).toBe(0)
+  })
+
+  test('a failed first tick still lets a queued second tick succeed', async () => {
+    let data = show()
+    const w = new EpisodeWrites((res) => (data = res), vi.fn())
     const first = deferred()
     const p1 = w.tick(1, 1, () => first.promise)
-    const second = show(['1:1', '1:2'])
-    await w.tick(1, 2, () => Promise.resolve(second))
-    first.resolve(show(['1:1']))
-    await p1
-    expect(shown).toEqual([second])
+    const p2 = w.tick(1, 2, () => Promise.resolve(show(['1:2'])))
+    first.reject(new Error('Network error'))
+    await expect(p1).rejects.toThrow('Network error')
+    await p2
+    expect(data.seasons[1].episodes[0].watch_count).toBe(0)
+    expect(data.seasons[1].episodes[1].watch_count).toBe(1)
+    expect(w.ticking.size).toBe(0)
   })
 
   test('replies with a payload are shown; others re-read the show', async () => {

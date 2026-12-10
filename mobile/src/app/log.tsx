@@ -1,8 +1,7 @@
 import * as Crypto from 'expo-crypto';
-import * as Haptics from 'expo-haptics';
 import Storage from 'expo-sqlite/kv-store';
 import { router, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -18,6 +17,7 @@ import { useMyTitle, usePreferences, useSubscriptions, useWatch } from '@/data/q
 import { useWindowClass } from '@/layout/window-class';
 import { isBookSplit, isTabletop, useFold } from 'fold-info';
 import { attempt } from '@/lib/attempt';
+import { errorHaptic, successHaptic, tickHaptic } from '@/lib/haptics';
 import { BUSY_DELAY, useDelayed } from '@/lib/motion';
 import { currencyFor, deviceTimeZone, episodeCode } from '@/lib/format';
 import { blankForm, buildInput, DetailsError, FORM_VERSION, formDay, formFromEntry, type LogForm, planOnDay, suggestPlan } from '@/log/form';
@@ -43,6 +43,15 @@ export default function LogWatch() {
 }
 
 const DRAFT_TTL = 6 * 60 * 60_000;
+const DRAFT_DEBOUNCE_MS = 300;
+
+function saveDraft(key: string, form: LogForm) {
+  try {
+    Storage.setItemSync(key, JSON.stringify({ ...form, savedAt: Date.now() }));
+  } catch {
+    // A draft that can't be saved only lives while the sheet is open.
+  }
+}
 
 function NewWatch({ params: p }: { params: { kind: string; id: string; title?: string; poster?: string; season?: string; episode?: string } }) {
   const kind = p.kind === 'tv' ? 'tv' : 'movie';
@@ -62,14 +71,31 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
   const currency = f.currency || prefs.data?.currency || currencyFor(prefs.data?.country);
   // So does the screen unit, unless the watch stored one or you picked one.
   const dimUnit = f.dimUnit || prefs.data?.screen_unit || 'm';
-  // Keep the half-filled form across app switches and restarts.
+  // Keep the half-filled form across app switches and restarts, debounced so typing doesn't
+  // run a synchronous SQLite write on every keystroke; flush on close unless submitted.
+  const draftSubmitted = useRef(false);
+  const pendingDraft = useRef<{ key: string; form: LogForm } | null>(null);
   useEffect(() => {
-    try {
-      Storage.setItemSync(draftKey, JSON.stringify({ ...f, savedAt: Date.now() }));
-    } catch {
-      // A draft that can't be saved only lives while the sheet is open.
-    }
+    if (draftSubmitted.current) return;
+    pendingDraft.current = { key: draftKey, form: f };
+    const t = setTimeout(() => {
+      const next = pendingDraft.current;
+      if (!next || draftSubmitted.current) return;
+      pendingDraft.current = null;
+      saveDraft(next.key, next.form);
+    }, DRAFT_DEBOUNCE_MS);
+    return () => clearTimeout(t);
   }, [f, draftKey]);
+  useEffect(
+    () => () => {
+      const next = pendingDraft.current;
+      if (next && !draftSubmitted.current) {
+        pendingDraft.current = null;
+        saveDraft(next.key, next.form);
+      }
+    },
+    [],
+  );
 
   function submit() {
     setError(null);
@@ -77,6 +103,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
     try {
       body = { ...buildInput({ ...f, currency, dimUnit }, { kind, id: p.id, season, episode }), client_key: Crypto.randomUUID() };
     } catch (e) {
+      errorHaptic();
       setError(e instanceof Error ? e.message : 'Check the form.');
       if (e instanceof DetailsError) setReveal((n) => n + 1);
       return;
@@ -90,13 +117,15 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
       label,
       meta: { title: p.title, poster: p.poster, ended_at: body.ended_at, rating: body.rating, tmdb_kind: kind, tmdb_id: p.id },
     });
+    draftSubmitted.current = true;
+    pendingDraft.current = null;
     try {
       Storage.removeItemSync(draftKey);
     } catch {
       // Left behind, it expires after a few hours.
     }
     loggedTitle(kind, p.id);
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    successHaptic();
     router.back();
   }
 
@@ -111,7 +140,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
       venue: f.place === 'theater' ? (f.venue?.name ?? '') : '',
       runtime: meta.data?.title?.runtime || null,
     });
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    tickHaptic();
     router.back();
   }
   const canShow = kind === 'movie' && season == null && !(showing?.kind === kind && showing.id === p.id);
@@ -234,6 +263,7 @@ function EditForm({ entry: e }: { entry: components['schemas']['WatchEntry'] }) 
     try {
       body = buildInput({ ...f, currency, dimUnit }, target);
     } catch (err) {
+      errorHaptic();
       setError(err instanceof Error ? err.message : 'Check the form.');
       if (err instanceof DetailsError) setReveal((n) => n + 1);
       return;
@@ -243,12 +273,13 @@ function EditForm({ entry: e }: { entry: components['schemas']['WatchEntry'] }) 
     const input = body;
     const failed = await attempt(async () => unwrap(await api.PUT('/api/v1/me/watches/{id}', { params: { path: { id } }, body: input })), "Couldn't save. Are you online?");
     if (failed) {
+      errorHaptic();
       setError(failed);
       setBusy(false);
       return;
     }
     void queryClient.invalidateQueries();
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    successHaptic();
     router.back();
   }
 

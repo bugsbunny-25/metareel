@@ -5,7 +5,7 @@
   import RatingLogo from './RatingLogo.svelte'
   import Poster from './Poster.svelte'
   import Icon from './Icon.svelte'
-  import { library } from '../lib/library.svelte.js'
+  import { library, libKey } from '../lib/library.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
 
   /** badgeLogo: imdb | rt | tmdb puts that source's mark before the badge (a rating). */
@@ -13,6 +13,7 @@
 
   const t = $derived(tmdbId ? library.get(kind, tmdbId) : null)
   const on = $derived(t?.status === 'watchlist')
+  const saving = $derived(tmdbId ? library.pending.has(libKey(kind, tmdbId)) : false)
   const seen = $derived(!!t && (t.watch_count > 0 || t.status === 'completed'))
   const href = $derived(tmdbId ? `#/title/${kind}/${tmdbId}` : null)
 
@@ -35,7 +36,7 @@
   <div class="tt">
     {#if href}<a class="name" {href}>{title}</a>{:else}<span class="name">{title}</span>{/if}
     {#if tmdbId}
-      <button class="mark" aria-pressed={on} aria-label="{on ? 'Remove from' : 'Add to'} watchlist: {title}" title={on ? 'On your watchlist' : 'Add to watchlist'} onclick={toggle}>
+      <button class="mark" class:pending-write={saving} aria-pressed={on} aria-busy={saving} aria-label="{on ? 'Remove from' : 'Add to'} watchlist: {title}" title={saving ? 'Saving…' : on ? 'On your watchlist' : 'Add to watchlist'} onclick={toggle}>
         <Icon name={on ? 'bookmark-fill' : 'bookmark'} size={15} />
       </button>
     {/if}

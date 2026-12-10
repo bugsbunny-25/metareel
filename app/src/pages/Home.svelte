@@ -141,7 +141,8 @@
 
   $effect(() => {
     tint = null
-    if (data?.hero?.poster) sampleColor(`https://image.tmdb.org/t/p/w154${data.hero.poster}`).then((c) => (tint = c))
+    const want = data?.hero?.poster
+    if (want) sampleColor(`https://image.tmdb.org/t/p/w154${want}`).then((c) => { if (data?.hero?.poster === want) tint = c })
   })
 
   // KPI: new entries per day, both charts, from the 14-day histories.
@@ -195,6 +196,7 @@
   const heroBreak = $derived(data?.hero?.breakout ?? null)
   const heroEntry = $derived(data?.hero ? [...tvRows, ...movieRows].find((e) => e.item.tmdb_id === data.hero.id) : null)
   const heroState = $derived(data?.hero ? library.get(data.hero.kind, data.hero.id) : null)
+  const heroPending = $derived(data?.hero ? library.pending.has(libKey(data.hero.kind, data.hero.id)) : false)
   // A failed reload keeps the last scope's data; don't show it as this scope's chart.
   const hasChart = $derived(!error && !!data?.charts.date)
   // Copy says "today" only for the latest chart; a past day is named.
@@ -216,8 +218,8 @@
 <div class="home" aria-busy={loading || !ready}>
   {#if !ready}
     <!-- One placeholder for the whole top, replaced in a single frame (nothing it covers has
-         been painted yet, so the swap moves nothing). -->
-    <h1 class="sr">Home</h1>
+         been painted yet, so the swap moves nothing). No temporary h1 here so route-focus
+         waits for the real heading instead of losing focus when this swaps out. -->
     <div class="loading" aria-label="Loading">
       <div class="skeleton" style="height:240px"></div>
       <div class="sk-kpis">{#each [0, 1, 2, 3] as i (i)}<div class="skeleton" style="height:122px"></div>{/each}</div>
@@ -234,7 +236,7 @@
           {data.hero.kind === 'tv' ? (data.hero.seasons ? `Series · ${data.hero.seasons} season${data.hero.seasons === 1 ? '' : 's'}` : 'Series') : 'Film'}{#if data.hero.genres.length}{' · '}{data.hero.genres.slice(0, 2).join(', ')}{/if}{#if data.hero.year}{' · '}{data.hero.year}{/if}
         </p>
         <div class="hero-actions">
-          <button class="btn-primary" type="button" aria-pressed={heroState?.status === 'watchlist'} onclick={toggleHero}>
+          <button class="btn-primary" class:pending-write={heroPending} type="button" aria-pressed={heroState?.status === 'watchlist'} aria-busy={heroPending} title={heroPending ? 'Saving…' : undefined} onclick={toggleHero}>
             <Icon name={heroState?.status === 'watchlist' ? 'check' : 'plus'} size={17} />{heroState?.status === 'watchlist' ? 'On your Watchlist' : 'Add to Watchlist'}
           </button>
           <button class="btn-secondary" type="button" onclick={() => onlog({ kind: data.hero.kind, id: data.hero.id, name: data.hero.name, poster: data.hero.poster, season: heroEntry?.item.season_number })}>

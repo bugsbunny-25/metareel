@@ -16,7 +16,7 @@
   import { takeOverview, titleKey } from '../lib/prefetch.js'
   import { cached } from '../lib/cache.js'
   import { caseOf, isBoxSet, label } from '../lib/discs.js'
-  import { library } from '../lib/library.svelte.js'
+  import { library, libKey } from '../lib/library.svelte.js'
   import { scope, countryName, providerName } from '../lib/scope.svelte.js'
   import { prefs } from '../lib/prefs.svelte.js'
   import { sampleColor, seriesPath, compact, dayMonth } from '../lib/viz.js'
@@ -99,7 +99,10 @@
 
   const m = $derived(d?.ov.metadata ?? d?.mine?.title ?? {})
   const errs = $derived(d?.ov.errors ?? {})
-  const state = $derived(d ? library.get(kind, id) ?? d.mine?.state ?? null : null)
+  // Once the library has loaded, its map is authoritative (so removing an unwatched title
+  // from the watchlist doesn't fall back to the stale d.mine.state snapshot).
+  const state = $derived(d ? (library.loaded ? library.get(kind, id) : (library.get(kind, id) ?? d.mine?.state ?? null)) : null)
+  const watchlistPending = $derived(library.pending.has(libKey(kind, id)))
   // The tint: the server's poster colour (with your state, so it's there on the first frame);
   // sampled from the poster only when the server has none.
   const serverTint = $derived(d?.mine?.title?.poster_color ?? null)
@@ -204,7 +207,7 @@
         {#if m.overview}<p class="overview">{m.overview}</p>{/if}
         <div class="actions">
           <button class="btn-primary" type="button" onclick={log}><Icon name="plus" size={17} />{state?.watch_count > 0 ? 'Log another watch' : 'Log a watch'}</button>
-          <button class="btn-secondary" type="button" aria-pressed={state?.status === 'watchlist'} onclick={toggleWatchlist}>
+          <button class="btn-secondary" class:pending-write={watchlistPending} type="button" aria-pressed={state?.status === 'watchlist'} aria-busy={watchlistPending} title={watchlistPending ? 'Saving…' : undefined} onclick={toggleWatchlist}>
             <Icon name={state?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={16} />{state?.status === 'watchlist' ? 'On your Watchlist' : 'Add to Watchlist'}
           </button>
           {#if kind === 'tv'}<a class="btn-secondary" href="#/show/{id}"><Icon name="list" size={16} />Episodes</a>{/if}

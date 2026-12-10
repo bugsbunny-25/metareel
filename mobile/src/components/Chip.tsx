@@ -27,11 +27,11 @@ export function Chip({
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ selected: !!selected, disabled: !!disabled }}
       onPress={onPress}
-      disabled={disabled}
+      disabled={disabled || !onPress}
       style={({ pressed }) => [
         styles.chip,
         leading ? styles.withLeading : null,
-        { backgroundColor: selected ? colors.accentPrimary : colors.bgElevated, opacity: disabled ? 0.6 : pressed ? 0.8 : 1 },
+        { backgroundColor: selected ? colors.accentPrimary : colors.bgElevated, opacity: disabled ? 0.6 : pressed && onPress ? 0.8 : 1 },
       ]}
     >
       {leading}

@@ -110,14 +110,16 @@ describe('settleWatchlist', () => {
 });
 
 describe('episodeQueued', () => {
-  const items = [queued(tick('95396', 2, 4, 'up_to'), 1), queued(tick('95396', 1, 2), 2), queued(tick('1399', 1, 1), 3, 'failed')];
+  const items = [queued(tick('95396', 2, 4, 'up_to'), 1), queued(tick('42', 1, 2), 2), queued(tick('1399', 1, 1), 3, 'failed')];
 
   it('matches the exact episode', () => {
-    expect(episodeQueued(items, '95396', 1, 2)).toBe(true);
-    expect(episodeQueued(items, '95396', 1, 3)).toBe(false);
+    expect(episodeQueued(items, '42', 1, 2)).toBe(true);
+    expect(episodeQueued(items, '42', 1, 3)).toBe(false);
   });
 
-  it('matches episodes an "up to" mark covers, in its season only', () => {
+  it('matches episodes an "up to" mark covers, including earlier regular seasons', () => {
+    expect(episodeQueued(items, '95396', 1, 3)).toBe(true);
+    expect(episodeQueued(items, '95396', 0, 1)).toBe(false); // specials excluded
     expect(episodeQueued(items, '95396', 2, 1)).toBe(true);
     expect(episodeQueued(items, '95396', 2, 4)).toBe(true);
     expect(episodeQueued(items, '95396', 2, 5)).toBe(false);

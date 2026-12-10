@@ -63,16 +63,25 @@
   // The cache keeps every page you loaded (loadMore adds to it), and the refresh asks for as many
   // again, so Back to the diary paints all of it and can return to where you were.
   const entriesKey = $derived(`me:diary:${kind}:${rated}:${day}`)
+  let moreCtrl = null
   $effect(() => {
     const params = { kind, rated, from: day || undefined, to: day || undefined }
     const key = entriesKey
     const want = peek(key)?.watches.length ?? 0
+    moreCtrl?.abort()
+    moreCtrl = null
+    more = false
     loading = true
     error = ''
-    return cached(key, (signal) => diaryPages(params, want, signal), {
+    const stop = cached(key, (signal) => diaryPages(params, want, signal), {
       show: (r) => { entries = r.watches; cursor = r.next_cursor; error = ''; loading = false },
       fail: (err, { cached }) => { if (!cached) error = err.message; loading = false },
     })
+    return () => {
+      stop()
+      moreCtrl?.abort()
+      moreCtrl = null
+    }
   })
 
   // At least want watches (up to 10 pages), as one page: { watches, next_cursor }.
@@ -89,18 +98,26 @@
   }
 
   async function loadMore() {
+    if (more) return
     more = true
     const key = entriesKey
     const gens = generations()
+    const ctrl = new AbortController()
+    moreCtrl?.abort()
+    moreCtrl = ctrl
     try {
-      const r = await api.diary({ kind, rated, from: day || undefined, to: day || undefined, cursor })
+      const r = await api.diary({ kind, rated, from: day || undefined, to: day || undefined, cursor }, ctrl.signal)
+      if (ctrl.signal.aborted || entriesKey !== key) return
       entries = [...entries, ...(r.watches ?? [])]
       cursor = r.next_cursor ?? null
       keep(key, { watches: entries, next_cursor: cursor }, gens)
     } catch (err) {
-      toast(err.message, 'error')
+      if (err.name !== 'AbortError') toast(err.message, 'error')
     } finally {
-      more = false
+      if (moreCtrl === ctrl) {
+        moreCtrl = null
+        more = false
+      }
     }
   }
 

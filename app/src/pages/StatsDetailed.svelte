@@ -18,27 +18,47 @@
   import { posterSrc, stars } from '../lib/rows.js'
   import { dayLabel } from '../lib/dates.js'
   import { shortDuration, hoursText, plural } from '../lib/duration.js'
+  import { SKELETON_DELAY, after } from '../lib/motion.js'
 
   const saved = remembered('stats.kind', 'tv', ['tv', 'movie'])
   const kind = $derived(route.query.kind === 'tv' || route.query.kind === 'movie' ? route.query.kind : saved.value)
-  const tv = $derived(kind === 'tv')
   function pick(k) {
     saved.value = k
     setQuery({ kind: k }, { replace: true })
   }
 
   let data = $state({})
+  let lastKind = $state(null)
+  let loading = $state(false)
+  let slow = $state(false)
   let error = $state('')
   $effect(() => {
     const k = kind
-    if (untrack(() => data[k])) return
+    if (untrack(() => data[k])) {
+      lastKind = k
+      loading = false
+      error = ''
+      return
+    }
+    loading = true
     error = ''
     return cached(`me:stats-detailed:${k}`, (signal) => api.statsDetailed(k, signal), {
-      show: (d) => (data = { ...untrack(() => data), [k]: d }),
-      fail: (err, { cached }) => { if (!cached) error = err.message },
+      show: (d) => { data = { ...untrack(() => data), [k]: d }; lastKind = k; error = ''; loading = false },
+      fail: (err, { cached }) => { if (!cached) error = err.message; loading = false },
     })
   })
-  const s = $derived(data[kind] ?? null)
+  // Keep the previously loaded tab on screen while the new tab loads for the first time,
+  // showing a delayed cue instead of wiping to a skeleton.
+  const shownKind = $derived(data[kind] ? kind : lastKind)
+  const s = $derived(shownKind ? data[shownKind] ?? null : null)
+  const tv = $derived((shownKind ?? kind) === 'tv')
+  $effect(() => {
+    if (!loading || !s) {
+      slow = false
+      return
+    }
+    return after(SKELETON_DELAY, () => (slow = true))
+  })
 
   let period = $state('weeks')
   let measure = $state('time')
@@ -80,9 +100,10 @@
     <p class="crumb"><a href="#/you">You</a> /</p>
     <h1>Detailed stats</h1>
     <div class="tabs" role="tablist" aria-label="Shows or movies">
-      <button role="tab" aria-selected={tv} onclick={() => pick('tv')}>Shows</button>
-      <button role="tab" aria-selected={!tv} onclick={() => pick('movie')}>Movies</button>
+      <button role="tab" aria-selected={kind === 'tv'} onclick={() => pick('tv')}>Shows</button>
+      <button role="tab" aria-selected={kind === 'movie'} onclick={() => pick('movie')}>Movies</button>
     </div>
+    {#if slow}<span class="hint" aria-live="polite">Updating…</span>{/if}
   </header>
 
   {#if error}<p class="alert" role="alert">Couldn’t load your statistics: {error}</p>{/if}
@@ -90,7 +111,7 @@
   {#if !s && !error}
     <div class="skeleton" style="height:520px" aria-busy="true" aria-label="Loading"></div>
   {:else if s}
-    <div class="grid">
+    <div class="grid" class:updating={slow} aria-busy={loading}>
       <section class="panel pad wide">
         <h2>{tv ? 'Time spent watching series' : 'Time spent watching movies'}</h2>
         <Duration minutes={s.minutes ?? 0} size={40} />
@@ -256,7 +277,8 @@
   .tabs button { height: 38px; padding: 0 18px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--text-muted); font: 700 14px/1 var(--font-sans); letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; }
   .tabs button[aria-selected='true'] { color: var(--text-primary); border-bottom-color: var(--text-primary); }
 
-  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: dense; gap: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: dense; gap: 12px; transition: opacity var(--dur-base) var(--ease-out); }
+  .grid.updating { opacity: 0.7; }
   .grid > section { gap: 10px; }
   .wide { grid-column: 1 / -1; }
   .half { grid-column: span 2; }

@@ -15,6 +15,7 @@ let reduceMotion: boolean;
 let listeners: ((on: boolean) => void)[];
 
 beforeEach(() => {
+  jest.clearAllMocks();
   jest.useFakeTimers();
   reduceMotion = false;
   listeners = [];
@@ -101,5 +102,18 @@ describe('Skeleton', () => {
     const group = screen.getByTestId('group');
     expect(group).toBeBusy();
     expect(group).toHaveAccessibleName('Loading');
+  });
+
+  it('shares a single AccessibilityInfo subscription across mounted skeletons', async () => {
+    await render(
+      <>
+        <Skeleton width={40} height={40} />
+        <Skeleton width={40} height={40} />
+        <Skeleton width={40} height={40} />
+      </>,
+    );
+    const reduceCalls = (AccessibilityInfo.addEventListener as jest.Mock).mock.calls.filter(([ev]) => ev === 'reduceMotionChanged');
+    expect(reduceCalls).toHaveLength(1);
+    expect(AccessibilityInfo.isReduceMotionEnabled).toHaveBeenCalledTimes(1);
   });
 });

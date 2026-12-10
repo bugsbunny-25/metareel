@@ -3,6 +3,7 @@
      your library) get an orange wash with an orange edge, rank and trend line. -->
 <script>
   import { chartRow, moveLabel, changeText, isYours, stars, starsLabel, shortDate } from '../lib/rows.js'
+  import { library, libKey } from '../lib/library.svelte.js'
   import Poster from './Poster.svelte'
   import Icon from './Icon.svelte'
   import Spark from './Spark.svelte'
@@ -12,6 +13,7 @@
 
   const r = $derived(chartRow(entry))
   const onList = $derived(r.mark.kind === 'watchlist')
+  const saving = $derived(entry.item?.tmdb_id ? library.pending.has(libKey(r.kind, entry.item.tmdb_id)) : false)
   const mine = $derived(isYours(entry.state))
   const score = (key) => r.scores.find((s) => s.key === key)
   const owner = (o) => (o ? o.charAt(0).toUpperCase() + o.slice(1) : '')
@@ -57,7 +59,7 @@
           <Icon name="check" size={13} /><span aria-hidden="true">{stars(r.mark.rating) || 'Watched'}</span>
         </span>
       {:else if r.href}
-        <button class="round" class:on={onList} aria-pressed={onList} title={onList ? 'On your watchlist' : 'Add to watchlist'}
+        <button class="round" class:on={onList} class:pending-write={saving} aria-pressed={onList} aria-busy={saving} title={saving ? 'Saving…' : onList ? 'On your watchlist' : 'Add to watchlist'}
           aria-label="{onList ? 'Remove' : 'Add'} {r.name} {onList ? 'from' : 'to'} watchlist" onclick={() => onwatchlist(entry)}>
           <Icon name={onList ? 'bookmark-fill' : 'bookmark'} size={15} />
         </button>
