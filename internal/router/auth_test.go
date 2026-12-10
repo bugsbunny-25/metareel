@@ -510,8 +510,12 @@ func TestLegacyRateLimit429s(t *testing.T) {
 	}
 	bearer := map[string]string{"Authorization": "Bearer " + strings.TrimPrefix(tok, handler.SessionCookie+"=")}
 	rec = a.do(http.MethodGet, "/api/v1/admin/sessions", "", bearer)
-	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "1" {
-		t.Fatalf("admin over the limit: %d Retry-After=%q", rec.Code, rec.Header().Get("Retry-After"))
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "1" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("admin over the limit: %d Retry-After=%q Cache-Control=%q", rec.Code, rec.Header().Get("Retry-After"), rec.Header().Get("Cache-Control"))
+	}
+	rec = a.do(http.MethodGet, "/api/v1/auth/me", "", bearer)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("Authenticate over the limit: %d Cache-Control=%q", rec.Code, rec.Header().Get("Cache-Control"))
 	}
 	rec = a.do(http.MethodPost, "/api/v1/auth/logout", "", cookie)
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "1" || rec.Header().Get("Cache-Control") != "no-store" {

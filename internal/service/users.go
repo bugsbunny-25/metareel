@@ -179,6 +179,9 @@ func (s *UserService) Delete(ctx context.Context, username string) error {
 		return err
 	}
 	s.sessions.forgetUser(username) // again: a lookup may have re-cached meanwhile
+	// The user's sessions went with them (ON DELETE CASCADE) and may have
+	// been the last with a legacy digest.
+	s.sessions.afterBulkDelete(ctx, 1)
 	s.log.Info("user deleted", slog.String("username", username))
 	return nil
 }

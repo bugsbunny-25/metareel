@@ -386,3 +386,27 @@ func TestRefreshLegacyNoneIsTerminal(t *testing.T) {
 		t.Fatalf("legacy state = %d, want legacyNone", got)
 	}
 }
+
+// Deleting a user takes their sessions with them (ON DELETE CASCADE); when
+// those were the last legacy ones the fallback switches off at once.
+func TestDeleteUserSettlesLegacySessions(t *testing.T) {
+	ctx := context.Background()
+	f := newAuthFixture(t)
+	if _, err := f.users.Create(ctx, "alice", "long enough pw", RoleReader); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.sessions.Login(ctx, LoginInput{Username: "alice", Password: "long enough pw", IP: "10.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sqlDB.ExecContext(ctx, `UPDATE sessions SET token_hash = ? WHERE id = ?`, legacySessionHash(res.Token), res.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	f.sessions.legacy.Store(legacyPresent)
+	if err := f.users.Delete(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.sessions.legacy.Load(); got != legacyNone {
+		t.Fatalf("legacy state after deleting the last legacy session's user = %d, want legacyNone", got)
+	}
+}

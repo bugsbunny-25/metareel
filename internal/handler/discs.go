@@ -114,7 +114,7 @@ func (h *Handler) UploadDiscImage(c *echo.Context) error {
 	}
 	body, err := io.ReadAll(io.LimitReader(c.Request().Body, service.MaxDiscImageBytes+1))
 	if err != nil {
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok || errors.Is(err, echo.ErrStatusRequestEntityTooLarge) {
 			return c.JSON(http.StatusRequestEntityTooLarge, map[string]any{"error": "the picture is too large"})
 		}
 		return c.JSON(http.StatusBadRequest, map[string]any{"error": "couldn't read the upload"})
