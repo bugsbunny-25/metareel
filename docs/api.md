@@ -374,7 +374,9 @@ newest first. When TMDB can't be reached it answers with the cached name, air
 date and runtime and `live: false`; an episode TMDB doesn't list is a 404.
 
 Marking and unmarking also move a show between `watching` and `completed`, so
-the up-next queue works without setting a status by hand. A status you chose
+the up-next queue works without setting a status by hand. Logging or deleting a
+single episode watch (`POST /api/v1/me/watches`, `DELETE /api/v1/me/watches/:id`)
+does the same. A status you chose
 yourself -- `dropped`, `on_hold`, `not_interested` -- is never overwritten.
 
 Progress is counted against the episodes that have **aired**, and that

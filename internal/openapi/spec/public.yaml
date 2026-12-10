@@ -2695,7 +2695,9 @@ paths:
         time with 200 instead of creating a duplicate, which makes a retried
         request safe. Logging a movie whose status is "watchlist" or "watching"
         moves it to "completed", taking it off the watchlist; any other status
-        is left alone.
+        is left alone. Logging an episode moves its show between "watching" and
+        "completed" as marking episodes does (a status the user chose, such as
+        dropped or on hold, is left alone).
       security:
         - BearerSession: []
         - SessionCookie: []
@@ -2771,7 +2773,10 @@ paths:
       operationId: deleteWatch
       tags: [Tracking]
       summary: Delete a watch
-      description: Permanent, there is no trash. The title's rating and watch count are recomputed.
+      description: >
+        Permanent, there is no trash. The title's rating and watch count are
+        recomputed, and deleting an episode watch moves its show between
+        "watching" and "completed" as unmarking does. A movie keeps its status.
       security:
         - BearerSession: []
         - SessionCookie: []

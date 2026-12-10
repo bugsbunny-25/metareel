@@ -323,16 +323,24 @@ func (s *TrackingService) LogWatch(ctx context.Context, userID int64, in WatchIn
 	if err != nil {
 		return repository.WatchEntry{}, false, err
 	}
-	if in.Kind == "movie" {
-		if err := s.completeMovie(ctx, userID, in.TmdbID); err != nil {
-			return repository.WatchEntry{}, false, err
-		}
+	if err := s.advanceStatus(ctx, userID, in.Kind, in.TmdbID); err != nil {
+		return repository.WatchEntry{}, false, err
 	}
 	entry, err := s.write.Watch(ctx, userID, id)
 	if err != nil {
 		return repository.WatchEntry{}, false, err
 	}
 	return entry, true, nil
+}
+
+// advanceStatus updates a title's status after a watch is logged: a movie is
+// completed (completeMovie) and a show moves between watching and completed
+// from its episodes (advanceShowStatus), as when episodes are marked.
+func (s *TrackingService) advanceStatus(ctx context.Context, userID int64, kind, tmdbID string) error {
+	if kind == "tv" {
+		return s.advanceShowStatus(ctx, userID, tmdbID, false)
+	}
+	return s.completeMovie(ctx, userID, tmdbID)
 }
 
 // completeMovie moves a movie the user just watched from "watchlist" or
@@ -420,6 +428,11 @@ func (s *TrackingService) DeleteWatch(ctx context.Context, userID, id int64) err
 	}
 	if !ok {
 		return sql.ErrNoRows
+	}
+	// A show's status follows its episodes, as when one is unmarked. A movie
+	// stays completed: the status it had before the watch is not kept.
+	if existing.Kind == "tv" {
+		return s.advanceShowStatus(ctx, userID, existing.TmdbID, false)
 	}
 	return nil
 }

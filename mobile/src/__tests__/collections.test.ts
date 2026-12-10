@@ -88,10 +88,12 @@ test('moviesSplit: released or undated to watch, future by month', () => {
       { tmdb_kind: 'movie', tmdb_id: '4', status: 'watchlist', release_date: '2026-11-18' },
       { tmdb_kind: 'tv', tmdb_id: '5', status: 'watchlist', release_date: '2027-01-01' },
       { tmdb_kind: 'movie', tmdb_id: '6', status: 'completed', release_date: '2026-01-01' },
+      // Watched, then put back on the watchlist to see again: listed, as on the web.
+      { tmdb_kind: 'movie', tmdb_id: '7', status: 'watchlist', release_date: '2025-05-01', watch_count: 1 },
     ],
     today,
   );
-  expect(toWatch.map((t) => t.tmdb_id)).toEqual(['1', '3']);
+  expect(toWatch.map((t) => t.tmdb_id)).toEqual(['1', '3', '7']);
   expect(upcoming.map((g) => [g.key, g.data.map((t) => t.tmdb_id)])).toEqual([
     ['2026-11', ['4']],
     ['2026-12', ['2']],

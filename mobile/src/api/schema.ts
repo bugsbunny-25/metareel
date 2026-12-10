@@ -1499,7 +1499,7 @@ export interface paths {
         put?: never;
         /**
          * Log a watch
-         * @description Records one watch. A rewatch is another watch, with its own rating and tags, so this is called again rather than updating the first. Sending the same `client_key` twice returns the watch stored the first time with 200 instead of creating a duplicate, which makes a retried request safe. Logging a movie whose status is "watchlist" or "watching" moves it to "completed", taking it off the watchlist; any other status is left alone.
+         * @description Records one watch. A rewatch is another watch, with its own rating and tags, so this is called again rather than updating the first. Sending the same `client_key` twice returns the watch stored the first time with 200 instead of creating a duplicate, which makes a retried request safe. Logging a movie whose status is "watchlist" or "watching" moves it to "completed", taking it off the watchlist; any other status is left alone. Logging an episode moves its show between "watching" and "completed" as marking episodes does (a status the user chose, such as dropped or on hold, is left alone).
          */
         post: operations["logWatch"];
         delete?: never;
@@ -1530,7 +1530,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a watch
-         * @description Permanent, there is no trash. The title's rating and watch count are recomputed.
+         * @description Permanent, there is no trash. The title's rating and watch count are recomputed, and deleting an episode watch moves its show between "watching" and "completed" as unmarking does. A movie keeps its status.
          */
         delete: operations["deleteWatch"];
         options?: never;
