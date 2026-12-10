@@ -12,6 +12,8 @@ const PATHS = {
   'heart-fill': 'M10 16.5s-6-3.6-6-8a3.3 3.3 0 016-1.9 3.3 3.3 0 016 1.9c0 4.4-6 8-6 8z',
   back: 'M12.5 4.5L7 10l5.5 5.5',
   'check-circle': 'M10 17.5a7.5 7.5 0 100-15 7.5 7.5 0 000 15zM6.8 10.2l2.2 2.2 4.4-4.6',
+  // Waiting to sync: a clock face, so pending differs from watched by more than colour.
+  clock: 'M10 17.5a7.5 7.5 0 100-15 7.5 7.5 0 000 15zM10 6v4l2.6 2',
   search: 'M8.5 14a5.5 5.5 0 100-11 5.5 5.5 0 000 11zM12.5 12.5l4 4',
   more: 'M5 10h.01M10 10h.01M15 10h.01',
   list: 'M7 5h10M7 10h10M7 15h10M3.5 5h.01M3.5 10h.01M3.5 15h.01',

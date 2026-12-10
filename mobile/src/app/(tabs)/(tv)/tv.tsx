@@ -13,7 +13,7 @@ import { markEpisode, openEpisode, openTitle } from '@/lib/actions';
 import { episodeCode, runtimeText } from '@/lib/format';
 import { usePersisted } from '@/lib/persisted';
 import { usePullToRefresh } from '@/lib/refresh';
-import { useOutbox } from '@/offline';
+import { useEpisodeQueued } from '@/offline';
 import { EpisodeView } from '@/screens/EpisodeView';
 import { ShowView } from '@/screens/ShowView';
 import { useTheme } from '@/theme';
@@ -178,14 +178,7 @@ const countdownBadge = (days: number) => (days <= 0 ? 'Today' : days === 1 ? 'To
 function ShowCard({ show: s, selected, onOpen }: { show: Show; selected: boolean; onOpen: () => void }) {
   const { colors } = useTheme();
   const ep = s.next_episode!;
-  const pending = useOutbox().some(
-    (q) =>
-      q.kind === 'episodes' &&
-      q.status === 'pending' &&
-      q.meta?.show === s.tmdb_id &&
-      q.meta?.season === ep.season_number &&
-      q.meta?.episode === ep.episode_number,
-  );
+  const pending = useEpisodeQueued(s.tmdb_id, ep.season_number, ep.episode_number);
   const badge = episodeBadge(ep);
   const more = (s.remaining_episodes ?? 0) - 1;
   return (

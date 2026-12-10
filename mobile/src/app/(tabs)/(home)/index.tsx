@@ -25,6 +25,7 @@ import { usePullToRefresh } from '@/lib/refresh';
 import { searchAction } from '@/layout/root-header';
 import { useTheme } from '@/theme';
 import { nowShowingProps, stopNowShowing, useNowShowing } from '@/nowshowing';
+import { useEpisodeQueued } from '@/offline';
 
 type ChartItem = components['schemas']['Top10Result'];
 
@@ -72,17 +73,7 @@ export default function Tonight() {
                 tmdbId={s.tmdb_id}
                 subtitle={`${episodeCode(ep.season_number, ep.episode_number)}${ep.name ? ` · ${ep.name}` : ''}`}
                 onPress={() => openEpisode(s.tmdb_id ?? '', ep.season_number ?? 0, ep.episode_number ?? 1)}
-                right={
-                  <Pressable
-                    onPress={() => markEpisode(s.tmdb_id ?? '', s.title ?? '', ep.season_number!, ep.episode_number!)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Mark ${episodeCode(ep.season_number, ep.episode_number)} watched`}
-                    hitSlop={8}
-                    style={styles.tick}
-                  >
-                    <Icon name="check-circle" size={28} color={colors.textMuted} />
-                  </Pressable>
-                }
+                right={<UpNextTick show={s.tmdb_id ?? ''} title={s.title ?? ''} season={ep.season_number!} episode={ep.episode_number!} />}
               />
             );
           })}
@@ -279,6 +270,29 @@ const styles = StyleSheet.create({
   scopeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   scopePill: { minHeight: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center' },
 });
+
+/**
+ * Up next's tick. While the mark is queued it shows a clock instead of the
+ * tick and is busy and disabled, so a second tap can't mark it twice; the
+ * row moves on to the next episode once the server has it (see settle.ts).
+ */
+function UpNextTick({ show, title, season, episode }: { show: string; title: string; season: number; episode: number }) {
+  const { colors } = useTheme();
+  const pending = useEpisodeQueued(show, season, episode);
+  return (
+    <Pressable
+      onPress={() => markEpisode(show, title, season, episode)}
+      disabled={pending}
+      accessibilityRole="button"
+      accessibilityLabel={`Mark ${episodeCode(season, episode)} watched`}
+      accessibilityState={{ busy: pending, disabled: pending }}
+      hitSlop={8}
+      style={({ pressed }) => [styles.tick, { opacity: pressed ? 0.6 : 1 }]}
+    >
+      <Icon name={pending ? 'clock' : 'check-circle'} size={28} color={pending ? colors.accentYours : colors.textMuted} />
+    </Pressable>
+  );
+}
 
 /** The film you're watching right now, with Log it and Stop. */
 function NowShowingCard() {

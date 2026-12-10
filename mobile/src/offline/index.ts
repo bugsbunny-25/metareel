@@ -7,15 +7,22 @@ import { queryClient } from '@/query/client';
 import { refreshWidgets } from '@/widgets/sync';
 
 import { Outbox, type OutboxItem, type OutboxKind, type OutboxOp } from './outbox';
+import { episodeQueued, settleEpisodes, settleWatchlist } from './settle';
 import { SessionTracker } from './session-tracker';
 import { SQLiteStore } from './sqlite-store';
 
 export type { OutboxItem, OutboxKind, OutboxOp };
+export { episodeQueued } from './settle';
 export { watchlistShown } from './watchlist';
 
 async function send(op: OutboxOp) {
   const res = await apiFetch(apiRequest(op.method, op.path, op.body));
-  if (res.ok && op.kind === 'watchlist') await settleWatchlist(op);
+  if (res.ok) {
+    // Before the item leaves the queue: see settle.ts.
+    const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey });
+    if (op.kind === 'watchlist') await settleWatchlist(op, invalidate);
+    if (op.kind === 'episodes') await settleEpisodes(op, outbox.items(), invalidate);
+  }
   let error: string | undefined;
   if (!res.ok) {
     try {
@@ -25,22 +32,6 @@ async function send(op: OutboxOp) {
     }
   }
   return { status: res.status, error };
-}
-
-/**
- * A watchlist change shows its queued value until it's sent (see
- * watchlistShown). Before the item leaves the queue, refetch what that title's
- * screens read, so the button goes from the queued value straight to the
- * server's instead of flashing back to the old one in between.
- */
-async function settleWatchlist(op: OutboxOp) {
-  const { kind, id } = (op.meta ?? {}) as { kind?: string; id?: string };
-  if (!kind || !id) return;
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['my-title', kind, id] }),
-    kind === 'tv' ? queryClient.invalidateQueries({ queryKey: ['show', id] }) : null,
-    queryClient.invalidateQueries({ queryKey: ['watchlist'] }),
-  ]).catch(() => undefined);
 }
 
 export const outbox = new Outbox(
@@ -107,4 +98,12 @@ subscribeSession(() => {
 
 export function useOutbox(): OutboxItem[] {
   return useSyncExternalStore(outbox.subscribe, outbox.items);
+}
+
+/**
+ * Whether a tick for this episode (or, without season, any episode of the
+ * show) is waiting to be sent: the control shows it as pending until then.
+ */
+export function useEpisodeQueued(show: string | null | undefined, season?: number | null, episode?: number | null): boolean {
+  return episodeQueued(useOutbox(), show, season, episode);
 }

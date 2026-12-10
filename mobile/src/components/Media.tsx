@@ -209,7 +209,11 @@ export function Countdown({ days }: { days: number }) {
   );
 }
 
-/** The round "mark watched" button. */
+/**
+ * The round "mark watched" button. Pending (queued, not sent yet) is an
+ * outline with a clock instead of a filled tick, so it doesn't rely on colour,
+ * and it's busy and disabled until the write is sent.
+ */
 export function TickButton({ label, pending, onPress }: { label: string; pending?: boolean; onPress: () => void }) {
   const { colors } = useTheme();
   return (
@@ -218,10 +222,16 @@ export function TickButton({ label, pending, onPress }: { label: string; pending
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ busy: !!pending, disabled: !!pending }}
       hitSlop={8}
-      style={({ pressed }) => [styles.tick, { backgroundColor: pending ? colors.accentYours : colors.accentPrimary, opacity: pressed ? 0.8 : 1 }]}
+      style={({ pressed }) => [
+        styles.tick,
+        pending
+          ? { backgroundColor: 'transparent', borderWidth: 2, borderColor: colors.accentYours }
+          : { backgroundColor: colors.accentPrimary, opacity: pressed ? 0.8 : 1 },
+      ]}
     >
-      <Icon name="check" size={22} color={colors.accentOn} />
+      <Icon name={pending ? 'clock' : 'check'} size={22} color={pending ? colors.accentYours : colors.accentOn} />
     </Pressable>
   );
 }

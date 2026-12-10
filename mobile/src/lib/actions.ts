@@ -1,6 +1,7 @@
 import { type Href, router } from 'expo-router';
 
 import { deviceTimeZone, episodeCode } from '@/lib/format';
+import { tickHaptic } from '@/lib/haptics';
 import { enqueue } from '@/offline';
 
 type Target = { kind: 'movie' | 'tv'; id: string; title?: string; poster?: string | null };
@@ -56,6 +57,8 @@ export function markEpisode(showId: string, title: string, season: number, episo
     label: `${title} ${scope === 'up_to' ? 'up to ' : ''}${episodeCode(season, episode)}`,
     meta: { show: showId, season, episode, scope },
   });
+  // Same moment as the control turning pending.
+  tickHaptic();
 }
 
 /** Adds a title to the watchlist or takes it off (queued; both are idempotent). */
