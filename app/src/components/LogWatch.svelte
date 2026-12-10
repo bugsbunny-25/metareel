@@ -174,6 +174,15 @@
 
   const tags = () => [...new Set(f.tagText.split(',').map((t) => t.trim()).filter(Boolean))].slice(0, 20)
   const text = (v) => (String(v ?? '').trim() || null)
+  // Tickets: a whole number from 1, checked here rather than by the browser
+  // (a hidden invalid field inside a closed <details> blocks submit silently).
+  const ticketCount = (v) => {
+    const s = String(v ?? '').trim()
+    if (!s) return null
+    const n = Number(s)
+    if (!Number.isInteger(n) || n < 1) throw new Error('Tickets must be a whole number.')
+    return n
+  }
   const num = (v, name) => {
     const s = String(v ?? '').trim()
     if (!s) return null
@@ -239,7 +248,7 @@
       Object.assign(out, {
         venue_id: f.venue?.id ?? null, screen_id: f.venue ? f.screenId : null, seat: text(f.seat),
         screening_type: f.screening || null, event_name: f.screening ? text(f.eventName) : null, with_qa: f.withQA,
-        formats: f.formats, booking_source: text(f.booking), tickets_count: num(f.tickets, 'Tickets'),
+        formats: f.formats, booking_source: text(f.booking), tickets_count: ticketCount(f.tickets),
         subscription_id: f.subId ?? null,
       })
     }
@@ -283,6 +292,13 @@
     }
   }
 
+  // A field the browser refuses (required, min) inside a closed section would
+  // block the save with nothing to see: open its section so its message shows.
+  function revealInvalid(e) {
+    if (e.target.closest?.('details.more')) moreOpen = true
+    if (e.target.closest?.('details.picture')) pictureOpen = true
+  }
+
   async function submit(e) {
     e.preventDefault()
     error = ''
@@ -315,7 +331,7 @@
 
 <dialog bind:this={dialog} onclose={() => (target = null)} aria-labelledby="log-h">
   {#if target}
-    <form onsubmit={submit}>
+    <form onsubmit={submit} oninvalidcapture={revealInvalid}>
       <header>
         <Poster path={target.poster} seed={target.id} title={target.name} width={56} radius={6} size="w185" />
         <div>
@@ -448,7 +464,7 @@
                 <fieldset class="money">
                   <legend>{f.place === 'theater' ? 'Tickets' : f.monetization === 'rent' ? 'Rental' : 'Purchase'}</legend>
                   <div class="row money-row" class:three={f.place === 'theater'}>
-                    {#if f.place === 'theater'}<label>Tickets<input type="number" min="1" bind:value={f.tickets} placeholder="1" /></label>{/if}
+                    {#if f.place === 'theater'}<label>Tickets<input inputmode="numeric" bind:value={f.tickets} placeholder="1" /></label>{/if}
                     <label>{f.place === 'theater' ? (f.subId ? 'Paid on top' : 'Tickets cost') : 'Price'}<input inputmode="decimal" bind:value={f.price} placeholder="0.00" /></label>
                     <label>Currency<input bind:value={f.currency} maxlength="3" class="cc" aria-describedby="cur-hint" /></label>
                   </div>

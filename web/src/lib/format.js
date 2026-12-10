@@ -60,16 +60,6 @@ export function utcTimeToLocal(hhmm) {
   return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 }
 
-export function todayUTC() {
-  return new Date().toISOString().slice(0, 10)
-}
-
-export function addDays(yyyyMmDd, days) {
-  const d = new Date(`${yyyyMmDd}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + days)
-  return d.toISOString().slice(0, 10)
-}
-
 export function number(n) {
   return n === null || n === undefined ? '—' : Number(n).toLocaleString()
 }

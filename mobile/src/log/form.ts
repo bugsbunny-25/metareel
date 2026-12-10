@@ -320,12 +320,18 @@ function when(f: LogForm, now: Date): { ended_at: string; time_precision: Precis
   return { ended_at: d.toISOString(), time_precision: f.precision };
 }
 
+/**
+ * A field inside "More details" is invalid (where, money, picture and sound):
+ * the form opens that section so the field can be seen and fixed.
+ */
+export class DetailsError extends Error {}
+
 const text = (v: string) => v.trim() || null;
 function positive(v: string, name: string): number | null {
   const s = v.trim();
   if (!s) return null;
   const n = Number(s);
-  if (!Number.isFinite(n) || n <= 0) throw new Error(`${name} must be a positive number.`);
+  if (!Number.isFinite(n) || n <= 0) throw new DetailsError(`${name} must be a positive number.`);
   return n;
 }
 
@@ -398,7 +404,7 @@ export function buildInput(f: LogForm, t: { kind: 'movie' | 'tv'; id: string; se
 
   if (p === 'theater') {
     const tickets = f.tickets.trim() ? Number(f.tickets) : null;
-    if (tickets != null && (!Number.isInteger(tickets) || tickets < 1)) throw new Error('Tickets must be a whole number.');
+    if (tickets != null && (!Number.isInteger(tickets) || tickets < 1)) throw new DetailsError('Tickets must be a whole number.');
     Object.assign(out, {
       venue_id: f.venue?.id ?? null,
       // A screen belongs to its cinema; picking another cinema drops it.
@@ -436,7 +442,7 @@ export function buildInput(f: LogForm, t: { kind: 'movie' | 'tv'; id: string; se
     const currency = f.currency.trim().toUpperCase();
     const minor = (v: string, name: string) => {
       const m = toMinor(v, currency || 'USD');
-      if (m === undefined) throw new Error(`${name} must be an amount like 12.50.`);
+      if (m === undefined) throw new DetailsError(`${name} must be an amount like 12.50.`);
       return m;
     };
     const amounts = {
@@ -447,7 +453,7 @@ export function buildInput(f: LogForm, t: { kind: 'movie' | 'tv'; id: string; se
     };
     Object.assign(out, amounts);
     if (Object.values(amounts).some((v) => v != null)) {
-      if (!/^[A-Z]{3}$/.test(currency)) throw new Error('Pick a currency for the amounts, e.g. USD.');
+      if (!/^[A-Z]{3}$/.test(currency)) throw new DetailsError('Pick a currency for the amounts, e.g. USD.');
       out.currency = currency;
     }
   }

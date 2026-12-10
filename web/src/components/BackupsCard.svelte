@@ -18,6 +18,7 @@
   // console is open without a sign-in (archives hold password hashes).
   let locked = $state(false)
 
+  // True when the list loaded.
   async function load() {
     try {
       const r = await listBackups()
@@ -25,27 +26,35 @@
       dir = r.dir
       error = ''
       locked = false
+      return true
     } catch (e) {
       locked = e.status === 403
       error = locked ? '' : e.message
+      return false
     } finally {
       loading = false
     }
   }
   $effect(() => { load() })
 
-  // After "Back up now", look again every 5 s for up to 5 minutes.
+  // After "Back up now", look again every 5 s for up to 5 minutes. The
+  // newest archive before it started is captured in backup(): read here, the
+  // list each poll replaces would restart this effect and its count.
+  let newestBefore = null
   $effect(() => {
     if (!waiting) return
-    const before = items[0]?.name
     let tries = 0
+    let failures = 0
     const t = setInterval(async () => {
       tries++
-      await load()
-      if (items[0]?.name !== before) {
+      const ok = await load()
+      failures = ok ? 0 : failures + 1
+      if (ok && items[0]?.name !== newestBefore) {
         waiting = false
         toast.success(`Backup written: ${items[0].name}`)
-      } else if (tries >= 60) {
+      } else if (locked || failures >= 3 || tries >= 60) {
+        // Locked (the list needs an admin sign-in) or the list keeps failing:
+        // stop waiting; the error, if any, is shown.
         waiting = false
       }
     }, 5000)
@@ -55,6 +64,7 @@
   async function backup() {
     starting = true
     try {
+      newestBefore = items[0]?.name
       await runJob('backup.create')
       toast.success(locked ? 'Backup started; it is written to BACKUP_DIR' : 'Backup started; it shows up here when it is written')
       waiting = !locked

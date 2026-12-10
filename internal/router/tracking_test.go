@@ -1,6 +1,7 @@
 package router
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -163,7 +164,7 @@ func TestTrackingResponsesAreNotCacheable(t *testing.T) {
 	if got := rec.Header().Get("Cache-Control"); got != "private, no-store" {
 		t.Errorf("Cache-Control = %q, want %q", got, "private, no-store")
 	}
-	if got := rec.Header().Get("Vary"); !strings.Contains(got, "Cookie") || !strings.Contains(got, "Authorization") {
+	if got := strings.Join(rec.Header().Values("Vary"), ", "); !strings.Contains(got, "Cookie") || !strings.Contains(got, "Authorization") {
 		t.Errorf("Vary = %q, want Authorization and Cookie", got)
 	}
 	if got := rec.Header().Get("ETag"); got != "" {
@@ -733,5 +734,23 @@ func TestNearbyVenuesEndpoint(t *testing.T) {
 	}
 	if rec := a.do(http.MethodGet, "/api/v1/me/venues/nearby?lat=19.1&lon=72.9", "", nil); rec.Code != http.StatusUnauthorized {
 		t.Errorf("signed out: %d, want 401", rec.Code)
+	}
+}
+
+// A picture past the route's limit sent without a Content-Length (chunked)
+// is refused by the body limit while it is read: still 413, not 400.
+func TestDiscImageTooLargeChunked(t *testing.T) {
+	a := newTrackingEnv(t)
+	alice := a.login(t, "alice")
+	body := bytes.Repeat([]byte{0xff}, service.MaxDiscImageBytes+10)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/me/disc-releases/1/images?kind=front", bytes.NewReader(body))
+	req.ContentLength = -1
+	for k, v := range alice {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	a.e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status %d %s, want 413", rec.Code, rec.Body)
 	}
 }

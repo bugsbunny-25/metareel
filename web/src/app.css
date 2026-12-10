@@ -328,8 +328,6 @@ a.btn-primary { color: var(--surface); }
 .cell-title { font-weight: 550; color: var(--text); }
 a.cell-title:hover { color: var(--accent); }
 .cell-sub { font-size: 12px; color: var(--muted); }
-.cell-bar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
-.cell-bar .hbar-track { width: 72px; height: 6px; }
 .rank { font-family: var(--mono); font-weight: 700; font-size: 15px; width: 36px; font-variant-numeric: tabular-nums; }
 .poster { width: 34px; height: 51px; border-radius: 4px; object-fit: cover; background: var(--surface-3); display: block; }
 
@@ -348,9 +346,7 @@ a.cell-title:hover { color: var(--accent); }
 .badge-accent { background: var(--accent-soft); color: var(--accent); }
 .pulse .dot { animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }
-.move-up { color: var(--success); font-weight: 600; }
 .move-down { color: var(--danger); font-weight: 600; }
-.move-new { color: var(--info); font-weight: 600; }
 .id-chip { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 12px; }
 .id-missing { color: var(--warning); font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
 

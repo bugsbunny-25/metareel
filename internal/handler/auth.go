@@ -51,6 +51,7 @@ func (h *Handler) Authenticate(next echo.HandlerFunc) echo.HandlerFunc {
 			return next(c)
 		case errors.Is(err, service.ErrRateLimited):
 			c.Response().Header().Set("Retry-After", "60")
+			c.Response().Header().Set("Cache-Control", "no-store") // a cache must not replay the refusal
 			return c.JSON(http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 		case service.IsUnauthorized(err):
 			c.Response().Header().Add("WWW-Authenticate", `ApiKey header="X-API-Key"`)
@@ -80,6 +81,7 @@ func (h *Handler) AdminAuth(next echo.HandlerFunc) echo.HandlerFunc {
 			case errors.Is(err, service.ErrSessionInvalid):
 			case errors.Is(err, service.ErrRateLimited):
 				c.Response().Header().Set("Retry-After", "1")
+				c.Response().Header().Set("Cache-Control", "no-store")
 				return c.JSON(http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 			default:
 				return InternalError(c, err)

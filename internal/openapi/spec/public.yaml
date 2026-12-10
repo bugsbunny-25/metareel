@@ -4291,7 +4291,8 @@ paths:
         status, title rating, favourite), tags, cinema subscriptions with
         their billing runs and prices, the discs you own and your
         preferences. `json` is one document (PersonalExport); `csv` is a zip
-        with one CSV per section and a README; `letterboxd` is a zip of CSVs
+        with one CSV per section (box-set parts in disc_parts.csv), the
+        preferences as preferences.json and a README; `letterboxd` is a zip of CSVs
         in Letterboxd's import format (films only, notes left out: a diary
         with ratings, rewatches and tags, ratings without a watch, and the
         watchlist; split into parts under Letterboxd's 1 MB limit). Ratings
@@ -5337,8 +5338,8 @@ components:
         preferences: { type: object, additionalProperties: true }
         watches:
           type: array
-          description: Every watch, oldest first; the fields of WatchEntry plus title, year, imdb_id, tags and format slugs
-          items: { type: object, additionalProperties: true }
+          description: Every watch, oldest first
+          items: { $ref: "#/components/schemas/ExportWatch" }
         titles:
           type: array
           description: Your state per title (status, rating, favorite, watchlist_position, watchlist_note, watch_count)
@@ -5357,8 +5358,133 @@ components:
           items: { type: object, additionalProperties: true }
         discs:
           type: array
-          description: Your disc copies with their release and its TMDB titles
-          items: { type: object, additionalProperties: true }
+          description: >
+            Your disc copies with their release (its discs, special features
+            and notes) and TMDB titles; a box set lists its parts in order,
+            each with its own titles
+          items: { $ref: "#/components/schemas/ExportDisc" }
+
+    ExportWatch:
+      type: object
+      description: >
+        One watch as exported. Optional fields are left out when empty.
+        Ratings are half-stars 1..10; amounts are minor units of currency.
+      required: [id, subject_kind, tmdb_kind, tmdb_id, title, ended_at, watched_on, time_precision, liked, rewatch, watch_number, tags, formats, source, with_qa, aspect_ratio_changes, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        subject_kind: { type: string, enum: [movie, episode] }
+        tmdb_kind: { type: string, enum: [movie, tv] }
+        tmdb_id: { type: string }
+        imdb_id: { type: string }
+        title: { type: string }
+        year: { type: integer }
+        season_number: { type: integer }
+        episode_number: { type: integer }
+        ended_at: { type: string, description: UTC }
+        started_at: { type: string }
+        tz: { type: string, description: IANA zone the watch is filed in }
+        utc_offset_minutes: { type: integer }
+        watched_on: { type: string, format: date, description: The local day of the watch }
+        time_precision: { type: string, enum: [minute, day, month, year] }
+        rating: { type: integer, minimum: 1, maximum: 10 }
+        liked: { type: boolean }
+        rewatch: { type: boolean }
+        watch_number: { type: integer }
+        notes: { type: string }
+        tags: { type: array, items: { type: string } }
+        formats: { type: array, items: { type: string }, description: Watch format slugs }
+        venue_kind: { type: string }
+        source: { type: string }
+        venue: { type: string, description: The venue's name at the time of the watch }
+        venue_city: { type: string }
+        screen: { type: string }
+        screen_number: { type: integer }
+        seat: { type: string }
+        screening_type: { type: string }
+        event_name: { type: string }
+        with_qa: { type: boolean }
+        subscription: { type: string, description: The cinema plan's name }
+        tickets_count: { type: integer }
+        price_minor: { type: integer }
+        fees_minor: { type: integer }
+        concessions_minor: { type: integer }
+        face_value_minor: { type: integer }
+        currency: { type: string }
+        booking_source: { type: string }
+        provider: { type: string }
+        monetization: { type: string }
+        media: { type: string }
+        edition: { type: string }
+        device: { type: string }
+        dimension: { type: string }
+        resolution: { type: string }
+        hdr: { type: string }
+        audio_format: { type: string }
+        frame_rate: { type: number }
+        audio_language: { type: string }
+        subtitle_language: { type: string }
+        aspect_ratio: { type: string }
+        aspect_ratio_changes: { type: boolean }
+        screen_aspect_ratio: { type: number }
+        screen_width: { type: number }
+        screen_height: { type: number }
+        screen_dim_unit: { type: string }
+        created_at: { type: string }
+        updated_at: { type: string }
+
+    ExportDisc:
+      type: object
+      description: One disc copy as exported, with its release.
+      required: [id, created_at, release_id, release_title, media_format, slipcover, titles, discs, special_features, parts]
+      properties:
+        id: { type: integer, format: int64 }
+        purchased_on: { type: string }
+        price_minor: { type: integer }
+        currency: { type: string }
+        retailer: { type: string }
+        condition: { type: string }
+        notes: { type: string, description: Your notes on the copy }
+        created_at: { type: string }
+        release_id: { type: integer, format: int64 }
+        barcode: { type: string }
+        release_title: { type: string }
+        edition: { type: string }
+        media_format: { type: string }
+        packaging: { type: string }
+        slipcover: { type: boolean }
+        region: { type: string }
+        country: { type: string }
+        studio: { type: string }
+        label: { type: string }
+        release_date: { type: string }
+        titles: { type: array, items: { type: object, additionalProperties: true } }
+        discs: { type: array, items: { type: object, additionalProperties: true }, description: The release's per-disc specs as stored }
+        special_features: { type: array, items: { type: object, additionalProperties: true } }
+        release_notes: { type: string }
+        parts:
+          type: array
+          description: A box set's releases, in order; empty for a single release
+          items:
+            type: object
+            required: [release_id, position, title, media_format, slipcover, titles, discs, special_features]
+            properties:
+              release_id: { type: integer, format: int64 }
+              position: { type: integer }
+              barcode: { type: string }
+              title: { type: string }
+              edition: { type: string }
+              media_format: { type: string }
+              packaging: { type: string }
+              slipcover: { type: boolean }
+              region: { type: string }
+              country: { type: string }
+              studio: { type: string }
+              label: { type: string }
+              release_date: { type: string }
+              titles: { type: array, items: { type: object, additionalProperties: true } }
+              discs: { type: array, items: { type: object, additionalProperties: true } }
+              special_features: { type: array, items: { type: object, additionalProperties: true } }
+              notes: { type: string }
 
     WatchlistInsights:
       type: object

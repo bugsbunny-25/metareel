@@ -1,4 +1,4 @@
-// The user's saved preferences (GET/PUT /me/preferences): they follow the user to every device.
+// The user's saved preferences (GET/PATCH /me/preferences): they follow the user to every device.
 // country/provider are the defaults a new device opens with; currency and screen_unit prefill
 // the log form; stale_days is applied by the server to the Up next stages.
 import { api } from './api.js'
@@ -27,14 +27,15 @@ export async function loadPrefs() {
   }
 }
 
-export async function savePrefs(values) {
+/**
+ * Changes the preferences in patch (null clears one) and keeps the rest, on the server
+ * too: what another device saved meanwhile under other keys survives.
+ */
+export async function updatePrefs(patch) {
   const gen = userGeneration()
-  const r = await api.setPreferences(values)
-  if (gen !== userGeneration()) return values
+  const r = await api.patchPreferences(patch)
+  if (gen !== userGeneration()) return { ...prefs.values, ...patch }
   prefs.values = r.preferences ?? {}
   prefs.updatedAt = r.updated_at ?? null
   return prefs.values
 }
-
-/** Change some preferences, keeping the rest (PUT replaces them as a whole). */
-export const updatePrefs = (patch) => savePrefs({ ...prefs.values, ...patch })

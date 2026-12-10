@@ -282,7 +282,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		Lists:          service.NewTitleListsService(tmdbClient).WithMetadata(readMetadataRepo),
 		Push:           taskruntime.NewPushService(log, db, cfg),
 		Backups:        taskruntime.NewBackupService(log, cfg),
-		Export:         service.NewExportService(repository.NewExportRepository(db)),
+		Export:         service.NewExportService(repository.NewExportRepository(readDB)),
 		Webhooks:       webhooks,
 		DataQuality: service.NewDataQualityService(flixRepo, repository.NewOpsRepository(db), importsRepo, metadataRepo,
 			taskScheduleRepo, taskBootstrap.Maintenance).WithMapping(repository.NewMappingRepository(db)),

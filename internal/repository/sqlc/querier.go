@@ -151,6 +151,8 @@ type Querier interface {
 	EnsureTmdbTitle(ctx context.Context, arg EnsureTmdbTitleParams) error
 	// EnsureUserTitle creates an empty state row so a watch can roll up into it.
 	EnsureUserTitle(ctx context.Context, arg EnsureUserTitleParams) error
+	// ExportDiscParts is the parts of the box sets the user owns a copy of.
+	ExportDiscParts(ctx context.Context, userID int64) ([]ExportDiscPartsRow, error)
 	ExportDiscs(ctx context.Context, userID int64) ([]ExportDiscsRow, error)
 	ExportPreferences(ctx context.Context, userID int64) (string, error)
 	ExportSubscriptions(ctx context.Context, userID int64) ([]ExportSubscriptionsRow, error)

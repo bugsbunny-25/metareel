@@ -37,7 +37,7 @@ console) writes `BACKUP_DIR/metareel-backup-<UTC time>.tar.gz`:
 |---|---|
 | `manifest.json` | Format, time, app version, schema version (highest migration), the tables left empty, sizes |
 | `metareel.db` | The whole database as one consistent snapshot (`VACUUM INTO` on a connection of its own, so the server keeps working), compacted, rollback-journal mode |
-| `media/…` | Every file under `MEDIA_DIR` (disc pictures) |
+| `media/…` | Every regular file under `MEDIA_DIR` (disc pictures). A symlinked `MEDIA_DIR` or `BACKUP_DIR` (a mounted volume) is followed; symlinks inside `MEDIA_DIR`, uploads still being written (`.upload-*`) and files deleted while the backup runs are left out |
 
 Emptied in the copy, because a job fills them again and nothing depends on
 their rows: `imdb_ratings` (IMDb's dataset; its `data_imports` marker is
@@ -53,34 +53,43 @@ offer would be recorded (and pushed) as newly arrived.
 hashes, IPs, user agents): after a restore everyone signs in again, and push
 subscriptions tied to a session are registered again at that sign-in. The
 archive still holds password and API-key hashes and webhook secrets, so treat
-it like the database itself: `BACKUP_DIR` is made `0750`, and listing and
+it like the database itself: `BACKUP_DIR` is created `0750`, and an existing
+one that others can read loses those bits (a group-writable mount owned by
+someone else is left as it is), and listing and
 downloading archives in the console need an admin sign-in even when
 `AUTH_REQUIRE_ADMIN_LOGIN=false` (without one, copy them from `BACKUP_DIR`
 on the server).
 
 `BACKUP_KEEP` (default 7) archives are kept; older ones are deleted after each
-backup. The archives sit next to the data by default (`./data/backups`): copy
+backup. A work directory (`BACKUP_DIR/.backup-*`) that a crashed run left
+behind is removed by the next backup once it is two hours old. The archives sit next to the data by default (`./data/backups`): copy
 them elsewhere (the console's Download button, or `GET
 /api/v1/admin/backups/:name`) for a backup that survives the disk.
 
 Restore runs only from the command line, with the server stopped:
 
 ```bash
-docker compose stop metareel
-docker compose run --rm metareel restore /app/data/backups/metareel-backup-20261210T030000Z.tar.gz
-docker compose start metareel
+docker compose stop server
+docker compose run --rm server restore /app/data/backups/metareel-backup-20261210T030000Z.tar.gz
+docker compose start server
 ```
 
 It refuses while a server is running on the database (the server holds a
 shared lock on `<db>.lock`; restore needs it exclusively, and a server can't
 start mid-restore), and refuses an archive from a newer schema than the binary.
 It unpacks and checks the archive (the manifest first, regular files with
-clean paths only, each part no more than a few times the size the manifest
-states, `PRAGMA quick_check`)
+clean paths only (no `..`, no backslashes), each part no more than a few
+times the size the manifest states and never past hard limits (64 GiB of
+database, 256 GiB and a million files of media) whatever the manifest says,
+`PRAGMA quick_check`)
 beside the files it replaces, then swaps them in by rename: the current
-database (with its `-wal` / `-shm`) becomes `metareel.db.pre-restore-<time>`
-and `MEDIA_DIR` becomes `media.pre-restore-<time>`. Delete those when the
-restored data looks right, or move them back to undo. The next start applies
+database (with its `-wal` / `-shm` / `-journal`, which are moved aside even
+when the database file itself is missing) becomes
+`metareel.db.pre-restore-<time>` and `MEDIA_DIR` becomes
+`media.pre-restore-<time>` (the restored one gets mode `0750`). If a later
+step fails, what was already swapped is moved back where possible and the
+error names the aside paths. Delete those when the restored data looks
+right, or move them back to undo. The next start applies
 newer migrations, and the next IMDb import refills its ratings.
 
 ### TMDB mapping

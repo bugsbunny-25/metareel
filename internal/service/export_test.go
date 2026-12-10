@@ -4,9 +4,11 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -185,9 +187,10 @@ func TestExportLetterboxd(t *testing.T) {
 	}
 	files := unzip(t, buf.Bytes())
 	diary := files["letterboxd-diary.csv"]
-	want := `"tmdbID","imdbID","Title","Year","WatchedDate","Rating","Rewatch","Tags"
-"550","","Fight \"Club\"","1999","2026-03-01","4.5","false","with friends"
-"550","","Fight \"Club\"","1999","","4","true",""
+	// The undated rewatch has no diary entry on Letterboxd, so no Rewatch.
+	want := `tmdbID,imdbID,Title,Year,WatchedDate,Rating,Rewatch,Tags
+550,,"Fight ""Club""",1999,2026-03-01,4.5,false,with friends
+550,,"Fight ""Club""",1999,,4,,
 `
 	if diary != want {
 		t.Errorf("diary:\n%s\nwant:\n%s", diary, want)
@@ -195,7 +198,7 @@ func TestExportLetterboxd(t *testing.T) {
 	if strings.Contains(diary, "private thoughts") || strings.Contains(diary, "Breaking Bad") {
 		t.Error("diary has notes or TV")
 	}
-	if files["letterboxd-watchlist.csv"] != "\"tmdbID\",\"imdbID\",\"Title\",\"Year\"\n\"603\",\"\",\"The Matrix\",\"1999\"\n" {
+	if files["letterboxd-watchlist.csv"] != "tmdbID,imdbID,Title,Year\n603,,The Matrix,1999\n" {
 		t.Errorf("watchlist:\n%s", files["letterboxd-watchlist.csv"])
 	}
 	// Fight Club is rated but in the diary already; Breaking Bad is TV.
@@ -250,6 +253,15 @@ func TestExportCSVNeutralizesFormulas(t *testing.T) {
 		"@SUM(A1)":                               "'@SUM(A1)",
 		"\tdata":                                 "'\tdata",
 		"\rdata":                                 "'\rdata",
+		"\ndata":                                 "'\ndata",
+		"  =1+1":                                 "'  =1+1",
+		"\ufeff=cmd":                             "'\ufeff=cmd",
+		"\x01@x":                                 "'\x01@x",
+		"+Inf":                                   "'+Inf",
+		"-NaN":                                   "'-NaN",
+		"-0x1p3":                                 "'-0x1p3",
+		"-.5":                                    "-.5",
+		"1e5":                                    "1e5",
 		"-1500":                                  "-1500",
 		"+12.5":                                  "+12.5",
 		"Blade Runner":                           "Blade Runner",
@@ -290,7 +302,159 @@ func TestExportCSVNeutralizesFormulas(t *testing.T) {
 	if err := e.Write(&buf, ExportLetterboxd); err != nil {
 		t.Fatal(err)
 	}
-	if d := unzip(t, buf.Bytes())["letterboxd-diary.csv"]; !strings.Contains(d, `"=HYPERLINK(\"https://evil.example\",\"Click\")"`) {
+	if d := unzip(t, buf.Bytes())["letterboxd-diary.csv"]; !strings.Contains(d, `,"=HYPERLINK(""https://evil.example"",""Click"")",`) {
 		t.Errorf("Letterboxd title changed:\n%s", d)
+	}
+}
+
+// Letterboxd files are RFC 4180 CSV: a standard reader gets every value
+// back, and a line break inside a title doesn't split the record.
+func TestLetterboxdCSVRoundTrip(t *testing.T) {
+	titles := []string{`Say "Hi"`, `back\slash`, `trailing\`, "a, b", "two\nlines", "cr\r\nlf", `\"`}
+	e := &PersonalExport{}
+	for i, title := range titles {
+		e.Watches = append(e.Watches, repository.ExportWatch{ID: int64(i), SubjectKind: "movie", TmdbKind: "movie",
+			TmdbID: strconv.Itoa(i + 1), Title: title, WatchedOn: "2026-03-01", TimePrecision: "day", Tags: []string{"x\ny", `q"t`}})
+	}
+	var buf bytes.Buffer
+	if err := e.Write(&buf, ExportLetterboxd); err != nil {
+		t.Fatal(err)
+	}
+	r := csv.NewReader(strings.NewReader(unzip(t, buf.Bytes())["letterboxd-diary.csv"]))
+	recs, err := r.ReadAll()
+	if err != nil {
+		t.Fatalf("not valid CSV: %v", err)
+	}
+	if len(recs) != len(titles)+1 {
+		t.Fatalf("%d records, want %d", len(recs), len(titles)+1)
+	}
+	for i, title := range titles {
+		want := strings.NewReplacer("\r\n", " ", "\n", " ").Replace(title)
+		if got := recs[i+1][2]; got != want {
+			t.Errorf("title %d = %q, want %q", i, got, want)
+		}
+		if got := recs[i+1][7]; got != `x y, q"t` {
+			t.Errorf("tags %d = %q", i, got)
+		}
+	}
+}
+
+// A box set comes out whole: the outer release's discs, features and notes,
+// and every part with its own titles, in both JSON and CSV.
+func TestExportBoxSets(t *testing.T) {
+	db := newTestDB(t)
+	for _, s := range []string{
+		`INSERT INTO users (id, username, password_hash) VALUES (1, 'alice', 'x'), (2, 'mallory', 'x')`,
+		`INSERT INTO disc_releases (id, title, media_format, packaging, discs, special_features, notes) VALUES
+			(10, 'Trilogy Box', 'uhd_bluray', 'box_set', '[{"n":0}]', '[{"title":"Booklet"}]', 'numbered 123/500')`,
+		`INSERT INTO disc_releases (id, parent_id, position, title, media_format, packaging, discs) VALUES
+			(12, 10, 1, 'Part Two', 'uhd_bluray', 'steelbook', '[{"n":2}]'),
+			(11, 10, 0, 'Part One', 'uhd_bluray', 'steelbook', '[{"n":1}]'),
+			(20, NULL, 0, 'MALLORY box', 'dvd', 'box_set', '[]'),
+			(21, 20, 0, 'MALLORY part', 'dvd', '', '[]')`,
+		`INSERT INTO disc_release_titles (release_id, position, tmdb_kind, tmdb_id) VALUES
+			(11, 1, 'movie', '604'), (11, 0, 'movie', '603'), (12, 0, 'movie', '605')`,
+		`INSERT INTO disc_copies (id, user_id, release_id) VALUES (1, 1, 10), (2, 1, 10), (3, 2, 20)`,
+	} {
+		if _, err := db.Exec(s); err != nil {
+			t.Fatalf("%s: %v", s, err)
+		}
+	}
+	e, err := NewExportService(repository.NewExportRepository(db)).Collect(context.Background(), 1, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.Discs) != 2 {
+		t.Fatalf("%d discs, want 2 copies", len(e.Discs))
+	}
+	d := e.Discs[0]
+	if string(d.Discs) != `[{"n":0}]` || string(d.SpecialFeatures) != `[{"title":"Booklet"}]` || d.ReleaseNotes == nil || *d.ReleaseNotes != "numbered 123/500" {
+		t.Errorf("outer release fields: discs %s, features %s, notes %v", d.Discs, d.SpecialFeatures, d.ReleaseNotes)
+	}
+	if len(d.Parts) != 2 || d.Parts[0].Title != "Part One" || d.Parts[1].Title != "Part Two" {
+		t.Fatalf("parts = %+v", d.Parts)
+	}
+	if got := rawJSON(d.Parts[0].Titles); got != `[{"tmdb_kind":"movie","tmdb_id":"603","season_number":null},{"tmdb_kind":"movie","tmdb_id":"604","season_number":null}]` {
+		t.Errorf("part one titles = %s", got)
+	}
+	var buf bytes.Buffer
+	if err := e.Write(&buf, ExportJSON); err != nil {
+		t.Fatal(err)
+	}
+	if js := buf.String(); !strings.Contains(js, `"parts": [`) || !strings.Contains(js, "Part Two") || strings.Contains(js, "MALLORY") {
+		t.Errorf("JSON export lacks the parts or leaks: %s", js)
+	}
+	buf.Reset()
+	if err := e.Write(&buf, ExportCSV); err != nil {
+		t.Fatal(err)
+	}
+	files := unzip(t, buf.Bytes())
+	parts, err := csv.NewReader(strings.NewReader(files["disc_parts.csv"])).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two copies of the box, its two parts listed once.
+	if len(parts) != 3 || parts[1][0] != "10" || parts[1][3] != "Part One" || parts[2][3] != "Part Two" || !strings.Contains(parts[1][14], "604") {
+		t.Errorf("disc_parts.csv = %v", parts)
+	}
+	discs, _ := csv.NewReader(strings.NewReader(files["discs.csv"])).ReadAll()
+	head := strings.Join(discs[0], ",")
+	if !strings.Contains(head, "discs,special_features,release_notes,parts") || !strings.Contains(strings.Join(discs[1], ","), "numbered 123/500") {
+		t.Errorf("discs.csv = %v", discs)
+	}
+	if strings.Contains(files["disc_parts.csv"]+files["discs.csv"], "MALLORY") {
+		t.Error("CSV leaks another user's box set")
+	}
+}
+
+// Titles and years prefer the TMDB title row and skip empty cached ones; a
+// watch carries its screen, UTC offset and subject kind; preferences are in
+// the CSV zip.
+func TestExportTitleScreenAndPreferences(t *testing.T) {
+	db := newTestDB(t)
+	for _, s := range []string{
+		`INSERT INTO users (id, username, password_hash) VALUES (1, 'alice', 'x')`,
+		`INSERT INTO user_preferences (user_id, data) VALUES (1, '{"country":"GB"}')`,
+		`INSERT INTO tmdb_titles (tmdb_kind, tmdb_id, title, release_date) VALUES ('movie', '550', 'Fight Club', '1999-10-15')`,
+		`INSERT INTO tracked_titles (tmdb_kind, tmdb_id, title, year, release_date) VALUES ('movie', '550', '', 2001, ''), ('movie', '700', 'Cached Only', NULL, '2010-01-01')`,
+		`INSERT INTO venues (id, name) VALUES (1, 'Prince Charles')`,
+		`INSERT INTO venue_screens (id, venue_id, name, number) VALUES (5, 1, 'Downstairs', 1)`,
+		`INSERT INTO watch_entries (id, user_id, subject_kind, tmdb_kind, tmdb_id, ended_at, watched_on, time_precision, venue_id, screen_id, utc_offset_minutes) VALUES
+			(1, 1, 'movie', 'movie', '550', '2026-03-01 21:00:00', '2026-03-01', 'minute', 1, 5, 60),
+			(2, 1, 'movie', 'movie', '700', '2026-03-02 21:00:00', '2026-03-02', 'minute', NULL, NULL, NULL)`,
+	} {
+		if _, err := db.Exec(s); err != nil {
+			t.Fatalf("%s: %v", s, err)
+		}
+	}
+	e, err := NewExportService(repository.NewExportRepository(db)).Collect(context.Background(), 1, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := e.Watches[0]
+	if w.Title != "Fight Club" || w.Year != 1999 {
+		t.Errorf("title %q year %d, want Fight Club 1999", w.Title, w.Year)
+	}
+	if e.Watches[1].Title != "Cached Only" || e.Watches[1].Year != 2010 {
+		t.Errorf("cached title %q year %d", e.Watches[1].Title, e.Watches[1].Year)
+	}
+	if w.Screen != "Downstairs" || w.ScreenNumber == nil || *w.ScreenNumber != 1 || w.UTCOffsetMinutes == nil || *w.UTCOffsetMinutes != 60 {
+		t.Errorf("screen %q %v, offset %v", w.Screen, w.ScreenNumber, w.UTCOffsetMinutes)
+	}
+	var buf bytes.Buffer
+	if err := e.Write(&buf, ExportCSV); err != nil {
+		t.Fatal(err)
+	}
+	files := unzip(t, buf.Bytes())
+	if !strings.Contains(files["preferences.json"], `"country": "GB"`) {
+		t.Errorf("preferences.json = %q", files["preferences.json"])
+	}
+	recs, _ := csv.NewReader(strings.NewReader(files["watches.csv"])).ReadAll()
+	row := map[string]string{}
+	for i, h := range recs[0] {
+		row[h] = recs[1][i]
+	}
+	if row["subject_kind"] != "movie" || row["screen"] != "Downstairs" || row["screen_number"] != "1" || row["utc_offset_minutes"] != "60" {
+		t.Errorf("watches.csv row = %v", row)
 	}
 }

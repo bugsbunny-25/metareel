@@ -30,8 +30,8 @@
     data = null
     error = ''
     api.analytics('people', params, ctrl.signal)
-      .then((d) => (data = d))
-      .catch((err) => { if (err.name !== 'AbortError') error = err.message })
+      .then((d) => { if (!ctrl.signal.aborted) data = d })
+      .catch((err) => { if (!ctrl.signal.aborted && err.name !== 'AbortError') error = err.message })
     return () => ctrl.abort()
   })
 

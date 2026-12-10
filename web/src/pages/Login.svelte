@@ -26,8 +26,13 @@
   }
 
   async function switchUser() {
-    await signOut()
-    username = ''
+    error = ''
+    try {
+      await signOut()
+      username = ''
+    } catch (err) {
+      error = err.message
+    }
   }
 </script>
 

@@ -136,7 +136,7 @@
   {:else if adding}
     <fieldset class="new">
       <legend>New cinema</legend>
-      <label>Name<input bind:value={draft.name} required maxlength="120" /></label>
+      <label>Name<input bind:value={draft.name} maxlength="120" /></label>
       <div class="two">
         <label>City<input bind:value={draft.city} maxlength="80" /></label>
         <label>Postcode<input bind:value={draft.postcode} maxlength="20" placeholder="ZIP / PIN" /></label>

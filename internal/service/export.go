@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/bugsbunny-25/metareel/internal/repository"
 )
@@ -65,26 +66,31 @@ func ValidExportFormat(f string) (string, error) {
 	return "", &ValidationError{Message: fmt.Sprintf("format must be json, csv or letterboxd, not %q", f)}
 }
 
-// Collect reads the user's data. Only rows of userID are read.
+// Collect reads the user's data, in one read-only transaction so the
+// sections agree. Only rows of userID are read.
 func (s *ExportService) Collect(ctx context.Context, userID int64, username string) (*PersonalExport, error) {
 	e := &PersonalExport{Format: "metareel-export", Version: 1, ExportedAt: s.now().UTC().Truncate(time.Second), Username: username}
-	var err error
-	if e.Preferences, err = s.repo.Preferences(ctx, userID); err != nil {
-		return nil, err
-	}
-	if e.Watches, err = s.repo.Watches(ctx, userID); err != nil {
-		return nil, err
-	}
-	if e.Titles, err = s.repo.Titles(ctx, userID); err != nil {
-		return nil, err
-	}
-	if e.Tags, err = s.repo.Tags(ctx, userID); err != nil {
-		return nil, err
-	}
-	if e.Subscriptions, err = s.repo.Subscriptions(ctx, userID); err != nil {
-		return nil, err
-	}
-	if e.Discs, err = s.repo.Discs(ctx, userID); err != nil {
+	err := s.repo.Snapshot(ctx, func(r *repository.ExportRepository) error {
+		var err error
+		if e.Preferences, err = r.Preferences(ctx, userID); err != nil {
+			return err
+		}
+		if e.Watches, err = r.Watches(ctx, userID); err != nil {
+			return err
+		}
+		if e.Titles, err = r.Titles(ctx, userID); err != nil {
+			return err
+		}
+		if e.Tags, err = r.Tags(ctx, userID); err != nil {
+			return err
+		}
+		if e.Subscriptions, err = r.Subscriptions(ctx, userID); err != nil {
+			return err
+		}
+		e.Discs, err = r.Discs(ctx, userID)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	return e, nil
@@ -182,13 +188,19 @@ watchlist.csv      the titles on your watchlist, in your order.
 tags.csv           your tags and how many watches carry each.
 subscriptions.csv  cinema plans; periods and prices are JSON lists.
 discs.csv          the discs you own, with the release each is a copy of;
-                   titles is a JSON list of the TMDB titles on it.
+                   titles is a JSON list of the TMDB titles on it, discs and
+                   special_features the release's own JSON lists, parts how
+                   many releases a box set holds.
+disc_parts.csv     the releases inside your box sets, in order, linked to
+                   discs.csv by box_release_id.
+preferences.json   your settings (country, services, currency...).
 
 Ratings are half-stars from 1 to 10 (5 stars: 7 = 3.5 stars). Amounts
 (*_minor) are in the minor unit of their currency (cents: 1250 USD = 12.50).
 Times (*_at) are UTC; watched_on is the local day of the watch.
-Text that starts with = + - @ is written with a leading ' so spreadsheets
-show it as text instead of running it as a formula.
+Text that starts with = + - @ (after any spaces), a tab or a line break is
+written with a leading ' so spreadsheets show it as text instead of running
+it as a formula. Plain numbers are left as they are.
 `
 
 func (e *PersonalExport) writeCSVZip(w io.Writer) error {
@@ -198,9 +210,9 @@ func (e *PersonalExport) writeCSVZip(w io.Writer) error {
 		head []string
 		rows [][]string
 	}{
-		{"watches.csv", []string{"id", "tmdb_kind", "tmdb_id", "imdb_id", "title", "year", "season_number", "episode_number",
-			"watched_on", "ended_at", "started_at", "tz", "time_precision", "rating", "liked", "rewatch", "watch_number",
-			"tags", "notes", "venue_kind", "venue", "venue_city", "seat", "screening_type", "event_name", "with_qa", "formats",
+		{"watches.csv", []string{"id", "subject_kind", "tmdb_kind", "tmdb_id", "imdb_id", "title", "year", "season_number", "episode_number",
+			"watched_on", "ended_at", "started_at", "tz", "utc_offset_minutes", "time_precision", "rating", "liked", "rewatch", "watch_number",
+			"tags", "notes", "venue_kind", "venue", "venue_city", "screen", "screen_number", "seat", "screening_type", "event_name", "with_qa", "formats",
 			"subscription", "tickets_count", "price_minor", "fees_minor", "concessions_minor", "face_value_minor", "currency",
 			"booking_source", "provider", "monetization", "media", "edition", "device", "dimension", "resolution", "hdr",
 			"audio_format", "frame_rate", "audio_language", "subtitle_language", "aspect_ratio", "aspect_ratio_changes",
@@ -212,15 +224,18 @@ func (e *PersonalExport) writeCSVZip(w io.Writer) error {
 		{"tags.csv", []string{"name", "watches", "created_at"}, nil},
 		{"subscriptions.csv", []string{"plan", "chain", "price_minor", "currency", "period", "started_on", "ended_on", "note",
 			"periods", "prices", "created_at"}, nil},
-		{"discs.csv", []string{"release_title", "edition", "media_format", "packaging", "slipcover", "barcode", "region",
-			"country", "studio", "label", "release_date", "titles", "purchased_on", "price_minor", "currency", "retailer",
-			"condition", "notes", "added_at"}, nil},
+		{"discs.csv", []string{"release_id", "release_title", "edition", "media_format", "packaging", "slipcover", "barcode", "region",
+			"country", "studio", "label", "release_date", "titles", "discs", "special_features", "release_notes", "parts",
+			"purchased_on", "price_minor", "currency", "retailer", "condition", "notes", "added_at"}, nil},
+		{"disc_parts.csv", []string{"box_release_id", "position", "release_id", "title", "edition", "media_format", "packaging",
+			"slipcover", "barcode", "region", "country", "studio", "label", "release_date", "titles", "discs",
+			"special_features", "notes"}, nil},
 	}
 	for _, x := range e.Watches {
-		files[0].rows = append(files[0].rows, []string{strconv.FormatInt(x.ID, 10), x.TmdbKind, x.TmdbID, x.ImdbID, x.Title,
+		files[0].rows = append(files[0].rows, []string{strconv.FormatInt(x.ID, 10), x.SubjectKind, x.TmdbKind, x.TmdbID, x.ImdbID, x.Title,
 			year(x.Year), optI(x.SeasonNumber), optI(x.EpisodeNumber), x.WatchedOn, x.EndedAt, optS(x.StartedAt), optS(x.TZ),
-			x.TimePrecision, optI(x.Rating), yesNo(x.Liked), yesNo(x.Rewatch), strconv.FormatInt(x.WatchNumber, 10),
-			strings.Join(x.Tags, ", "), optS(x.Notes), optS(x.VenueKind), optS(x.Venue), optS(x.VenueCity), optS(x.Seat),
+			optI(x.UTCOffsetMinutes), x.TimePrecision, optI(x.Rating), yesNo(x.Liked), yesNo(x.Rewatch), strconv.FormatInt(x.WatchNumber, 10),
+			strings.Join(x.Tags, ", "), optS(x.Notes), optS(x.VenueKind), optS(x.Venue), optS(x.VenueCity), x.Screen, optI(x.ScreenNumber), optS(x.Seat),
 			optS(x.ScreeningType), optS(x.EventName), yesNo(x.WithQA), strings.Join(x.Formats, ", "), x.Subscription,
 			optI(x.TicketsCount), optI(x.PriceMinor), optI(x.FeesMinor), optI(x.ConcessionsMinor), optI(x.FaceValueMinor),
 			optS(x.Currency), optS(x.BookingSource), optS(x.Provider), optS(x.Monetization), optS(x.Media), optS(x.Edition),
@@ -246,12 +261,37 @@ func (e *PersonalExport) writeCSVZip(w io.Writer) error {
 		files[4].rows = append(files[4].rows, []string{s.Plan, optS(s.Chain), strconv.FormatInt(s.PriceMinor, 10), s.Currency,
 			s.Period, s.StartedOn, optS(s.EndedOn), optS(s.Note), rawJSON(s.Periods), rawJSON(s.Prices), s.CreatedAt})
 	}
+	seenBox := map[int64]bool{} // two copies of one box set list its parts once
 	for _, d := range e.Discs {
-		files[5].rows = append(files[5].rows, []string{d.ReleaseTitle, d.Edition, d.MediaFormat, d.Packaging, yesNo(d.Slipcover),
-			optS(d.Barcode), d.Region, optS(d.Country), d.Studio, optS(d.Label), optS(d.ReleaseDate), rawJSON(d.Titles),
+		files[5].rows = append(files[5].rows, []string{strconv.FormatInt(d.ReleaseID, 10), d.ReleaseTitle, d.Edition, d.MediaFormat,
+			d.Packaging, yesNo(d.Slipcover), optS(d.Barcode), d.Region, optS(d.Country), d.Studio, optS(d.Label), optS(d.ReleaseDate),
+			rawJSON(d.Titles), string(d.Discs), string(d.SpecialFeatures), optS(d.ReleaseNotes), strconv.Itoa(len(d.Parts)),
 			optS(d.PurchasedOn), optI(d.PriceMinor), optS(d.Currency), d.Retailer, d.Condition, optS(d.Notes), d.CreatedAt})
+		if seenBox[d.ReleaseID] {
+			continue
+		}
+		seenBox[d.ReleaseID] = true
+		for _, p := range d.Parts {
+			files[6].rows = append(files[6].rows, []string{strconv.FormatInt(d.ReleaseID, 10), strconv.FormatInt(p.Position, 10),
+				strconv.FormatInt(p.ReleaseID, 10), p.Title, p.Edition, p.MediaFormat, p.Packaging, yesNo(p.Slipcover), optS(p.Barcode),
+				p.Region, optS(p.Country), p.Studio, optS(p.Label), optS(p.ReleaseDate), rawJSON(p.Titles), string(p.Discs),
+				string(p.SpecialFeatures), optS(p.Notes)})
+		}
 	}
 	if err := addZipFile(zw, "README.txt", e.ExportedAt, []byte(csvReadme)); err != nil {
+		return err
+	}
+	prefs := e.Preferences
+	if len(prefs) == 0 {
+		prefs = json.RawMessage(`{}`)
+	}
+	var pretty bytes.Buffer
+	if err := json.Indent(&pretty, prefs, "", "  "); err != nil {
+		pretty.Reset()
+		pretty.WriteString("{}")
+	}
+	pretty.WriteByte('\n')
+	if err := addZipFile(zw, "preferences.json", e.ExportedAt, pretty.Bytes()); err != nil {
 		return err
 	}
 	for _, f := range files {
@@ -275,21 +315,32 @@ func (e *PersonalExport) writeCSVZip(w io.Writer) error {
 }
 
 // csvSafe keeps a spreadsheet from running a cell as a formula (CSV
-// injection): text starting with =, +, -, @, a tab or a carriage return gets
-// a leading apostrophe, which spreadsheets show as plain text. Disc releases
-// are shared rows any user can edit, so one user could otherwise plant
-// =HYPERLINK(...) in another's export. Plain numbers (prices, ids, a
-// negative amount) are left as they are. Only the CSV zip: Letterboxd's
-// importer reads its files as data, and a quote there would change titles.
+// injection): text starting with a tab, CR or LF, or with =, +, -, @ once
+// leading spaces, a BOM and control characters are skipped, gets a leading
+// apostrophe, which spreadsheets show as plain text. Disc releases are shared
+// rows any user can edit, so one user could otherwise plant =HYPERLINK(...)
+// in another's export. Plain decimal numbers (prices, ids, a negative amount)
+// are left as they are; "+Inf" or "-NaN" are not numbers here. Only the CSV
+// zip: Letterboxd's importer reads its files as data, and a quote there would
+// change titles.
 func csvSafe(cell string) string {
-	if cell == "" || !strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+	if cell == "" {
 		return cell
 	}
-	if _, err := strconv.ParseFloat(cell, 64); err == nil {
+	if strings.ContainsRune("\t\r\n", rune(cell[0])) {
+		return "'" + cell
+	}
+	lead := strings.TrimLeftFunc(cell, func(r rune) bool {
+		return r == ' ' || r == '\ufeff' || unicode.IsControl(r)
+	})
+	if lead == "" || !strings.ContainsRune("=+-@", rune(lead[0])) || plainNumber.MatchString(cell) {
 		return cell
 	}
 	return "'" + cell
 }
+
+// plainNumber is a decimal number as the export writes one.
+var plainNumber = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$`)
 
 // watchlist is the titles on the watchlist, in the user's order.
 func (e *PersonalExport) watchlist() []repository.ExportTitle {
@@ -323,18 +374,19 @@ func addZipFile(zw *zip.Writer, name string, mod time.Time, data []byte) error {
 
 // --- Letterboxd
 
-// letterboxdField quotes a value the way Letterboxd's importer reads it:
-// always in double quotes, with quotes inside escaped by a backslash.
-func letterboxdField(s string) string {
-	return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"`
-}
-
+// letterboxdLine is one CSV record (RFC 4180: quotes doubled, a field
+// quoted only when it needs it). Line breaks in a title or tag become spaces:
+// one watch is one line for the importer.
 func letterboxdLine(fields ...string) string {
-	q := make([]string, len(fields))
+	clean := make([]string, len(fields))
 	for i, f := range fields {
-		q[i] = letterboxdField(f)
+		clean[i] = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(f)
 	}
-	return strings.Join(q, ",") + "\n"
+	var b strings.Builder
+	w := csv.NewWriter(&b)
+	_ = w.Write(clean)
+	w.Flush()
+	return b.String()
 }
 
 // letterboxdRating turns half-stars (1..10) into Letterboxd's 0.5..5.
@@ -413,12 +465,14 @@ func (e *PersonalExport) writeLetterboxdZip(w io.Writer) error {
 			continue
 		}
 		watched[x.TmdbID] = true
-		date := ""
+		// Undated watches (only a month or a year) import as watched without
+		// a diary entry, where Letterboxd has no rewatch to mark.
+		date, rewatch := "", ""
 		if x.TimePrecision == "minute" || x.TimePrecision == "day" {
-			date = x.WatchedOn
+			date, rewatch = x.WatchedOn, yesNo(x.Rewatch)
 		}
 		diary = append(diary, letterboxdLine(x.TmdbID, x.ImdbID, x.Title, year(x.Year), date,
-			letterboxdRating(x.Rating), yesNo(x.Rewatch), strings.Join(x.Tags, ", ")))
+			letterboxdRating(x.Rating), rewatch, strings.Join(x.Tags, ", ")))
 	}
 	if err := addLetterboxdFiles(zw, "letterboxd-diary", e.ExportedAt, diaryHead, diary); err != nil {
 		return err

@@ -30,6 +30,22 @@ func isLargeUpload(c *echo.Context) bool {
 	return r.Method == http.MethodPost && (r.URL.Path == "/api/v1/me/imports" || discImageUploadRe.MatchString(r.URL.Path))
 }
 
+// precompressed is a response that is already compressed (a backup
+// .tar.gz, a disc picture, a CSV or Letterboxd zip). Gzipping it again
+// saves nothing, drops Content-Length and breaks Range requests.
+func precompressed(c *echo.Context) bool {
+	r := c.Request()
+	p := r.URL.Path
+	switch {
+	case strings.HasPrefix(p, "/api/v1/admin/backups/"), strings.HasPrefix(p, "/api/v1/disc-images/"):
+		return true
+	case p == "/api/v1/me/export":
+		f := r.URL.Query().Get("format")
+		return f == "csv" || f == "letterboxd"
+	}
+	return false
+}
+
 // Register wires all routes and middleware onto the given Echo instance.
 func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	// Behind a reverse proxy, take the client from X-Forwarded-For, but
@@ -52,7 +68,7 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	e.Use(emw.Recover())
 	e.Use(emw.RequestID())
 	e.Use(handler.RequestLogger())
-	e.Use(emw.Gzip())
+	e.Use(emw.GzipWithConfig(emw.GzipConfig{Skipper: precompressed}))
 	// CORS for the public API only: the admin UI is same-origin, and other
 	// websites a LAN user opens must not be able to drive /api/v1/admin.
 	e.Use(emw.CORSWithConfig(emw.CORSConfig{

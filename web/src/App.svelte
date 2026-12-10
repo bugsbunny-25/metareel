@@ -56,9 +56,19 @@
   const Page = $derived(current.page)
 
   // The chart pages moved to the user app; old console links go to their new home.
-  const MOVED = { '/top10': '/#/charts', '/insights': '/#/discover?tab=trends', '/releases': '/#/discover' }
+  // Old Insights tabs go to the app's matching page; the default tab was the leaderboard.
+  const INSIGHTS = {
+    leaderboard: '/#/discover?tab=leaderboard', movers: '/#/charts', netflix: '/#/discover?tab=netflix',
+    analytics: '/#/discover?tab=trends', breakouts: '/', discover: '/#/discover?tab=gems', people: '/#/discover?tab=people',
+  }
+  function movedTo(path, query) {
+    if (path === '/top10') return '/#/charts'
+    if (path === '/insights') return INSIGHTS[query.tab ?? 'leaderboard'] ?? INSIGHTS.leaderboard
+    if (path === '/releases') return query.type === 'episodes' ? '/#/discover?tab=calendar' : '/#/discover'
+    return null
+  }
   $effect(() => {
-    const to = route.path === '/insights' && route.query.tab === 'people' ? '/#/discover?tab=people' : MOVED[route.path]
+    const to = movedTo(route.path, route.query)
     if (to) window.location.replace(to)
   })
 

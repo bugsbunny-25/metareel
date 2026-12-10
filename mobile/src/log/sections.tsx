@@ -594,18 +594,25 @@ export function detailsSummary(f: LogForm): string {
 // itself while any of them is filled (an edited watch, a restored draft),
 // until you close it.
 
-export function MoreDetails({ f, children }: { f: LogForm; children: ReactNode }) {
+export function MoreDetails({ f, reveal = 0, children }: { f: LogForm; reveal?: number; children: ReactNode }) {
   const { colors } = useTheme();
   const summary = detailsSummary(f);
-  const [chosen, setChosen] = useState<boolean | null>(null);
-  const open = chosen ?? summary !== '';
+  // Open at first when the watch has details; after that only the user
+  // (or a failed check of a field inside) opens or closes it, so clearing
+  // the tags or the place doesn't snap it shut under the keyboard.
+  const [open, setOpen] = useState(() => summary !== '');
+  // Each failed save of a field in here bumps reveal: open to show it.
+  const [revealed, setRevealed] = useState(reveal);
+  if (reveal !== revealed) {
+    setRevealed(reveal);
+    setOpen(true);
+  }
   return (
     <View style={{ gap: 16 }}>
       <Pressable
-        onPress={() => setChosen(!open)}
+        onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityHint={open ? undefined : summary || 'Where, tickets, picture and sound, tags'}
         style={[styles.disclosure, { backgroundColor: colors.bgElevated }]}
       >
         <View style={{ flex: 1, gap: 2, paddingVertical: 8 }}>

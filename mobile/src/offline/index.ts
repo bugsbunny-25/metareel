@@ -7,6 +7,7 @@ import { queryClient } from '@/query/client';
 import { refreshWidgets } from '@/widgets/sync';
 
 import { Outbox, type OutboxItem, type OutboxKind, type OutboxOp } from './outbox';
+import { SessionTracker } from './session-tracker';
 import { SQLiteStore } from './sqlite-store';
 
 export type { OutboxItem, OutboxKind, OutboxOp };
@@ -78,22 +79,17 @@ export function enqueue(op: OutboxOp) {
 // Queued writes belong to the account that made them: when a different
 // user signs in, they are dropped; the same user gets them sent.
 const OWNER_KEY = 'outbox.owner';
-// The account this process last saw signed in, and whether it signed out
-// since: a sign-in after that is a new session.
-let seenOwner: string | null = null;
-let signedOutSince = false;
+const sessions = new SessionTracker();
 subscribeSession(() => {
   const s = currentSession();
   if (!s) {
     // Signed out: no retries until someone signs in (that flush re-arms it).
     outbox.cancelWake();
-    if (seenOwner) signedOutSince = true;
+    sessions.signedOut();
     return;
   }
   const owner = `${s.server}#${s.user.id}`;
-  const newSession = signedOutSince || (seenOwner !== null && seenOwner !== owner);
-  seenOwner = owner;
-  signedOutSince = false;
+  const newSession = sessions.signedIn(owner);
   let previous: string | null = null;
   try {
     previous = Storage.getItemSync(OWNER_KEY);

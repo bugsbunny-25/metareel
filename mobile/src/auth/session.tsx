@@ -35,6 +35,13 @@ let state: SessionState = { status: 'loading' };
 const listeners = new Set<() => void>();
 function setState(next: SessionState) {
   state = next;
+  notify();
+}
+// A session change is applied in this order: the new state (so the home
+// probe's verify() reads it through current()), then the endpoint, then the
+// listeners. A listener that sends at once (the outbox flush on sign-in)
+// otherwise finds no server and backs its queue off for nothing.
+function notify() {
   listeners.forEach((l) => l());
 }
 const current = () => (state.status === 'signedIn' ? state.session : null);
@@ -117,8 +124,9 @@ async function readSession() {
     // A damaged session is the same as none.
   }
   if (s && new Date(s.expiresAt).getTime() > Date.now()) {
-    setState({ status: 'signedIn', session: s });
+    state = { status: 'signedIn', session: s };
     endpoint.configure(s.server, s.home);
+    notify();
     // Saves it again so sessions from older versions get the new Keychain
     // access too.
     void persist(s).catch(() => undefined);
@@ -179,9 +187,10 @@ export async function signIn(input: { server: string; home: string | null; usern
     user: body.user,
   };
   await persist(s);
-  setState({ status: 'signedIn', session: s });
+  state = { status: 'signedIn', session: s };
   if (s.home) await ensureLocalNetworkAccess();
   endpoint.configure(s.server, s.home);
+  notify();
 }
 
 /** Changes (or clears) the home-network address of the signed-in session. */
@@ -191,14 +200,16 @@ export async function setHomeURL(home: string | null) {
   const next = { ...s, home };
   if (home) await ensureLocalNetworkAccess();
   await persist(next);
-  setState({ status: 'signedIn', session: next });
+  state = { status: 'signedIn', session: next };
   endpoint.configure(next.server, next.home);
+  notify();
 }
 
 async function signOutLocally(notice?: string) {
   if (state.status !== 'signedIn') return;
-  setState({ status: 'signedOut', notice });
+  state = { status: 'signedOut', notice };
   endpoint.configure(null, null);
+  notify();
   await Promise.allSettled([persist(null), clearUserData()]);
 }
 

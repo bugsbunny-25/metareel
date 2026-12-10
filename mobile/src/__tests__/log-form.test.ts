@@ -1,5 +1,5 @@
 import type { components } from '@/api/schema';
-import { blankForm, buildInput, formDay, formFromEntry, planOnDay, suggestPlan, zoneOf } from '@/log/form';
+import { blankForm, buildInput, DetailsError, formDay, formFromEntry, planOnDay, suggestPlan, zoneOf } from '@/log/form';
 import { wallTime, zonedToDate } from '@/log/zones';
 
 const now = new Date('2026-11-14T20:00:00Z');
@@ -164,4 +164,18 @@ describe('screen size unit', () => {
     const f = { ...blankForm({ zone: 'UTC', now }), place: 'other' as const, screenW: '3', screenH: '2' };
     expect(buildInput(f, { kind: 'movie', id: '603' }, now)).toMatchObject({ screen_dim_unit: 'm' });
   });
+});
+
+test('an invalid field inside More details is a DetailsError; a bad date is not', () => {
+  const f = { ...blankForm({ now: new Date('2026-12-09T18:00:00Z'), zone: 'UTC' }), place: 'theater' as const, tickets: '1.5' };
+  expect(() => buildInput(f, { kind: 'movie', id: '1' }, new Date('2026-12-09T18:00:00Z'))).toThrow(DetailsError);
+  const g = { ...blankForm({ now: new Date('2026-12-09T18:00:00Z'), zone: 'UTC' }), quick: 'exact' as const, precision: 'day' as const, day: '2099-01-01' };
+  let err: unknown;
+  try {
+    buildInput(g, { kind: 'movie', id: '1' }, new Date('2026-12-09T18:00:00Z'));
+  } catch (e) {
+    err = e;
+  }
+  expect(err).toBeInstanceOf(Error);
+  expect(err).not.toBeInstanceOf(DetailsError);
 });
