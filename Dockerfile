@@ -29,7 +29,7 @@ RUN npm run build
 # Alpine-based Go image keeps the builder small. modernc/sqlite is pure Go so
 # we do NOT need cgo; this lets us emit a fully-static binary that runs on
 # `scratch`. It runs on $BUILDPLATFORM and cross-compiles for $TARGETARCH.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS builder
 
 WORKDIR /src
 

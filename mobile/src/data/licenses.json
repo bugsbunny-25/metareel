@@ -721,7 +721,7 @@
   },
   {
    "name": "@noble/hashes",
-   "version": "2.4.0",
+   "version": "2.5.0",
    "license": "MIT",
    "url": "https://github.com/paulmillr/noble-hashes"
   },
@@ -913,31 +913,31 @@
   },
   {
    "name": "@tanstack/query-async-storage-persister",
-   "version": "5.108.4",
+   "version": "5.108.7",
    "license": "MIT",
    "url": "https://github.com/TanStack/query"
   },
   {
    "name": "@tanstack/query-core",
-   "version": "5.108.4",
+   "version": "5.108.7",
    "license": "MIT",
    "url": "https://github.com/TanStack/query"
   },
   {
    "name": "@tanstack/query-persist-client-core",
-   "version": "5.108.4",
+   "version": "5.108.7",
    "license": "MIT",
    "url": "https://github.com/TanStack/query"
   },
   {
    "name": "@tanstack/react-query",
-   "version": "5.108.4",
+   "version": "5.108.7",
    "license": "MIT",
    "url": "https://github.com/TanStack/query"
   },
   {
    "name": "@tanstack/react-query-persist-client",
-   "version": "5.108.4",
+   "version": "5.108.7",
    "license": "MIT",
    "url": "https://github.com/TanStack/query"
   },
@@ -1459,7 +1459,7 @@
   },
   {
    "name": "cross-spawn",
-   "version": "7.0.6",
+   "version": "7.1.2",
    "license": "MIT",
    "url": "https://github.com/moxystudio/node-cross-spawn"
   },
@@ -2473,7 +2473,7 @@
   },
   {
    "name": "minimatch",
-   "version": "11.0.9",
+   "version": "11.0.12",
    "license": "BlueOak-1.0.0",
    "url": "https://github.com/isaacs/minimatch"
   },
@@ -2515,7 +2515,7 @@
   },
   {
    "name": "node-forge",
-   "version": "1.4.3",
+   "version": "1.4.4",
    "license": "(BSD-3-Clause OR GPL-2.0)",
    "url": "https://github.com/digitalbazaar/forge"
   },
@@ -3121,7 +3121,7 @@
   },
   {
    "name": "terser",
-   "version": "5.51.2",
+   "version": "5.51.4",
    "license": "BSD-2-Clause",
    "url": "https://github.com/terser/terser"
   },
