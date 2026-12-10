@@ -28,12 +28,17 @@ export async function signIn(username, password) {
   return res.user
 }
 
+// Rate limited (429), the server keeps the session and its cookie: stay
+// signed in here too and let the error say when to retry. Any other failure
+// still signs out locally (the session expires on its own).
 export async function signOut() {
   try {
     await logout()
-  } finally {
-    auth.user = null
+  } catch (e) {
+    if (e.status !== 429) auth.user = null
+    throw e
   }
+  auth.user = null
 }
 
 // A 401 from the admin API means the session ended (expired, revoked, or

@@ -36,7 +36,9 @@ async function req(path, { method = 'GET', body, query, withTotal = false, base 
   if (!res.ok) {
     if (res.status === 401 && base === BASE) onUnauthorized()
     const data = await res.json().catch(() => ({}))
-    throw new ApiError(data.error ?? `Request failed (HTTP ${res.status})`, res.status)
+    let message = data.error ?? `Request failed (HTTP ${res.status})`
+    if (res.status === 429) message = `Too many requests. Try again in ${res.headers.get('Retry-After') ?? '60'} seconds.`
+    throw new ApiError(message, res.status)
   }
   if (res.status === 204) return null
   const data = await res.json()
