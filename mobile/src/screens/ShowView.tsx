@@ -35,10 +35,14 @@ import { About, Charting, Hero, HeroSkeleton, Scores, WhereToWatch } from './tit
 export function ShowView({
   id,
   embedded,
+  initialTitle,
+  initialPoster,
   onOpenEpisode,
 }: {
   id: string;
   embedded?: boolean;
+  initialTitle?: string;
+  initialPoster?: string | null;
   /** Beside a list: show an episode in the same pane instead of pushing it. */
   onOpenEpisode?: (season: number, episode: number) => void;
 }) {
@@ -51,14 +55,14 @@ export function ShowView({
   const [picked, setPicked] = useState<number | null>(null);
   const current = picked ?? firstUnfinished(seasons) ?? seasons[0]?.season_number ?? 1;
   const season = seasons.find((s) => s.season_number === current);
-  const title = show.data?.title?.title ?? '';
+  const title = show.data?.title?.title ?? initialTitle ?? '';
   const today = localDay(); // the device's day: tomorrow's episode isn't aired yet at 8 pm west of UTC
   const prefs = usePreferences();
   const country = prefs.data?.country;
   const overview = useTitleOverview('tv', id, country);
   const mine = useMyTitle('tv', id);
   const m = overview.data?.metadata;
-  const poster = m?.poster_path ?? show.data?.title?.poster_path;
+  const poster = m?.poster_path ?? show.data?.title?.poster_path ?? initialPoster;
   const first = year(m?.release_date ?? show.data?.title?.release_date);
   const years = first ? (m?.status === 'Ended' || m?.status === 'Canceled' ? `${first}–${year(m.last_air_date) || ''}` : `${first}–`) : '';
   const heroFacts = [years, m?.number_of_seasons ? `${m.number_of_seasons} ${m.number_of_seasons === 1 ? 'season' : 'seasons'}` : '']
@@ -95,16 +99,19 @@ export function ShowView({
       {show.data ? null : show.isError || show.fetchStatus === 'paused' ? (
         <LoadError message="Couldn't load this show. It needs a connection." busy={show.isFetching} onRetry={() => show.refetch()} />
       ) : (
-        <SkeletonGroup testID="show-loading" style={{ gap: 16 }}>
-          <HeroSkeleton />
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Skeleton width={96} height={36} radius={18} />
-            <Skeleton width={96} height={36} radius={18} />
-          </View>
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} width="100%" height={56} radius={12} />
-          ))}
-        </SkeletonGroup>
+        <>
+          {initialTitle || initialPoster ? <Hero kind="tv" tmdbId={id} poster={initialPoster} title={initialTitle ?? ''} facts="" /> : null}
+          <SkeletonGroup testID="show-loading" style={{ gap: 16 }}>
+            {initialTitle || initialPoster ? null : <HeroSkeleton />}
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Skeleton width={96} height={36} radius={18} />
+              <Skeleton width={96} height={36} radius={18} />
+            </View>
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} width="100%" height={56} radius={12} />
+            ))}
+          </SkeletonGroup>
+        </>
       )}
       {show.data ? (
         <>

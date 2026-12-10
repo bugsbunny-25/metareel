@@ -288,7 +288,8 @@
           {:else if coverageWeeks.length > 1}
             <LineChart data={coverageWeeks} series={COVERAGE_SERIES} percent height={200} formatLabel={shortDay} labelEvery={Math.max(1, Math.ceil(coverageWeeks.length / 6))} ariaLabel="Weekly share of chart entries with a TMDB or Rotten Tomatoes ID" />
           {:else if quality === null}
-            <Delayed><div class="skeleton" style="height:200px"></div></Delayed>
+            <!-- Reserve the chart height from frame 0 so the delayed skeleton doesn't shift cards below. -->
+            <div style="min-height:200px"><Delayed><div class="skeleton" style="height:200px" aria-busy="true" aria-label="Loading"></div></Delayed></div>
           {:else}
             <div class="empty">Not enough weeks of charts yet.</div>
           {/if}

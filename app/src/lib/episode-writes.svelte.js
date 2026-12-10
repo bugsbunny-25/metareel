@@ -3,8 +3,9 @@
 // usable, so you can tick the next one straight away. Bulk marks and deletes wait for the
 // reply, with the busy state on the control that started them only.
 //
-// The page's data stays the server's: ticks on their way are laid over it (withTicks), and
-// each reply replaces it unless a later write's reply is already showing.
+// Writes to the show are sent one after another so replies always arrive in commit order
+// (parallel ticks could otherwise let a newer reply without E1 win over E1's slower reply).
+// The page's data stays the server's: ticks on their way are laid over it (withTicks).
 import { SvelteSet } from 'svelte/reactivity'
 
 export const epKey = (season, episode) => `${season}:${episode}`
@@ -39,8 +40,7 @@ export class EpisodeWrites {
   ticking = new SvelteSet()
   /** Controls waiting for a reply: 'all', 'season:2', 'upto:1:3', 'unmark:1:3', … */
   busy = new SvelteSet()
-  #sent = 0
-  #shown = 0
+  #queue = Promise.resolve()
 
   /** show(reply) puts a show payload on screen; reload() re-reads it when a reply has none. */
   constructor(show, reload) {
@@ -48,11 +48,15 @@ export class EpisodeWrites {
     this.reload = reload
   }
 
-  #settle(n, res) {
-    if (n < this.#shown) return // a later write's reply is already on screen
-    this.#shown = n
+  #settle(res) {
     if (res?.title) this.show(res)
     else this.reload()
+  }
+
+  #enqueue(send) {
+    const run = this.#queue.catch(() => {}).then(send)
+    this.#queue = run
+    return run
   }
 
   /**
@@ -62,11 +66,10 @@ export class EpisodeWrites {
   async tick(season, episode, send) {
     const key = epKey(season, episode)
     if (this.ticking.has(key)) return null
-    const n = ++this.#sent
     this.ticking.add(key)
     try {
-      const res = await send()
-      this.#settle(n, res)
+      const res = await this.#enqueue(send)
+      this.#settle(res)
       return res
     } finally {
       this.ticking.delete(key)
@@ -76,11 +79,10 @@ export class EpisodeWrites {
   /** A write that waits for its reply, marking only its own control busy. */
   async run(control, send) {
     if (this.busy.has(control)) return null
-    const n = ++this.#sent
     this.busy.add(control)
     try {
-      const res = await send()
-      this.#settle(n, res)
+      const res = await this.#enqueue(send)
+      this.#settle(res)
       return res
     } finally {
       this.busy.delete(control)

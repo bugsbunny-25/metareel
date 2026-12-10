@@ -18,7 +18,7 @@ import { useTop10Of } from '@/data/top10now';
 import { useWindowClass } from '@/layout/window-class';
 import { runtimeText, tmdbImage } from '@/lib/format';
 import { breaksAWord } from '@/lib/line-breaks';
-import { duration } from '@/lib/motion';
+import { duration, SKELETON_DELAY, useDelayed } from '@/lib/motion';
 import { MiniSegment } from '@/screens/stats-parts';
 import { useTheme } from '@/theme';
 
@@ -361,13 +361,15 @@ function Facts({ rows }: { rows: [string, string][] }) {
   );
 }
 
-/** The hero's shape while a show loads: poster and text lines at their real size. */
+/** The hero's shape while a show loads: poster and text lines at their real size.
+ *  Holds space from frame 0, keeping the surface background hidden until SKELETON_DELAY. */
 export function HeroSkeleton() {
   const { colors, radius } = useTheme();
   const wide = useWindowClass() !== 'compact';
+  const shown = useDelayed(true, SKELETON_DELAY);
   const w = wide ? 180 : 132;
   return (
-    <View style={[styles.hero, wide && styles.heroWide, { backgroundColor: colors.bgSurface, borderRadius: radius.hero, borderCurve: 'continuous' }]}>
+    <View style={[styles.hero, wide && styles.heroWide, shown ? { backgroundColor: colors.bgSurface, borderRadius: radius.hero, borderCurve: 'continuous' } : null]}>
       <Skeleton width={w} height={Math.round(w * 1.5)} radius={w > 100 ? 12 : 8} />
       <View style={styles.heroText}>
         <Skeleton width="80%" height={28} />

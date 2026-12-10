@@ -54,6 +54,7 @@ export default function Tonight() {
   return (
     <Screen
       title="Tonight"
+      tab="(home)"
       refreshing={pull.refreshing}
       onRefresh={pull.onRefresh}
       actions={[searchAction]}
@@ -75,6 +76,7 @@ export default function Tonight() {
                 kind="tv"
                 tmdbId={s.tmdb_id}
                 subtitle={`${episodeCode(ep.season_number, ep.episode_number)}${ep.name ? ` · ${ep.name}` : ''}`}
+                prefetch={false}
                 onPress={() => openEpisode(s.tmdb_id ?? '', ep.season_number ?? 0, ep.episode_number ?? 1)}
                 right={<UpNextTick show={s.tmdb_id ?? ''} title={s.title ?? ''} season={ep.season_number!} episode={ep.episode_number!} />}
               />
@@ -176,7 +178,7 @@ function ListRail({ title, hint, items, loading }: { title: string; hint: string
                 title={item.title}
                 kind={item.tmdb_kind}
                 tmdbId={item.tmdb_id}
-                href={titleHref({ kind: item.tmdb_kind, id: item.tmdb_id, title: item.title })}
+                href={titleHref({ kind: item.tmdb_kind, id: item.tmdb_id, title: item.title, poster: item.poster_path })}
               />
               {/* Capped like the title above: the tile is a fixed width. */}
               <View style={styles.railMeta}>
@@ -266,7 +268,7 @@ function ChartTile({ item, state }: { item: ChartItem; state?: LibraryState }) {
   const m = movement(item);
   return (
     <Pressable
-      onPress={() => item.tmdb_id && openTitle({ kind: tmdbKind(item.kind), id: item.tmdb_id, title: item.name })}
+      onPress={() => item.tmdb_id && openTitle({ kind: tmdbKind(item.kind), id: item.tmdb_id, title: item.name, poster: item.poster_path })}
       disabled={!item.tmdb_id}
       accessibilityRole="button"
       accessibilityLabel={`Number ${item.rank}: ${item.name}${

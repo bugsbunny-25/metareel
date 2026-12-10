@@ -67,6 +67,8 @@ export function noteWrite() {
   drop('me:')
 }
 
+const MAX_STALE_RETRIES = 3
+
 /**
  * Load key with fetch(signal), showing the cached value first. show(value, { cached }) is
  * called synchronously with the cached value when there is one, then with the fetched value
@@ -76,23 +78,40 @@ export function noteWrite() {
  */
 export function cached(key, fetch, { show, fail = () => {} }) {
   const ctrl = new AbortController()
-  const gens = generations()
   const hit = peek(key)
   const had = hit !== undefined
   // Called inside the page's $effect: untracked, so what show reads doesn't become a dependency.
   if (had) untrack(() => show(hit, { cached: true }))
   const before = had ? JSON.stringify(hit) : undefined
-  fetch(ctrl.signal).then(
-    (value) => {
-      if (ctrl.signal.aborted) return
-      const json = keep(key, value, gens) ?? JSON.stringify(value)
-      if (json !== before) show(value, { cached: false })
-    },
-    (err) => {
-      if (ctrl.signal.aborted || err?.name === 'AbortError') return
-      fail(err, { cached: had })
-    },
-  )
+  const me = key.startsWith('me:')
+
+  function run(attempt) {
+    const gens = generations()
+    fetch(ctrl.signal).then(
+      (value) => {
+        if (ctrl.signal.aborted || gens.user !== userGeneration()) return
+        if (me && gens.writes !== writes) {
+          // A /me write overlapped this read, so value may predate the write. Never overwrite
+          // live state with it; re-read instead so a cold page still finishes loading.
+          if (attempt < MAX_STALE_RETRIES) run(attempt + 1)
+          else if (!had) show(value, { cached: false })
+          return
+        }
+        const json = keep(key, value, gens) ?? JSON.stringify(value)
+        if (json !== before) show(value, { cached: false })
+      },
+      (err) => {
+        if (ctrl.signal.aborted || err?.name === 'AbortError' || gens.user !== userGeneration()) return
+        if (me && gens.writes !== writes && attempt < MAX_STALE_RETRIES) {
+          run(attempt + 1)
+          return
+        }
+        fail(err, { cached: had })
+      },
+    )
+  }
+
+  run(0)
   return () => ctrl.abort()
 }
 

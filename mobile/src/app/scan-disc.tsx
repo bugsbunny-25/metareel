@@ -1,5 +1,5 @@
 import { type BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
-import * as Haptics from 'expo-haptics';
+import { errorHaptic, successHaptic } from '@/lib/haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -54,6 +54,7 @@ export default function ScanDisc() {
       setCode(barcode);
     });
     if (failed) {
+      errorHaptic();
       setErr(failed);
       scanning.current = false;
     }
@@ -62,7 +63,7 @@ export default function ScanDisc() {
 
   function onScan(r: BarcodeScanningResult) {
     if (scanning.current || found) return;
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    successHaptic();
     void look(r.data);
   }
 

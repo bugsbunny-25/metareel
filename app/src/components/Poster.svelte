@@ -6,10 +6,11 @@
 
   /** kind + tmdbId (optional) put the Top 10 badge on titles charting in your country today;
    *  chart pages leave them out, since the chart itself says so. */
-  let { path = null, title, seed = title, width = 40, size = 'w342', radius = 2, kind = null, tmdbId = null } = $props();
+  let { path = null, title, seed = title, width = 40, size = undefined, radius = 2, kind = null, tmdbId = null } = $props();
   const top = $derived(kind && tmdbId ? top10Of(kind, tmdbId) : null);
 
-  const src = $derived(posterSrc(path, size));
+  // Pick a TMDB width matching the rendered size (2× retina) unless the caller sets one.
+  const src = $derived(posterSrc(path, size ?? (width <= 50 ? 'w92' : width <= 120 ? 'w185' : 'w342')));
   let failedSrc = $state(null); // a 404 falls back to the same placeholder as a null path
 
   // Fade in an image that has to load; one the browser already has (complete when it is

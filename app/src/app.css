@@ -54,6 +54,9 @@ img { max-width: 100%; }
 /* Press feedback: a pressed button gives a little at once (the nav has the same, App.svelte). */
 .btn-primary, .btn-secondary { transition: transform var(--dur-fast) var(--ease-out); }
 .btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled) { transform: scale(0.97); }
+/* Optimistic write in flight (watchlist, status): dashed ring so pending differs from saved by more than colour. */
+.pending-write { opacity: 0.78; outline: 1.5px dashed var(--accent-yours); outline-offset: 2px; cursor: progress; }
+.pending-write:focus-visible { outline: 2px solid var(--focus-ring); }
 
 /* Loading and error states */
 .skeleton { border-radius: 10px; background: linear-gradient(90deg, var(--bg-surface), var(--bg-elevated), var(--bg-surface)); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }

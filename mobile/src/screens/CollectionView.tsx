@@ -1,5 +1,5 @@
 import { router, Stack } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Button } from '@/components/Button';
@@ -12,6 +12,7 @@ import { CASE, type DiscCopy, HIGHLIGHT, isBoxSet, label, MEDIA_FORMATS, type Me
 import { chunk } from '@/lib/chunk';
 import { formatMoney } from '@/lib/format';
 import { tabBodyScroll } from '@/layout/TabbedRoot';
+import { useTabScrollToTop } from '@/layout/tab-scroll';
 import { usePullToRefresh } from '@/lib/refresh';
 import { StatTile } from '@/screens/stats-parts';
 import { useTheme } from '@/theme';
@@ -26,6 +27,8 @@ import { useTheme } from '@/theme';
  */
 export function CollectionView({ standalone }: { standalone?: boolean }) {
   const { colors, gutter, radius } = useTheme();
+  const listRef = useRef<FlatList<DiscCopy[]>>(null);
+  useTabScrollToTop(standalone ? undefined : '(you)', () => listRef.current?.scrollToOffset({ offset: 0, animated: true }));
   const discs = useDiscs();
   const pull = usePullToRefresh(() => discs.refetch());
   const { width } = useWindowDimensions();
@@ -55,6 +58,7 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
 
   return (
     <FlatList
+      ref={listRef}
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior={standalone ? 'automatic' : tabBodyScroll.contentInsetAdjustmentBehavior}
       contentContainerStyle={{

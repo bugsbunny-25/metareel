@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import * as Haptics from 'expo-haptics';
+import { selectionHaptic } from '@/lib/haptics';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -215,7 +215,7 @@ export function TakeSection({ f, set }: { f: LogForm; set: Set }) {
         <Stars value={f.rating} onChange={(rating) => set({ rating })} />
         <Pressable
           onPress={() => {
-            void Haptics.selectionAsync();
+            selectionHaptic();
             set({ liked: !f.liked });
           }}
           accessibilityRole="switch"

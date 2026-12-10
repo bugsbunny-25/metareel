@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,6 +12,7 @@ import { useTheme } from '@/theme';
 import { posterGrid } from './grid';
 import { ListDetail } from './ListDetail';
 import { nativeRootHeader, type RootAction, RootActions, RootTitle, searchAction, useRootSideInsets } from './root-header';
+import { subscribeTabScrollToTop } from './tab-scroll';
 
 export { searchAction };
 
@@ -25,6 +26,7 @@ type Segment<S extends string> = { key: S; label: string };
  */
 export function CollectionScreen<T, S extends string>({
   title,
+  tab,
   view,
   onView,
   segments,
@@ -45,6 +47,8 @@ export function CollectionScreen<T, S extends string>({
   placeholder,
 }: {
   title: string;
+  /** Tab route name so tapping the active tab scrolls to top on Android. */
+  tab?: string;
   view: 'list' | 'grid';
   onView: (v: 'list' | 'grid') => void;
   segments: Segment<S>[];
@@ -82,6 +86,13 @@ export function CollectionScreen<T, S extends string>({
   const offsets = useRef<Partial<Record<S, number>>>({});
   const restoring = useRef<S | null>(null);
   const listHeight = useRef(0);
+  useEffect(() => {
+    if (!tab) return;
+    return subscribeTabScrollToTop(tab, () => {
+      restoring.current = null;
+      listRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: true });
+    });
+  }, [tab]);
   const pickSegment = (s: S) => {
     if (s === segment) return;
     restoring.current = s;

@@ -53,8 +53,13 @@ export function prefetchOverview(kind, id, load, now = Date.now()) {
   const e = overviews.get(k)
   if (e && now - e.at < PREFETCH_TTL) return false
   const promise = load()
-  promise.catch(() => {
-    if (overviews.get(k)?.promise === promise) overviews.delete(k) // a failure is not offered; the page asks again
+  promise.catch((err) => {
+    if (overviews.get(k)?.promise === promise) {
+      // A 404 means metareel has no catalogue entry: keep the cooldown without offering the
+      // rejected promise so re-hovering an uncatalogued library title doesn't repeat 404s.
+      if (err?.status === 404) overviews.set(k, { promise: null, at: now })
+      else overviews.delete(k) // a transient failure is not offered; the page asks again
+    }
   })
   overviews.delete(k)
   overviews.set(k, { promise, at: now })
@@ -66,7 +71,7 @@ export function prefetchOverview(kind, id, load, now = Date.now()) {
 export function takeOverview(kind, id, now = Date.now()) {
   const k = `${kind}:${id}`
   const e = overviews.get(k)
-  if (!e) return undefined
+  if (!e || !e.promise) return undefined
   overviews.delete(k)
   return now - e.at < PREFETCH_TTL ? e.promise : undefined
 }

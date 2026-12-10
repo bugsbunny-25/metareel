@@ -49,4 +49,19 @@ describe('toasts', () => {
     vi.advanceTimersByTime(3200)
     expect(texts()).toEqual([])
   })
+
+  test('pointer and focus holds are tracked separately', () => {
+    toast('Saved')
+    vi.advanceTimersByTime(2000)
+    holdToasts('pointer')
+    holdToasts('focus')
+    releaseToasts('pointer')
+    vi.advanceTimersByTime(10_000)
+    expect(texts()).toEqual(['Saved']) // still held by focus
+    releaseToasts('focus')
+    vi.advanceTimersByTime(1199)
+    expect(texts()).toEqual(['Saved'])
+    vi.advanceTimersByTime(1)
+    expect(texts()).toEqual([])
+  })
 })

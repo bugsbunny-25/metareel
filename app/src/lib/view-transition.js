@@ -29,19 +29,34 @@ export function crossFade(update, doc = globalThis.document, reduced = prefersRe
     await tick()
     await tick()
   })
+  // skipTransition() before the transition starts rejects vt.ready with AbortError.
+  vt.ready?.catch?.(() => {})
   const opts = { capture: true }
-  let at = null // where a press started during the fade
+  let at = null // where a primary, unmodified press started during the fade
+  let finished = false
+  let clickTimer = null
+  const stopClick = () => {
+    clearTimeout(clickTimer)
+    clickTimer = null
+    doc.removeEventListener('click', click, opts)
+  }
   const press = (e) => {
-    at = { x: e.clientX, y: e.clientY }
+    const primary = e.button === undefined || e.button === 0
+    const unmodified = !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
+    at = primary && unmodified ? { x: e.clientX, y: e.clientY } : null
     vt.skipTransition()
   }
   const key = () => vt.skipTransition()
   // The click of that press: its target is <html> (where the press began), so send it on.
   const click = (e) => {
-    if (!at || e.target !== doc.documentElement) return
-    const { x, y } = at
+    const origin = at
     at = null
-    const el = doc.elementFromPoint(x, y)?.closest?.(CONTROLS)
+    if (finished) stopClick()
+    if (!origin || e.target !== doc.documentElement) return
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    // Ignore drags: only replay when released near where the press started.
+    if (e.clientX !== undefined && e.clientY !== undefined && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 10) return
+    const el = doc.elementFromPoint(origin.x, origin.y)?.closest?.(CONTROLS)
     if (!el) return
     e.preventDefault()
     e.stopPropagation()
@@ -51,11 +66,12 @@ export function crossFade(update, doc = globalThis.document, reduced = prefersRe
   doc.addEventListener('keydown', key, opts)
   doc.addEventListener('click', click, opts)
   const done = () => {
+    finished = true
     doc.removeEventListener('pointerdown', press, opts)
     doc.removeEventListener('keydown', key, opts)
-    // The click comes on release, after the fade has been skipped: listen until then.
-    if (at) setTimeout(() => doc.removeEventListener('click', click, opts), 1000)
-    else doc.removeEventListener('click', click, opts)
+    // The click comes on release, after the fade has been skipped: listen briefly until then.
+    if (at) clickTimer = setTimeout(() => { at = null; stopClick() }, 1000)
+    else stopClick()
   }
   vt.finished.then(done, done)
   return vt

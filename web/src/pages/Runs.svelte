@@ -28,8 +28,10 @@
   let loading = $state(false)
   let error = $state('')
   let loadedAt = $state(null) // when the list on screen arrived
+  let loadedKey = $state('') // the filter/page that loadedAt belongs to
   let autoRefresh = $state(true)
   let tick = $state(0)
+  const queryKey = $derived(JSON.stringify({ status, schedule, taskType, size, page }))
 
   $effect(() => {
     listSchedules().then((s) => (schedules = s)).catch(() => {})
@@ -38,11 +40,12 @@
 
   $effect(() => {
     const params = { status, schedule_id: schedule, task_type: taskType, limit: size, offset: (page - 1) * size }
+    const key = queryKey
     tick
     loading = true
     let cancelled = false
     listRuns(params)
-      .then((d) => { if (!cancelled) { data = d; error = ''; loadedAt = new Date() } })
+      .then((d) => { if (!cancelled) { data = d; error = ''; loadedAt = new Date(); loadedKey = key } })
       .catch((e) => { if (!cancelled) error = e.message })
       .finally(() => { if (!cancelled) loading = false })
     return () => { cancelled = true }
@@ -112,8 +115,9 @@
     {#if loading}<Delayed><span class="spinner" aria-label="Loading"></span></Delayed>{/if}
   </div>
 
-  <!-- Refreshed every 10 s: a failed refresh keeps the last list and says how old it is. -->
-  {#if error}<RefreshError what="the job runs" {error} had={loadedAt !== null} at={loadedAt} onretry={() => tick++} busy={loading} style="margin-bottom:16px" />{/if}
+  <!-- Refreshed every 10 s: a failed refresh keeps the last list and says how old it is
+       (only when the failure is for the same filters/page that are already shown). -->
+  {#if error}<RefreshError what="the job runs" {error} had={loadedAt !== null && loadedKey === queryKey} at={loadedAt} onretry={() => tick++} busy={loading} style="margin-bottom:16px" />{/if}
 
   <div class="card">
     <div class="table-wrap">

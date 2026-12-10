@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useSignedIn } from '@/auth/session';
@@ -8,6 +8,7 @@ import { Text } from '@/components/Text';
 import { recentDistinct } from '@/data/collections';
 import { useAccount, useDetailedStats, useRecentWatches, useSavings, useShowQueue } from '@/data/queries';
 import { tabBodyScroll } from '@/layout/TabbedRoot';
+import { useTabScrollToTop } from '@/layout/tab-scroll';
 import { useWindowClass } from '@/layout/window-class';
 import { titleHref } from '@/lib/actions';
 import { formatMoney } from '@/lib/format';
@@ -22,6 +23,8 @@ import { useTheme } from '@/theme';
  */
 export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
   const { colors, gutter } = useTheme();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  useTabScrollToTop('(you)', () => scrollRef.current?.scrollTo({ y: 0, animated: true }));
   const pad = useWindowClass() === 'compact' ? gutter.compact : 24;
   const session = useSignedIn();
   const account = useAccount();
@@ -47,6 +50,7 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior={tabBodyScroll.contentInsetAdjustmentBehavior}
       contentContainerStyle={[styles.content, { paddingTop: tabBodyScroll.paddingTop, paddingHorizontal: pad }]}
@@ -163,7 +167,7 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
                 kind="tv"
                 tmdbId={x.tmdb_id}
                 percent={x.percent ?? 0}
-                href={titleHref({ kind: 'tv', id: x.tmdb_id ?? '', title: x.title })}
+                href={titleHref({ kind: 'tv', id: x.tmdb_id ?? '', title: x.title, poster: x.poster_path })}
               />
             ))}
             <View style={{ width: gutter.compact - 12 }} />
@@ -185,7 +189,7 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
                 kind="movie"
                 tmdbId={w.tmdb_id}
                 caption={w.rating ? '★'.repeat(Math.floor(w.rating / 2)) + (w.rating % 2 ? '½' : '') : null}
-                href={titleHref({ kind: 'movie', id: w.tmdb_id ?? '', title: w.title })}
+                href={titleHref({ kind: 'movie', id: w.tmdb_id ?? '', title: w.title, poster: w.poster_path })}
               />
             ))}
             <View style={{ width: gutter.compact - 12 }} />

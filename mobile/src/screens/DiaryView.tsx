@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, SectionList, View } from 'react-native';
 
 import type { components } from '@/api/schema';
@@ -12,6 +12,7 @@ import { useDiary, useRatingStats, useRecentWatches, useStatsSummary } from '@/d
 import { usePullToRefresh } from '@/lib/refresh';
 import { ListDetail, useTwoPane } from '@/layout/ListDetail';
 import { tabBodyScroll } from '@/layout/TabbedRoot';
+import { useTabScrollToTop } from '@/layout/tab-scroll';
 import { useOutbox } from '@/offline';
 import { MonthBand, RatingsChart, RecentRow, TimelineRow, TotalRow } from '@/screens/diary-parts';
 import { WatchView } from '@/screens/WatchView';
@@ -26,6 +27,8 @@ type Entry = components['schemas']['WatchEntry'];
  */
 export function DiaryView() {
   const { colors, gutter } = useTheme();
+  const listRef = useRef<SectionList<Entry>>(null);
+  useTabScrollToTop('(you)', () => listRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: true }));
   const scroll = tabBodyScroll;
   const diary = useDiary();
   const films = useRecentWatches('movie', 20);
@@ -46,6 +49,7 @@ export function DiaryView() {
 
   const list = (
     <SectionList
+      ref={listRef}
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior={scroll.contentInsetAdjustmentBehavior}
       contentContainerStyle={{ paddingTop: scroll.paddingTop, paddingHorizontal: pad, paddingBottom: 32, width: '100%', maxWidth: 760, alignSelf: 'center' }}

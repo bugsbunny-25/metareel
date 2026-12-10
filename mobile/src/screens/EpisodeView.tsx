@@ -17,7 +17,7 @@ import { useDetailScroll } from '@/layout/root-header';
 import { useWindowClass } from '@/layout/window-class';
 import { markEpisode, openLog, openTitle } from '@/lib/actions';
 import { episodeCode, runtimeText, starText, tmdbImage } from '@/lib/format';
-import { useOutbox } from '@/offline';
+import { useEpisodeQueued } from '@/offline';
 import { onArtwork, useTheme } from '@/theme';
 
 import { watchedText } from './WatchView';
@@ -46,9 +46,7 @@ export function EpisodeView({
   const wide = useWindowClass() !== 'compact';
   const q = useEpisode(show, season, episode);
   const top = useTop10Of('tv', show); // the show's place in a Top 10 today
-  const pending = useOutbox().some(
-    (i) => i.kind === 'episodes' && i.status === 'pending' && i.meta?.show === show && i.meta?.season === season && i.meta?.episode === episode,
-  );
+  const pending = useEpisodeQueued(show, season, episode);
   const d = q.data;
   const viewShow = () => (onOpenShow ? onOpenShow() : openTitle({ kind: 'tv', id: show, title: d?.show?.title }));
   const e = d?.episode;

@@ -1,8 +1,9 @@
 import { Stack } from 'expo-router';
-import type { PropsWithChildren } from 'react';
+import { type ComponentRef, type PropsWithChildren, useRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { nativeRootHeader, type RootAction, RootActions, RootTitle, useRootScroll, useRootSideInsets } from '@/layout/root-header';
+import { useTabScrollToTop } from '@/layout/tab-scroll';
 import { useWindowClass } from '@/layout/window-class';
 import { useTheme } from '@/theme';
 
@@ -15,23 +16,29 @@ import { Text } from './Text';
  */
 export function Screen({
   title,
+  tab,
   actions = [],
   children,
   refreshing,
   onRefresh,
 }: PropsWithChildren<{
   title: string;
+  /** Tab route name (e.g. '(home)') so tapping the active tab scrolls to top on Android. */
+  tab?: string;
   actions?: RootAction[];
   refreshing?: boolean;
   onRefresh?: () => void;
 }>) {
   const { colors, gutter } = useTheme();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  useTabScrollToTop(tab, () => scrollRef.current?.scrollTo({ y: 0, animated: true }));
   const scroll = useRootScroll();
   const wc = useWindowClass();
   const pad = wc === 'compact' ? gutter.compact : 24;
   const side = useRootSideInsets();
   return (
     <ScrollView
+      ref={scrollRef}
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior={scroll.contentInsetAdjustmentBehavior}
       contentContainerStyle={[

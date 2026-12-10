@@ -54,8 +54,18 @@ class Library {
       offset += page.titles.length
       if (!page.titles.length || offset >= page.total) break
     }
-    this.byKey.clear()
-    for (const t of all) this.byKey.set(libKey(t.tmdb_kind, t.tmdb_id), t)
+    const fresh = new Map(all.map((t) => [libKey(t.tmdb_kind, t.tmdb_id), t]))
+    for (const key of [...this.byKey.keys()]) {
+      if (!fresh.has(key) && !this.#inflight.get(key)) this.byKey.delete(key)
+    }
+    for (const [key, row] of fresh) {
+      if (this.#inflight.get(key)) {
+        // Don't overwrite an optimistic write in flight; seed its rollback baseline if it started pre-load.
+        if (!this.loaded && this.#confirmed.get(key) === null) this.#confirmed.set(key, row)
+        continue
+      }
+      this.byKey.set(key, row)
+    }
     this.loaded = true
   }
 
@@ -72,6 +82,18 @@ class Library {
   #put(key, row) {
     if (row) this.byKey.set(key, row)
     else this.byKey.delete(key)
+  }
+
+  #finish(key, gen) {
+    if (gen !== userGeneration()) return
+    const left = this.#inflight.get(key) - 1
+    if (left > 0) this.#inflight.set(key, left)
+    else {
+      this.#inflight.delete(key)
+      this.#confirmed.delete(key)
+      this.#queue.delete(key)
+      this.pending.delete(key)
+    }
   }
 
   /**
@@ -101,16 +123,7 @@ class Library {
       if (gen === userGeneration() && this.#latest.get(key) === n) this.#put(key, this.#confirmed.get(key) ?? null)
       throw err
     } finally {
-      if (gen === userGeneration()) {
-        const left = this.#inflight.get(key) - 1
-        if (left > 0) this.#inflight.set(key, left)
-        else {
-          this.#inflight.delete(key)
-          this.#confirmed.delete(key)
-          this.#queue.delete(key)
-          this.pending.delete(key)
-        }
-      }
+      this.#finish(key, gen)
     }
   }
 
@@ -151,12 +164,25 @@ class Library {
 
   /** Clear status, favourite and note. Titles with watches stay (as "Watched"); others leave the library. */
   async clear(kind, id) {
+    const key = libKey(kind, id)
     const gen = userGeneration()
-    await api.clearTitle(kind, id)
-    if (gen !== userGeneration()) return
-    const prev = this.get(kind, id)
-    if (prev?.watch_count > 0) this.byKey.set(libKey(kind, id), { ...prev, status: '', favorite: false, watchlist_note: null, watchlist_position: null })
-    else this.byKey.delete(libKey(kind, id))
+    const n = (this.#latest.get(key) ?? 0) + 1
+    this.#latest.set(key, n)
+    if (!this.#inflight.get(key)) this.#confirmed.set(key, this.byKey.get(key) ?? null)
+    this.#inflight.set(key, (this.#inflight.get(key) ?? 0) + 1)
+    this.pending.add(key)
+    const run = (this.#queue.get(key) ?? Promise.resolve()).catch(() => {}).then(() => api.clearTitle(kind, id))
+    this.#queue.set(key, run)
+    try {
+      await run
+      if (gen !== userGeneration()) return
+      const prev = this.#confirmed.get(key) ?? null
+      const cleared = prev?.watch_count > 0 ? { ...prev, status: '', favorite: false, watchlist_note: null, watchlist_position: null } : null
+      this.#confirmed.set(key, cleared)
+      if (this.#latest.get(key) === n) this.#put(key, cleared)
+    } finally {
+      this.#finish(key, gen)
+    }
   }
 
   /** Re-read one title after a write that changes derived fields (rating, watch count). */

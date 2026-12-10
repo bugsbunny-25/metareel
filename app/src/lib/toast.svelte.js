@@ -8,7 +8,8 @@ export const toasts = $state({ items: [] })
 const SHOWN_MS = { ok: 3200, error: 6000 }
 // id → { left: ms still to show, since: when the clock last started, timer }
 const clocks = new Map()
-let held = false
+// Hold reasons ('pointer', 'focus', …): clocks resume only once every hold has cleared.
+const holds = new Set()
 
 function start(id) {
   const c = clocks.get(id)
@@ -26,7 +27,7 @@ function dismiss(id) {
 onUserReset(() => {
   for (const c of clocks.values()) clearTimeout(c.timer)
   clocks.clear()
-  held = false
+  holds.clear()
   toasts.items.splice(0)
 })
 
@@ -35,13 +36,14 @@ export function toast(text, kind = 'ok') {
   const id = next++
   toasts.items.push({ id, text, kind })
   clocks.set(id, { left: SHOWN_MS[kind] ?? SHOWN_MS.ok, since: 0, timer: null })
-  if (!held) start(id)
+  if (!holds.size) start(id)
 }
 
 /** Stops every toast's clock (pointer or focus on the stack). */
-export function holdToasts() {
-  if (held) return
-  held = true
+export function holdToasts(reason = 'manual') {
+  const was = holds.size > 0
+  holds.add(reason)
+  if (was) return
   const now = Date.now()
   for (const c of clocks.values()) {
     clearTimeout(c.timer)
@@ -50,9 +52,8 @@ export function holdToasts() {
   }
 }
 
-/** Restarts the clocks with the time each toast had left. */
-export function releaseToasts() {
-  if (!held) return
-  held = false
+/** Restarts the clocks once every hold (pointer and focus) has released. */
+export function releaseToasts(reason = 'manual') {
+  if (!holds.delete(reason) || holds.size > 0) return
   for (const id of clocks.keys()) start(id)
 }

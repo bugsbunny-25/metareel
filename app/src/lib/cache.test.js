@@ -149,4 +149,27 @@ describe('invalidation after /me writes', () => {
     write.resolve({ state: { status: 'watchlist' }, title: { title: 'Dune' } })
     await p
   })
+
+  test('a stale pre-write cached() read never overwrites live UI and re-reads post-write data', async () => {
+    const shown = []
+    const firstRead = deferred()
+    let calls = 0
+    cached('me:show:1:false', () => {
+      calls++
+      return calls === 1 ? firstRead.promise : Promise.resolve({ watched: true })
+    }, { show: (v) => shown.push(v) })
+
+    // A write starts and completes while the first read is still in flight.
+    write = deferred()
+    const p = api.markEpisodes(1, { scope: 'episode', season: 1, episode: 1 })
+    write.resolve({ marked: 1 })
+    await p
+
+    // The pre-write read finally lands: it must not paint { watched: false }.
+    firstRead.resolve({ watched: false })
+    await flush()
+    await flush()
+    expect(shown).toEqual([{ watched: true }])
+    expect(peek('me:show:1:false')).toEqual({ watched: true })
+  })
 })

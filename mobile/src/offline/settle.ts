@@ -25,18 +25,20 @@ export function bounded(work: Promise<unknown>, ms = SETTLE_MS): Promise<void> {
   ]).finally(() => clearTimeout(timer));
 }
 
-/** Whether an episode write is queued for this show (or episode), including "up to" marks that cover it. */
+/** Whether an episode write is queued for this show (or episode), including "up to" marks that cover it (across earlier regular seasons too). */
 export function episodeQueued(items: OutboxItem[], show: string | null | undefined, season?: number | null, episode?: number | null): boolean {
   if (!show) return false;
-  return items.some(
-    (q) =>
-      q.kind === 'episodes' &&
-      q.status === 'pending' &&
-      q.meta?.show === show &&
-      (season == null ||
-        (q.meta?.season === season &&
-          (q.meta?.episode === episode || (q.meta?.scope === 'up_to' && episode != null && Number(q.meta?.episode) >= episode)))),
-  );
+  return items.some((q) => {
+    if (q.kind !== 'episodes' || q.status !== 'pending' || q.meta?.show !== show) return false;
+    if (season == null) return true;
+    const qs = Number(q.meta?.season);
+    if (q.meta?.scope === 'up_to') {
+      // Server's up_to marks every aired regular episode in earlier seasons as well as up to episode in season.
+      if (season > 0 && qs > season) return true;
+      return qs === season && episode != null && Number(q.meta?.episode) >= episode;
+    }
+    return q.meta?.season === season && q.meta?.episode === episode;
+  });
 }
 
 type Invalidate = (queryKey: readonly unknown[]) => Promise<unknown>;

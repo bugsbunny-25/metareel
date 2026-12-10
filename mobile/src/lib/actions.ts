@@ -20,9 +20,10 @@ export function openLog(t: Target & { season?: number; episode?: number }) {
   });
 }
 
-/** A movie's or show's page, as a link target. */
+/** A movie's or show's page, as a link target (carries title and poster for the first frame). */
 export function titleHref(t: Target): Href {
-  return t.kind === 'tv' ? { pathname: '/show/[id]', params: { id: t.id } } : { pathname: '/title/[kind]/[id]', params: { kind: t.kind, id: t.id } };
+  const extra = { ...(t.title ? { title: t.title } : {}), ...(t.poster ? { poster: t.poster } : {}) };
+  return t.kind === 'tv' ? { pathname: '/show/[id]', params: { id: t.id, ...extra } } : { pathname: '/title/[kind]/[id]', params: { kind: t.kind, id: t.id, ...extra } };
 }
 
 export function openTitle(t: Target) {

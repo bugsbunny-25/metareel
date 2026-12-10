@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 import { apiRequest } from '@/api/client';
 import { apiFetch, currentSession, subscribeSession } from '@/auth/session';
+import { errorHaptic } from '@/lib/haptics';
 import { queryClient } from '@/query/client';
 import { refreshWidgets } from '@/widgets/sync';
 
@@ -56,6 +57,7 @@ export const outbox = new Outbox(
 export function flushOutbox(opts?: { force?: boolean }) {
   if (!currentSession()) return Promise.resolve();
   return outbox.flush(opts).then((r) => {
+    if (r.failed) errorHaptic();
     // A log or a tick changes what the widgets show.
     if (r.sent && currentSession()) void refreshWidgets({ force: true });
   });
