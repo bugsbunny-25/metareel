@@ -122,7 +122,9 @@ jobs:
     needs: [changes, checks]
     if: ${{ needs.checks.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.changes.result != 'success' || needs.changes.outputs.native == 'true') }}
     runs-on: macos-latest
-    timeout-minutes: 30
+    # Successful runs have taken 11–29 min on hosted macOS runners; 30 cut off a
+    # build that was still compiling (run 48594505026).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-mobile

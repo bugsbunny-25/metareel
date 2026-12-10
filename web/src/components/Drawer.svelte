@@ -1,22 +1,19 @@
 <script>
   import Icon from './Icon.svelte'
-  import { dialogLayer, currentFocus } from '../lib/layers.js'
+  import { dialogLayer, currentFocus, inertOnExit } from '../lib/layers.js'
   import { overlayTransition, drawerTransition } from '../lib/motion.js'
 
   let { onclose, header, children, footer } = $props()
   const opener = currentFocus()
-  let exiting = $state(false)
 </script>
 
-<div class="overlay" class:exiting transition:overlayTransition|global onclick={onclose} role="presentation"></div>
+<div class="overlay" transition:overlayTransition|global use:inertOnExit onclick={onclose} role="presentation"></div>
 <div
   class="drawer"
-  class:exiting
   role="dialog"
   aria-modal="true"
   transition:drawerTransition|global
-  onoutrostart={() => (exiting = true)}
-  use:dialogLayer={{ onclose, opener, active: !exiting }}
+  use:dialogLayer={{ onclose, opener }}
 >
   <div class="drawer-header">
     <div class="grow">{@render header()}</div>

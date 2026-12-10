@@ -383,7 +383,6 @@ a.cell-title:hover { color: var(--accent); }
 /* Enter and exit transitions are handled by Svelte (lib/motion.js) so modals
    and drawers animate out cleanly and honour prefers-reduced-motion. */
 .overlay { position: fixed; inset: 0; background: rgba(9, 9, 11, 0.4); z-index: 40; }
-.exiting { pointer-events: none; }
 .drawer {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 50;
   width: min(760px, 100vw); background: var(--surface); border-left: 1px solid var(--border);

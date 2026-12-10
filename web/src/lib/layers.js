@@ -121,13 +121,67 @@ export function dialogLayer(node, params = {}) {
     }
   }
 
+  // Svelte freezes a closing component's effects while its out-transition
+  // runs, so state set in onoutrostart never reaches this action (or class:
+  // directives) until the element is removed. Listen on the node itself: the
+  // moment the exit starts, stop taking input, leave the Escape/Tab stack and
+  // return focus, instead of 150–180 ms later.
+  function onoutrostart() {
+    makeInert(node)
+    detach()
+  }
+  // Reopened mid-exit: Svelte reverses the same element rather than making a
+  // new one, so undo the above and take focus back.
+  function onintrostart() {
+    if (active) return // the first intro: still attached
+    makeInert(node, false)
+    active = true
+    if (!stack.length) document.addEventListener('keydown', onkeydown)
+    stack.push(layer)
+    observer?.observe(node, { childList: true, subtree: true })
+    // After the other introstart listeners (the modal wrapper is made non-inert by its own).
+    queueMicrotask(() => {
+      if (active && !node.contains(document.activeElement)) (focusables(node)[0] ?? node).focus()
+    })
+  }
+  node.addEventListener('outrostart', onoutrostart)
+  node.addEventListener('introstart', onintrostart)
+
   return {
     update(next = {}) {
       layer.params = next
       if (next.active === false) detach()
     },
     destroy() {
+      node.removeEventListener('outrostart', onoutrostart)
+      node.removeEventListener('introstart', onintrostart)
       detach()
+    },
+  }
+}
+
+/** Takes an element that is leaving out of input and focus (or, with `on` false, puts it back). */
+export function makeInert(el, on = true) {
+  if (!(el instanceof HTMLElement)) return
+  el.inert = on
+  el.style.pointerEvents = on ? 'none' : ''
+}
+
+/**
+ * Action for an element with an out-transition (a dialog's backdrop): makes it,
+ * or with `parent` its parent, inert as soon as the exit starts, so clicks reach
+ * the page beneath it; undone if the element is reopened mid-exit.
+ */
+export function inertOnExit(node, parent = false) {
+  const target = () => (parent ? node.parentElement : node)
+  const out = () => makeInert(target())
+  const back = () => makeInert(target(), false)
+  node.addEventListener('outrostart', out)
+  node.addEventListener('introstart', back)
+  return {
+    destroy() {
+      node.removeEventListener('outrostart', out)
+      node.removeEventListener('introstart', back)
     },
   }
 }
