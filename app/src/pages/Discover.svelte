@@ -17,6 +17,7 @@
   import ScopePicker from '../components/ScopePicker.svelte'
   import '../discover.css'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
   import { scope, inCountry, providerName } from '../lib/scope.svelte.js'
   import { prefs } from '../lib/prefs.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
@@ -61,13 +62,12 @@
     // Cleared first: back on the loaded key after another one failed, its error no longer applies.
     rotationError = ''
     if (key === rotationKey) return
-    const ctrl = new AbortController()
-    // A request superseded (or the tab left) may still settle after the
-    // abort, e.g. a response already read: it must not overwrite the newer one.
-    api.rotation(cc, params, ctrl.signal)
-      .then((r) => { if (ctrl.signal.aborted) return; rotation = r; rotationKey = key })
-      .catch((err) => { if (!ctrl.signal.aborted && err.name !== 'AbortError') rotationError = err.message })
-    return () => ctrl.abort()
+    // Paints the last result first (lib/cache.js). A request superseded (or the tab left) may
+    // still settle after the abort: cached() drops it, so it can't overwrite the newer one.
+    return cached(`pub:rotation:${key}`, (signal) => api.rotation(cc, params, signal), {
+      show: (r) => { rotation = r; rotationKey = key },
+      fail: (err, { cached }) => { if (!cached) rotationError = err.message },
+    })
   })
   const families = $derived(familyMap(rotation?.services))
 </script>

@@ -65,3 +65,7 @@ img { max-width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Route changes move focus to the page's heading (lib/route-focus.js); no ring unless the
+   keyboard brought you there. */
+main h1[tabindex='-1']:focus:not(:focus-visible) { outline: none; }

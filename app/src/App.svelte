@@ -1,7 +1,9 @@
 <!-- App shell: top bar (brand, primary nav, search, theme, account), the routed page,
      the "Log a watch" dialog and toasts. Signed out, it shows the sign-in screen instead. -->
 <script>
-  import { untrack } from 'svelte'
+  import { untrack, tick } from 'svelte'
+  import { startRecording, savedPosition, restore } from './lib/scroll.js'
+  import { focusHeading } from './lib/route-focus.js'
   import { route, navigate } from './lib/router.svelte.js'
   import { session, loadSession, signOut } from './lib/session.svelte.js'
   import { loadReference } from './lib/scope.svelte.js'
@@ -91,15 +93,27 @@
     const NAMES = { charts: 'Top 10', title: 'Title', tv: 'TV', movies: 'Movies', show: 'Episodes', episode: 'Episode', watch: 'Watch', person: 'Person', discover: 'Discover', watchlist: 'Watchlist', library: 'Library', diary: 'Diary', you: 'You', statsDetailed: 'Detailed stats', stats: 'Year in review', settings: 'Settings', import: 'Import', collection: 'Collection', disc: 'Disc', missing: 'Not found' }
     document.title = NAMES[page] ? `${NAMES[page]} · metareel` : 'metareel'
   })
-  // A new page starts at the top (the hash router would otherwise keep the last page's scroll).
-  // Only the path counts: filters and tabs in the query keep your place.
+  // Scroll: Back and Forward (and a reload) return to where that entry was left, waiting for
+  // the page to be tall enough (pages paint from the read cache first, lib/cache.js). A new
+  // page starts at the top; a new entry for the same path (a filter or tab in the query)
+  // keeps your place. Focus moves to the new page's heading when the path changes.
+  startRecording()
   let lastPath = route.path
   $effect(() => {
-    const p = route.path
-    if (p !== lastPath) {
-      lastPath = p
-      window.scrollTo(0, 0)
-    }
+    const entry = route.entry
+    const path = route.path
+    untrack(() => {
+      const moved = path !== lastPath
+      lastPath = path
+      const y = entry.pop || entry.initial ? savedPosition(entry.id) : undefined
+      if (y === undefined && moved) window.scrollTo({ top: 0, behavior: 'instant' })
+      // After tick the page's own effects have run, so one painted from the cache is in the DOM
+      // and the first frame is already at the saved position.
+      tick().then(() => {
+        if (y !== undefined) restore(y)
+        if (moved && !entry.initial && session.user) focusHeading()
+      })
+    })
   })
   // On a phone the nav scrolls sideways; keep the current page's link in view.
   let nav = $state(null)

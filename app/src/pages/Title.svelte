@@ -13,6 +13,7 @@
   import Top10Graph, { graphOrder } from '../components/Top10Graph.svelte'
   import { top10Of } from '../lib/top10now.svelte.js'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
   import { caseOf, isBoxSet, label } from '../lib/discs.js'
   import { library } from '../lib/library.svelte.js'
   import { scope, countryName, providerName } from '../lib/scope.svelte.js'
@@ -30,9 +31,11 @@
   // Your copies holding this title (a box set's parts included), for "On your shelf".
   let shelf = $state([])
   $effect(() => {
-    const ctl = new AbortController()
-    api.discs({ tmdb_kind: kind, tmdb_id: id }, ctl.signal).then((r) => (shelf = r.items)).catch(() => (shelf = []))
-    return () => ctl.abort()
+    const k = kind, tid = id
+    return cached(`me:discs:${k}:${tid}`, (signal) => api.discs({ tmdb_kind: k, tmdb_id: tid }, signal), {
+      show: (r) => (shelf = r.items),
+      fail: (_, { cached }) => { if (!cached) shelf = [] },
+    })
   })
 
   let loading = $state(true)
@@ -42,22 +45,30 @@
 
   $effect(() => {
     const k = kind, tid = id, country = scope.country
-    const ctrl = new AbortController()
     loading = true
     error = ''
     d = null
     tint = null
-    // Each step checks the abort first: a newer title or country owns the page by then.
-    const show = (x) => { if (!ctrl.signal.aborted) { d = x; loading = false } }
-    load(k, tid, country, ctrl.signal, show)
-      .then((x) => { if (!ctrl.signal.aborted) d = { ...d, ...x } })
-      .catch((err) => {
-        if (err.name === 'AbortError' || ctrl.signal.aborted) return
-        // Only the first step can fail the page; the second's requests each fail in place.
+    // A title seen before paints whole from the read cache (lib/cache.js, a me: key since it
+    // holds your state) and the refresh replaces it in one go; otherwise the hero shows after
+    // the first step. Each step checks the abort first: a newer title or country owns the page by then.
+    let painted = false
+    return cached(`me:title:${k}:${tid}:${country}`, async (signal) => {
+      let head = null
+      const rest = await load(k, tid, country, signal, (x) => {
+        head = x
+        if (!signal.aborted && !painted) { d = x; loading = false }
+      })
+      return { ...head, ...rest }
+    }, {
+      show: (x) => { d = x; painted = true; loading = false },
+      // Only the first step can fail the page; the second's requests each fail in place.
+      fail: (err, { cached }) => {
+        if (cached) return
         error = err.status === 404 ? 'metareel doesn’t know this title.' : err.message
         loading = false
-      })
-    return () => ctrl.abort()
+      },
+    })
   })
 
   async function load(k, tid, country, signal, show) {

@@ -6,6 +6,7 @@
   import Icon from '../../components/Icon.svelte'
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
+  import { cached } from '../../lib/cache.js'
   import { library } from '../../lib/library.svelte.js'
   import { prefs } from '../../lib/prefs.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
@@ -25,14 +26,13 @@
   let error = $state('')
   $effect(() => {
     const cc = country, n = days
-    const ctrl = new AbortController()
     data = null
     error = ''
-    const from = currentDay()
-    api.calendar(cc, { from, to: addDays(from, n - 1) }, ctrl.signal)
-      .then((d) => (data = d))
-      .catch((err) => { if (err.name !== 'AbortError') error = err.message })
-    return () => ctrl.abort()
+    const from = currentDay(), to = addDays(from, n - 1)
+    return cached(`pub:calendar:${cc}:${from}:${to}`, (signal) => api.calendar(cc, { from, to }, signal), {
+      show: (d) => (data = d),
+      fail: (err, { cached }) => { if (!cached) error = err.message },
+    })
   })
 
   const yours = $derived(new Set((prefs.values.services ?? []).map((id) => families.get(id)).filter(Boolean)))

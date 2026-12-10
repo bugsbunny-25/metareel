@@ -13,6 +13,7 @@
   import ChartDatePicker from '../components/ChartDatePicker.svelte'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
   import { loadCharts, offersFor, tmdbKind, chartDateParam } from '../lib/charts.js'
   import { library, libKey } from '../lib/library.svelte.js'
   import { scope, providerName, countryName, inCountry } from '../lib/scope.svelte.js'
@@ -29,17 +30,20 @@
   // Trending today (TMDB, worldwide) and what is in cinemas in the scope's country.
   let trending = $state(null)
   let cinemas = $state(null)
-  $effect(() => {
-    const ctrl = new AbortController()
-    api.trending('', ctrl.signal).then((r) => (trending = r.items ?? [])).catch(() => (trending = []))
-    return () => ctrl.abort()
-  })
+  // Each load paints the last result first (lib/cache.js) and refreshes it quietly.
+  $effect(() =>
+    cached('pub:trending', (signal) => api.trending('', signal), {
+      show: (r) => (trending = r.items ?? []),
+      fail: (_, { cached }) => { if (!cached) trending = [] },
+    }),
+  )
   $effect(() => {
     const country = scope.country
-    const ctrl = new AbortController()
     cinemas = null
-    api.inCinemas(country, ctrl.signal).then((r) => (cinemas = r.items ?? [])).catch(() => (cinemas = []))
-    return () => ctrl.abort()
+    return cached(`pub:in-cinemas:${country}`, (signal) => api.inCinemas(country, signal), {
+      show: (r) => (cinemas = r.items ?? []),
+      fail: (_, { cached }) => { if (!cached) cinemas = [] },
+    })
   })
 
   // Up next: the next episode of each show you're watching (including returning shows with
@@ -50,10 +54,11 @@
   const marking = new SvelteSet()
   $effect(() => {
     queueNonce
-    const ctrl = new AbortController()
     // A failed queue still lets the page show (without Up next).
-    api.showQueue(undefined, ctrl.signal).then((q) => (queue = q)).catch((err) => { if (err.name !== 'AbortError' && !queue) queue = { shows: [] } })
-    return () => ctrl.abort()
+    return cached('me:show-queue', (signal) => api.showQueue(undefined, signal), {
+      show: (q) => (queue = q),
+      fail: () => { if (!queue) queue = { shows: [] } },
+    })
   })
   const upNext = $derived(
     (queue?.shows ?? [])
@@ -89,14 +94,12 @@
   $effect(() => {
     const { country, provider } = scope
     const day = date
-    const ctrl = new AbortController()
     loading = true
     error = ''
-    load(country, provider, day, ctrl.signal)
-      .then((d) => { if (!ctrl.signal.aborted) data = d })
-      .catch((err) => { if (err.name !== 'AbortError') error = err.message })
-      .finally(() => { if (!ctrl.signal.aborted) loading = false })
-    return () => ctrl.abort()
+    return cached(`pub:home:${country}:${provider}:${day}`, (signal) => load(country, provider, day, signal), {
+      show: (d) => { data = d; error = ''; loading = false },
+      fail: (err, { cached }) => { if (!cached) error = err.message; loading = false },
+    })
   })
 
   async function load(country, provider, day, signal) {

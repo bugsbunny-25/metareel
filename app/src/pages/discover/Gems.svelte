@@ -7,6 +7,7 @@
   import Icon from '../../components/Icon.svelte'
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
+  import { cached } from '../../lib/cache.js'
   import { library } from '../../lib/library.svelte.js'
   import { prefs } from '../../lib/prefs.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
@@ -21,13 +22,12 @@
   let error = $state('')
   $effect(() => {
     const cc = country
-    const ctrl = new AbortController()
     data = null
     error = ''
-    api.hiddenGems(cc, { limit: 200 }, ctrl.signal)
-      .then((d) => (data = d))
-      .catch((err) => { if (err.name !== 'AbortError') error = err.message })
-    return () => ctrl.abort()
+    return cached(`pub:hidden-gems:${cc}`, (signal) => api.hiddenGems(cc, { limit: 200 }, signal), {
+      show: (d) => (data = d),
+      fail: (err, { cached }) => { if (!cached) error = err.message },
+    })
   })
 
   // Filters live in the URL.

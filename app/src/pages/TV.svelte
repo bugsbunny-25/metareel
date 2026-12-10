@@ -10,6 +10,7 @@
   import Columns from '../components/Columns.svelte'
   import TitleMenu from '../components/TitleMenu.svelte'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
@@ -63,24 +64,22 @@
 
   $effect(() => {
     nonce
-    const ctrl = new AbortController()
-    api.showQueue(undefined, ctrl.signal)
-      .then((q) => {
+    return cached('me:show-queue', (signal) => api.showQueue(undefined, signal), {
+      show: (q) => {
         seen = new Map(q.shows.map((s) => [s.tmdb_id, library.get('tv', s.tmdb_id)?.status ?? null]))
         queue = q
         error = ''
-      })
-      .catch((err) => { if (err.name !== 'AbortError') error = err.message })
-    return () => ctrl.abort()
+      },
+      fail: (err, { cached }) => { if (!cached) error = err.message },
+    })
   })
   $effect(() => {
     nonce
     const d = days
-    const ctrl = new AbortController()
-    api.upcoming(d, ctrl.signal)
-      .then((u) => (upcoming = u))
-      .catch((err) => { if (err.name !== 'AbortError') error = err.message })
-    return () => ctrl.abort()
+    return cached(`me:upcoming:${d}`, (signal) => api.upcoming(d, signal), {
+      show: (u) => (upcoming = u),
+      fail: (err, { cached }) => { if (!cached) error = err.message },
+    })
   })
   $effect(() => {
     if (!queue || !library.loaded) return

@@ -11,6 +11,7 @@
   import { top10Of } from '../lib/top10now.svelte.js'
   import { scope, providerName, countryName } from '../lib/scope.svelte.js'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
   import { posterSrc, stars, starsLabel } from '../lib/rows.js'
   import { dayLabel, clock } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
@@ -29,17 +30,16 @@
 
   $effect(() => {
     nonce
-    const ctrl = new AbortController()
-    api.episode(show, season, episode, ctrl.signal)
-      .then((d) => { data = d; error = '' })
-      .catch((err) => { if (err.name !== 'AbortError') error = err.status === 404 ? 'TMDB doesn’t know this episode.' : err.message })
-    return () => ctrl.abort()
+    const sh = show, se = season, ep = episode
+    return cached(`me:episode:${sh}:${se}:${ep}`, (signal) => api.episode(sh, se, ep, signal), {
+      show: (d) => { data = d; error = '' },
+      fail: (err, { cached }) => { if (!cached) error = err.status === 404 ? 'TMDB doesn’t know this episode.' : err.message },
+    })
   })
   // The show's episodes, for previous / next.
   $effect(() => {
-    const ctrl = new AbortController()
-    api.show(show, season === 0, ctrl.signal).then((d) => (list = d)).catch(() => {})
-    return () => ctrl.abort()
+    const sh = show, sp = season === 0
+    return cached(`me:show:${sh}:${sp}`, (signal) => api.show(sh, sp, signal), { show: (d) => (list = d) })
   })
   const reload = () => nonce++
 

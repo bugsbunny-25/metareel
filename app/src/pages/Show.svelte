@@ -12,6 +12,7 @@
   import { top10Of } from '../lib/top10now.svelte.js'
   import { scope, providerName, countryName } from '../lib/scope.svelte.js'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
@@ -32,12 +33,13 @@
 
   $effect(() => {
     nonce
-    const sp = specials
-    const ctrl = new AbortController()
-    api.show(id, sp, ctrl.signal)
-      .then((d) => { shown = d; error = '' })
-      .catch((err) => { if (err.name !== 'AbortError') error = err.status === 404 ? 'TMDB doesn’t know this show.' : err.message })
-    return () => ctrl.abort()
+    const sp = specials, sid = id
+    // Paints the last payload first (lib/cache.js); every episode write empties me: entries,
+    // so after a tick this always fetches.
+    return cached(`me:show:${sid}:${sp}`, (signal) => api.show(sid, sp, signal), {
+      show: (d) => { shown = d; error = '' },
+      fail: (err, { cached }) => { if (!cached) error = err.status === 404 ? 'TMDB doesn’t know this show.' : err.message },
+    })
   })
   const reload = () => nonce++
   const writes = new EpisodeWrites((res) => (shown = res), reload)

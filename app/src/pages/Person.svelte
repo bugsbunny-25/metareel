@@ -8,6 +8,7 @@
   import tmdbWordmark from '../assets/ratings/tmdb-wordmark.svg'
   import Icon from '../components/Icon.svelte'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
@@ -26,13 +27,12 @@
   let error = $state('')
   $effect(() => {
     const pid = id
-    const ctrl = new AbortController()
     p = null
     error = ''
-    api.person(pid, ctrl.signal)
-      .then((x) => (p = x))
-      .catch((err) => { if (err.name !== 'AbortError') error = err.status === 404 ? 'Neither metareel nor TMDB knows this person.' : err.message })
-    return () => ctrl.abort()
+    return cached(`pub:person:${pid}`, (signal) => api.person(pid, signal), {
+      show: (x) => (p = x),
+      fail: (err, { cached }) => { if (!cached) error = err.status === 404 ? 'Neither metareel nor TMDB knows this person.' : err.message },
+    })
   })
   $effect(() => { if (p?.name) document.title = `${p.name} · metareel` })
 

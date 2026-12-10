@@ -11,6 +11,8 @@
   import Poster from '../components/Poster.svelte'
   import SubscriptionSavings from '../components/SubscriptionSavings.svelte'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
+  import { untrack } from 'svelte'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { remembered } from '../lib/remember.svelte.js'
   import { posterSrc, stars } from '../lib/rows.js'
@@ -29,13 +31,12 @@
   let error = $state('')
   $effect(() => {
     const k = kind
-    if (data[k]) return
-    const ctrl = new AbortController()
+    if (untrack(() => data[k])) return
     error = ''
-    api.statsDetailed(k, ctrl.signal)
-      .then((d) => (data = { ...data, [k]: d }))
-      .catch((err) => { if (err.name !== 'AbortError') error = err.message })
-    return () => ctrl.abort()
+    return cached(`me:stats-detailed:${k}`, (signal) => api.statsDetailed(k, signal), {
+      show: (d) => (data = { ...untrack(() => data), [k]: d }),
+      fail: (err, { cached }) => { if (!cached) error = err.message },
+    })
   })
   const s = $derived(data[kind] ?? null)
 

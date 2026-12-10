@@ -15,6 +15,7 @@
   import { daysUntil, dayLabel, hm } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
   import { api } from '../lib/api.js'
+  import { cached } from '../lib/cache.js'
   import { scope, countryName } from '../lib/scope.svelte.js'
 
   let { onlog } = $props()
@@ -57,16 +58,16 @@
   let mineError = $state('')
   $effect(() => {
     if (seg !== 'towatch' || onMine.value !== 'on') return
-    const ctrl = new AbortController()
+    const country = scope.country
     mine = null
     mineError = ''
-    api.watchlistInsights(scope.country, { days: 30, services: 'mine', signal: ctrl.signal })
-      .then((r) => (mine = {
+    return cached(`me:watchlist-insights:${country}:30:mine`, (signal) => api.watchlistInsights(country, { days: 30, services: 'mine', signal }), {
+      show: (r) => (mine = {
         keys: new Set((r.streaming_now ?? []).filter((s) => s.on_my_services).map((s) => libKey(s.tmdb_kind, s.tmdb_id))),
         services: (r.my_services ?? []).length,
-      }))
-      .catch((err) => { if (err.name !== 'AbortError') mineError = err.message })
-    return () => ctrl.abort()
+      }),
+      fail: (err, { cached }) => { if (!cached) mineError = err.message },
+    })
   })
   const filtering = $derived(onMine.value === 'on')
   const shown = $derived(filtering ? (mine ? movies.toWatch.filter((t) => mine.keys.has(libKey('movie', t.tmdb_id))) : []) : movies.toWatch)

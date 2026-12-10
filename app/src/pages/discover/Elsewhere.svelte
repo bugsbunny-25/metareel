@@ -6,6 +6,7 @@
   import Poster from '../../components/Poster.svelte'
   import Icon from '../../components/Icon.svelte'
   import { api } from '../../lib/api.js'
+  import { cached } from '../../lib/cache.js'
   import { library } from '../../lib/library.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
@@ -23,13 +24,12 @@
   $effect(() => {
     const params = { days, kind: kind || undefined, limit: 100 }
     const cc = country
-    const ctrl = new AbortController()
     data = null
     error = ''
-    api.elsewhere(cc, params, ctrl.signal)
-      .then((d) => (data = d))
-      .catch((err) => { if (err.name !== 'AbortError') error = err.message })
-    return () => ctrl.abort()
+    return cached(`pub:elsewhere:${cc}:${JSON.stringify(params)}`, (signal) => api.elsewhere(cc, params, signal), {
+      show: (d) => (data = d),
+      fail: (err, { cached }) => { if (!cached) error = err.message },
+    })
   })
 
   const items = $derived(data?.items ?? [])
