@@ -442,7 +442,7 @@ func (s *ImportService) commitItem(ctx context.Context, imp repository.UserImpor
 	if err := s.repo.CommitImportItem(ctx, userID, it, watches, string(resultJSON), prevJSON); err != nil {
 		return err
 	}
-	return s.applyImportedState(ctx, userID, kind, tmdbID, d)
+	return s.applyImportedState(ctx, userID, kind, tmdbID, d, len(watches))
 }
 
 // isDuplicateWatch reports whether a watch at `at` is one the user already
@@ -463,8 +463,9 @@ func isDuplicateWatch(existing []time.Time, at time.Time, rewatch bool) bool {
 
 // applyImportedState carries a title's flags over: favourite, and a status
 // unless the user already chose one themselves (dropped, on hold, not
-// interested), which an import never overrides.
-func (s *ImportService) applyImportedState(ctx context.Context, userID int64, kind, tmdbID string, d importData) error {
+// interested), which an import never overrides. added is how many new
+// watches the import stored for the title.
+func (s *ImportService) applyImportedState(ctx context.Context, userID int64, kind, tmdbID string, d importData, added int) error {
 	cur, err := s.repo.UserTitle(ctx, userID, kind, tmdbID)
 	if err != nil {
 		return err
@@ -510,6 +511,12 @@ func (s *ImportService) applyImportedState(ctx context.Context, userID int64, ki
 	// they are marked by hand.
 	if kind == "tv" && watched > 0 && (want == StatusNone || want == StatusWatching || want == StatusCompleted || want == StatusWatchlist) {
 		return s.tracking.advanceShowStatus(ctx, userID, tmdbID, false)
+	}
+	// A new watch of a movie takes it off the watchlist, as logging one does.
+	// Only a new one: a film put back on the watchlist to see again stays
+	// there when the import brings nothing but watches it already has.
+	if kind == "movie" && added > 0 {
+		return s.tracking.completeMovie(ctx, userID, tmdbID)
 	}
 	return nil
 }
