@@ -34,7 +34,7 @@
     {
       "repo": "expo/skills",
       "ref": "main",
-      "commit": "d7589dd9875ad491421babcd1cc530a330cee9d4",
+      "commit": "6ec5639dbb9c75b2e5ee89ff7f0b2c1c0bae9f1f",
       "exclude": [
         "agents/",
         "references/webgpu-three.md",
@@ -74,7 +74,7 @@
         },
         "expo-upgrade": {
           "path": "plugins/expo/skills/expo-upgrade",
-          "hash": "060f3f6dfee07ec41c914cf4a74383e1f52c077ffab4c3f3c4fb2303b4e32282"
+          "hash": "a6ea2f96db7817c7306cb464507e8436dd06436ffbf4ca4cd2cc92f771239395"
         },
         "expo-dev-client": {
           "path": "plugins/expo/skills/expo-dev-client",
