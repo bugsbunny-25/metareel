@@ -1762,6 +1762,51 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
 
+  /mcp:
+    post:
+      operationId: mcp
+      tags: [MCP]
+      summary: MCP endpoint for AI agents (JSON-RPC)
+      description: >-
+        Model Context Protocol over Streamable HTTP (stateless, JSON
+        responses): initialize, tools/list and tools/call with 14 read-only
+        tools over the public data (search_titles, get_title, get_top10,
+        get_chart_movement, get_leaderboard, get_chart_history,
+        get_new_and_upcoming, get_availability_changes, discover,
+        get_analytics, get_person, list_countries, list_providers,
+        list_services). Needs an API key, even when keys are optional for the
+        REST API; session tokens and cookies are refused. Tool calls count
+        against the key's rate limit. Off with MCP_ENABLED=false. See
+        docs/api.md for the tools and how to connect a client.
+      security:
+        - BearerKey: []
+        - ApiKeyHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: A JSON-RPC 2.0 request (MCP).
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: { type: string, enum: ["2.0"] }
+                id: { oneOf: [{ type: string }, { type: integer }] }
+                method: { type: string, example: tools/call }
+                params: { type: object }
+      responses:
+        "200":
+          description: A JSON-RPC response; tool failures are results with isError, not HTTP errors
+          content:
+            application/json:
+              schema: { type: object }
+        "400":
+          description: Not a valid MCP request
+        "401":
+          description: Missing or invalid API key (WWW-Authenticate Bearer)
+        "429":
+          description: Rate limit exceeded (Retry-After)
+
   /api/v1/version:
     get:
       operationId: getVersion

@@ -79,6 +79,9 @@ app, an admin console, iOS and Android apps, and an API.
 - A public REST API (API key or user session) with OpenAPI docs at `/docs`,
   and signed webhooks for chart changes, new number ones, availability changes
   and breakouts.
+- An MCP server at `/mcp` so AI agents can read the same data with an API key:
+  charts, titles, releases, availability changes, discovery and analytics as
+  14 read-only tools.
 
 ## Get started
 

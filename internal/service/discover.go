@@ -528,6 +528,27 @@ type RotationResponse struct {
 
 // Rotation ranks a country's subscription services by what charts, arrives
 // and airs on each, and recommends which to pay for in the coming window.
+// maxSubscribed caps RotationQuery.Subscribed.
+const maxSubscribed = 20
+
+// dedupSubscribed checks the subscribed provider IDs (positive, at most
+// maxSubscribed) and drops repeats, keeping the first order.
+func dedupSubscribed(ids []int64) ([]int64, error) {
+	if len(ids) > maxSubscribed {
+		return nil, &ValidationError{Message: fmt.Sprintf("at most %d subscribed services", maxSubscribed)}
+	}
+	var out []int64
+	for _, id := range ids {
+		if id <= 0 {
+			return nil, &ValidationError{Message: "invalid subscribed, expected positive TMDB provider IDs"}
+		}
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 func (s *DiscoverService) Rotation(ctx context.Context, q RotationQuery) (*RotationResponse, error) {
 	country, err := validCountry(q.Country, true)
 	if err != nil {
@@ -549,9 +570,11 @@ func (s *DiscoverService) Rotation(ctx context.Context, q RotationQuery) (*Rotat
 	if err != nil {
 		return nil, err
 	}
-	if len(q.Subscribed) > 20 {
-		return nil, &ValidationError{Message: "at most 20 subscribed services"}
+	subscribedIDs, err := dedupSubscribed(q.Subscribed)
+	if err != nil {
+		return nil, err
 	}
+	q.Subscribed = subscribedIDs
 	today := s.now().UTC().Truncate(24 * time.Hour)
 	to := flixpatrol.EffectiveTop10Date(s.now())
 	from := to.AddDate(0, 0, -(days - 1))

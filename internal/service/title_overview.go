@@ -1046,6 +1046,29 @@ func (s *TitleOverviewService) WithLetterboxd(r letterboxdResolver) *TitleOvervi
 // LookupLetterboxd resolves a boxd.it or letterboxd.com film link to its
 // TMDB title, plus the charted titles mapped to it. The title is returned
 // even when metareel has never charted it: Letterboxd vouches for the id.
+// LookupQuery names a title by exactly one external reference.
+type LookupQuery struct {
+	IMDb       string // tt…
+	TMDB       string // kind:id
+	Slug       string // FlixPatrol slug
+	Netflix    string // Netflix title ID
+	Letterboxd string // boxd.it or letterboxd.com film link
+}
+
+// LookupAny resolves whichever one reference q gives: Lookup, or
+// LookupLetterboxd for a Letterboxd link.
+func (s *TitleOverviewService) LookupAny(ctx context.Context, q LookupQuery) (*LookupResult, error) {
+	if strings.TrimSpace(q.Letterboxd) == "" {
+		return s.Lookup(ctx, q.IMDb, q.TMDB, q.Slug, q.Netflix)
+	}
+	for _, v := range []string{q.IMDb, q.TMDB, q.Slug, q.Netflix} {
+		if strings.TrimSpace(v) != "" {
+			return nil, &ValidationError{Message: "give exactly one of imdb, tmdb (kind:id), slug, netflix or letterboxd"}
+		}
+	}
+	return s.LookupLetterboxd(ctx, q.Letterboxd)
+}
+
 func (s *TitleOverviewService) LookupLetterboxd(ctx context.Context, link string) (*LookupResult, error) {
 	link = strings.TrimSpace(link)
 	if !client.IsLetterboxdURL(link) {

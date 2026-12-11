@@ -25,6 +25,7 @@ graph TB
             Echo["Echo v5\nHTTP Server\n:8080"]
             MW["Middleware\n(Recover, RequestID,\nLogger, Gzip, CORS,\nBodyLimit)"]
             Handler["Handler\n(Top10, Admin)"]
+            MCP["mcpserver\n(/mcp, read-only tools)"]
             OpenAPI["OpenAPI module\n(spec + Swagger UI assets)"]
         end
 
@@ -67,6 +68,8 @@ graph TB
     Echo --> MW --> Handler
     Echo -->|/docs + /openapi/*.yaml| OpenAPI
     Handler --> Top10Svc
+    Echo -->|/mcp + API key| MCP
+    MCP --> Top10Svc
     Handler --> AdminSvc
     AdminSvc --> AsynqClient
     AsynqClient -->|enqueue task| Redis
@@ -791,6 +794,43 @@ wide theatrical date (type 3), else the limited one (type 2).
 `GET /api/v1/titles/tmdb/movie/{id}/releases` shows one movie per country;
 `GET /api/v1/analytics/release-windows` sums up the movies released in theaters
 in a country in a range.
+
+## MCP server (`internal/mcpserver`)
+
+A second front end to the read services, beside `internal/handler`: the Model
+Context Protocol for AI agents, on the official Go SDK
+(`github.com/modelcontextprotocol/go-sdk`). `router.registerMCP` builds it from
+the same `Handler`'s services and mounts it at `/mcp` when `MCP_ENABLED`
+(default on).
+
+- **Tools call services, never routes.** Each tool has typed input (its JSON
+  Schema inferred from the struct, enums added in `addTool`) and typed output
+  (service response types, with list caps and a `truncated` flag). Tools are
+  task-shaped, not one per route: 14 tools over the ~60 read routes (the map
+  is in `docs/api.md`). Logic a handler and a tool both need lives in the
+  service (`TitleOverviewService.LookupAny`, `ChartsService.Changes`' default
+  window, `DiscoverService.Rotation`'s subscribed-ID checks); chart rows get
+  `TitleFactsService.FillWith` as the chart handlers do.
+- **Auth.** `auth.RequireBearerToken` with a verifier that calls
+  `AuthService.Authenticate` with the token as an API key, so keys, digests,
+  last-use tracking and the per-key rate limit are the public API's. Session
+  tokens are refused: v1 serves shared data only (`RequireUser` keeps `/me`
+  for people). `X-API-Key` is copied to `Authorization` first; a rate-limited
+  key is passed through marked and answered 429 by `rateLimited` (the SDK
+  middleware can only answer 401/403/400/500). The router passes the client IP
+  (through trusted proxies) for the per-IP limits.
+- **Transport.** Streamable HTTP, stateless and JSON-only: every request is a
+  complete POST/response, so it fits the server's read/write timeouts and needs
+  no session store. `limitCalls` gives each `tools/call` a context deadline of
+  `SERVER_WRITE_TIMEOUT` and logs it (`MCP_TOOL_CALL`: tool, key id/name,
+  latency). The SDK's DNS-rebinding guard is off because every request needs a
+  key (a reverse proxy on the same host would otherwise get 403).
+- **Errors.** `toolError` mirrors `writeData`: validation, not-found and
+  upstream errors keep their text; anything else is logged and reported as
+  `internal error`. Results over 256 KB are refused with a hint to narrow the
+  query.
+- **Later.** Prompts for digests / newsletters and a "what changed since"
+  tool; per-user tools behind user tokens. Push stays with webhooks.
 
 ## Static UI routes
 
@@ -1833,6 +1873,8 @@ Implementation note: both YAML specs and Swagger UI HTML are embedded from `inte
 | `golang.org/x/crypto` | v0.58.0 | argon2id password hashing for user accounts |
 | `golang.org/x/term` | v0.47.0 | Password prompt without echo in `metareel user …` |
 | `golang.org/x/image` | v0.48.0 | Scaling disc pictures (Catmull-Rom) and decoding WebP uploads |
+| `github.com/modelcontextprotocol/go-sdk` | v1.9.1 | MCP server at `/mcp` (Streamable HTTP, bearer auth, typed tools) |
+| `github.com/google/jsonschema-go` | v0.4.3 | Tool input schemas (inferred, with enums added); the MCP SDK's own schema library |
 
 ### Dev-only dependencies (`tools/go.mod`)
 
@@ -1896,6 +1938,7 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `UI_STATIC_DIR` | `web/dist` | Admin console build, served at `/admin` |
 | `APP_STATIC_DIR` | `app/dist` | User app build, served at `/` |
 | `UI_SERVE_STATIC` | `true` | Enable / disable static file serving |
+| `MCP_ENABLED` | `true` | Serve the MCP endpoint at `/mcp` (read-only tools for AI agents, authenticated with public API keys); off, `/mcp` is not routed |
 | `TMDB_API_KEY` | _(empty)_ | TMDB v3 API key — ID enrichment disabled when blank |
 | `RATINGS_TTL` | `12h` | How long stored ratings are served before a request refreshes them |
 | `RATINGS_PREFERRED_PROVIDER` | `justwatch` | `justwatch` or `mdblist`: wins when both have an IMDb / RT value |
@@ -1952,6 +1995,7 @@ metareel/
 │   │   └── iso3166.go            # ISO 3166-1 alpha-2 country code enum
 │   ├── handler/
 │   │   └── handler.go            # Echo handlers + request parsing + error mapping
+│   ├── mcpserver/                # MCP server at /mcp: read-only tools over the services, API-key bearer auth
 │   ├── openapi/
 │   │   ├── openapi.go            # Embedded OpenAPI YAML + Swagger UI helpers
 │   │   ├── spec/                 # public/admin OpenAPI specs
