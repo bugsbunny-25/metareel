@@ -23,6 +23,7 @@ type Config struct {
 	Scraper      Scraper
 	FlareSolverr FlareSolverr
 	UI           UI
+	MCP          MCP
 	TMDB         TMDB
 	Ratings      Ratings
 	MDBList      MDBList
@@ -149,6 +150,12 @@ type UI struct {
 	// AppStaticDir is the user app build, served at /.
 	AppStaticDir string `env:"APP_STATIC_DIR" envDefault:"app/dist"`
 	ServeStatic  bool   `env:"UI_SERVE_STATIC" envDefault:"true"`
+}
+
+// MCP configures the Model Context Protocol endpoint at /mcp, which serves
+// the public API's data to AI agents (read-only tools, API-key bearer auth).
+type MCP struct {
+	Enabled bool `env:"MCP_ENABLED" envDefault:"true"`
 }
 
 type TMDB struct {

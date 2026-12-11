@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -195,7 +194,7 @@ func (h *Handler) GetChartDates(c *echo.Context) error {
 // GetChanges lists charts stored or re-scraped after since:
 // GET /api/v1/changes?since=RFC3339[&limit=]
 func (h *Handler) GetChanges(c *echo.Context) error {
-	since := time.Now().UTC().Add(-24 * time.Hour)
+	var since time.Time // zero: the service's default window
 	if raw := c.QueryParam("since"); raw != "" {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
@@ -478,17 +477,10 @@ func (h *Handler) GetTitleRatingsBatch(c *echo.Context) error {
 
 // LookupTitle: GET /api/v1/titles/lookup?imdb=tt…|tmdb=movie:425|slug=…|netflix=81231974
 func (h *Handler) LookupTitle(c *echo.Context) error {
-	ctx := c.Request().Context()
-	if lb := c.QueryParam("letterboxd"); lb != "" {
-		for _, p := range []string{"imdb", "tmdb", "slug", "netflix"} {
-			if c.QueryParam(p) != "" {
-				return badRequest(c, errors.New("give exactly one of imdb, tmdb (kind:id), slug, netflix or letterboxd"))
-			}
-		}
-		out, err := h.Overview.LookupLetterboxd(ctx, lb)
-		return writeData(c, out, err)
-	}
-	out, err := h.Overview.Lookup(ctx, c.QueryParam("imdb"), c.QueryParam("tmdb"), c.QueryParam("slug"), c.QueryParam("netflix"))
+	out, err := h.Overview.LookupAny(c.Request().Context(), service.LookupQuery{
+		IMDb: c.QueryParam("imdb"), TMDB: c.QueryParam("tmdb"), Slug: c.QueryParam("slug"),
+		Netflix: c.QueryParam("netflix"), Letterboxd: c.QueryParam("letterboxd"),
+	})
 	return writeData(c, out, err)
 }
 
@@ -610,12 +602,10 @@ func (h *Handler) GetRotation(c *echo.Context) error {
 		}
 		for _, part := range parts {
 			v, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
-			if err != nil || v <= 0 {
+			if err != nil {
 				return badRequest(c, errors.New("invalid subscribed, expected comma-separated TMDB provider IDs"))
 			}
-			if !slices.Contains(q.Subscribed, v) {
-				q.Subscribed = append(q.Subscribed, v)
-			}
+			q.Subscribed = append(q.Subscribed, v) // the service checks and dedups
 		}
 	}
 	out, err := h.Discover.Rotation(c.Request().Context(), q)

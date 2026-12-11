@@ -9,6 +9,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"gopkg.in/yaml.v3"
 
+	"github.com/bugsbunny-25/metareel/internal/config"
 	"github.com/bugsbunny-25/metareel/internal/handler"
 	"github.com/bugsbunny-25/metareel/internal/openapi"
 )
@@ -72,7 +73,9 @@ func TestRoutesMatchOpenAPI(t *testing.T) {
 		readRoutes[r.Method+" "+r.Path] = true
 	}
 
-	e := newTestEcho()
+	cfg := &config.Config{}
+	cfg.MCP.Enabled = true
+	e := newTestEchoWith(cfg)
 	registered := map[string]bool{}
 	var missing []string
 	for _, r := range e.Router().Routes() {

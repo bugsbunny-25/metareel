@@ -627,9 +627,17 @@ type ChartChangesResponse struct {
 	Items []repository.ChartChange `json:"items"`
 }
 
+// DefaultChangesWindow is how far back Changes looks without a since.
+const DefaultChangesWindow = 24 * time.Hour
+
+// Changes lists charts stored or re-scraped after since (zero: the last
+// DefaultChangesWindow), oldest first, at most limit (default 200, max 1000).
 func (s *ChartsService) Changes(ctx context.Context, since time.Time, limit int64) (*ChartChangesResponse, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 200
+	}
+	if since.IsZero() {
+		since = s.now().UTC().Add(-DefaultChangesWindow)
 	}
 	items, err := s.repo.ChartChangesSince(ctx, since, limit)
 	if err != nil {

@@ -8,6 +8,7 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 
 - **Public Swagger UI**: `GET /docs` (spec: `GET /openapi/public.yaml`)
 - **Admin Swagger UI**: `GET /docs/admin` (spec: `GET /openapi/admin.yaml`)
+- **MCP endpoint for AI agents**: `POST /mcp` (see [MCP](#mcp-ai-agents))
 
 ### HTTP endpoints (high level)
 
@@ -300,6 +301,83 @@ curl -H "X-API-Key: mr_..." http://localhost:8080/api/v1/top10/movies/US
 token=$(curl -s -X POST -H 'Content-Type: application/json' \
   -d '{"username":"alice","password":"..."}' http://localhost:8080/api/v1/auth/login | jq -r .token)
 curl -H "Authorization: Bearer $token" http://localhost:8080/api/v1/top10/movies/US
+```
+
+## MCP (AI agents)
+
+`/mcp` serves the public API's data to AI agents over the [Model Context
+Protocol](https://modelcontextprotocol.io) (Streamable HTTP), for automations,
+newsletters, analytics and alerts. It is read-only, and on unless
+`MCP_ENABLED=false`.
+
+- **Auth**: a public API key as `Authorization: Bearer mr_…` (or `X-API-Key`).
+  A key is always needed, even when keys are optional for the REST API;
+  sessions and cookies are refused (no per-user data is served). Missing or
+  wrong keys get 401 with a `WWW-Authenticate: Bearer` challenge. Calls count
+  against the key's rate limit (429 with `Retry-After`).
+- **Transport**: stateless (no `Mcp-Session-Id`), JSON responses, `POST /mcp`
+  only (`GET` / `DELETE` answer 405). Each tool call is bounded by
+  `SERVER_WRITE_TIMEOUT`.
+- **Results**: structured content (with an output schema) plus the same JSON
+  as text. Lists are capped (each tool has a `limit`, and says `truncated`);
+  a result over 256 KB is refused with a hint to narrow the query. Errors are
+  tool errors (`isError`): `invalid input: …`, `not found: …`,
+  `upstream unavailable: …`, or a generic `internal error` (the cause is only
+  logged).
+- **Logs**: the request log has each `POST /mcp`; every tool call adds an
+  `MCP_TOOL_CALL` (or `MCP_TOOL_ERROR`) line with the tool, key id and name and
+  latency, never the arguments or the key.
+
+| Tool | Use it for | REST equivalent |
+| --- | --- | --- |
+| `search_titles` | A title's TMDB kind and id from its name, or from an IMDb / TMDB / Netflix / FlixPatrol / Letterboxd reference | `/search`, `/titles/lookup` |
+| `get_title` | One title: `include` picks metadata, stats, current, ratings, availability, netflix, rankings, timeline, releases, chart_days, netflix_weeks, credits, history, availability_history | `/titles/tmdb/{kind}/{id}` and its sub-routes |
+| `get_top10` | Today's or a past day's charts for a country (one or every provider), a provider across countries, Netflix's weekly Top 10 or most popular list | `/top10/*`, `/netflix/top10`, `/netflix/most-popular` |
+| `get_chart_movement` | `view`: movers, breakouts, changes (a feed to poll), trending (TMDB) | `/movers`, `/breakouts`, `/changes`, `/titles/trending` |
+| `get_leaderboard` | Titles ranked by chart points over a day, week, month or range | `/leaderboards` |
+| `get_chart_history` | One chart day by day (up to 92 days), or the dates stored for it | `/top10/{category}/{country}/{provider}/history`, `/charts/{country}/{provider}/dates` |
+| `get_new_and_upcoming` | `view`: new, upcoming (per service, from JustWatch), calendar (episodes), in_cinemas | `/titles/new`, `/titles/upcoming`, `/calendar`, `/titles/in-cinemas` |
+| `get_availability_changes` | Titles added to or removed from services since a time | `/availability/changes` |
+| `discover` | `mode`: hidden_gems, elsewhere, rotation | `/discover/{country}/*` |
+| `get_analytics` | `report`: decay, country_similarity, release_lag, ratings_vs_popularity, genres, origins, release_patterns, spread_lag, people, netflix_calibration, release_windows | `/analytics/*` |
+| `get_person` | A person's chart record and filmography, or people found by name | `/people/{id}` (name search: TMDB, as the app's people search) |
+| `list_countries` | Country codes | `/countries` |
+| `list_providers` | Chart providers, their countries and TMDB provider IDs; optionally every stored chart | `/providers`, `/charts` |
+| `list_services` | JustWatch streaming services in a country | `/services/{country}` |
+
+Not offered as tools: the batch routes (`/titles/tmdb/rankings`,
+`/titles/tmdb/ratings`; call `get_title` per title), `/export/rankings` (a bulk
+CSV / NDJSON stream), format logos (images), the internal scraped-title routes
+(`/titles`, `/titles/{id}`, `/titles/{id}/rankings`), `/test` and `/version`
+(the server's version is in the MCP `initialize` result). Notifications stay
+with webhooks: MCP is pull-only.
+
+Connect a client, e.g. Claude Code:
+
+```bash
+claude mcp add --transport http metareel http://localhost:8080/mcp --header "Authorization: Bearer mr_..."
+```
+
+Or any client that takes a JSON server list:
+
+```json
+{
+  "mcpServers": {
+    "metareel": {
+      "type": "http",
+      "url": "http://localhost:8080/mcp",
+      "headers": { "Authorization": "Bearer mr_..." }
+    }
+  }
+}
+```
+
+By hand:
+
+```bash
+curl -s http://localhost:8080/mcp -H "Authorization: Bearer mr_..." \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_top10","arguments":{"country":"US","provider":"netflix"}}}'
 ```
 
 ## Tracking (watchlist and watch log)

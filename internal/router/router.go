@@ -10,8 +10,10 @@ import (
 	"github.com/labstack/echo/v5"
 	emw "github.com/labstack/echo/v5/middleware"
 
+	"github.com/bugsbunny-25/metareel/internal/buildinfo"
 	"github.com/bugsbunny-25/metareel/internal/config"
 	"github.com/bugsbunny-25/metareel/internal/handler"
+	"github.com/bugsbunny-25/metareel/internal/mcpserver"
 	"github.com/bugsbunny-25/metareel/internal/openapi"
 	"github.com/bugsbunny-25/metareel/internal/service"
 )
@@ -102,6 +104,12 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	// made optional in the admin settings) and is rate limited per caller.
 	public := e.Group("/api/v1", h.Authenticate, handler.ETag)
 	registerReadRoutes(public, h)
+
+	// MCP: the public API's data as read-only tools for AI agents. Its own
+	// bearer auth takes the same API keys (never sessions: no per-user data).
+	if cfg.MCP.Enabled {
+		registerMCP(e, h, cfg)
+	}
 
 	// Tracking API: one user's watchlist, statuses, watch log and tags.
 	// Deliberately NOT in registerReadRoutes, which wraps the shared data
@@ -367,6 +375,25 @@ func registerReadRoutes(g *echo.Group, h *handler.Handler) {
 	g.GET("/analytics/release-windows", h.GetReleaseWindows)
 	g.GET("/analytics/people", h.GetPeopleAnalytics())
 	g.GET("/analytics/netflix-calibration", h.GetNetflixCalibration())
+}
+
+// registerMCP mounts the MCP server at /mcp. It calls the services the read
+// routes use, through the same Handler, so both serve the same data.
+func registerMCP(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
+	srv := mcpserver.New(mcpserver.Deps{
+		Auth: h.Auth, Top10: h.Top10, Facts: h.Facts, Charts: h.Charts, Overview: h.Overview, Search: h.Search,
+		Ratings: h.Ratings, Releases: h.Releases, History: h.History, Calendar: h.Calendar, Breakouts: h.Breakouts,
+		Discover: h.Discover, Credits: h.Credits, ReleaseWindows: h.ReleaseWindows, Lists: h.Lists, Analytics: h.Analytics,
+	}, mcpserver.Options{Version: buildinfo.Get().Version, CallTimeout: cfg.Server.WriteTimeout, Log: h.Log})
+	mcpHTTP := srv.Handler()
+	// The client IP (resolved through trusted proxies) feeds the API key
+	// check's per-IP limits, as on the public API.
+	// POST only: stateless Streamable HTTP has no GET stream or DELETE.
+	e.POST(mcpserver.Path, func(c *echo.Context) error {
+		r := c.Request()
+		mcpHTTP.ServeHTTP(c.Response(), r.WithContext(mcpserver.WithClientIP(r.Context(), c.RealIP())))
+		return nil
+	}) // no ETag / NoStore: the SDK marks its responses no-cache itself
 }
 
 func registerOpenAPI(e *echo.Echo) {
