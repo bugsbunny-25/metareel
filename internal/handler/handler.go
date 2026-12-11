@@ -46,6 +46,7 @@ type Handler struct {
 	Timeline       *service.TimelineService
 	Calendar       *service.CalendarService
 	Breakouts      *service.BreakoutService
+	Digest         *service.DigestService
 	Discover       *service.DiscoverService
 	Credits        *service.CreditsService
 	ReleaseWindows *service.ReleaseWindowsService

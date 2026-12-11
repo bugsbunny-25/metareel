@@ -589,3 +589,99 @@ func (q *Queries) SavePageview(ctx context.Context, arg SavePageviewParams) erro
 	)
 	return err
 }
+
+const summarizeWatchProviderEvents = `-- name: SummarizeWatchProviderEvents :many
+SELECT e.tmdb_kind, e.tmdb_id,
+       CAST(group_concat(DISTINCT e.provider_id) AS TEXT) AS provider_ids,
+       CAST(group_concat(DISTINCT e.provider_name) AS TEXT) AS provider_names,
+       CAST(group_concat(DISTINCT e.country) AS TEXT) AS countries,
+       COUNT(DISTINCT e.country) AS country_count,
+       CAST(MIN(e.observed_at) AS TEXT) AS first_observed_at,
+       CAST(COALESCE(m.title, '') AS TEXT) AS title,
+       CAST(COALESCE(m.release_date, '') AS TEXT) AS release_date,
+       CAST(COALESCE(m.popularity, 0) AS REAL) AS popularity,
+       COUNT(*) OVER () AS total
+FROM watch_provider_events e
+LEFT JOIN tmdb_titles m ON m.tmdb_kind = e.tmdb_kind AND m.tmdb_id = e.tmdb_id
+WHERE e.observed_at >= CAST(?1 AS TEXT)
+  AND e.observed_at < CAST(?2 AS TEXT)
+  AND e.event = CAST(?3 AS TEXT)
+  AND e.monetization IN ('flatrate', 'free', 'ads')
+  AND (CAST(?4 AS TEXT) = '' OR e.country = ?4)
+  AND (CAST(?5 AS TEXT) = ''
+       OR instr(',' || CAST(?5 AS TEXT) || ',', ',' || e.provider_id || ',') > 0)
+GROUP BY e.tmdb_kind, e.tmdb_id
+ORDER BY country_count DESC, popularity DESC, e.tmdb_kind, e.tmdb_id
+LIMIT ?6
+`
+
+type SummarizeWatchProviderEventsParams struct {
+	Since       string `json:"since"`
+	Until       string `json:"until"`
+	Event       string `json:"event"`
+	Country     string `json:"country"`
+	ProviderIds string `json:"provider_ids"`
+	Limit       int64  `json:"limit"`
+}
+
+type SummarizeWatchProviderEventsRow struct {
+	TmdbKind        string  `json:"tmdb_kind"`
+	TmdbID          string  `json:"tmdb_id"`
+	ProviderIds     string  `json:"provider_ids"`
+	ProviderNames   string  `json:"provider_names"`
+	Countries       string  `json:"countries"`
+	CountryCount    int64   `json:"country_count"`
+	FirstObservedAt string  `json:"first_observed_at"`
+	Title           string  `json:"title"`
+	ReleaseDate     string  `json:"release_date"`
+	Popularity      float64 `json:"popularity"`
+	Total           int64   `json:"total"`
+}
+
+// Subscription, free and ad-supported offer changes of one event (added |
+// removed) observed in [since, until) ('YYYY-MM-DD HH:MM:SS' UTC strings),
+// one row per title: the TMDB provider IDs and names and the countries it
+// changed in (comma-separated), most countries first, then by TMDB
+// popularity. total is the number of titles before the limit. provider_ids:
+// comma-separated TMDB provider IDs to keep (” = every provider).
+func (q *Queries) SummarizeWatchProviderEvents(ctx context.Context, arg SummarizeWatchProviderEventsParams) ([]SummarizeWatchProviderEventsRow, error) {
+	rows, err := q.db.QueryContext(ctx, summarizeWatchProviderEvents,
+		arg.Since,
+		arg.Until,
+		arg.Event,
+		arg.Country,
+		arg.ProviderIds,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SummarizeWatchProviderEventsRow{}
+	for rows.Next() {
+		var i SummarizeWatchProviderEventsRow
+		if err := rows.Scan(
+			&i.TmdbKind,
+			&i.TmdbID,
+			&i.ProviderIds,
+			&i.ProviderNames,
+			&i.Countries,
+			&i.CountryCount,
+			&i.FirstObservedAt,
+			&i.Title,
+			&i.ReleaseDate,
+			&i.Popularity,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

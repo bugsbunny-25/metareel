@@ -51,6 +51,7 @@ type Deps struct {
 	ReleaseWindows *service.ReleaseWindowsService
 	Lists          *service.TitleListsService
 	Analytics      *service.AnalyticsService
+	Digest         *service.DigestService
 }
 
 // Options tune the server.
@@ -69,6 +70,7 @@ type Server struct {
 	opts Options
 	log  *slog.Logger
 	mcp  *mcp.Server
+	now  func() time.Time // prompts' default dates
 }
 
 // New builds the server and registers every tool.
@@ -80,7 +82,7 @@ func New(deps Deps, opts Options) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &Server{deps: deps, opts: opts, log: log}
+	s := &Server{deps: deps, opts: opts, log: log, now: time.Now}
 	s.mcp = mcp.NewServer(&mcp.Implementation{Name: "metareel", Title: "metareel", Version: opts.Version}, &mcp.ServerOptions{
 		Instructions: instructions,
 		// No Logger: the SDK would log every session; access logs come from
@@ -88,6 +90,7 @@ func New(deps Deps, opts Options) *Server {
 	})
 	s.mcp.AddReceivingMiddleware(s.limitCalls)
 	s.registerTools()
+	s.registerPrompts()
 	return s
 }
 
@@ -95,6 +98,7 @@ func New(deps Deps, opts Options) *Server {
 const instructions = `metareel tracks streaming Top 10 charts (FlixPatrol, per country and service), maps titles to TMDB, IMDb and Rotten Tomatoes, and keeps ratings, availability, releases and analytics.
 Titles are identified by TMDB kind (movie | tv) and TMDB id: find them with search_titles, then read details with get_title.
 Countries are ISO 3166-1 alpha-2 codes (list_countries); chart providers are FlixPatrol slugs such as netflix (list_providers); JustWatch streaming services per country come from list_services.
+For "what changed since X" (newsletters, weekly reports), call get_digest first: one call returns chart entries, exits, climbers, breakouts, availability changes and releases for a window; then drill down with the other tools. The prompts (weekly_top10_digest, new_on_streaming, title_report, market_snapshot) are ready-made report recipes.
 Dates are YYYY-MM-DD and in UTC; FlixPatrol's chart day switches at 12:00 UTC. Lists are capped: results say when they were truncated, so narrow the query or raise limit.`
 
 // MCP returns the underlying SDK server (for in-process clients and tests).
@@ -216,9 +220,25 @@ func rateLimited(next http.Handler) http.Handler {
 }
 
 // limitCalls bounds each tool call by CallTimeout and logs it (tool, key,
-// duration, outcome; never arguments or the key itself).
+// duration, outcome; never arguments or the key itself), and logs each
+// prompt request the same way.
 func (s *Server) limitCalls(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if method == "prompts/get" {
+			res, err := next(ctx, method, req)
+			attrs := []slog.Attr{}
+			if p, ok := req.GetParams().(*mcp.GetPromptParams); ok {
+				attrs = append(attrs, slog.String("prompt", p.Name))
+			}
+			attrs = append(attrs, principalAttrs(req)...)
+			level, msg := slog.LevelInfo, "MCP_PROMPT_GET"
+			if err != nil {
+				level, msg = slog.LevelWarn, "MCP_PROMPT_ERROR"
+				attrs = append(attrs, slog.String("error", err.Error()))
+			}
+			s.log.LogAttrs(ctx, level, msg, attrs...)
+			return res, err
+		}
 		if method != "tools/call" {
 			return next(ctx, method, req)
 		}
@@ -230,11 +250,7 @@ func (s *Server) limitCalls(next mcp.MethodHandler) mcp.MethodHandler {
 		if p, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok {
 			attrs = append(attrs, slog.String("tool", p.Name))
 		}
-		if extra := req.GetExtra(); extra != nil && extra.TokenInfo != nil {
-			if p, ok := extra.TokenInfo.Extra[extraPrincipal].(service.Principal); ok {
-				attrs = append(attrs, slog.Int64("api_key_id", p.ID), slog.String("api_key_name", p.Name))
-			}
-		}
+		attrs = append(attrs, principalAttrs(req)...)
 		level, msg := slog.LevelInfo, "MCP_TOOL_CALL"
 		if r, ok := res.(*mcp.CallToolResult); err != nil || (ok && r.IsError) {
 			level, msg = slog.LevelWarn, "MCP_TOOL_ERROR"
@@ -245,6 +261,16 @@ func (s *Server) limitCalls(next mcp.MethodHandler) mcp.MethodHandler {
 		s.log.LogAttrs(ctx, level, msg, attrs...)
 		return res, err
 	}
+}
+
+// principalAttrs names the API key a request came with (never the key itself).
+func principalAttrs(req mcp.Request) []slog.Attr {
+	if extra := req.GetExtra(); extra != nil && extra.TokenInfo != nil {
+		if p, ok := extra.TokenInfo.Extra[extraPrincipal].(service.Principal); ok {
+			return []slog.Attr{slog.Int64("api_key_id", p.ID), slog.String("api_key_name", p.Name)}
+		}
+	}
+	return nil
 }
 
 // --- tool plumbing ----------------------------------------------------------------

@@ -806,7 +806,7 @@ the same `Handler`'s services and mounts it at `/mcp` when `MCP_ENABLED`
 - **Tools call services, never routes.** Each tool has typed input (its JSON
   Schema inferred from the struct, enums added in `addTool`) and typed output
   (service response types, with list caps and a `truncated` flag). Tools are
-  task-shaped, not one per route: 14 tools over the ~60 read routes (the map
+  task-shaped, not one per route: 15 tools over the ~60 read routes (the map
   is in `docs/api.md`). Logic a handler and a tool both need lives in the
   service (`TitleOverviewService.LookupAny`, `ChartsService.Changes`' default
   window, `DiscoverService.Rotation`'s subscribed-ID checks); chart rows get
@@ -829,8 +829,26 @@ the same `Handler`'s services and mounts it at `/mcp` when `MCP_ENABLED`
   upstream errors keep their text; anything else is logged and reported as
   `internal error`. Results over 256 KB are refused with a hint to narrow the
   query.
-- **Later.** Prompts for digests / newsletters and a "what changed since"
-  tool; per-user tools behind user tokens. Push stays with webhooks.
+- **Digest.** `get_digest` calls `DigestService.Digest` (`service/digest.go`),
+  which combines what the chart, breakout, availability, calendar and release
+  services read into one bounded response: one `ChartEntries` read per
+  provider filter over the window and the window before it (at most 62 days),
+  `BreakoutService` over the window, the grouped
+  `SummarizeWatchProviderEvents` query (one row per title and event, so a
+  week's thousands of offer events cost one indexed scan, not a page of raw
+  events), `CalendarService`, stored theatrical release dates and, when asked
+  for, live JustWatch lists in parallel under their own 6 s timeout. Titles
+  are filled with stored year and ratings in one `FillWith`. A worldwide
+  31-day digest over ~300k chart rows takes about 0.6 s
+  (`TestDigestLargeDatabase`).
+- **Prompts.** `registerPrompts` (`prompts.go`) adds report templates
+  (`weekly_top10_digest`, `new_on_streaming`, `title_report`,
+  `market_snapshot`). A prompt reads no data: its handler checks the
+  arguments (known countries, dates within get_digest's range, list sizes)
+  and returns one user message naming the tools to call with concrete inputs
+  and the markdown to write. `limitCalls` logs each `prompts/get`
+  (`MCP_PROMPT_GET`).
+- **Later.** Per-user tools behind user tokens. Push stays with webhooks.
 
 ## Static UI routes
 
@@ -1995,7 +2013,7 @@ metareel/
 │   │   └── iso3166.go            # ISO 3166-1 alpha-2 country code enum
 │   ├── handler/
 │   │   └── handler.go            # Echo handlers + request parsing + error mapping
-│   ├── mcpserver/                # MCP server at /mcp: read-only tools over the services, API-key bearer auth
+│   ├── mcpserver/                # MCP server at /mcp: read-only tools and report prompts over the services, API-key bearer auth
 │   ├── openapi/
 │   │   ├── openapi.go            # Embedded OpenAPI YAML + Swagger UI helpers
 │   │   ├── spec/                 # public/admin OpenAPI specs

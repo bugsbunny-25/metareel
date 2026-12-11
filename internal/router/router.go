@@ -384,6 +384,7 @@ func registerMCP(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 		Auth: h.Auth, Top10: h.Top10, Facts: h.Facts, Charts: h.Charts, Overview: h.Overview, Search: h.Search,
 		Ratings: h.Ratings, Releases: h.Releases, History: h.History, Calendar: h.Calendar, Breakouts: h.Breakouts,
 		Discover: h.Discover, Credits: h.Credits, ReleaseWindows: h.ReleaseWindows, Lists: h.Lists, Analytics: h.Analytics,
+		Digest: h.Digest,
 	}, mcpserver.Options{Version: buildinfo.Get().Version, CallTimeout: cfg.Server.WriteTimeout, Log: h.Log})
 	mcpHTTP := srv.Handler()
 	// The client IP (resolved through trusted proxies) feeds the API key

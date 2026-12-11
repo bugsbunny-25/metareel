@@ -22,6 +22,10 @@ func (s *Server) registerTools() {
 		"What changed on the charts: climbers, fallers, debuts and exits on one chart (movers); titles rising in several countries at once (breakouts); a feed of charts stored since a time, for polling (changes); or what is trending on TMDB today (trending). Use for newsletters, alerts and 'what is breaking out'.",
 		map[string][]any{"view": {"movers", "breakouts", "changes", "trending"}, "category": chartCategories}, s.getChartMovement)
 
+	addTool(s, "get_digest", "Get digest of changes",
+		"Everything that changed in a date window (default the last 7 days) in one call: per chart provider the top titles, new entries, biggest climbers, titles that left the charts and the longest-running ones (each compared with the window before); titles breaking out across countries; titles added to and removed from streaming services; and, for a country, episode premieres and finales and cinema openings in the window and the week after (plus live new / upcoming lists for up to 3 services on request). Every title carries its TMDB kind and id (for get_title), year and stored IMDb and Rotten Tomatoes scores. Start here for newsletters, weekly reports and 'what changed since X', then drill down with the other tools.",
+		nil, s.getDigest)
+
 	addTool(s, "get_leaderboard", "Get chart leaderboard",
 		"Rank titles by Top 10 chart points over a day, week, month or custom range, across every country and service or filtered to some. Use for 'biggest titles this week / month' and period summaries.",
 		map[string][]any{"period": {"day", "week", "month", "custom"}, "category": chartCategories, "kind": {"movie", "tv_show"}}, s.getLeaderboard)

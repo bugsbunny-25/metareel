@@ -27,7 +27,12 @@ func (e testEnv) httpServer(t *testing.T) *httptest.Server {
 
 func post(t *testing.T, url string, headers map[string]string) (*http.Response, string) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(initializeBody))
+	return postBody(t, url, initializeBody, headers)
+}
+
+func postBody(t *testing.T, url, body string, headers map[string]string) (*http.Response, string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,8 +46,8 @@ func post(t *testing.T, url string, headers map[string]string) (*http.Response, 
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
-	return res, string(body)
+	out, _ := io.ReadAll(res.Body)
+	return res, string(out)
 }
 
 func TestAuth(t *testing.T) {
@@ -71,6 +76,28 @@ func TestAuth(t *testing.T) {
 		}
 		if tc.want == http.StatusUnauthorized && !strings.HasPrefix(res.Header.Get("WWW-Authenticate"), "Bearer") {
 			t.Errorf("%s: WWW-Authenticate = %q", tc.name, res.Header.Get("WWW-Authenticate"))
+		}
+	}
+}
+
+// TestAuthCoversPromptsAndDigest: prompts and the digest sit behind the
+// same API key check as every other request.
+func TestAuthCoversPromptsAndDigest(t *testing.T) {
+	env := newTestEnv(t)
+	ts := env.httpServer(t)
+	for _, body := range []string{
+		`{"jsonrpc":"2.0","id":2,"method":"prompts/list","params":{}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"prompts/get","params":{"name":"title_report","arguments":{"title":"Heat"}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_digest","arguments":{}}}`,
+	} {
+		for name, headers := range map[string]map[string]string{
+			"no key":  nil,
+			"bad key": {"Authorization": "Bearer mr_not-a-key"},
+		} {
+			res, out := postBody(t, ts.URL, body, headers)
+			if res.StatusCode != http.StatusUnauthorized || strings.Contains(out, "Heat") || strings.Contains(out, "charts") {
+				t.Errorf("%s %s: status %d (%s)", name, body, res.StatusCode, out)
+			}
 		}
 	}
 }
@@ -122,8 +149,21 @@ func TestStreamableClient(t *testing.T) {
 		t.Errorf("server name = %q", got)
 	}
 	tools, err := cs.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 14 {
+	if err != nil || len(tools.Tools) != 15 {
 		t.Fatalf("tools = %v, %v", tools, err)
+	}
+	prompts, err := cs.ListPrompts(ctx, nil)
+	if err != nil || len(prompts.Prompts) != 4 {
+		t.Fatalf("prompts = %v, %v", prompts, err)
+	}
+	p, err := cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: "market_snapshot", Arguments: map[string]string{"country": "DE"}})
+	if err != nil || len(p.Messages) != 1 {
+		t.Fatalf("market_snapshot = %v, %v", p, err)
+	}
+	var digest service.DigestResponse
+	mustCall(t, cs, "get_digest", map[string]any{"country": "DE"}, &digest)
+	if len(digest.Charts) != 1 || digest.Charts[0].Top[0].Name != "Inception" {
+		t.Fatalf("digest = %+v", digest.Charts)
 	}
 	var out getTop10Out
 	mustCall(t, cs, "get_top10", map[string]any{"country": "DE", "provider": "netflix", "category": "movies"}, &out)

@@ -837,6 +837,13 @@ type Querier interface {
 	SubscriptionCinemaWatches(ctx context.Context, userID int64) ([]SubscriptionCinemaWatchesRow, error)
 	// SumUserImportResults adds up what the import wrote.
 	SumUserImportResults(ctx context.Context, importID int64) (SumUserImportResultsRow, error)
+	// Subscription, free and ad-supported offer changes of one event (added |
+	// removed) observed in [since, until) ('YYYY-MM-DD HH:MM:SS' UTC strings),
+	// one row per title: the TMDB provider IDs and names and the countries it
+	// changed in (comma-separated), most countries first, then by TMDB
+	// popularity. total is the number of titles before the limit. provider_ids:
+	// comma-separated TMDB provider IDs to keep ('' = every provider).
+	SummarizeWatchProviderEvents(ctx context.Context, arg SummarizeWatchProviderEventsParams) ([]SummarizeWatchProviderEventsRow, error)
 	// SyncRewatchFlags sets is_rewatch from watch_number for one title's watches.
 	SyncRewatchFlags(ctx context.Context, arg SyncRewatchFlagsParams) error
 	TitleMappingStats(ctx context.Context) (TitleMappingStatsRow, error)

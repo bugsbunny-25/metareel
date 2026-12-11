@@ -288,6 +288,10 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			taskScheduleRepo, taskBootstrap.Maintenance).WithMapping(repository.NewMappingRepository(db)),
 	}
 
+	h.Digest = service.NewDigestService(service.DigestDeps{Charts: analyticsRepo, History: historyRepo,
+		ReleaseDates: repository.NewReleaseDatesRepository(readDB), Breakouts: breakouts, Calendar: h.Calendar,
+		Facts: h.Facts, Releases: h.Releases})
+
 	// --- HTTP server ------------------------------------------------------
 	e := echo.New()
 	router.Register(e, h, cfg)

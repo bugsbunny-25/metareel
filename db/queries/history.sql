@@ -94,6 +94,36 @@ WHERE e.observed_at >= CAST(sqlc.arg(since) AS TEXT)
 ORDER BY e.observed_at DESC, e.id DESC
 LIMIT sqlc.arg(limit);
 
+-- name: SummarizeWatchProviderEvents :many
+-- Subscription, free and ad-supported offer changes of one event (added |
+-- removed) observed in [since, until) ('YYYY-MM-DD HH:MM:SS' UTC strings),
+-- one row per title: the TMDB provider IDs and names and the countries it
+-- changed in (comma-separated), most countries first, then by TMDB
+-- popularity. total is the number of titles before the limit. provider_ids:
+-- comma-separated TMDB provider IDs to keep ('' = every provider).
+SELECT e.tmdb_kind, e.tmdb_id,
+       CAST(group_concat(DISTINCT e.provider_id) AS TEXT) AS provider_ids,
+       CAST(group_concat(DISTINCT e.provider_name) AS TEXT) AS provider_names,
+       CAST(group_concat(DISTINCT e.country) AS TEXT) AS countries,
+       COUNT(DISTINCT e.country) AS country_count,
+       CAST(MIN(e.observed_at) AS TEXT) AS first_observed_at,
+       CAST(COALESCE(m.title, '') AS TEXT) AS title,
+       CAST(COALESCE(m.release_date, '') AS TEXT) AS release_date,
+       CAST(COALESCE(m.popularity, 0) AS REAL) AS popularity,
+       COUNT(*) OVER () AS total
+FROM watch_provider_events e
+LEFT JOIN tmdb_titles m ON m.tmdb_kind = e.tmdb_kind AND m.tmdb_id = e.tmdb_id
+WHERE e.observed_at >= CAST(sqlc.arg(since) AS TEXT)
+  AND e.observed_at < CAST(sqlc.arg(until) AS TEXT)
+  AND e.event = CAST(sqlc.arg(event) AS TEXT)
+  AND e.monetization IN ('flatrate', 'free', 'ads')
+  AND (CAST(sqlc.arg(country) AS TEXT) = '' OR e.country = sqlc.arg(country))
+  AND (CAST(sqlc.arg(provider_ids) AS TEXT) = ''
+       OR instr(',' || CAST(sqlc.arg(provider_ids) AS TEXT) || ',', ',' || e.provider_id || ',') > 0)
+GROUP BY e.tmdb_kind, e.tmdb_id
+ORDER BY country_count DESC, popularity DESC, e.tmdb_kind, e.tmdb_id
+LIMIT sqlc.arg(limit);
+
 -- name: ListPageviewTargets :many
 -- TMDB titles with an English Wikipedia article and the last day stored.
 SELECT m.tmdb_kind, m.tmdb_id, CAST(m.enwiki_title AS TEXT) AS article,

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/bugsbunny-25/metareel/internal/client"
 	"github.com/bugsbunny-25/metareel/internal/repository/sqlc"
@@ -283,6 +285,74 @@ func (r *HistoryRepository) OfferEvents(ctx context.Context, f OfferEventFilter)
 		})
 	}
 	return out, nil
+}
+
+// OfferTitleChangeFilter narrows OfferTitleChanges.
+type OfferTitleChangeFilter struct {
+	Since, Until string // UTC "YYYY-MM-DD HH:MM:SS"; [Since, Until)
+	Event        string // added | removed
+	Country      string // "" = every country
+	ProviderIDs  []int64
+	Limit        int64
+}
+
+// OfferTitleChange is one title's subscription, free or ad-supported offer
+// changes of one event in a time range, across providers and countries.
+type OfferTitleChange struct {
+	TmdbKind        string
+	TmdbID          string
+	Title           string
+	ReleaseDate     string
+	ProviderIDs     []int64
+	ProviderNames   []string
+	Countries       []string
+	CountryCount    int64
+	FirstObservedAt string
+}
+
+// OfferTitleChanges returns titles whose offers changed (one event), most
+// countries first, and how many titles changed in all (before the limit).
+func (r *HistoryRepository) OfferTitleChanges(ctx context.Context, f OfferTitleChangeFilter) ([]OfferTitleChange, int64, error) {
+	ids := make([]string, len(f.ProviderIDs))
+	for i, id := range f.ProviderIDs {
+		ids[i] = strconv.FormatInt(id, 10)
+	}
+	rows, err := r.q.SummarizeWatchProviderEvents(ctx, sqlc.SummarizeWatchProviderEventsParams{
+		Since: f.Since, Until: f.Until, Event: f.Event, Country: f.Country, ProviderIds: strings.Join(ids, ","), Limit: f.Limit,
+	})
+	if err != nil {
+		return nil, 0, fmt.Errorf("summarize watch provider events: %w", err)
+	}
+	var total int64
+	out := make([]OfferTitleChange, 0, len(rows))
+	for _, row := range rows {
+		total = row.Total
+		c := OfferTitleChange{TmdbKind: row.TmdbKind, TmdbID: row.TmdbID, Title: row.Title, ReleaseDate: row.ReleaseDate,
+			ProviderNames: splitList(row.ProviderNames), Countries: sortedList(row.Countries), CountryCount: row.CountryCount,
+			FirstObservedAt: row.FirstObservedAt}
+		for _, raw := range splitList(row.ProviderIds) {
+			if id, err := strconv.ParseInt(raw, 10, 64); err == nil {
+				c.ProviderIDs = append(c.ProviderIDs, id)
+			}
+		}
+		out = append(out, c)
+	}
+	return out, total, nil
+}
+
+// sortedList splits a group_concat list and sorts it.
+func sortedList(s string) []string {
+	out := splitList(s)
+	sort.Strings(out)
+	return out
+}
+
+// splitList splits a group_concat list ("" = none).
+func splitList(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
 }
 
 // PageviewTarget is a title with a Wikipedia article and the last day of

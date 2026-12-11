@@ -326,7 +326,8 @@ newsletters, analytics and alerts. It is read-only, and on unless
   logged).
 - **Logs**: the request log has each `POST /mcp`; every tool call adds an
   `MCP_TOOL_CALL` (or `MCP_TOOL_ERROR`) line with the tool, key id and name and
-  latency, never the arguments or the key.
+  latency, and every prompt request an `MCP_PROMPT_GET` (or
+  `MCP_PROMPT_ERROR`) line with the prompt, never the arguments or the key.
 
 | Tool | Use it for | REST equivalent |
 | --- | --- | --- |
@@ -334,6 +335,7 @@ newsletters, analytics and alerts. It is read-only, and on unless
 | `get_title` | One title: `include` picks metadata, stats, current, ratings, availability, netflix, rankings, timeline, releases, chart_days, netflix_weeks, credits, history, availability_history | `/titles/tmdb/{kind}/{id}` and its sub-routes |
 | `get_top10` | Today's or a past day's charts for a country (one or every provider), a provider across countries, Netflix's weekly Top 10 or most popular list | `/top10/*`, `/netflix/top10`, `/netflix/most-popular` |
 | `get_chart_movement` | `view`: movers, breakouts, changes (a feed to poll), trending (TMDB) | `/movers`, `/breakouts`, `/changes`, `/titles/trending` |
+| `get_digest` | Everything that changed in a window, in one call (see [below](#get_digest)) | `/leaderboards`, `/movers`, `/breakouts`, `/availability/changes`, `/calendar`, `/titles/new`, `/titles/upcoming` combined |
 | `get_leaderboard` | Titles ranked by chart points over a day, week, month or range | `/leaderboards` |
 | `get_chart_history` | One chart day by day (up to 92 days), or the dates stored for it | `/top10/{category}/{country}/{provider}/history`, `/charts/{country}/{provider}/dates` |
 | `get_new_and_upcoming` | `view`: new, upcoming (per service, from JustWatch), calendar (episodes), in_cinemas | `/titles/new`, `/titles/upcoming`, `/calendar`, `/titles/in-cinemas` |
@@ -344,6 +346,59 @@ newsletters, analytics and alerts. It is read-only, and on unless
 | `list_countries` | Country codes | `/countries` |
 | `list_providers` | Chart providers, their countries and TMDB provider IDs; optionally every stored chart | `/providers`, `/charts` |
 | `list_services` | JustWatch streaming services in a country | `/services/{country}` |
+
+### `get_digest`
+
+One compact summary of a date window, for newsletters, weekly reports and
+"what changed since X": the call to start with, then drill down with the other
+tools.
+
+| Input | Default | |
+| --- | --- | --- |
+| `since`, `until` | the 7 days ending at the current chart date | `YYYY-MM-DD`; at most 31 days. The window is compared with the same number of days just before it (`previous_from` .. `previous_to`). |
+| `country` | every country (`global`) | Episodes, cinema openings and live lists need a country. |
+| `providers` | every streaming service | FlixPatrol slugs (at most 10); also narrow breakouts, availability changes and episodes to those services. |
+| `services` | none | Up to 3 services (FlixPatrol slug or JustWatch short name) for live JustWatch lists: new in the window, and announced for the 14 days after it (after today, for a window in the past). Needs a country; given at most 6 s, else a note says it timed out. |
+| `limit` | 5 | Items per list (max 25). |
+
+It returns:
+
+- `charts`: per chart provider (most chart points first), its `top` titles by
+  points in the window, `new` entries (on none of its charts in the previous
+  window), `climbers` (most gain in points per chart day), `left` (charted in
+  the window, on none of its charts on their last day in it) and
+  `longest_running` (consecutive chart days up to the end; `streak_at_least`
+  when the run started before the previous window), with `counts` of each
+  list's full size. A provider without stored days in the previous window
+  has no `new` or `climbers` (nothing to compare with).
+- `breakouts`: titles rising in several countries at the window's end
+  (`/breakouts` over the window, at most 14 days); a country digest keeps the
+  ones charting in that country.
+- `availability`: titles whose subscription, free or ad-supported offers were
+  `added` or `removed` in the window (rent and buy left out), one row per
+  title with the services and countries, most countries first, plus totals.
+- `releases` (with a country): episodes of charting shows from `since` to a
+  week after `until` (season premieres and finales kept first), cinema
+  openings (first wide or limited theatrical date) in that range, and the
+  live `services` lists.
+- Every title has `name`, `kind` (TMDB `movie` | `tv`), `tmdb_id` (for
+  `get_title`), `year` and stored `imdb_rating` / `tomatometer`. `truncated`
+  says some list was cut to `limit`; `notes` say which sections were left out
+  and why.
+
+### Prompts
+
+Report templates (`prompts/list`, `prompts/get`): each returns one user
+message telling the agent which tools to call, in what order, with concrete
+inputs, and the markdown to write. Arguments are checked (an unknown country,
+a malformed date or an unknown argument is an error).
+
+| Prompt | Arguments | Use it for |
+| --- | --- | --- |
+| `weekly_top10_digest` | `country` (or empty / `global`), `providers` (comma-separated slugs) | A newsletter-ready weekly digest: biggest titles, new entries, climbers, exits, breakouts, what is coming |
+| `new_on_streaming` | `country` (required), `services` (comma-separated, at most 3), `since` (`YYYY-MM-DD`, default 7 days ago, at most 31) | A "new on Netflix / Disney+" roundup: arrivals, departures, what is announced, standouts by rating |
+| `title_report` | `title` (required: a name, `movie:27205` / `tv:119051`, or an IMDb ID), `country` | A deep dive on one title: chart run, where it hit, competition, ratings, what is next |
+| `market_snapshot` | `country` (required), `period` (`week` or `month`) | An analyst's note on one country: service league table, top titles, momentum, genres and originals |
 
 Not offered as tools: the batch routes (`/titles/tmdb/rankings`,
 `/titles/tmdb/ratings`; call `get_title` per title), `/export/rankings` (a bulk
