@@ -81,7 +81,9 @@ app, an admin console, iOS and Android apps, and an API.
   and breakouts.
 - An MCP server at `/mcp` so AI agents can read the same data with an API key:
   charts, titles, releases, availability changes, discovery and analytics as
-  14 read-only tools.
+  15 read-only tools, including a one-call digest of what changed since a
+  date, plus ready-made prompts for weekly digests, "new on streaming"
+  roundups, title reports and market snapshots.
 
 ## Get started
 

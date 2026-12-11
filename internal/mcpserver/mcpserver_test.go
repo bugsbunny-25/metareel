@@ -78,22 +78,27 @@ func newTestEnv(t *testing.T) testEnv {
 	episodes := repository.NewEpisodesRepository(db)
 	ratings := service.NewRatingsService(log, repository.NewRatingsRepository(db), flixRepo, nil, nil, nil, nil, service.RatingsServiceConfig{})
 	top10 := service.NewTop10ReadService(flixRepo).WithMetadata(metadata)
+	facts := service.NewTitleFactsService(metadata, ratings)
+	breakouts := service.NewBreakoutService(analytics)
+	calendar := service.NewCalendarService(episodes)
 	srv := New(Deps{
 		Auth:           service.NewAuthService(keys, nil),
 		Top10:          top10,
-		Facts:          service.NewTitleFactsService(metadata, ratings),
+		Facts:          facts,
 		Charts:         service.NewChartsService(analytics),
 		Overview:       service.NewTitleOverviewService(analytics, flixRepo, metadata, ratings),
 		Search:         service.NewSearchService(repository.NewSearchRepository(db)),
 		Ratings:        ratings,
 		History:        service.NewHistoryService(history, metadata),
-		Calendar:       service.NewCalendarService(episodes),
-		Breakouts:      service.NewBreakoutService(analytics),
+		Calendar:       calendar,
+		Breakouts:      breakouts,
 		Discover:       service.NewDiscoverService(repository.NewDiscoverRepository(db), analytics, episodes, metadata),
 		Credits:        service.NewCreditsService(repository.NewCreditsRepository(db), metadata),
 		ReleaseWindows: service.NewReleaseWindowsService(repository.NewReleaseDatesRepository(db), metadata, analytics),
 		Analytics: service.NewAnalyticsService(analytics, metadata, repository.NewImportsRepository(db), repository.NewRatingsRepository(db)).
 			WithEpisodes(episodes).WithCredits(repository.NewCreditsRepository(db)),
+		Digest: service.NewDigestService(service.DigestDeps{Charts: analytics, History: history,
+			ReleaseDates: repository.NewReleaseDatesRepository(db), Breakouts: breakouts, Calendar: calendar, Facts: facts}),
 		// Releases and Lists need JustWatch / TMDB: left out, their tools say so.
 	}, Options{Version: "test", Log: log})
 	return testEnv{srv: srv, db: db, keys: keys, apiKey: key.Key, today: today}
@@ -159,7 +164,7 @@ func TestListTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"discover", "get_analytics", "get_availability_changes", "get_chart_history", "get_chart_movement",
-		"get_leaderboard", "get_new_and_upcoming", "get_person", "get_title", "get_top10", "list_countries",
+		"get_digest", "get_leaderboard", "get_new_and_upcoming", "get_person", "get_title", "get_top10", "list_countries",
 		"list_providers", "list_services", "search_titles"}
 	var got []string
 	for _, tool := range res.Tools {

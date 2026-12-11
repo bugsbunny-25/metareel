@@ -927,7 +927,7 @@ export interface paths {
         put?: never;
         /**
          * MCP endpoint for AI agents (JSON-RPC)
-         * @description Model Context Protocol over Streamable HTTP (stateless, JSON responses): initialize, tools/list and tools/call with 14 read-only tools over the public data (search_titles, get_title, get_top10, get_chart_movement, get_leaderboard, get_chart_history, get_new_and_upcoming, get_availability_changes, discover, get_analytics, get_person, list_countries, list_providers, list_services). Needs an API key, even when keys are optional for the REST API; session tokens and cookies are refused. Tool calls count against the key's rate limit. Off with MCP_ENABLED=false. See docs/api.md for the tools and how to connect a client.
+         * @description Model Context Protocol over Streamable HTTP (stateless, JSON responses): initialize, tools/list and tools/call with 15 read-only tools over the public data (search_titles, get_title, get_top10, get_chart_movement, get_digest, get_leaderboard, get_chart_history, get_new_and_upcoming, get_availability_changes, discover, get_analytics, get_person, list_countries, list_providers, list_services), and prompts/list and prompts/get with 4 report templates (weekly_top10_digest, new_on_streaming, title_report, market_snapshot). Needs an API key, even when keys are optional for the REST API; session tokens and cookies are refused. Tool calls count against the key's rate limit. Off with MCP_ENABLED=false. See docs/api.md for the tools and how to connect a client.
          */
         post: operations["mcp"];
         delete?: never;
