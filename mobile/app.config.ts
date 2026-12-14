@@ -71,6 +71,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // reverse order): see the file.
     './plugins/with-unique-extension-plists.js',
     'expo-router',
+    'expo-asset',
     // The splash follows the system: the reel on the light or the dark canvas.
     [
       'expo-splash-screen',
