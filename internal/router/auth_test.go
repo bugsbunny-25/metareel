@@ -588,3 +588,33 @@ func TestAuthFailureReasons(t *testing.T) {
 		t.Fatal(lines)
 	}
 }
+
+func TestBrowserSessionRefresh(t *testing.T) {
+	a := newAuthEnvWith(t, true)
+	const route = "/api/v1/auth/refresh?view=session"
+	r := a.do("POST", route, "", a.adminLogin(t, "root"))
+	if r.Code != 200 || strings.TrimSpace(r.Body.String()) != `{"user":null}` {
+		t.Fatalf("anonymous: %d %s", r.Code, r.Body)
+	}
+	h := a.login(t, "alice")
+	if _, err := a.db.Exec("UPDATE sessions SET created_at=datetime('now','-2 days')"); err != nil {
+		t.Fatal(err)
+	}
+	r = a.do("POST", route, "", h)
+	var body map[string]any
+	if r.Code != 200 || json.Unmarshal(r.Body.Bytes(), &body) != nil || len(body) != 2 || body["user"] == nil || body["session_id"] == nil {
+		t.Fatalf("browser response: %d %s", r.Code, r.Body)
+	}
+	cookies := r.Result().Cookies()
+	if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].Name != handler.SessionCookie {
+		t.Fatal("expected new HttpOnly user cookie")
+	}
+	if r = a.do("POST", route, "", h); r.Code != 409 {
+		t.Fatalf("previous cookie: %d", r.Code)
+	}
+	h["Cookie"] = cookies[0].Name + "=" + cookies[0].Value
+	a.do("POST", "/api/v1/auth/logout", "", h)
+	if r = a.do("POST", route, "", h); r.Code != 401 || !strings.Contains(r.Body.String(), "session_revoked") {
+		t.Fatalf("revoked: %d %s", r.Code, r.Body)
+	}
+}

@@ -235,6 +235,11 @@ valid (a wrong key is rejected even when a valid cookie is present).
   rotation the same session gets a fresh TTL window, subject to
   `AUTH_SESSION_MAX_LIFETIME` from login (unlimited by default).
   Clients that never refresh retain their original expiry.
+- The user website calls `POST /api/v1/auth/refresh?view=session` with its
+  HttpOnly cookie. This returns only `{user, session_id}` on success and
+  `{"user":null}` when no cookie is present. Invalid cookies still return
+  401. Rotation updates the cookie. Bearer and admin requests always use
+  the regular response.
 - During grace (default two minutes) API requests with the previous token
   succeed. Refresh with it returns 409 `token_rotated`. Read shared storage
   again and retry once with the winner's token. Reuse after grace revokes

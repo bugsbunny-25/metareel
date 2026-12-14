@@ -6377,6 +6377,8 @@ export interface operations {
         parameters: {
             query?: {
                 client?: "admin";
+                /** @description User cookie only. Return the user and session ID without credentials. No cookie returns a null user. */
+                view?: "session";
             };
             header?: never;
             path?: never;
@@ -6384,13 +6386,23 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Active session */
+            /** @description Active session or browser sign-in state */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RefreshResult"];
+                    "application/json": components["schemas"]["RefreshResult"] | {
+                        /** Format: int64 */
+                        session_id?: number;
+                        user: {
+                            /** Format: int64 */
+                            id: number;
+                            username: string;
+                            /** @enum {string} */
+                            role: "admin" | "reader";
+                        } | null;
+                    };
                 };
             };
             /** @description Invalid, expired or revoked session */

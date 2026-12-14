@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cached, peek, keep, generations, clearCache } from './cache.js'
 import { api } from './api.js'
+import { setSession } from './session-request.js'
 import { resetUserState } from './user-state.js'
 
 /** A promise the test settles by hand. */
@@ -15,6 +16,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0))
 let reads
 let write
 beforeEach(() => {
+  setSession({ session_id: 1, user: { id: 1 } })
   clearCache()
   reads = {}
   write = null

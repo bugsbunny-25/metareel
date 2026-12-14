@@ -1,6 +1,6 @@
 <!-- Sign in. Accounts are created by an admin in the console; there is no self sign-up. -->
 <script>
-  import { signIn } from '../lib/session.svelte.js'
+  import { session, signIn } from '../lib/session.svelte.js'
 
   let username = $state('')
   let password = $state('')
@@ -26,7 +26,7 @@
   <form class="card" onsubmit={submit} aria-labelledby="signin-h">
     <p class="brand">metareel</p>
     <h1 id="signin-h">Sign in</h1>
-    <p class="lede">Charts from every service, and your own watchlist and diary alongside them.</p>
+    <p class="lede">{session.notice || 'Charts from every service, and your own watchlist and diary alongside them.'}</p>
     <label for="u">Username</label>
     <input id="u" autocomplete="username" bind:value={username} required />
     <label for="p">Password</label>

@@ -1,7 +1,8 @@
 <!-- App shell: top bar (brand, primary nav, search, theme, account), the routed page,
      the "Log a watch" dialog and toasts. Signed out, it shows the sign-in screen instead. -->
 <script>
-  import { untrack, tick } from 'svelte'
+  import { onMount, untrack, tick } from 'svelte'
+  import { watchSession } from './lib/session-request.js'
   import { startRecording, savedPosition, record, restore } from './lib/scroll.js'
   import { focusHeading } from './lib/route-focus.js'
   import { route, navigate, setRouteTransition } from './lib/router.svelte.js'
@@ -77,6 +78,7 @@
   let bootError = $state('')
   const onlog = (t) => (logTarget = t)
 
+  onMount(() => watchSession(() => { if (session.error) void loadSession() }))
   loadSession()
 
   // Once signed in: the pickers' reference lists and the library. Only the user is a
@@ -220,6 +222,14 @@
 
 {#if !session.ready}
   <div class="boot" aria-busy="true" aria-label="Loading"></div>
+{:else if session.error}
+  <main class="boot unavailable">
+    <section>
+      <h1>Couldn’t check your session</h1>
+      <p role="alert">{session.error}</p>
+      <button class="btn-primary" onclick={loadSession}>Retry</button>
+    </section>
+  </main>
 {:else if !session.user}
   <Login />
 {:else}
@@ -331,6 +341,11 @@
 
 <style>
   .boot { min-height: 100vh; }
+  .unavailable { display: grid; place-items: center; padding: 16px; }
+  .unavailable section { width: min(400px, 100%); padding: 32px; background: var(--bg-surface); border-radius: 22px; }
+  .unavailable h1 { margin: 0; font: 700 28px/1.15 var(--font-display); }
+  .unavailable p { color: var(--text-muted); }
+  .unavailable button { width: 100%; justify-content: center; }
   .bar { view-transition-name: top-bar; position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 22px; height: 64px; padding: 0 var(--gutter); background: color-mix(in srgb, var(--bg-canvas) 92%, transparent); backdrop-filter: saturate(140%) blur(10px); }
   .bar::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--border-subtle); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-out); }
   .bar.scrolled::after { opacity: 1; }

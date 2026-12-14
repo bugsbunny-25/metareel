@@ -2,15 +2,10 @@
 // /api/v1/auth/login authenticates every call: the public data routes accept a user
 // session, and /api/v1/me/* requires one. The app never sends an API key.
 
+import { sessionFetch, SessionEndedError, waitForSession } from './session-request.js'
 import { noteWrite } from './cache.js'
 
 const BASE = '/api/v1'
-
-let onUnauthorized = () => {}
-/** Called on a 401 from a data route (the session expired or was revoked). */
-export function setUnauthorizedHandler(fn) {
-  onUnauthorized = fn
-}
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -36,14 +31,14 @@ async function send(method, path, { body, raw, type, signal } = {}) {
   const headers = { Accept: 'application/json' }
   if (raw !== undefined) headers['Content-Type'] = type ?? 'application/octet-stream'
   else if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const res = await fetch(BASE + path, {
+  const sendRequest = path.startsWith('/auth/') ? fetch : sessionFetch
+  const res = await sendRequest(BASE + path, {
     method,
     signal,
     credentials: 'same-origin',
     headers,
     body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body),
   })
-  if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized()
   if (!res.ok) throw await apiError(res)
   if (res.status === 204) return null
   return res.json()
@@ -69,8 +64,7 @@ async function apiError(res) {
  * the name in its Content-Disposition. Errors throw like request's.
  */
 async function download(path) {
-  const res = await fetch(BASE + path, { credentials: 'same-origin' })
-  if (res.status === 401) onUnauthorized()
+  const res = await sessionFetch(BASE + path, { credentials: 'same-origin' })
   if (!res.ok) throw await apiError(res)
   const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'metareel-export'
   const url = URL.createObjectURL(await res.blob())
@@ -94,9 +88,16 @@ const seg = (category) => (category === 'tv_shows' || category === 'tv-shows' ? 
 
 export const api = {
   // Sign-in
-  session: () => request('GET', '/auth/session'),
   login: (username, password) => request('POST', '/auth/login', { body: { username, password } }),
-  logout: () => request('POST', '/auth/logout'),
+  logout: async () => {
+    // Let any pending Set-Cookie finish before deleting the session.
+    try {
+      await waitForSession()
+    } catch (err) {
+      if (err instanceof SessionEndedError) return
+    }
+    return request('POST', '/auth/logout')
+  },
 
   /** Everything you entered: format json | csv | letterboxd. Resolves to the saved file's name. */
   exportMine: (format) => download(`/me/export${qs({ format })}`),

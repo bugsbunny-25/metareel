@@ -337,11 +337,20 @@ func (h *Handler) Refresh(c *echo.Context) error {
 	if cookie {
 		token = sessionToken(r, admin)
 	}
+	// The user app boots with an HttpOnly cookie. An anonymous visit is
+	// normal, and browser code needs neither a bearer token nor a probe key.
+	browser := cookie && !admin && c.QueryParam("view") == "session"
+	if browser && token == "" {
+		return c.JSON(http.StatusOK, map[string]any{"user": nil})
+	}
 	out, err := h.Sessions.Refresh(r.Context(), token, c.RealIP())
 	switch {
 	case err == nil:
 		if cookie && out.Rotated {
 			c.SetCookie(sessionCookie(r, cookieName(admin), out.Token, out.ExpiresAt))
+		}
+		if browser {
+			return c.JSON(http.StatusOK, map[string]any{"user": out.User, "session_id": out.SessionID})
 		}
 		return c.JSON(http.StatusOK, out)
 	case errors.Is(err, service.ErrTokenRotated):

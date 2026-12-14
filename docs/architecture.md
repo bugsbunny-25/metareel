@@ -1084,6 +1084,12 @@ The public API accepts an API key or a user's session; `handler.Authenticate`
   tokens enter the cache. A previous token after grace ends the session.
   SQLite archives both hashes before deletion, including cascades. See
   [failure logging and Fail2Ban](fail2ban.md).
+- The user app checks its cookie on open and on a return to the foreground
+  more than five minutes after a successful check. The browser handles
+  `Set-Cookie`. Concurrent data requests, uploads, exports and protected
+  images wait for the check. A burst of API 401s shares one forced check.
+  Each refused request can be replayed once for the same session. A changed
+  session ends the old tab's local state. Transient errors preserve it.
 - Without credentials the request passes only when API keys are optional
   (`app_settings` `public_api.require_key`). The public rate limit then applies
   per caller: `key:<id>`, `user:<id>` or `ip:<addr>`.

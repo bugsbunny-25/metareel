@@ -3,6 +3,7 @@
      band at the top and the title running up it. Thickness follows the number of discs; a
      box set is a wide block. -->
 <script>
+  import { sessionImage } from '../lib/session-image.js'
   import { caseOf, coverOf, imageOf, isBoxSet } from '../lib/discs.js'
   import { posterSrc } from '../lib/rows.js'
 
@@ -18,9 +19,9 @@
 
 <span class="spine" class:box style:height="{height * (look.ratio < 0.75 ? 1.1 : 1)}px" style:width="{width}px" style:--band={look.band} style:--band-text={look.text}>
   {#if spine}
-    <img class="photo" src={spine.thumb_url} alt="" loading="lazy" />
+    <img class="photo" use:sessionImage={spine.thumb_url} alt="" loading="lazy" />
   {:else}
-    {#if art}<span class="tint" style:background-image="url({art})"></span>{/if}
+    {#if art}<span class="tint" use:sessionImage={art}></span>{/if}
     <span class="band" aria-hidden="true">{look.mark ? look.mark.replace('ULTRA HD', 'UHD').replace('BLU-RAY', 'BD') : ''}</span>
     <span class="title">{release.title}</span>
   {/if}

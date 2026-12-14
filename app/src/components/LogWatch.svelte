@@ -7,6 +7,7 @@
      a disc. Picture and sound details are tucked away again inside. New watches carry a client key, so a double submit is harmless. An edit replaces
      the whole watch (PUT), so every field the watch has is sent back, not just the visible ones. -->
 <script>
+  import { sessionImage } from '../lib/session-image.js'
   import { api } from '../lib/api.js'
   import { library } from '../lib/library.svelte.js'
   import { scope } from '../lib/scope.svelte.js'
@@ -423,7 +424,7 @@
                     <div class="chips" role="group" aria-label="Disc">
                       {#each media.discs as d (d.slug)}
                         <button type="button" class="pick" aria-pressed={f.disc === d.slug} onclick={() => pickDisc(d.slug)}>
-                          {#if d.logo_url}<span class="plate" aria-hidden="true"><img class:mono={d.logo_display === 'mono'} src={d.logo_url} alt="" /></span>{/if}{d.label}
+                          {#if d.logo_url}<span class="plate" aria-hidden="true"><img class:mono={d.logo_display === 'mono'} use:sessionImage={d.logo_url} alt="" /></span>{/if}{d.label}
                         </button>
                       {/each}
                       <label class="other">or
@@ -439,7 +440,7 @@
                       <div class="chips" role="group" aria-label="Label">
                         {#each media.labels as l (l.slug)}
                           <button type="button" class="pick" aria-pressed={f.label === l.slug} onclick={() => (f.label = f.label === l.slug ? '' : l.slug)}>
-                            {#if l.logo_url}<span class="plate" aria-hidden="true"><img class:mono={l.logo_display === 'mono'} src={l.logo_url} alt="" /></span>{/if}{l.label}
+                            {#if l.logo_url}<span class="plate" aria-hidden="true"><img class:mono={l.logo_display === 'mono'} use:sessionImage={l.logo_url} alt="" /></span>{/if}{l.label}
                           </button>
                         {/each}
                       </div>

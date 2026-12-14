@@ -3,6 +3,7 @@
      features and, for a box set, each part. Your copy (price, retailer, date, condition) is
      edited here; the release itself through the editor, since it is shared. -->
 <script>
+  import { sessionImage } from '../lib/session-image.js'
   import DiscCase from '../components/DiscCase.svelte'
   import DiscEditor from '../components/DiscEditor.svelte'
   import FormatBadge from '../components/FormatBadge.svelte'
@@ -177,7 +178,7 @@
       <div class="gallery">
         <div class="frame">
           {#if main}
-            <button class="big" onclick={() => (lightbox = main)} aria-label="Open the {label('kind', main.kind)} picture"><img src={main.url} alt="{label('kind', main.kind)} of {r.title}" /></button>
+            <button class="big" onclick={() => (lightbox = main)} aria-label="Open the {label('kind', main.kind)} picture"><img use:sessionImage={main.url} alt="{label('kind', main.kind)} of {r.title}" /></button>
           {:else}
             <DiscCase release={r} width={300} eager />
           {/if}
@@ -187,7 +188,7 @@
             {#each images as im (im.id)}
               <li>
                 <button class:on={main?.id === im.id} onclick={() => (shown = im.id)} title="{label('kind', im.kind)}{im.partTitle ? ` · ${im.partTitle}` : ''}">
-                  <img src={im.thumb_url} alt="" loading="lazy" />
+                  <img use:sessionImage={im.thumb_url} alt="" loading="lazy" />
                   <span>{label('kind', im.kind)}</span>
                 </button>
               </li>
@@ -281,7 +282,7 @@
 {#if lightbox}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="lightbox" onclick={() => (lightbox = null)}>
-    <img src={lightbox.url} alt="{label('kind', lightbox.kind)} of {r.title}" />
+    <img use:sessionImage={lightbox.url} alt="{label('kind', lightbox.kind)} of {r.title}" />
     <div class="lb-bar" onclick={(e) => e.stopPropagation()}>
       <span>{label('kind', lightbox.kind)}{lightbox.partTitle ? ` · ${lightbox.partTitle}` : ''} · {lightbox.width}×{lightbox.height}</span>
       <select value={lightbox.kind} onchange={(e) => { setKind(lightbox, e.currentTarget.value); lightbox = null }} aria-label="Picture of">{#each IMAGE_KINDS as [v, l]}<option value={v}>{l}</option>{/each}</select>

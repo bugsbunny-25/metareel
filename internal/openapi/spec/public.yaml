@@ -136,12 +136,31 @@ paths:
         - name: client
           in: query
           schema: { type: string, enum: [admin] }
+        - name: view
+          in: query
+          schema: { type: string, enum: [session] }
+          description: User cookie only. Return the user and session ID without credentials. No cookie returns a null user.
       responses:
         "200":
-          description: Active session
+          description: Active session or browser sign-in state
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/RefreshResult" }
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/RefreshResult"
+                  - type: object
+                    additionalProperties: false
+                    required: [user]
+                    properties:
+                      session_id: { type: integer, format: int64 }
+                      user:
+                        type: object
+                        nullable: true
+                        required: [id, username, role]
+                        properties:
+                          id: { type: integer, format: int64 }
+                          username: { type: string }
+                          role: { type: string, enum: [admin, reader] }
         "401":
           description: Invalid, expired or revoked session
           headers:
