@@ -61,6 +61,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a session and rotate its token when due
+         * @description Returns the login fields and rotated. Save token, probe_key and expires_at together when rotated. Cookie clients receive a new cookie on rotation. No response is cacheable. The session has its own rate limit.
+         */
+        post: operations["refreshSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/probe": {
         parameters: {
             query?: never;
@@ -5505,11 +5525,37 @@ export interface components {
             proof: string;
         };
         LoginResult: {
-            /** @description Session token (mrs_...); shown only here */
+            /** @description Session token (mrs_...) */
             token: string;
             /**
              * Format: date-time
-             * @description Absolute expiry; the session also ends after the idle timeout without use
+             * @description Current expiry; the session also ends after the idle timeout without use
+             */
+            expires_at: string;
+            /**
+             * Format: int64
+             * @description This session's id (as listed under /api/v1/me/account), for the local-URL probe
+             */
+            session_id: number;
+            /** @description hex key for POST /api/v1/auth/probe; keep it with the token */
+            probe_key: string;
+            /** @description Whether this is a long-lived device session */
+            remember_device: boolean;
+            user: {
+                /** Format: int64 */
+                id: number;
+                username: string;
+                /** @enum {string} */
+                role: "admin" | "reader";
+            };
+        };
+        RefreshResult: {
+            rotated: boolean;
+            /** @description Session token (mrs_...) */
+            token: string;
+            /**
+             * Format: date-time
+             * @description Current expiry; the session also ends after the idle timeout without use
              */
             expires_at: string;
             /**
@@ -5544,6 +5590,8 @@ export interface components {
         };
         ErrorResponse: {
             error: string;
+            /** @enum {string} */
+            code?: "session_expired" | "session_revoked" | "invalid_token" | "invalid_credentials";
         };
         TitleResponse: {
             /** Format: int64 */
@@ -6322,6 +6370,69 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+        };
+    };
+    refreshSession: {
+        parameters: {
+            query?: {
+                client?: "admin";
+                /** @description User cookie only. Return the user and session ID without credentials. No cookie returns a null user. */
+                view?: "session";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active session or browser sign-in state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshResult"] | {
+                        /** Format: int64 */
+                        session_id?: number;
+                        user: {
+                            /** Format: int64 */
+                            id: number;
+                            username: string;
+                            /** @enum {string} */
+                            role: "admin" | "reader";
+                        } | null;
+                    };
+                };
+            };
+            /** @description Invalid, expired or revoked session */
+            401: {
+                headers: {
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another caller rotated this token. Reload shared credentials and retry once. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "token_rotated";
+                    };
+                };
+            };
+            /** @description Too many refreshes. Retry later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

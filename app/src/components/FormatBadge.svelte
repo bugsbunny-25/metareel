@@ -1,6 +1,7 @@
 <!-- A premium format as a badge: its logo on a dark plate (logos are often white, and the
      plate keeps them legible in the light theme too), or its label when it has no logo. -->
 <script>
+  import { sessionImage } from '../lib/session-image.js'
   /** format: { slug, label, logo_url? } */
   let { format, height = 14 } = $props()
   let broken = $state(false)
@@ -8,7 +9,7 @@
 
 {#if format.logo_url && !broken}
   <span class="fb" title={format.label}>
-    <img class:mono={format.logo_display === 'mono'} src={format.logo_url} alt={format.label} style:height="{height}px" loading="lazy" onerror={() => (broken = true)} />
+    <img class:mono={format.logo_display === 'mono'} use:sessionImage={format.logo_url} alt={format.label} style:height="{height}px" loading="lazy" onerror={() => (broken = true)} />
   </span>
 {:else}
   <span class="fb text">{format.label}</span>

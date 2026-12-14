@@ -2,6 +2,7 @@
      Atmos *and* 3D, so these are independent toggles, not one choice). The list comes from
      /me/formats once per page load. -->
 <script>
+  import { sessionImage } from '../lib/session-image.js'
   import { loadFormats } from '../lib/formats.js'
 
   /** selected: format slugs. */
@@ -25,7 +26,7 @@
         <span class="gl">{name}</span>
         <div class="chips">
           {#each list as f (f.slug)}
-            <button type="button" class="chip" aria-pressed={selected.includes(f.slug)} title={f.note ?? f.label} onclick={() => toggle(f.slug)}>{#if f.logo_url}<span class="plate" aria-hidden="true"><img class:mono={f.logo_display === 'mono'} src={f.logo_url} alt="" /></span>{/if}{f.label}</button>
+            <button type="button" class="chip" aria-pressed={selected.includes(f.slug)} title={f.note ?? f.label} onclick={() => toggle(f.slug)}>{#if f.logo_url}<span class="plate" aria-hidden="true"><img class:mono={f.logo_display === 'mono'} use:sessionImage={f.logo_url} alt="" /></span>{/if}{f.label}</button>
           {/each}
         </div>
       </div>

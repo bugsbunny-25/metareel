@@ -270,8 +270,12 @@ type Auth struct {
 	// RequireAdminLogin protects the admin API and console: only signed-in
 	// users with the admin role may use them. On by default; off keeps them
 	// open (LAN only).
-	RequireAdminLogin bool `env:"AUTH_REQUIRE_ADMIN_LOGIN" envDefault:"true"`
-	// SessionTTL is a sign-in session's absolute lifetime.
+	RequireAdminLogin     bool          `env:"AUTH_REQUIRE_ADMIN_LOGIN" envDefault:"true"`
+	SessionRotateAfter    time.Duration `env:"AUTH_SESSION_ROTATE_AFTER" envDefault:"24h"`
+	SessionRotateGrace    time.Duration `env:"AUTH_SESSION_ROTATE_GRACE" envDefault:"2m"`
+	SessionMaxLifetime    time.Duration `env:"AUTH_SESSION_MAX_LIFETIME" envDefault:"0"`
+	EndedSessionRetention time.Duration `env:"AUTH_ENDED_SESSION_RETENTION" envDefault:"720h"`
+	// SessionTTL is the window from login or the most recent rotation.
 	SessionTTL time.Duration `env:"AUTH_SESSION_TTL" envDefault:"720h"`
 	// SessionIdleTimeout ends a session unused for this long.
 	SessionIdleTimeout time.Duration `env:"AUTH_SESSION_IDLE_TIMEOUT" envDefault:"168h"`

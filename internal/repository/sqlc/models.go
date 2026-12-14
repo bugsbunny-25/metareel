@@ -147,6 +147,14 @@ type DiscReleaseTitle struct {
 	SeasonNumber sql.NullInt64 `json:"season_number"`
 }
 
+type EndedSession struct {
+	TokenHash string    `json:"token_hash"`
+	SessionID int64     `json:"session_id"`
+	UserID    int64     `json:"user_id"`
+	Reason    string    `json:"reason"`
+	EndedAt   time.Time `json:"ended_at"`
+}
+
 type ImdbRating struct {
 	ImdbID        string    `json:"imdb_id"`
 	AverageRating float64   `json:"average_rating"`
@@ -323,16 +331,20 @@ type Ranking struct {
 }
 
 type Session struct {
-	ID             int64     `json:"id"`
-	UserID         int64     `json:"user_id"`
-	TokenHash      string    `json:"token_hash"`
-	CreatedAt      time.Time `json:"created_at"`
-	LastSeenAt     time.Time `json:"last_seen_at"`
-	ExpiresAt      time.Time `json:"expires_at"`
-	UserAgent      string    `json:"user_agent"`
-	Ip             string    `json:"ip"`
-	DeviceName     string    `json:"device_name"`
-	RememberDevice bool      `json:"remember_device"`
+	ID             int64          `json:"id"`
+	UserID         int64          `json:"user_id"`
+	TokenHash      string         `json:"token_hash"`
+	CreatedAt      time.Time      `json:"created_at"`
+	LastSeenAt     time.Time      `json:"last_seen_at"`
+	ExpiresAt      time.Time      `json:"expires_at"`
+	UserAgent      string         `json:"user_agent"`
+	Ip             string         `json:"ip"`
+	DeviceName     string         `json:"device_name"`
+	RememberDevice bool           `json:"remember_device"`
+	RotatedAt      sql.NullTime   `json:"rotated_at"`
+	PrevTokenHash  sql.NullString `json:"prev_token_hash"`
+	PrevValidUntil sql.NullTime   `json:"prev_valid_until"`
+	EndReason      sql.NullString `json:"end_reason"`
 }
 
 type TaskRun struct {

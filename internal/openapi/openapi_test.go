@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // TestSpecsParseAndRefsResolve catches YAML mistakes and dangling $refs in the
@@ -18,7 +18,7 @@ func TestSpecsParseAndRefsResolve(t *testing.T) {
 			t.Fatal(err)
 		}
 		var doc map[string]any
-		if err := yaml.Unmarshal(b, &doc); err != nil {
+		if err := yaml.Load(b, &doc); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		docs[name] = doc

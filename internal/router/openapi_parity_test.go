@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v5"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/bugsbunny-25/metareel/internal/config"
 	"github.com/bugsbunny-25/metareel/internal/handler"
@@ -46,7 +46,7 @@ func TestRoutesMatchOpenAPI(t *testing.T) {
 		var doc struct {
 			Paths map[string]map[string]any `yaml:"paths"`
 		}
-		if err := yaml.Unmarshal(b, &doc); err != nil {
+		if err := yaml.Load(b, &doc); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		for path, item := range doc.Paths {

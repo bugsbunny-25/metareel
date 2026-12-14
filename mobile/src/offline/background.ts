@@ -1,7 +1,8 @@
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 
-import { currentSession, restoreSession } from '@/auth/session';
+import { SessionEndedError } from '@/api/client';
+import { currentSession, ensureSession } from '@/auth/session';
 import { syncEpisodeReminders } from '@/notifications/reminders';
 import { refreshWidgets } from '@/widgets/sync';
 
@@ -15,12 +16,13 @@ const TASK = 'metareel-outbox';
 
 TaskManager.defineTask(TASK, async () => {
   try {
-    if (!currentSession()) await restoreSession();
+    if (!(await ensureSession({ background: true })) || !currentSession()) return BackgroundTask.BackgroundTaskResult.Success;
     await flushOutbox();
     await syncEpisodeReminders();
     await refreshWidgets({ force: true });
     return BackgroundTask.BackgroundTaskResult.Success;
-  } catch {
+  } catch (err) {
+    if (err instanceof SessionEndedError) return BackgroundTask.BackgroundTaskResult.Success;
     return BackgroundTask.BackgroundTaskResult.Failed;
   } finally {
     // No retry timer outlives the task: the app flushes again on launch,

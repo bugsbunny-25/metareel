@@ -2,7 +2,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
 import { apiRequest } from '@/api/client';
-import { apiFetch, currentSession, subscribeSession } from '@/auth/session';
+import { apiFetch, currentSession, subscribeSession, waitForSession } from '@/auth/session';
 import { errorHaptic } from '@/lib/haptics';
 import { queryClient } from '@/query/client';
 import { refreshWidgets } from '@/widgets/sync';
@@ -54,8 +54,9 @@ export const outbox = new Outbox(
  * Sends what is queued, when signed in. Safe to call often. `force` skips the
  * retry backoff (the user asked, or the network just came back).
  */
-export function flushOutbox(opts?: { force?: boolean }) {
-  if (!currentSession()) return Promise.resolve();
+export async function flushOutbox(opts?: { force?: boolean }) {
+  if (!currentSession()) return;
+  try { await waitForSession(); } catch { return; }
   return outbox.flush(opts).then((r) => {
     if (r.failed) errorHaptic();
     // A log or a tick changes what the widgets show.

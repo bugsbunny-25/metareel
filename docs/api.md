@@ -21,6 +21,7 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | POST   | `/api/v1/auth/login`, `/api/v1/auth/logout` | Sign a user in (session cookie + token) or out ([access](#public-api-access)) |
 | POST   | `/api/v1/auth/probe`                        | Unauthenticated: proves to the mobile app that a server on its home-network URL is the one it signed in to ([users](#users)) |
 | GET    | `/api/v1/auth/me`                           | Who the request is authenticated as (user or API key) |
+| POST   | `/api/v1/auth/refresh`                      | Check the session and renew it if rotation is due |
 | GET    | `/api/v1/auth/session`                      | For the console: whether admin sign-in is required and who is signed in |
 | GET    | `/api/v1/top10/{movies\|tv-shows}/:country[/:provider]` | Top 10 charts (`date` optional = latest; entries carry `previous_rank`, `days_in_top10`, the TMDB `poster_path` once the title has metadata, for TV `season_number` + `season_source` when known, and the [title facts](#title-facts-on-chart-rows)) |
 | GET    | `/api/v1/top10/:country`                    | Every provider's movie + TV chart of a country in one call |
@@ -226,18 +227,41 @@ valid (a wrong key is rejected even when a valid cookie is present).
   `/auth/session`) with its own `metareel_admin_session` cookie, the only
   cookie the admin API reads: being signed in to the app at `/` doesn't sign
   you in to `/admin`, and signing out of one keeps the other.
-- Sessions last `AUTH_SESSION_TTL` (default 30 days) and end after
+- `POST /api/v1/auth/refresh` takes a Bearer session or cookie (use
+  `?client=admin` for the admin cookie), with no request body. On 200 it
+  returns the login fields plus `rotated`. When true, replace the token,
+  probe key and expiry together. Cookie clients get an updated cookie.
+  A check before the token reaches 24 hours only updates last use. On
+  rotation the same session gets a fresh TTL window, subject to
+  `AUTH_SESSION_MAX_LIFETIME` from login (unlimited by default).
+  Clients that never refresh retain their original expiry.
+- The user website calls `POST /api/v1/auth/refresh?view=session` with its
+  HttpOnly cookie. This returns only `{user, session_id}` on success and
+  `{"user":null}` when no cookie is present. Invalid cookies still return
+  401. Rotation updates the cookie. Bearer and admin requests always use
+  the regular response.
+- During grace (default two minutes) API requests with the previous token
+  succeed. Refresh with it returns 409 `token_rotated`. Read shared storage
+  again and retry once with the winner's token. Reuse after grace revokes
+  the session. Refresh allows five calls in a burst and replenishes one
+  every ten seconds per session, independently of login. On 429, network
+  errors or 5xx keep local credentials and retry later.
+- Auth 401s retain `error` and add `code` (`session_expired`, `session_revoked`,
+  `invalid_token`, or `invalid_credentials` for a failed login). Ended hashes
+  are kept for 30 days by default. Token challenges include
+  `Bearer realm="metareel", error="invalid_token"`. See [Fail2Ban](fail2ban.md).
+- Sessions have a window of `AUTH_SESSION_TTL` (default 30 days) and end after
   `AUTH_SESSION_IDLE_TIMEOUT` (default 7 days) without use. Only a digest of
   each token is stored; the maintenance job deletes expired sessions.
-- Native clients (the planned mobile app, `docs/mobile-app-plan.md`) can also
+- Native clients (the mobile app, `docs/mobile-app-plan.md`) can also
   send `device_name` (shown in session lists) and `remember_device: true` for
-  a session that lasts `AUTH_DEVICE_SESSION_TTL` (default 180 days) and ends
+  a renewable window of `AUTH_DEVICE_SESSION_TTL` (default 180 days) and ends
   after `AUTH_DEVICE_SESSION_IDLE_TIMEOUT` (default 90 days) unused. They are
   revoked like any other session.
 - `POST /api/v1/auth/probe` `{"session_id","nonce"}` lets the app check that
   a server answering on a plain-HTTP home address is this one before it sends
   its token there: the answer is `hex(HMAC-SHA256(probe_key, nonce))` with the
-  `probe_key` from sign-in. Unknown or ended sessions get a proof that never
+  latest `probe_key` from sign-in or rotation. Unknown or ended sessions get a proof that never
   matches. Rate limited per client IP.
 - Behind a reverse proxy, set `SERVER_TRUSTED_PROXIES` (IPs or CIDR ranges)
   so rate limits see the real client from `X-Forwarded-For`; otherwise every

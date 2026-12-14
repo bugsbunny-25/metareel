@@ -81,8 +81,8 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	if !ValidBackupName(res.Name) || res.Manifest.MediaFiles != 1 || res.Manifest.SchemaVersion == 0 {
 		t.Fatalf("unexpected result %+v", res)
 	}
-	if len(res.Manifest.ClearedTables) != 1 || res.Manifest.ClearedTables[0] != "sessions" {
-		t.Errorf("cleared tables = %v, want [sessions]", res.Manifest.ClearedTables)
+	if len(res.Manifest.ClearedTables) != 2 || res.Manifest.ClearedTables[1] != "ended_sessions" || res.Manifest.ClearedTables[0] != "sessions" {
+		t.Errorf("cleared tables = %v, want [sessions ended_sessions]", res.Manifest.ClearedTables)
 	}
 	// The archive carries no live sessions (token hashes, IPs) and only the
 	// owner and group can read the directory.
@@ -143,6 +143,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	// next import downloads the dataset again; other markers stay.
 	for q, want := range map[string]int{
 		`SELECT COUNT(*) FROM imdb_ratings`:                                        0,
+		`SELECT COUNT(*) FROM ended_sessions`:                                      0,
 		`SELECT COUNT(*) FROM sessions`:                                            0,
 		`SELECT COUNT(*) FROM poster_colors`:                                       0,
 		`SELECT COUNT(*) FROM data_imports WHERE source = 'imdb.ratings'`:          0,

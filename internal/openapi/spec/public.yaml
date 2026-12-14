@@ -121,6 +121,66 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/refresh:
+    post:
+      operationId: refreshSession
+      summary: Check a session and rotate its token when due
+      description: >
+        Returns the login fields and rotated. Save token, probe_key and expires_at
+        together when rotated. Cookie clients receive a new cookie on rotation.
+        No response is cacheable. The session has its own rate limit.
+      security:
+        - BearerSession: []
+        - SessionCookie: []
+      parameters:
+        - name: client
+          in: query
+          schema: { type: string, enum: [admin] }
+        - name: view
+          in: query
+          schema: { type: string, enum: [session] }
+          description: User cookie only. Return the user and session ID without credentials. No cookie returns a null user.
+      responses:
+        "200":
+          description: Active session or browser sign-in state
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/RefreshResult"
+                  - type: object
+                    additionalProperties: false
+                    required: [user]
+                    properties:
+                      session_id: { type: integer, format: int64 }
+                      user:
+                        type: object
+                        nullable: true
+                        required: [id, username, role]
+                        properties:
+                          id: { type: integer, format: int64 }
+                          username: { type: string }
+                          role: { type: string, enum: [admin, reader] }
+        "401":
+          description: Invalid, expired or revoked session
+          headers:
+            WWW-Authenticate:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "409":
+          description: Another caller rotated this token. Reload shared credentials and retry once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code: { type: string, enum: [token_rotated] }
+        "429":
+          description: Too many refreshes. Retry later.
+
   /api/v1/auth/probe:
     post:
       operationId: probeLocalURL
@@ -7840,11 +7900,11 @@ components:
       properties:
         token:
           type: string
-          description: Session token (mrs_...); shown only here
+          description: Session token (mrs_...)
         expires_at:
           type: string
           format: date-time
-          description: Absolute expiry; the session also ends after the idle timeout without use
+          description: Current expiry; the session also ends after the idle timeout without use
         session_id:
           type: integer
           format: int64
@@ -7869,6 +7929,43 @@ components:
               enum: [admin, reader]
           required: [id, username, role]
       required: [token, expires_at, session_id, probe_key, remember_device, user]
+
+    RefreshResult:
+      type: object
+      additionalProperties: false
+      properties:
+        rotated: { type: boolean }
+        token:
+          type: string
+          description: Session token (mrs_...)
+        expires_at:
+          type: string
+          format: date-time
+          description: Current expiry; the session also ends after the idle timeout without use
+        session_id:
+          type: integer
+          format: int64
+          description: This session's id (as listed under /api/v1/me/account), for the local-URL probe
+        probe_key:
+          type: string
+          description: hex key for POST /api/v1/auth/probe; keep it with the token
+        remember_device:
+          type: boolean
+          description: Whether this is a long-lived device session
+        user:
+          type: object
+          additionalProperties: false
+          properties:
+            id:
+              type: integer
+              format: int64
+            username:
+              type: string
+            role:
+              type: string
+              enum: [admin, reader]
+          required: [id, username, role]
+      required: [rotated, token, expires_at, session_id, probe_key, remember_device, user]
 
     Principal:
       type: object
@@ -7895,6 +7992,9 @@ components:
       properties:
         error:
           type: string
+        code:
+          type: string
+          enum: [session_expired, session_revoked, invalid_token, invalid_credentials]
       required: [error]
 
     TitleResponse:

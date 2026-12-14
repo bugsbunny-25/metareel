@@ -58,6 +58,8 @@ func runUserCommand(cfg *config.Config, args []string, stdin io.Reader, stdout i
 	repo := repository.NewUserRepository(db)
 	sessions := service.NewSessionService(log, repo,
 		service.SessionConfig{TTL: cfg.Auth.SessionTTL, IdleTimeout: cfg.Auth.SessionIdleTimeout,
+			RotateAfter: cfg.Auth.SessionRotateAfter, RotateGrace: cfg.Auth.SessionRotateGrace,
+			MaxLifetime: cfg.Auth.SessionMaxLifetime, EndedRetention: cfg.Auth.EndedSessionRetention,
 			DeviceTTL: cfg.Auth.DeviceSessionTTL, DeviceIdleTimeout: cfg.Auth.DeviceSessionIdleTimeout})
 	users := service.NewUserService(log, repo, sessions)
 

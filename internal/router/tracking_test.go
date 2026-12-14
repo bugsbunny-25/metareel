@@ -349,7 +349,7 @@ func TestShowProgressAndUpNextEndpoints(t *testing.T) {
 
 	// Mark the first episode, then the queue should offer the second.
 	rec = a.do(http.MethodPost, "/api/v1/me/shows/1396/watched",
-		`{"scope":"episode","season_number":1,"episode_number":1,"ended_at":"2026-11-12T20:00:00Z"}`, alice)
+		`{"scope":"episode","season_number":1,"episode_number":1,"ended_at":"`+time.Now().UTC().Format(time.RFC3339)+`"}`, alice)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("mark episode: %d %s", rec.Code, rec.Body)
 	}

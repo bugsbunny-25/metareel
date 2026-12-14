@@ -1,7 +1,7 @@
 import { Image, type ImageProps, type ImageSource } from 'expo-image';
 import { useState } from 'react';
 
-import { endpoint, useSession } from '@/auth/session';
+import { endpoint, useCheckingSession, useSession } from '@/auth/session';
 import { useEndpointState } from '@/net/endpoint';
 
 /**
@@ -20,17 +20,18 @@ import { useEndpointState } from '@/net/endpoint';
 export function useAuthenticatedSource(url: string | null | undefined): { source: ImageSource; onError: () => void } | null {
   const ep = useEndpointState(endpoint);
   const session = useSession();
+  const checking = useCheckingSession();
   const [failed, setFailed] = useState<string | null>(null);
   // Endpoint.base() from the subscribed state, so a route change re-renders.
   const base = ep.route === 'home' && ep.homeUrl ? ep.homeUrl : ep.publicUrl;
-  if (!url || !base) return null;
+  if (!url || !base || session.status !== 'signedIn' || checking) return null;
   const uri = `${base}${url}`;
-  const signedIn = session.status === 'signedIn' ? session.session : null;
-  const attempt = `${uri}#${ep.checkedAt}#${signedIn?.sessionId ?? ''}`;
+  const signedIn = session.session;
+  const attempt = `${uri}#${ep.checkedAt}#${signedIn.sessionId}`;
   if (failed === attempt) return null;
-  const token = signedIn?.token ?? null;
+  const token = signedIn.token;
   return {
-    source: { uri, cacheKey: `${ep.publicUrl ?? base}${url}`, headers: token ? { Authorization: `Bearer ${token}` } : undefined },
+    source: { uri, cacheKey: `${ep.publicUrl ?? base}${url}`, headers: { Authorization: `Bearer ${token}` } },
     onError: () => setFailed(attempt),
   };
 }

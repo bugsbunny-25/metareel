@@ -44,10 +44,13 @@ func newAuthEnvCfg(t *testing.T, requireAdminLogin bool, cfg *config.Config) aut
 // newAuthEnvWithHandler lets a test add services to the handler (with, before
 // it is registered).
 func newAuthEnvWithHandler(t *testing.T, requireAdminLogin bool, cfg *config.Config, with func(*handler.Handler)) authEnv {
+	return authWithLog(t, requireAdminLogin, cfg, with, io.Discard)
+}
+func authWithLog(t *testing.T, requireAdminLogin bool, cfg *config.Config, with func(*handler.Handler), dst io.Writer) authEnv {
 	t.Helper()
 	ctx := context.Background()
 	db := repotest.Open(t, "../../db/migrations", filepath.Join(tempDBDir(t), "test.db"))
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	log := slog.New(slog.NewTextHandler(dst, nil))
 	keys := service.NewAPIKeyService(log, repository.NewAPIKeyRepository(db))
 	if err := keys.Load(ctx); err != nil {
 		t.Fatal(err)
@@ -523,5 +526,95 @@ func TestLegacyRateLimit429s(t *testing.T) {
 	}
 	if ck := rec.Result().Cookies(); len(ck) != 0 {
 		t.Fatalf("logout over the limit cleared cookies: %+v", ck)
+	}
+}
+
+func TestRefreshSession(t *testing.T) {
+	a := newAuthEnv(t)
+	const route = "/api/v1/auth/refresh"
+	cookie := a.login(t, "alice")
+	bearer := map[string]string{"Authorization": "Bearer " + strings.SplitN(cookie["Cookie"], "=", 2)[1]}
+	check := func(h map[string]string, want int, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := a.do("POST", route, "", h)
+		if r.Code != want || !strings.Contains(r.Body.String(), body) || r.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("refresh: %d %s", r.Code, r.Body)
+		}
+		if want == 401 && !strings.Contains(r.Header().Get("WWW-Authenticate"), `error="invalid_token"`) {
+			t.Fatal(r.Header())
+		}
+		return r
+	}
+	check(nil, 401, "invalid_token")
+	check(bearer, 200, `"rotated":false`)
+	if _, err := a.db.Exec("UPDATE sessions SET created_at=datetime('now','-2 days')"); err != nil {
+		t.Fatal(err)
+	}
+	r := check(cookie, 200, `"rotated":true`)
+	if len(r.Result().Cookies()) != 1 {
+		t.Fatal("missing cookie")
+	}
+	check(bearer, 409, "token_rotated")
+	bearer["Authorization"] = "Bearer " + r.Result().Cookies()[0].Value
+	check(bearer, 200, "probe_key")
+	check(bearer, 200, "session_id")
+	for range 6 {
+		check(bearer, 429, "error")
+	}
+	a.login(t, "alice")
+	a.do("POST", "/api/v1/auth/logout", "", bearer)
+	check(bearer, 401, "session_revoked")
+}
+
+func TestAuthFailureReasons(t *testing.T) {
+	var logs strings.Builder
+	a := authWithLog(t, true, &config.Config{}, nil, &logs)
+	headers := a.login(t, "alice")
+	if _, err := a.db.Exec("UPDATE sessions SET expires_at=datetime('now','-2 hours')"); err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		r := a.do("POST", "/api/v1/auth/refresh", "", headers)
+		if r.Code != 401 || !strings.Contains(r.Body.String(), "session_expired") {
+			t.Fatal(r.Body)
+		}
+	}
+	r := a.do("POST", "/api/v1/auth/login", `{"username":"alice","password":"wrong"}`, nil)
+	if r.Code != 401 || !strings.Contains(r.Body.String(), "invalid_credentials") {
+		t.Fatal(r.Body)
+	}
+	lines := logs.String()
+	if strings.Count(lines, `msg="auth failure"`) != 2 || strings.Count(lines, "reason=session_expired") != 1 || !strings.Contains(lines, "reason=bad_password ip=192.0.2.1 path=/api/v1/auth/login") {
+		t.Fatal(lines)
+	}
+}
+
+func TestBrowserSessionRefresh(t *testing.T) {
+	a := newAuthEnvWith(t, true)
+	const route = "/api/v1/auth/refresh?view=session"
+	r := a.do("POST", route, "", a.adminLogin(t, "root"))
+	if r.Code != 200 || strings.TrimSpace(r.Body.String()) != `{"user":null}` {
+		t.Fatalf("anonymous: %d %s", r.Code, r.Body)
+	}
+	h := a.login(t, "alice")
+	if _, err := a.db.Exec("UPDATE sessions SET created_at=datetime('now','-2 days')"); err != nil {
+		t.Fatal(err)
+	}
+	r = a.do("POST", route, "", h)
+	var body map[string]any
+	if r.Code != 200 || json.Unmarshal(r.Body.Bytes(), &body) != nil || len(body) != 2 || body["user"] == nil || body["session_id"] == nil {
+		t.Fatalf("browser response: %d %s", r.Code, r.Body)
+	}
+	cookies := r.Result().Cookies()
+	if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].Name != handler.SessionCookie {
+		t.Fatal("expected new HttpOnly user cookie")
+	}
+	if r = a.do("POST", route, "", h); r.Code != 409 {
+		t.Fatalf("previous cookie: %d", r.Code)
+	}
+	h["Cookie"] = cookies[0].Name + "=" + cookies[0].Value
+	a.do("POST", "/api/v1/auth/logout", "", h)
+	if r = a.do("POST", route, "", h); r.Code != 401 || !strings.Contains(r.Body.String(), "session_revoked") {
+		t.Fatalf("revoked: %d %s", r.Code, r.Body)
 	}
 }

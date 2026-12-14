@@ -21,7 +21,7 @@ ASYNQMON_LOG  := tmp/asynqmon.log
 # Tool versions (installed via `go install`, or run with `go run`).
 SQLC_VERSION        := v1.31.1
 GOOSE_VERSION       := v3.30.2
-GOVULNCHECK_VERSION := v1.10.0
+GOVULNCHECK_VERSION := v1.11.0
 GOTESTSUM_VERSION   := v1.13.0
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 GOTESTSUM   := gotest.tools/gotestsum@$(GOTESTSUM_VERSION)
@@ -218,18 +218,8 @@ dev-dlv-install: dev-tools-install ## Backward-compatible alias to install local
 
 .PHONY: dev-tools-install
 dev-tools-install: dev-prepare ## Build local Air + Delve binaries used by dev workflows
-	@if [ ! -x "$(AIR_BIN)" ]; then \
-		echo "installing local air to $(AIR_BIN)"; \
-		$(GO) build -modfile=$(TOOLS_DIR)/go.mod -o "$(AIR_BIN)" github.com/air-verse/air; \
-	else \
-		echo "local air already installed at $(AIR_BIN)"; \
-	fi
-	@if [ ! -x "$(DLV_BIN)" ]; then \
-		echo "installing local dlv to $(DLV_BIN)"; \
-		$(GO) build -modfile=$(TOOLS_DIR)/go.mod -o "$(DLV_BIN)" github.com/go-delve/delve/cmd/dlv; \
-	else \
-		echo "local dlv already installed at $(DLV_BIN)"; \
-	fi
+	$(GO) build -modfile=$(TOOLS_DIR)/go.mod -o "$(AIR_BIN)" github.com/air-verse/air
+	$(GO) build -modfile=$(TOOLS_DIR)/go.mod -o "$(DLV_BIN)" github.com/go-delve/delve/cmd/dlv
 
 .PHONY: dev-doctor
 dev-doctor: dev-tools-install ## Validate local dev run/debug prerequisites

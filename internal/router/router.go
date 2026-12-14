@@ -95,6 +95,7 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	// out.
 	auth := e.Group("/api/v1/auth", handler.SameOriginWrites)
 	auth.POST("/login", h.Login)
+	auth.POST("/refresh", h.Refresh)
 	auth.POST("/logout", h.Logout)
 	auth.POST("/probe", h.Probe) // unauthenticated: the mobile app checks a local URL
 	auth.GET("/me", h.Me, h.Authenticate)

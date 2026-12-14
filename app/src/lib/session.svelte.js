@@ -1,17 +1,24 @@
 // Who is signed in. The app needs a user: tracking routes refuse anything else,
 // and the chart routes accept the same session cookie.
-import { api, setUnauthorizedHandler } from './api.js'
+import { api } from './api.js'
+import { ensureSession, onSessionEnded, setSession } from './session-request.js'
 import { toast } from './toast.svelte.js'
 import { resetUserState } from './user-state.js'
 import { navigate } from './router.svelte.js'
 
-export const session = $state({ ready: false, user: null, error: '' })
+export const session = $state({ ready: false, user: null, error: '', notice: '' })
+
+function sessionNotice(code) {
+  return code === 'session_expired' ? 'Your session expired. Sign in again.' : 'Your session ended. Sign in again.'
+}
 
 export async function loadSession() {
+  session.ready = false
+  session.error = ''
   try {
-    const s = await api.session()
+    const s = await ensureSession({ opening: true })
     session.user = s.user ?? null
-    session.error = ''
+    session.notice = s.code ? sessionNotice(s.code) : ''
   } catch (err) {
     session.error = err.message
   } finally {
@@ -21,6 +28,8 @@ export async function loadSession() {
 
 export async function signIn(username, password) {
   const res = await api.login(username, password)
+  session.notice = ''
+  setSession(res)
   session.user = res.user ?? null
   return session.user
 }
@@ -48,12 +57,13 @@ export async function signOut() {
 // Clearing the user unmounts the signed-in shell (and with it every page's own state);
 // resetUserState empties the module-level stores the shell doesn't own.
 function endSession() {
+  setSession(null)
   session.user = null
   resetUserState()
 }
 
-// A 401 from a data route means the session ended (expired or revoked): show the
-// sign-in screen, and forget that user's data as on a sign-out.
-setUnauthorizedHandler(() => {
+// Only clear user state after the shared check confirms the session ended.
+onSessionEnded((code) => {
+  session.notice = sessionNotice(code)
   if (session.user) endSession()
 })

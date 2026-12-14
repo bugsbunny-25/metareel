@@ -97,10 +97,11 @@
     {
       "repo": "vercel-labs/agent-skills",
       "ref": "main",
-      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
       "exclude": [
         "README.md",
         "AGENTS.md",
+        "REFERENCE.md",
         "rules/_template.md",
         "rules/monorepo-native-deps-in-app.md",
         "rules/monorepo-single-dependency-versions.md",
@@ -115,7 +116,7 @@
       "skills": {
         "vercel-react-native-skills": {
           "path": "skills/react-native-skills",
-          "hash": "8ef13e7d8d6c50b2155749a7a62ebd1f752b6673230e70f3ed200bc26ba5851f"
+          "hash": "94cbeae96c2d637ff1481f0c53fbc6e1982630b1d790899f957f11ff1e994c41"
         }
       }
     }

@@ -32,11 +32,15 @@ type UserRecord struct {
 
 // SessionRecord is an active session with its user.
 type SessionRecord struct {
-	ID        int64
-	UserID    int64
-	Username  string
-	Role      string
-	ExpiresAt time.Time
+	Previous                             bool
+	TokenHash                            string
+	CreatedAt, RotatedAt, PrevValidUntil time.Time
+	RememberDevice                       bool
+	ID                                   int64
+	UserID                               int64
+	Username                             string
+	Role                                 string
+	ExpiresAt                            time.Time
 }
 
 func (r *UserRepository) CountUsers(ctx context.Context) (int64, error) {
@@ -134,7 +138,10 @@ func (r *UserRepository) GetActiveSession(ctx context.Context, tokenHash string,
 	if err != nil {
 		return SessionRecord{}, err
 	}
-	return SessionRecord{ID: row.ID, UserID: row.UserID, Username: row.Username, Role: row.Role, ExpiresAt: row.ExpiresAt}, nil
+	return SessionRecord{ID: row.ID, UserID: row.UserID, Username: row.Username, Role: row.Role,
+		ExpiresAt: row.ExpiresAt, Previous: row.TokenHash != tokenHash, TokenHash: row.TokenHash,
+		CreatedAt: row.CreatedAt, RotatedAt: row.RotatedAt.Time, PrevValidUntil: row.PrevValidUntil.Time,
+		RememberDevice: row.RememberDevice}, nil
 }
 
 // ActiveSessionDigest returns the token digest of an active session by id
@@ -149,20 +156,21 @@ func (r *UserRepository) TouchSession(ctx context.Context, id int64) error {
 	return r.q.TouchSession(ctx, id)
 }
 
-// DeleteSession removes a session by token digest; ok is false when there
+// DeleteSession removes a session by token digest; id is zero when there
 // was none.
-func (r *UserRepository) DeleteSession(ctx context.Context, tokenHash string) (ok bool, err error) {
-	if _, err := r.q.DeleteSessionByHash(ctx, tokenHash); err != nil {
+func (r *UserRepository) DeleteSession(ctx context.Context, tokenHash string) (int64, error) {
+	row, err := r.q.DeleteSessionByHash(ctx, tokenHash)
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return false, nil
+			return 0, nil
 		}
-		return false, fmt.Errorf("delete session: %w", err)
+		return 0, fmt.Errorf("delete session: %w", err)
 	}
-	return true, nil
+	return row.ID, nil
 }
 
-func (r *UserRepository) DeleteUserSessions(ctx context.Context, username string) (int64, error) {
-	n, err := r.q.DeleteUserSessions(ctx, username)
+func (r *UserRepository) DeleteUserSessions(ctx context.Context, username, reason string) (int64, error) {
+	n, err := r.q.DeleteUserSessions(ctx, sqlc.DeleteUserSessionsParams{Username: username, Reason: sql.NullString{String: reason, Valid: true}})
 	if err != nil {
 		return 0, fmt.Errorf("delete user sessions: %w", err)
 	}
@@ -269,8 +277,8 @@ func (r *UserRepository) DeleteSessionByID(ctx context.Context, id int64) (strin
 }
 
 // DeleteUserSessionsExcept removes a user's sessions other than keepID.
-func (r *UserRepository) DeleteUserSessionsExcept(ctx context.Context, username string, keepID int64) (int64, error) {
-	n, err := r.q.DeleteUserSessionsExcept(ctx, sqlc.DeleteUserSessionsExceptParams{Username: username, KeepID: keepID})
+func (r *UserRepository) DeleteUserSessionsExcept(ctx context.Context, username string, keepID int64, reason string) (int64, error) {
+	n, err := r.q.DeleteUserSessionsExcept(ctx, sqlc.DeleteUserSessionsExceptParams{Reason: sql.NullString{String: reason, Valid: true}, Username: username, KeepID: keepID})
 	if err != nil {
 		return 0, fmt.Errorf("delete user sessions: %w", err)
 	}
@@ -302,4 +310,35 @@ func userFromRow(row sqlc.User) UserRecord {
 		rec.LastLoginAt = &t
 	}
 	return rec
+}
+
+func (r *UserRepository) RotateSession(ctx context.Context, rec SessionRecord, hash string, now, until, expires time.Time, idle SessionIdle) (bool, error) {
+	n, err := r.q.RotateSession(ctx, sqlc.RotateSessionParams{
+		ID: rec.ID, Expected: rec.TokenHash, NewHash: hash, Seen: now.UTC().Format(time.DateTime), Rotated: now.UTC().Format(time.DateTime),
+		GraceUntil: until.UTC().Format(time.DateTime), ExpiresAt: expires.UTC().Format(time.DateTime), Idle: sqliteOffset(-idle.Default), DeviceIdle: sqliteOffset(-idle.Device),
+	})
+	return n == 1, err
+}
+
+func (r *UserRepository) GetSessionByPrevHash(ctx context.Context, hash string) (int64, time.Time, error) {
+	row, err := r.q.GetSessionByPrevHash(ctx, sql.NullString{String: hash, Valid: true})
+	return row.ID, row.PrevValidUntil.Time, err
+}
+
+func (r *UserRepository) EndSession(ctx context.Context, id int64, hash, reason string) error {
+	_, err := r.q.EndSession(ctx, sqlc.EndSessionParams{ID: id, Hash: hash, Reason: sql.NullString{String: reason, Valid: true}})
+	return err
+}
+
+func (r *UserRepository) LookupEndedSession(ctx context.Context, hash string) (int64, string, error) {
+	row, err := r.q.LookupEndedSession(ctx, hash)
+	return row.SessionID, row.Reason, err
+}
+
+func (r *UserRepository) HasLegacyEndedSessions(ctx context.Context) (bool, error) {
+	return r.q.HasLegacyEndedSessions(ctx)
+}
+
+func (r *UserRepository) PruneEndedSessions(ctx context.Context, retention time.Duration) error {
+	return r.q.PruneEndedSessions(ctx, sqliteOffset(-retention))
 }

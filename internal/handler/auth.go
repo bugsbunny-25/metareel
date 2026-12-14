@@ -55,8 +55,7 @@ func (h *Handler) Authenticate(next echo.HandlerFunc) echo.HandlerFunc {
 			return c.JSON(http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 		case service.IsUnauthorized(err):
 			c.Response().Header().Add("WWW-Authenticate", `ApiKey header="X-API-Key"`)
-			c.Response().Header().Add("WWW-Authenticate", `Bearer realm="metareel"`)
-			return c.JSON(http.StatusUnauthorized, map[string]any{"error": err.Error()})
+			return h.unauthorized(c, err, err.Error())
 		default:
 			return InternalError(c, err)
 		}
@@ -72,6 +71,7 @@ func (h *Handler) AdminAuth(next echo.HandlerFunc) echo.HandlerFunc {
 		r := c.Request()
 		c.Set(adminAPIKey, true)
 		signedIn := false
+		var failure error
 		if token := sessionToken(r, true); token != "" && h.Auth != nil {
 			p, err := h.Auth.AuthenticateSession(r.Context(), token, c.RealIP())
 			switch {
@@ -79,6 +79,7 @@ func (h *Handler) AdminAuth(next echo.HandlerFunc) echo.HandlerFunc {
 				c.Set(principalKey, p)
 				signedIn = true
 			case errors.Is(err, service.ErrSessionInvalid):
+				failure = err
 			case errors.Is(err, service.ErrRateLimited):
 				c.Response().Header().Set("Retry-After", "1")
 				c.Response().Header().Set("Cache-Control", "no-store")
@@ -91,8 +92,7 @@ func (h *Handler) AdminAuth(next echo.HandlerFunc) echo.HandlerFunc {
 			return next(c)
 		}
 		if !signedIn {
-			c.Response().Header().Set("WWW-Authenticate", `Bearer realm="metareel admin"`)
-			return c.JSON(http.StatusUnauthorized, map[string]any{"error": "sign in to use the admin console"})
+			return h.unauthorized(c, failure, "sign in to use the admin console")
 		}
 		if p, _ := PrincipalFrom(c); p.Role != service.RoleAdmin {
 			return c.JSON(http.StatusForbidden, map[string]any{"error": "the admin console needs the admin role"})
@@ -222,7 +222,7 @@ func (h *Handler) Login(c *echo.Context) error {
 	case errors.As(err, &vErr):
 		return c.JSON(http.StatusBadRequest, map[string]any{"error": vErr.Error()})
 	case errors.Is(err, service.ErrInvalidLogin):
-		return c.JSON(http.StatusUnauthorized, map[string]any{"error": err.Error()})
+		return h.unauthorized(c, err, err.Error())
 	case errors.Is(err, service.ErrLoginRateLimited):
 		c.Response().Header().Set("Retry-After", "60")
 		return c.JSON(http.StatusTooManyRequests, map[string]any{"error": err.Error()})
@@ -296,8 +296,7 @@ func (h *Handler) Logout(c *echo.Context) error {
 func (h *Handler) Me(c *echo.Context) error {
 	p, ok := PrincipalFrom(c)
 	if !ok || p.Kind == service.PrincipalAnonymous {
-		c.Response().Header().Add("WWW-Authenticate", `Bearer realm="metareel"`)
-		return c.JSON(http.StatusUnauthorized, map[string]any{"error": "not signed in"})
+		return h.unauthorized(c, nil, "not signed in")
 	}
 	return c.JSON(http.StatusOK, p)
 }
@@ -319,4 +318,49 @@ func sessionCookie(r *http.Request, name, value string, expires time.Time) *http
 		ck.MaxAge = -1
 	}
 	return ck
+}
+
+func (h *Handler) unauthorized(c *echo.Context, err error, message string) error {
+	header := c.Response().Header()
+	header.Add("WWW-Authenticate", `Bearer realm="metareel", error="invalid_token"`)
+	header.Set("Cache-Control", "no-store")
+	code := h.Sessions.AuthFailure(err, c.RealIP(), c.Request().URL.Path)
+	return c.JSON(http.StatusUnauthorized, map[string]string{"error": message, "code": code})
+}
+
+func (h *Handler) Refresh(c *echo.Context) error {
+	r := c.Request()
+	c.Response().Header().Set("Cache-Control", "no-store")
+	admin := adminClient(c)
+	token := bearerToken(r)
+	cookie := token == ""
+	if cookie {
+		token = sessionToken(r, admin)
+	}
+	// The user app boots with an HttpOnly cookie. An anonymous visit is
+	// normal, and browser code needs neither a bearer token nor a probe key.
+	browser := cookie && !admin && c.QueryParam("view") == "session"
+	if browser && token == "" {
+		return c.JSON(http.StatusOK, map[string]any{"user": nil})
+	}
+	out, err := h.Sessions.Refresh(r.Context(), token, c.RealIP())
+	switch {
+	case err == nil:
+		if cookie && out.Rotated {
+			c.SetCookie(sessionCookie(r, cookieName(admin), out.Token, out.ExpiresAt))
+		}
+		if browser {
+			return c.JSON(http.StatusOK, map[string]any{"user": out.User, "session_id": out.SessionID})
+		}
+		return c.JSON(http.StatusOK, out)
+	case errors.Is(err, service.ErrTokenRotated):
+		return c.JSON(http.StatusConflict, map[string]string{"code": "token_rotated"})
+	case errors.Is(err, service.ErrRateLimited):
+		c.Response().Header().Set("Retry-After", "10")
+		return c.JSON(http.StatusTooManyRequests, map[string]string{"error": err.Error()})
+	case service.IsUnauthorized(err):
+		return h.unauthorized(c, err, err.Error())
+	default:
+		return InternalError(c, err)
+	}
 }

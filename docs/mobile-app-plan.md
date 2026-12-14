@@ -19,7 +19,7 @@ docs.expo.dev) on 2026-11-14. Backend facts were checked in this repo.
 | 2 | Android distribution | **Sideloaded APK**, published as **GitHub Release assets** of this repo (see §7). No Play Store. |
 | 3 | How phones reach the server | **Public HTTPS domain** (already exposed safely), plus an **optional local HTTP URL** used when the phone is on the home network. No Tailscale. |
 | 4 | Notifications | **Local first** (on-device new-episode reminders), **Expo push later** for watchlist arrivals. |
-| 5 | Phone sessions | **"Remember this device" sessions of 180 days**, revocable in Settings → Sessions. |
+| 5 | Phone sessions | **"Remember this device" sessions with renewable 180-day windows**, revocable in Settings → Sessions. |
 | 6 | Ticket-stub photos | **Not wanted.** Dropped (no camera, no attachments). |
 | 7 | Test devices | **No physical devices.** iOS simulator incl. the foldable iPhone Duo; Android resizable emulator and foldable emulators. |
 | 8 | Top 10 on the phone | **Yes, a small Top 10 rail** on Tonight. Full Charts stay on the web. |
@@ -310,7 +310,7 @@ routes with `RequireUser` + `NoStore` and never `ETag`.
 |---|---|---|---|
 | B1 | **Cinemas near me** (**done in phase 1**): `GET /api/v1/me/venues/nearby?lat=&lon=&radius_km=&limit=&include_closed=`. Migration adds an index on `venues(latitude, longitude)`; query `ListVenuesInBox` takes a lat/lon bounding box; Go computes haversine distance, sorts, cuts to `limit`, returns `distance_m` and `screen_count`, and boosts venues the user has logged at. Coordinates must **not** reach logs: strip `lat`/`lon` from logged query strings. | 1 | S |
 | B2 | **Device label on sessions**: optional `device_name` in the login body ("iPhone Duo"), stored on `sessions`, shown in Settings → Sessions on web and phone. **Done in phase 1** (API; the web Settings page doesn't show it yet). | 1 | XS |
-| B3 | **Remember this device**: `remember_device: true` at login → session with a 180-day absolute life (`AUTH_DEVICE_SESSION_TTL`, default `4320h`) that ends after 90 days unused (`AUTH_DEVICE_SESSION_IDLE_TIMEOUT`, default `2160h`), revocable like any session. Web logins unchanged. **Done in phase 1.** | 1 | S |
+| B3 | **Remember this device**: `remember_device: true` at login → session with a renewable 180-day window (`AUTH_DEVICE_SESSION_TTL`, default `4320h`) that ends after 90 days unused (`AUTH_DEVICE_SESSION_IDLE_TIMEOUT`, default `2160h`), revocable like any session. Web logins unchanged. **Done in phase 1.** | 1 | S |
 | B4 | **Local-URL verification**: login returns `session_id` and `probe_key` (= HMAC-SHA256(stored token digest, "metareel/probe/v1"), recomputed, never stored). `POST /api/v1/auth/probe {session_id, nonce}` (unauthenticated, rate-limited) answers `HMAC-SHA256(probe_key, nonce)`; the app keeps `probe_key` next to its token and only sends the token over the home HTTP URL once the proof matches (§7). Unknown or ended sessions get a non-matching proof, not an error. **Done in phase 1.** | 1 | S |
 | B5 | **Poster colour**: average colour of the poster (small TMDB image, decoded in Go) computed when a title's display snapshot is cached; `poster_color` on title payloads. Moved to phase 3, where the first artwork-led screens (Title) arrive. | 3 | S |
 | B6 | **Glance**: `GET /api/v1/me/glance`: top Up next items, next airing episode, current subscription period break-even, last watch. For widgets and background refresh. | 7 | S |

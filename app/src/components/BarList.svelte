@@ -2,6 +2,7 @@
      so screen readers get every row. items: [{ label, value, note?, logo?, mono? }] (logo: an image URL
      shown before the label, on a dark plate; mono draws it white). -->
 <script>
+  import { sessionImage } from '../lib/session-image.js'
   let { items = [], unit = '' } = $props()
   const max = $derived(Math.max(1, ...items.map((d) => d.value)))
 </script>
@@ -9,7 +10,7 @@
 <ol class="bars">
   {#each items as d}
     <li>
-      <span class="lab" title={d.label}>{#if d.logo}<span class="plate" aria-hidden="true"><img class:mono={d.mono} src={d.logo} alt="" /></span>{/if}{d.label}</span>
+      <span class="lab" title={d.label}>{#if d.logo}<span class="plate" aria-hidden="true"><img class:mono={d.mono} use:sessionImage={d.logo} alt="" /></span>{/if}{d.label}</span>
       <span class="track" aria-hidden="true"><i style:width="{(d.value / max) * 100}%"></i></span>
       <span class="val num">{d.value}{unit}{#if d.note}<span class="note">{' '}{d.note}</span>{/if}</span>
     </li>

@@ -128,9 +128,9 @@ func (s *UserService) SetPassword(ctx context.Context, username, password string
 		return err
 	}
 	if keepSessionID > 0 {
-		_, err = s.sessions.RevokeUserExcept(ctx, username, keepSessionID)
+		_, err = s.sessions.revokeUserExcept(ctx, username, keepSessionID, "password_change")
 	} else {
-		_, err = s.sessions.RevokeUser(ctx, username)
+		_, err = s.sessions.revokeUser(ctx, username, "password_change")
 	}
 	return err
 }
@@ -163,7 +163,7 @@ func (s *UserService) SetDisabled(ctx context.Context, username string, disabled
 		return err
 	}
 	if disabled {
-		_, err := s.sessions.RevokeUser(ctx, username)
+		_, err := s.sessions.revokeUser(ctx, username, "user_disabled")
 		return err
 	}
 	return nil
@@ -270,7 +270,7 @@ func (s *UserService) ChangeOwnPassword(ctx context.Context, username, current, 
 	if err := userErr(s.repo.SetUserPassword(ctx, username, hash)); err != nil {
 		return 0, err
 	}
-	n, err := s.sessions.RevokeUserExcept(ctx, username, keepSessionID)
+	n, err := s.sessions.revokeUserExcept(ctx, username, keepSessionID, "password_change")
 	if err != nil {
 		return 0, err
 	}

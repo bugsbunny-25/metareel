@@ -3,7 +3,7 @@ tmp_dir = "tmp"
 
 [build]
 cmd = "go build -gcflags='all=-N -l' -o ./tmp/server ./cmd/server"
-bin = "tmp/server"
+entrypoint = ["./tmp/server"]
 full_bin = ".tools/bin/dlv exec --headless --listen=127.0.0.1:2345 --api-version=2 --accept-multiclient --continue ./tmp/server"
 include_ext = ["go", "tpl", "tmpl", "html", "sql", "yaml", "yml"]
 include_dir = ["cmd", "internal", "db", "tools"]

@@ -14,6 +14,7 @@ jest.mock('expo-image', () => ({
   },
 }));
 
+let mockChecking = false;
 let mockSession = { status: 'signedIn', session: { token: 'mrs_test', sessionId: 1 } };
 let mockVerify: (home: string) => Promise<boolean> = () => Promise.resolve(true);
 const mockEndpoint = new Endpoint((home) => mockVerify(home));
@@ -23,6 +24,7 @@ jest.mock('@/auth/session', () => ({
     return mockEndpoint;
   },
   useSession: () => mockSession,
+  useCheckingSession: () => mockChecking,
 }));
 
 const last = () => mockImages[mockImages.length - 1];
@@ -30,6 +32,7 @@ const fallback = <Text>no picture</Text>;
 
 beforeEach(() => {
   mockImages.length = 0;
+  mockChecking = false;
   mockVerify = () => Promise.resolve(true);
   mockSession = { status: 'signedIn', session: { token: 'mrs_test', sessionId: 1 } };
   mockEndpoint.configure(null, null);
@@ -39,6 +42,13 @@ describe('AuthenticatedImage', () => {
   it('renders the fallback, not a "null/…" URL, when signed out', async () => {
     await render(<AuthenticatedImage url="/api/v1/me/discs/images/abc.jpg" fallback={fallback} />);
     expect(screen.getByText('no picture')).toBeOnTheScreen();
+    expect(mockImages).toHaveLength(0);
+  });
+
+  it('holds image loads while the session check is pending', async () => {
+    mockChecking = true;
+    mockEndpoint.configure('https://reel.example', null);
+    await render(<AuthenticatedImage url="/x.jpg" fallback={fallback} />);
     expect(mockImages).toHaveLength(0);
   });
 

@@ -49,6 +49,17 @@ npm run ios                     # dev build on a simulator, e.g. -- --device "iP
 JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" npm run android
 ```
 
+When upgrading, run `npx expo install --check` and `npx expo-doctor`. Keep
+`expo-asset` installed directly so `expo-sqlite` can resolve it after a clean
+install even when npm nests Expo's own copy.
+
+Recheck the npm overrides with each SDK upgrade.
+
+- `react-dom` follows Expo's exact React version to keep the peer versions in sync.
+- `openapi-typescript` still declares a TypeScript 5 peer. API generation uses the same TypeScript 6 as Expo.
+- The React Native Jest preset pulls in an older `test-exclude` with the callback-based glob API. Version 7 works with the patched `glob` and `minimatch` releases.
+- `react-native-svg` pulls in `css-select` with an older selector parser. Keep `css-what` at 8.1 or later until the upstream range includes the fixes.
+
 Sign in to a local test server (development builds accept `http://`): run
 metareel on a copy of the database (see `.claude/skills/local-verification`),
 then use `http://localhost:<port>` on the iOS simulator or
