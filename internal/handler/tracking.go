@@ -21,10 +21,7 @@ func (h *Handler) RequireUser(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		p, ok := PrincipalFrom(c)
 		if !ok || p.Kind != service.PrincipalUser || p.ID == 0 {
-			c.Response().Header().Add("WWW-Authenticate", `Bearer realm="metareel"`)
-			return c.JSON(http.StatusUnauthorized, map[string]any{
-				"error": "sign in to use the tracking API; API keys cannot act for a user",
-			})
+			return h.unauthorized(c, nil, "sign in to use the tracking API; API keys cannot act for a user")
 		}
 		return next(c)
 	}

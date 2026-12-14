@@ -18,11 +18,20 @@ export class ApiError extends Error {
   }
 }
 
+export class SessionEndedError extends Error {
+  constructor() {
+    super('Your session ended. Sign in again.');
+  }
+}
+
 export type ApiDeps = {
   endpoint: Endpoint;
   token: () => string | null;
   /** The server refused the session (expired or revoked). */
-  onUnauthorized: () => void;
+  onUnauthorized: (response: Response, revision: number) => Promise<boolean> | void;
+  waitForSession?: () => Promise<void>;
+  revision?: () => number;
+  account?: () => number;
   fetch?: typeof fetch;
 };
 
@@ -33,14 +42,11 @@ export type ApiDeps = {
  * URL and the home URL is dropped until the next successful probe.
  */
 export function makeApiFetch(deps: ApiDeps) {
-  const doFetch = deps.fetch ?? fetch;
   return async (input: Request): Promise<Response> => {
-    const base = deps.endpoint.base();
-    if (!base) throw new ApiError(0, 'Not signed in');
+    const account = deps.account?.();
     const path = input.url.startsWith(PLACEHOLDER) ? input.url.slice(PLACEHOLDER.length) : input.url;
     const headers = new Headers(input.headers);
-    const token = deps.token();
-    if (token) headers.set('Authorization', `Bearer ${token}`);
+
     // JSON goes as text; a picture (an image/* upload) as its bytes, which
     // reading it as text would corrupt.
     const binary = (headers.get('Content-Type') ?? '').startsWith('image/');
@@ -49,22 +55,30 @@ export function makeApiFetch(deps: ApiDeps) {
     // Request openapi-fetch built; without passing it on, nothing is ever
     // cancelled.
     const signal = input.signal;
-    const send = (b: string) => doFetch(b + path, { method: input.method, headers, body, credentials: 'omit', signal });
-
-    let res: Response;
-    try {
-      res = await send(base);
-    } catch (err) {
-      // A cancelled request says nothing about the home URL: don't drop it
-      // or retry elsewhere.
-      if (signal?.aborted) throw err;
-      const pub = deps.endpoint.getState().publicUrl;
-      if (deps.endpoint.getState().route !== 'home' || !pub) throw err;
-      deps.endpoint.homeFailed();
-      res = await send(pub);
+    for (let attempt = 0; ; attempt++) {
+      if (deps.waitForSession) await deps.waitForSession();
+      const base = deps.endpoint.base();
+      const token = deps.token();
+      if (!base || !token || account !== deps.account?.()) throw new SessionEndedError();
+      const revision = deps.revision?.() ?? 0;
+      headers.set('Authorization', `Bearer ${token}`);
+      const send = (b: string) => (deps.fetch ?? fetch)(b + path, { method: input.method, headers, body, credentials: 'omit', signal });
+      let res: Response;
+      try {
+        res = await send(base);
+      } catch (err) {
+        if (signal?.aborted || account !== deps.account?.()) throw err;
+        const pub = deps.endpoint.getState().publicUrl;
+        if (deps.endpoint.getState().route !== 'home' || !pub) throw err;
+        deps.endpoint.homeFailed();
+        if (deps.waitForSession) await deps.waitForSession();
+        if (account !== deps.account?.() || !deps.token()) throw new SessionEndedError();
+        headers.set('Authorization', `Bearer ${deps.token()}`);
+        res = await send(pub);
+      }
+      if (account !== deps.account?.()) throw new SessionEndedError();
+      if (res.status !== 401 || attempt || !(await deps.onUnauthorized(res, revision))) return res;
     }
-    if (res.status === 401 && token) deps.onUnauthorized();
-    return res;
   };
 }
 

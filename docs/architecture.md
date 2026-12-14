@@ -185,7 +185,7 @@ metadata and where to watch instead of a 404.
 | `tmdb.popularity.import` | `TMDBPopularityImporter` | TMDB daily ID exports (`movie_ids_MM_DD_YYYY.json.gz`, `tv_series_ids_…`): popularity of known TMDB titles into `tmdb_popularity_history`; yesterday's file until today's is out |
 | `mapping.refresh` | `TitleMappingService.Refresh` | Queued by the mapping writer after mapping changes, and by `TitleFactsService` (`MappingWriter.QueueRefresh`) for chart rows without TMDB details (payload: `tmdb_refs`, `netflix_title_ids`; not unique): TMDB details (skipped if fetched within 24 h and an IMDb ID is known) + Wikidata IDs (titles never looked up; the metadata job rechecks the rest) of the TMDB titles now mapped to, seasons of the Netflix titles that changed or sit on those TMDB titles, ranking season tags. Run by hand (empty payload) it first runs a mapping sync |
 | `maintenance` | `MaintenanceService` | Retention, stale-chart alerts, deletes `tmdb_people` without any `tmdb_credits` or `tracked_title_credits` left and expired / idle `sessions`, `PRAGMA optimize` |
-| `backup.create` | `BackupService` | `VACUUM INTO` on a connection of its own (one read transaction: consistent, doesn't hold the writer) into a work dir inside `BACKUP_DIR`; empties `BackupCacheTables` (`imdb_ratings`, `task_run_logs`, `poster_colors`), `BackupSignedOutTables` (`sessions`: no live sign-ins in an archive) and the `imdb.ratings` import marker, `VACUUM`; tars `manifest.json` + `metareel.db` + `MEDIA_DIR` (gzip), renames it into place, deletes archives beyond `BACKUP_KEEP`. Same code as `metareel backup`; restore is `service.Restore`, CLI only (see [data.md](data.md#backup-and-restore)) |
+| `backup.create` | `BackupService` | `VACUUM INTO` on a connection of its own (one read transaction: consistent, doesn't hold the writer) into a work dir inside `BACKUP_DIR`; empties `BackupCacheTables` (`imdb_ratings`, `task_run_logs`, `poster_colors`), `BackupSignedOutTables` (`sessions`, `ended_sessions`: no live sign-ins in an archive) and the `imdb.ratings` import marker, `VACUUM`; tars `manifest.json` + `metareel.db` + `MEDIA_DIR` (gzip), renames it into place, deletes archives beyond `BACKUP_KEEP`. Same code as `metareel backup`; restore is `service.Restore`, CLI only (see [data.md](data.md#backup-and-restore)) |
 
 FlixPatrol fetches from every job go through one `flixpatrol.SerialFetcher`:
 one page at a time, `SCRAPER_MIN_INTERVAL` apart.
@@ -1065,11 +1065,8 @@ The public API accepts an API key or a user's session; `handler.Authenticate`
   before this format hold an unprefixed PBKDF2-SHA256 digest
   (`legacyTokenDigest`, 4096 rounds): API keys found that way are rewritten
   in the new format on first use (`RehashAPIKey`, in the background); legacy
-  sessions are matched by a fallback query but not rewritten, because a
-  session's probe key derives from its stored digest and the app keeps the
-  one it got at sign-in. The fallback runs only while `HasLegacySessions` says
-  some remain (rechecked after each prune and after logging out a legacy
-  session), so it ends by itself within `AUTH_DEVICE_SESSION_TTL`. While
+  sessions upgrade at rotation, which also supplies the new probe key.
+  The fallback includes previous and retained legacy hashes. While
   legacy keys or sessions remain, a credential matching nothing current costs
   a PBKDF2 digest, so those are limited per client IP (a burst of 20, then
   one a second, for keys and sessions each); past that the request gets 429,
@@ -1080,7 +1077,13 @@ The public API accepts an API key or a user's session; `handler.Authenticate`
   in the process (logout, password change, disable, role change) drop the
   cache entries at once, ones made by the CLI are seen within 30 s.
   `GetActiveSession` checks expiry, idle time and that the user is enabled
-  in one query; `last_seen_at` is written at most once a minute.
+  in one query. Normal reads update `last_seen_at` at most once a minute.
+- `POST /api/v1/auth/refresh` always checks SQLite and touches the session.
+  Rotation compares the current digest and session ID in one update. It
+  starts a new TTL window capped by lifetime from creation. Only current
+  tokens enter the cache. A previous token after grace ends the session.
+  SQLite archives both hashes before deletion, including cascades. See
+  [failure logging and Fail2Ban](fail2ban.md).
 - Without credentials the request passes only when API keys are optional
   (`app_settings` `public_api.require_key`). The public rate limit then applies
   per caller: `key:<id>`, `user:<id>` or `ip:<addr>`.
@@ -1099,7 +1102,7 @@ The public API accepts an API key or a user's session; `handler.Authenticate`
   cleaned (control characters dropped, 64 runes) and listed with the session.
 - Local-URL probe (`SessionService.Probe`, `POST /api/v1/auth/probe`, no
   credentials): `probe_key = HMAC-SHA256(token_digest, "metareel/probe/v1")`
-  is returned at login and recomputed from the stored digest, never stored;
+  is returned at login and rotation and recomputed from the stored digest, never stored;
   the answer is `HMAC-SHA256(probe_key, nonce)`. Unknown or ended sessions are
   answered with a per-process random key so live ids aren't revealed; 20
   probes per IP, then 1 a second.
@@ -1759,7 +1762,8 @@ Added since the diagram below:
 | `tmdb_titles.distributors` | A film's distributors on Wikidata (P750, English labels, JSON), `distributors_fetched_at` (migration 18); one of the origin signals |
 | `watch_provider_events` | Offers that appeared / disappeared between two TMDB refreshes of a title (`added` / `removed`, `previous_check_at` → `observed_at`), computed in `MetadataRepository.SaveDetails` by diffing the stored providers; a title's first refresh is the baseline (no events) |
 | `users` | Accounts that can sign in (migration 26): username (unique, case-insensitive), argon2id `password_hash` (PHC string), `role` admin / reader (validated in Go), `disabled`, `last_login_at` |
-| `sessions` | Sign-in sessions: `token_hash` (`sha256:…`, or an unprefixed PBKDF2 digest for sessions from before that) (the token is only given to the client), `expires_at` (absolute), `last_seen_at` (idle timeout; touched at most once a minute), user agent, IP; deleted with their user |
+| `ended_sessions` | Token hashes, session and user IDs, end reason and time for classifying failed requests |
+| `sessions` | Sign-in sessions: `token_hash` (`sha256:…`, or an unprefixed PBKDF2 digest for sessions from before that) (the token is only given to the client), `expires_at` (renewed at rotation), `last_seen_at` (idle timeout; touched at most once a minute), user agent, IP; deleted with their user |
 | `data_imports` | Last imported ETag / Last-Modified per file |
 | `task_schedules` (new columns) | `backfill_days`, `recheck_hours`; `task_type` validated in Go |
 | `task_runs` (new columns) | nullable `schedule_id`, `targets_*` counts, `summary` JSON; status adds `partial` |
@@ -1981,9 +1985,13 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `ALERT_COOLDOWN` | `12h` | Minimum time between repeats of one alert |
 | `RUN_RETENTION_DAYS` | `90` | The maintenance job deletes older task runs and logs |
 | `AUTH_REQUIRE_ADMIN_LOGIN` | `true` | Require a signed-in admin for the admin console and `/api/v1/admin`; `false` leaves them open (LAN only) |
-| `AUTH_SESSION_TTL` | `720h` | Absolute lifetime of a user's sign-in session |
+| `AUTH_SESSION_ROTATE_AFTER` | `24h` | Minimum token age for rotation on refresh |
+| `AUTH_SESSION_ROTATE_GRACE` | `2m` | Previous token acceptance window for in-flight requests |
+| `AUTH_SESSION_MAX_LIFETIME` | `0` | Optional hard limit from login, zero disables it |
+| `AUTH_ENDED_SESSION_RETENTION` | `720h` | How long maintenance keeps ended token hashes and reasons |
+| `AUTH_SESSION_TTL` | `720h` | Window from login or rotation for a user's sign-in session |
 | `AUTH_SESSION_IDLE_TIMEOUT` | `168h` | A session unused this long ends (capped at the TTL) |
-| `AUTH_DEVICE_SESSION_TTL` | `4320h` | Absolute lifetime of a "remember this device" session (mobile app) |
+| `AUTH_DEVICE_SESSION_TTL` | `4320h` | Window from login or rotation for a "remember this device" session (mobile app) |
 | `AUTH_DEVICE_SESSION_IDLE_TIMEOUT` | `2160h` | A device session unused this long ends (capped at its TTL) |
 | `AUTH_ADMIN_USERNAME` | _(empty)_ | Creates the first admin on startup while no users exist |
 | `AUTH_ADMIN_PASSWORD` / `AUTH_ADMIN_PASSWORD_FILE` | _(empty)_ | That admin's password, or a file holding it (trailing newline trimmed); never logged |

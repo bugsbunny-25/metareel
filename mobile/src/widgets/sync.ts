@@ -19,8 +19,10 @@ export function refreshWidgets(opts: { force?: boolean } = {}): Promise<void> {
   if (!opts.force && Date.now() - last < MIN_INTERVAL) return Promise.resolve();
   running = (async () => {
     try {
-      if (!currentSession()) return;
+      const session = currentSession();
+      if (!session) return;
       const g = unwrap(await api.GET('/api/v1/me/glance'));
+      if (currentSession()?.sessionId !== session.sessionId || currentSession()?.server !== session.server) return;
       UpNextWidget.updateSnapshot(upNextProps(g));
       BreakEvenWidget.updateSnapshot(breakEvenProps(g));
       last = Date.now();

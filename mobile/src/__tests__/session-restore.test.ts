@@ -5,7 +5,7 @@ jest.mock('expo-secure-store', () => ({ ...mockStore, AFTER_FIRST_UNLOCK_THIS_DE
 jest.mock('expo-crypto', () => ({ getRandomBytes: () => new Uint8Array(16) }));
 jest.mock('expo-device', () => ({ modelName: 'Test' }));
 jest.mock('@/net/local-network', () => ({ ensureLocalNetworkAccess: jest.fn() }));
-jest.mock('@/query/client', () => ({ clearQueryCache: jest.fn() }));
+jest.mock('@/auth/user-data', () => ({ clearUserData: jest.fn() }));
 
 const saved = JSON.stringify({
   server: 'https://metareel.test',
@@ -23,6 +23,7 @@ let onChange: ((s: AppStateStatus) => void) | null = null;
 beforeEach(() => {
   jest.resetModules();
   jest.clearAllMocks();
+  mockStore.getItemAsync.mockReset().mockResolvedValue(saved);
   mockStore.setItemAsync.mockResolvedValue(undefined);
   onChange = null;
 });
@@ -35,7 +36,9 @@ function load() {
     onChange = l as (s: AppStateStatus) => void;
     return { remove: () => (onChange = null) };
   });
-  return jest.requireActual<typeof import('@/auth/session')>('@/auth/session');
+  const session = jest.requireActual<typeof import('@/auth/session')>('@/auth/session');
+  global.fetch = jest.fn(async () => reply(200, { rotated: false })) as typeof fetch;
+  return session;
 }
 
 test('a locked Keychain in the background is not a sign-out: it reads again in front', async () => {
@@ -117,4 +120,100 @@ test('sign-in and a home URL change configure the endpoint before telling listen
   seen.length = 0;
   await session.setHomeURL(null);
   expect(seen).toEqual([{ url: 'https://metareel.test', home: null, user: 'tester' }]);
+});
+
+function reply(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), { status });
+}
+
+const rotated = { rotated: true, session_id: 1, token: 'new', probe_key: 'new-key', expires_at: '2099-01-01T00:00:00Z' };
+
+test('cold start gates requests, shares refresh and saves the rotated credentials together', async () => {
+  let release!: (response: Response) => void;
+  const network = jest.fn().mockReturnValueOnce(new Promise<Response>((resolve) => { release = resolve; }))
+    .mockResolvedValueOnce(reply(200, {}));
+  const session = load();
+  global.fetch = network;
+  const restoring = session.restoreSession();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const checking = session.ensureSession();
+  expect(session.ensureSession({ force: true })).toBe(checking);
+  const pending = session.api.GET('/api/v1/auth/me');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(network).toHaveBeenCalledTimes(1);
+  release(reply(200, rotated));
+  await Promise.all([restoring, pending, checking]);
+  expect(mockStore.setItemAsync).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(mockStore.setItemAsync.mock.calls[0][1])).toMatchObject({ token: 'new', probeKey: 'new-key', expiresAt: rotated.expires_at });
+  expect(network.mock.calls[1][1].headers.get('Authorization')).toBe('Bearer new');
+});
+
+test('409 adopts the Keychain winner and retries once', async () => {
+  mockStore.getItemAsync.mockResolvedValueOnce(saved).mockResolvedValue(JSON.stringify({ ...JSON.parse(saved), token: 'winner' }));
+  const network = jest.fn().mockResolvedValueOnce(reply(409, { code: 'token_rotated' })).mockResolvedValueOnce(reply(200, { rotated: false }));
+  const session = load();
+  global.fetch = network;
+  await session.restoreSession();
+  expect(session.currentSession()?.token).toBe('winner');
+  expect(network.mock.calls[1][1].headers.get('Authorization')).toBe('Bearer winner');
+});
+
+test.each([0, 429, 503])('temporary failure %i keeps offline access and retries', async (status) => {
+  const network = jest.fn();
+  if (status) network.mockResolvedValueOnce(reply(status, {}));
+  else network.mockRejectedValueOnce(new Error('offline'));
+  const session = load();
+  global.fetch = network.mockResolvedValueOnce(reply(200, { rotated: false }));
+  await session.restoreSession();
+  expect(session.currentSession()?.token).toBe('t');
+  await expect(session.ensureSession()).resolves.toBe(true);
+  expect(network).toHaveBeenCalledTimes(2);
+});
+
+test.each([200, 401])('a burst of 401s shares one check (%i) and replays at most once', async (status) => {
+  const session = load();
+  await session.restoreSession();
+  let checks = 0;
+  let reads = 0;
+  global.fetch = jest.fn(async (url: RequestInfo | URL) => {
+    if (String(url).endsWith('/refresh')) {
+      checks++;
+      return reply(status, status === 200 ? rotated : { code: 'session_revoked' });
+    }
+    reads++;
+    return reads <= 4 ? reply(401, { code: 'invalid_token' }) : reply(200, {});
+  }) as typeof fetch;
+  const results = await Promise.allSettled(Array.from({ length: 4 }, () => session.api.GET('/api/v1/auth/me')));
+  expect(checks).toBe(1);
+  expect(reads).toBe(status === 200 ? 8 : 4);
+  if (status === 401) {
+    expect(session.currentSession()).toBeNull();
+    expect(mockStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+    expect(results.every((r) => r.status === 'rejected' && r.reason.message.includes('session ended'))).toBe(true);
+  } else {
+    expect(results.every((r) => r.status === 'fulfilled')).toBe(true);
+  }
+});
+
+test('background runs re-read storage even after a recent check and stop after sign-out', async () => {
+  const session = load();
+  await session.restoreSession();
+  await session.ensureSession();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  await session.ensureSession({ background: true });
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+  mockStore.getItemAsync.mockResolvedValueOnce(null);
+  await expect(session.ensureSession({ background: true })).rejects.toThrow('session ended');
+  expect(session.currentSession()).toBeNull();
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+});
+
+test('cold-start revocation rejects waiting reads without sending them', async () => {
+  const session = load();
+  global.fetch = jest.fn().mockResolvedValue(reply(401, { code: 'session_expired' }));
+  const restoring = session.restoreSession();
+  await expect(session.api.GET('/api/v1/auth/me')).rejects.toThrow('session ended');
+  await restoring;
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(session.currentSession()).toBeNull();
 });

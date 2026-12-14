@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
@@ -100,7 +101,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 }
 
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :execrows
-DELETE FROM sessions
+UPDATE sessions SET end_reason = CASE WHEN expires_at <= CURRENT_TIMESTAMP THEN 'expired' ELSE 'idle' END
 WHERE expires_at <= datetime('now')
    OR last_seen_at <= datetime('now', CASE WHEN remember_device THEN CAST(?1 AS TEXT)
                                            ELSE CAST(?2 AS TEXT) END)
@@ -120,7 +121,9 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context, arg DeleteExpiredSe
 }
 
 const deleteSessionByHash = `-- name: DeleteSessionByHash :one
-DELETE FROM sessions WHERE token_hash = ?1
+UPDATE sessions SET end_reason = 'logout'
+WHERE token_hash = ?1
+   OR (prev_token_hash = ?1 AND datetime(prev_valid_until) > CURRENT_TIMESTAMP)
 RETURNING id, user_id
 `
 
@@ -179,12 +182,17 @@ func (q *Queries) DeleteUserSessionByID(ctx context.Context, arg DeleteUserSessi
 }
 
 const deleteUserSessions = `-- name: DeleteUserSessions :execrows
-DELETE FROM sessions
-WHERE user_id = (SELECT id FROM users WHERE username = ?1)
+UPDATE sessions SET end_reason = ?1
+WHERE user_id = (SELECT id FROM users WHERE username = ?2)
 `
 
-func (q *Queries) DeleteUserSessions(ctx context.Context, username string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteUserSessions, username)
+type DeleteUserSessionsParams struct {
+	Reason   sql.NullString `json:"reason"`
+	Username string         `json:"username"`
+}
+
+func (q *Queries) DeleteUserSessions(ctx context.Context, arg DeleteUserSessionsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUserSessions, arg.Reason, arg.Username)
 	if err != nil {
 		return 0, err
 	}
@@ -192,18 +200,38 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, username string) (int6
 }
 
 const deleteUserSessionsExcept = `-- name: DeleteUserSessionsExcept :execrows
-DELETE FROM sessions
-WHERE user_id = (SELECT u.id FROM users u WHERE u.username = ?1)
-  AND sessions.id <> ?2
+UPDATE sessions SET end_reason = ?1
+WHERE user_id = (SELECT u.id FROM users u WHERE u.username = ?2)
+  AND sessions.id <> ?3
 `
 
 type DeleteUserSessionsExceptParams struct {
-	Username string `json:"username"`
-	KeepID   int64  `json:"keep_id"`
+	Reason   sql.NullString `json:"reason"`
+	Username string         `json:"username"`
+	KeepID   int64          `json:"keep_id"`
 }
 
 func (q *Queries) DeleteUserSessionsExcept(ctx context.Context, arg DeleteUserSessionsExceptParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteUserSessionsExcept, arg.Username, arg.KeepID)
+	result, err := q.db.ExecContext(ctx, deleteUserSessionsExcept, arg.Reason, arg.Username, arg.KeepID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const endSession = `-- name: EndSession :execrows
+UPDATE sessions SET end_reason = ?1 WHERE id = ?2
+  AND (token_hash = ?3 OR prev_token_hash = ?3)
+`
+
+type EndSessionParams struct {
+	Reason sql.NullString `json:"reason"`
+	ID     int64          `json:"id"`
+	Hash   string         `json:"hash"`
+}
+
+func (q *Queries) EndSession(ctx context.Context, arg EndSessionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, endSession, arg.Reason, arg.ID, arg.Hash)
 	if err != nil {
 		return 0, err
 	}
@@ -211,10 +239,11 @@ func (q *Queries) DeleteUserSessionsExcept(ctx context.Context, arg DeleteUserSe
 }
 
 const getActiveSession = `-- name: GetActiveSession :one
-SELECT s.id, s.user_id, s.expires_at, u.username, u.role
+SELECT s.id, s.user_id, s.expires_at, u.username, u.role, s.token_hash, s.created_at, s.rotated_at, s.remember_device, s.prev_valid_until
 FROM sessions s
 JOIN users u ON u.id = s.user_id
-WHERE s.token_hash = ?1
+WHERE (s.token_hash = ?1
+       OR (s.prev_token_hash = ?1 AND datetime(s.prev_valid_until) > CURRENT_TIMESTAMP))
   AND u.disabled = 0
   AND s.expires_at > datetime('now')
   AND s.last_seen_at > datetime('now', CASE WHEN s.remember_device THEN CAST(?2 AS TEXT)
@@ -228,11 +257,16 @@ type GetActiveSessionParams struct {
 }
 
 type GetActiveSessionRow struct {
-	ID        int64     `json:"id"`
-	UserID    int64     `json:"user_id"`
-	ExpiresAt time.Time `json:"expires_at"`
-	Username  string    `json:"username"`
-	Role      string    `json:"role"`
+	ID             int64        `json:"id"`
+	UserID         int64        `json:"user_id"`
+	ExpiresAt      time.Time    `json:"expires_at"`
+	Username       string       `json:"username"`
+	Role           string       `json:"role"`
+	TokenHash      string       `json:"token_hash"`
+	CreatedAt      time.Time    `json:"created_at"`
+	RotatedAt      sql.NullTime `json:"rotated_at"`
+	RememberDevice bool         `json:"remember_device"`
+	PrevValidUntil sql.NullTime `json:"prev_valid_until"`
 }
 
 // GetActiveSession returns a session that has not expired, was used within
@@ -248,6 +282,11 @@ func (q *Queries) GetActiveSession(ctx context.Context, arg GetActiveSessionPara
 		&i.ExpiresAt,
 		&i.Username,
 		&i.Role,
+		&i.TokenHash,
+		&i.CreatedAt,
+		&i.RotatedAt,
+		&i.RememberDevice,
+		&i.PrevValidUntil,
 	)
 	return i, err
 }
@@ -278,6 +317,22 @@ func (q *Queries) GetActiveSessionDigest(ctx context.Context, arg GetActiveSessi
 	return token_hash, err
 }
 
+const getSessionByPrevHash = `-- name: GetSessionByPrevHash :one
+SELECT id, prev_valid_until FROM sessions WHERE prev_token_hash = ?1
+`
+
+type GetSessionByPrevHashRow struct {
+	ID             int64        `json:"id"`
+	PrevValidUntil sql.NullTime `json:"prev_valid_until"`
+}
+
+func (q *Queries) GetSessionByPrevHash(ctx context.Context, hash sql.NullString) (GetSessionByPrevHashRow, error) {
+	row := q.db.QueryRowContext(ctx, getSessionByPrevHash, hash)
+	var i GetSessionByPrevHashRow
+	err := row.Scan(&i.ID, &i.PrevValidUntil)
+	return i, err
+}
+
 const getUserByUsername = `-- name: GetUserByUsername :one
 SELECT id, username, password_hash, role, disabled, created_at, updated_at, last_login_at
 FROM users
@@ -300,8 +355,19 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 	return i, err
 }
 
+const hasLegacyEndedSessions = `-- name: HasLegacyEndedSessions :one
+SELECT EXISTS (SELECT 1 FROM ended_sessions WHERE token_hash NOT GLOB 'sha256:*')
+`
+
+func (q *Queries) HasLegacyEndedSessions(ctx context.Context) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasLegacyEndedSessions)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const hasLegacySessions = `-- name: HasLegacySessions :one
-SELECT EXISTS (SELECT 1 FROM sessions WHERE token_hash NOT LIKE 'sha256:%')
+SELECT EXISTS (SELECT 1 FROM sessions WHERE token_hash NOT LIKE 'sha256:%' OR prev_token_hash NOT LIKE 'sha256:%')
 `
 
 // HasLegacySessions reports whether any session still has a token digest
@@ -482,6 +548,39 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 	return items, nil
 }
 
+const lookupEndedSession = `-- name: LookupEndedSession :one
+SELECT session_id, reason FROM ended_sessions WHERE ended_sessions.token_hash = ?1
+UNION ALL
+SELECT id, CASE WHEN expires_at <= CURRENT_TIMESTAMP THEN 'expired'
+                WHEN user_id IN (SELECT id FROM users WHERE disabled) THEN 'user_disabled'
+                WHEN prev_token_hash = ?1 AND datetime(prev_valid_until) <= CURRENT_TIMESTAMP THEN 'token_reuse'
+                ELSE 'idle' END
+FROM sessions WHERE token_hash = ?1 OR prev_token_hash = ?1
+LIMIT 1
+`
+
+type LookupEndedSessionRow struct {
+	SessionID int64  `json:"session_id"`
+	Reason    string `json:"reason"`
+}
+
+// Also classify inactive rows before the next maintenance run.
+func (q *Queries) LookupEndedSession(ctx context.Context, hash string) (LookupEndedSessionRow, error) {
+	row := q.db.QueryRowContext(ctx, lookupEndedSession, hash)
+	var i LookupEndedSessionRow
+	err := row.Scan(&i.SessionID, &i.Reason)
+	return i, err
+}
+
+const pruneEndedSessions = `-- name: PruneEndedSessions :exec
+DELETE FROM ended_sessions WHERE ended_at <= datetime('now', CAST(?1 AS TEXT))
+`
+
+func (q *Queries) PruneEndedSessions(ctx context.Context, retention string) error {
+	_, err := q.db.ExecContext(ctx, pruneEndedSessions, retention)
+	return err
+}
+
 const recordUserLogin = `-- name: RecordUserLogin :exec
 UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?1
 `
@@ -489,6 +588,47 @@ UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?1
 func (q *Queries) RecordUserLogin(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, recordUserLogin, id)
 	return err
+}
+
+const rotateSession = `-- name: RotateSession :execrows
+UPDATE sessions SET prev_token_hash = token_hash, token_hash = ?1,
+    prev_valid_until = CAST(?2 AS TEXT), rotated_at = CAST(?3 AS TEXT),
+    expires_at = CAST(?4 AS TEXT), last_seen_at = CAST(?5 AS TEXT)
+WHERE sessions.id = ?6 AND token_hash = ?7
+  AND expires_at > CURRENT_TIMESTAMP
+  AND last_seen_at > datetime('now', CASE WHEN remember_device THEN CAST(?8 AS TEXT)
+                                         ELSE CAST(?9 AS TEXT) END)
+  AND user_id IN (SELECT id FROM users WHERE disabled = 0)
+`
+
+type RotateSessionParams struct {
+	NewHash    string `json:"new_hash"`
+	GraceUntil string `json:"grace_until"`
+	Rotated    string `json:"rotated"`
+	ExpiresAt  string `json:"expires_at"`
+	Seen       string `json:"seen"`
+	ID         int64  `json:"id"`
+	Expected   string `json:"expected"`
+	DeviceIdle string `json:"device_idle"`
+	Idle       string `json:"idle"`
+}
+
+func (q *Queries) RotateSession(ctx context.Context, arg RotateSessionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, rotateSession,
+		arg.NewHash,
+		arg.GraceUntil,
+		arg.Rotated,
+		arg.ExpiresAt,
+		arg.Seen,
+		arg.ID,
+		arg.Expected,
+		arg.DeviceIdle,
+		arg.Idle,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setUserDisabled = `-- name: SetUserDisabled :execrows

@@ -4,7 +4,8 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, type PropsWithChildren, use, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { AppState, type NativeEventSubscription } from 'react-native';
 
-import { makeApi, makeApiFetch } from '@/api/client';
+import { apiRequest, makeApi, makeApiFetch, SessionEndedError } from '@/api/client';
+import type { components } from '@/api/schema';
 import { Endpoint } from '@/net/endpoint';
 import { ensureLocalNetworkAccess } from '@/net/local-network';
 
@@ -59,8 +60,13 @@ export const endpoint = new Endpoint((homeUrl) => {
 export const apiFetch = makeApiFetch({
   endpoint,
   token: () => current()?.token ?? null,
-  onUnauthorized: () => {
-    void signOutLocally('Your session ended. Sign in again.');
+  account: () => account,
+  revision: () => revision,
+  waitForSession,
+  onUnauthorized: async (response, sent) => {
+    if (checking) return checking;
+    if (sent !== revision) return lastSuccess > 0;
+    return startCheck(true, response);
   },
 });
 
@@ -87,6 +93,161 @@ const KEYCHAIN: SecureStore.SecureStoreOptions = { keychainAccessible: SecureSto
 async function persist(s: StoredSession | null) {
   if (s) await SecureStore.setItemAsync(STORE_KEY, JSON.stringify(s), KEYCHAIN);
   else await SecureStore.deleteItemAsync(STORE_KEY, KEYCHAIN);
+}
+
+// Account changes invalidate queued writes. A check revision also identifies
+// late 401s from requests sent before an already completed re-check.
+let account = 0;
+let revision = 0;
+let lastSuccess = 0;
+let checking: Promise<boolean> | null = null;
+const gateListeners = new Set<() => void>();
+const refreshFetch = makeApiFetch({
+  endpoint,
+  token: () => current()?.token ?? null,
+  account: () => account,
+  onUnauthorized: () => undefined,
+});
+
+export function useCheckingSession() {
+  return useSyncExternalStore(
+    (listener) => {
+      gateListeners.add(listener);
+      return () => gateListeners.delete(listener);
+    },
+    () => checking !== null,
+  );
+}
+
+function ignoreEnded(err: unknown) {
+  if (!(err instanceof SessionEndedError)) throw err;
+}
+
+export async function waitForSession() {
+  // Let all foreground listeners run before testing the gate.
+  await Promise.resolve();
+  if (state.status === 'loading' && restoring) await restoring;
+  if (checking) await checking;
+  if (!current()) throw new SessionEndedError();
+}
+
+function adopt(s: StoredSession) {
+  state = { status: 'signedIn', session: s };
+  endpoint.configure(s.server, s.home);
+  notify();
+}
+
+async function stored() {
+  const raw = await SecureStore.getItemAsync(STORE_KEY, KEYCHAIN);
+  return raw ? JSON.parse(raw) as StoredSession : null;
+}
+
+// A competing background process can return from the server just before
+// its Keychain write becomes visible. Never retry with the old token.
+async function adoptWinner(session: StoredSession, generation: number) {
+  for (const delay of [0, 100, 400]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    const next = await stored();
+    if (generation !== account) throw new SessionEndedError();
+    if (!next) {
+      await signOutLocally();
+      throw new SessionEndedError();
+    }
+    if (next.server !== session.server || next.sessionId !== session.sessionId) throw new SessionEndedError();
+    if (next.token !== session.token) {
+      adopt(next);
+      return true;
+    }
+  }
+  return false;
+}
+
+async function refreshOnce() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const request = apiRequest('POST', '/api/v1/auth/refresh');
+    const response = await refreshFetch(new Request(request, { signal: controller.signal }));
+    const body: (Partial<components['schemas']['RefreshResult']> & { code?: string }) | null =
+      await response.json().catch(() => null);
+    return { response, body };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function checkSession(readFresh: boolean, refused?: Response): Promise<boolean> {
+  const generation = account;
+  try {
+    if (refused && !(await refused.clone().json().catch(() => null))?.code) {
+      if (generation === account) await signOutLocally('Your session ended. Sign in again.');
+      throw new SessionEndedError();
+    }
+    if (readFresh) {
+      const fresh = await stored();
+      if (generation !== account) throw new SessionEndedError();
+      if (!fresh || Date.parse(fresh.expiresAt) <= Date.now()) {
+        if (current()) await signOutLocally();
+        throw new SessionEndedError();
+      }
+      const previous = current();
+      if (previous && (previous.sessionId !== fresh.sessionId || previous.server !== fresh.server)) {
+        throw new SessionEndedError();
+      }
+      if (fresh.token !== previous?.token) adopt(fresh);
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const session = current();
+      if (!session) throw new SessionEndedError();
+      const { response, body } = await refreshOnce();
+      if (generation !== account) throw new SessionEndedError();
+      if (response.status === 401) {
+        const notice = body?.code === 'session_expired' ? 'Your session expired. Sign in again.' : 'Your session ended. Sign in again.';
+        await signOutLocally(notice);
+        throw new SessionEndedError();
+      }
+      if (response.status === 409 && body?.code === 'token_rotated' && !attempt) {
+        if (!(await adoptWinner(session, generation))) return false;
+        continue;
+      }
+      if (!response.ok || typeof body?.rotated !== 'boolean') return false;
+      if (body.rotated) {
+        if (!body.token || !body.probe_key || !body.expires_at || body.session_id !== session.sessionId) return false;
+        const next = { ...session, token: body.token, probeKey: body.probe_key, expiresAt: body.expires_at };
+        await persist(next);
+        if (generation !== account) throw new SessionEndedError();
+        adopt(next);
+      } else if (!readFresh) {
+        // Upgrade the Keychain accessibility of older installs after verification.
+        if ((await stored())?.token === session.token && generation === account) await persist(session);
+      }
+      lastSuccess = Date.now();
+      return true;
+    }
+  } catch (err) {
+    if (err instanceof SessionEndedError) throw err;
+    // Network, server or Keychain unavailable. Keep offline data and retry on resume.
+  }
+  return false;
+}
+
+export function ensureSession({ force = false, background = false } = {}): Promise<boolean> {
+  if (checking) return checking;
+  if (!background && !current()) return Promise.reject(new SessionEndedError());
+  if (!force && !background && lastSuccess && Date.now() - lastSuccess <= 300000) return Promise.resolve(true);
+  return startCheck(true);
+}
+
+function startCheck(readFresh: boolean, refused?: Response) {
+  if (checking) return checking;
+  lastSuccess = 0;
+  checking = checkSession(readFresh, refused).finally(() => {
+    revision++;
+    checking = null;
+    gateListeners.forEach((listener) => listener());
+  });
+  gateListeners.forEach((listener) => listener());
+  return checking;
 }
 
 let restoring: Promise<void> | null = null;
@@ -126,10 +287,9 @@ async function readSession() {
   if (s && new Date(s.expiresAt).getTime() > Date.now()) {
     state = { status: 'signedIn', session: s };
     endpoint.configure(s.server, s.home);
+    const check = startCheck(false);
     notify();
-    // Saves it again so sessions from older versions get the new Keychain
-    // access too.
-    void persist(s).catch(() => undefined);
+    await check.catch(ignoreEnded);
     return;
   }
   setState({ status: 'signedOut' });
@@ -187,6 +347,8 @@ export async function signIn(input: { server: string; home: string | null; usern
     user: body.user,
   };
   await persist(s);
+  account++;
+  lastSuccess = Date.now();
   state = { status: 'signedIn', session: s };
   if (s.home) await ensureLocalNetworkAccess();
   endpoint.configure(s.server, s.home);
@@ -197,8 +359,11 @@ export async function signIn(input: { server: string; home: string | null; usern
 export async function setHomeURL(home: string | null) {
   const s = current();
   if (!s) return;
-  const next = { ...s, home };
   if (home) await ensureLocalNetworkAccess();
+  await waitForSession();
+  const active = current();
+  if (!active || active.sessionId !== s.sessionId || active.server !== s.server) return;
+  const next = { ...active, home };
   await persist(next);
   state = { status: 'signedIn', session: next };
   endpoint.configure(next.server, next.home);
@@ -207,6 +372,8 @@ export async function setHomeURL(home: string | null) {
 
 async function signOutLocally(notice?: string) {
   if (state.status !== 'signedIn') return;
+  account++;
+  lastSuccess = 0;
   state = { status: 'signedOut', notice };
   endpoint.configure(null, null);
   notify();
@@ -238,6 +405,10 @@ export function SessionProvider({ children }: PropsWithChildren) {
   );
   useEffect(() => {
     if (state.status === 'loading') void restoreSession();
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active' && current()) void ensureSession().catch(ignoreEnded);
+    });
+    return () => sub.remove();
   }, []);
   return <SessionContext value={value}>{children}</SessionContext>;
 }

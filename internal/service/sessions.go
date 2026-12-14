@@ -40,7 +40,8 @@ var (
 
 // SessionConfig sets how long sessions last.
 type SessionConfig struct {
-	// TTL is a session's absolute lifetime.
+	RotateAfter, RotateGrace, MaxLifetime, EndedRetention time.Duration
+	// TTL runs from sign-in or the latest rotation.
 	TTL time.Duration
 	// IdleTimeout ends a session that has not been used for this long.
 	IdleTimeout time.Duration
@@ -64,10 +65,11 @@ type SessionService struct {
 	cfg  SessionConfig
 	now  func() time.Time
 
-	mu        sync.Mutex
-	cache     map[string]cachedSession // token digest -> session
-	lastTouch map[int64]time.Time
-	ipLimits  *limiterStore
+	mu                           sync.Mutex
+	cache                        map[string]cachedSession // token digest -> session
+	lastTouch                    map[int64]time.Time
+	ipLimits                     *limiterStore
+	refreshLimits, failureLimits *limiterStore
 	// legacyLimits throttles, per client IP, the PBKDF2 digests worked out
 	// for tokens that match no current session (see allowLegacy).
 	legacyLimits *limiterStore
@@ -78,7 +80,8 @@ type SessionService struct {
 	probeDecoy  []byte
 	// legacy tracks whether sessions with a legacy (PBKDF2) digest may
 	// remain (legacyUnknown / legacyPresent / legacyNone).
-	legacy atomic.Int32
+	legacy         atomic.Int32
+	archivedLegacy atomic.Bool
 	// revGen counts cache invalidations (guarded by mu). Lookup caches a
 	// row only if none happened while it read the row, so a revocation that
 	// races a lookup can't leave the revoked session cached.
@@ -152,7 +155,17 @@ func NewSessionService(log *slog.Logger, repo *repository.UserRepository, cfg Se
 	if cfg.DeviceIdleTimeout <= 0 || cfg.DeviceIdleTimeout > cfg.DeviceTTL {
 		cfg.DeviceIdleTimeout = cfg.DeviceTTL
 	}
+	if cfg.RotateAfter <= 0 {
+		cfg.RotateAfter = 24 * time.Hour
+	}
+	if cfg.RotateGrace <= 0 {
+		cfg.RotateGrace = 2 * time.Minute
+	}
+	if cfg.EndedRetention <= 0 {
+		cfg.EndedRetention = 720 * time.Hour
+	}
 	return &SessionService{
+		refreshLimits: newLimiterStore(maxLimiterEntries), failureLimits: newLimiterStore(maxLimiterEntries),
 		log: log, repo: repo, cfg: cfg, now: time.Now,
 		cache:        map[string]cachedSession{},
 		lastTouch:    map[int64]time.Time{},
@@ -200,7 +213,7 @@ func (s *SessionService) Login(ctx context.Context, in LoginInput) (*LoginResult
 	}
 	if !known || !ok {
 		s.loginFailed(username)
-		s.log.Info("login failed", slog.String("ip", ip), slog.String("username", username))
+
 		return nil, ErrInvalidLogin
 	}
 
@@ -214,6 +227,9 @@ func (s *SessionService) Login(ctx context.Context, in LoginInput) (*LoginResult
 	ttl := s.cfg.TTL
 	if in.RememberDevice {
 		ttl = s.cfg.DeviceTTL
+	}
+	if s.cfg.MaxLifetime > 0 {
+		ttl = min(ttl, s.cfg.MaxLifetime)
 	}
 	id, expires, err := s.repo.CreateSession(ctx, repository.NewSession{
 		UserID: user.ID, TokenHash: digest, TTL: ttl, UserAgent: userAgent, IP: ip,
@@ -254,27 +270,23 @@ func (s *SessionService) LookupFrom(ctx context.Context, token, ip string) (repo
 	c, hit := s.cache[digest]
 	gen := s.revGen
 	s.mu.Unlock()
-	if hit && now.Sub(c.loadedAt) < sessionCacheTTL && now.Before(c.rec.ExpiresAt) {
+	if hit && now.Sub(c.loadedAt) < min(sessionCacheTTL, s.cfg.RotateGrace) && now.Before(s.expiry(c.rec)) {
 		s.touch(c.rec.ID)
 		return c.rec, nil
 	}
 
-	rec, err := s.repo.GetActiveSession(ctx, digest, s.cfg.idle())
-	if errors.Is(err, sql.ErrNoRows) && s.legacyPossible(ctx) {
-		if !allowLegacy(s.legacyLimits, ip) {
-			return repository.SessionRecord{}, ErrRateLimited
-		}
-		rec, err = s.repo.GetActiveSession(ctx, legacySessionHash(token), s.cfg.idle())
-	}
+	rec, err := s.resolve(ctx, token, ip)
 	if err != nil {
-		s.mu.Lock()
-		delete(s.cache, digest)
-		s.mu.Unlock()
-		if errors.Is(err, sql.ErrNoRows) {
-			return repository.SessionRecord{}, ErrSessionInvalid
-		}
-		return repository.SessionRecord{}, fmt.Errorf("look up session: %w", err)
+		return repository.SessionRecord{}, err
 	}
+	if !rec.Previous {
+		s.cacheSession(gen, digest, rec, now)
+	}
+	s.touch(rec.ID)
+	return rec, nil
+}
+
+func (s *SessionService) cacheSession(gen uint64, digest string, rec repository.SessionRecord, now time.Time) {
 	s.mu.Lock()
 	if s.revGen == gen {
 		if len(s.cache) > 10000 {
@@ -283,8 +295,6 @@ func (s *SessionService) LookupFrom(ctx context.Context, token, ip string) (repo
 		s.cache[digest] = cachedSession{rec: rec, loadedAt: now}
 	}
 	s.mu.Unlock()
-	s.touch(rec.ID)
-	return rec, nil
 }
 
 // Logout ends the session of a token (a no-op for unknown tokens) for a
@@ -298,17 +308,16 @@ func (s *SessionService) Logout(ctx context.Context, token, ip string) error {
 	}
 	digest := hashSessionToken(token)
 	s.forgetDigest(digest)
-	ok, err := s.repo.DeleteSession(ctx, digest)
-	if err == nil && !ok && s.legacyPossible(ctx) {
+	id, err := s.repo.DeleteSession(ctx, digest)
+	if err == nil && id == 0 && s.legacyPossible(ctx) {
 		if !allowLegacy(s.legacyLimits, ip) {
-			err = ErrRateLimited
-		} else {
-			var legacyGone bool
-			legacyGone, err = s.repo.DeleteSession(ctx, legacySessionHash(token))
-			if err == nil && legacyGone {
-				s.refreshLegacy(ctx) // that may have been the last one
-			}
+			return ErrRateLimited
 		}
+		id, err = s.repo.DeleteSession(ctx, legacySessionHash(token))
+	}
+	if id != 0 {
+		s.forgetSession(id, digest)
+		s.afterBulkDelete(ctx, 1)
 	}
 	s.forgetDigest(digest) // again: a lookup may have re-cached meanwhile
 	return err
@@ -316,8 +325,12 @@ func (s *SessionService) Logout(ctx context.Context, token, ip string) error {
 
 // RevokeUser ends every session of a user and returns how many there were.
 func (s *SessionService) RevokeUser(ctx context.Context, username string) (int64, error) {
+	return s.revokeUser(ctx, username, "revoked")
+}
+
+func (s *SessionService) revokeUser(ctx context.Context, username, reason string) (int64, error) {
 	s.forgetUser(username)
-	n, err := s.repo.DeleteUserSessions(ctx, username)
+	n, err := s.repo.DeleteUserSessions(ctx, username, reason)
 	s.forgetUser(username) // again: a lookup may have re-cached meanwhile
 	if err != nil {
 		return 0, err
@@ -332,8 +345,12 @@ func (s *SessionService) RevokeUser(ctx context.Context, username string) (int64
 // RevokeUserExcept ends a user's sessions other than keepID (e.g. the one
 // that changed the password).
 func (s *SessionService) RevokeUserExcept(ctx context.Context, username string, keepID int64) (int64, error) {
+	return s.revokeUserExcept(ctx, username, keepID, "revoked")
+}
+
+func (s *SessionService) revokeUserExcept(ctx context.Context, username string, keepID int64, reason string) (int64, error) {
 	s.forgetUser(username)
-	n, err := s.repo.DeleteUserSessionsExcept(ctx, username, keepID)
+	n, err := s.repo.DeleteUserSessionsExcept(ctx, username, keepID, reason)
 	s.forgetUser(username) // again: a lookup may have re-cached meanwhile
 	if err == nil {
 		s.afterBulkDelete(ctx, n)
@@ -441,6 +458,9 @@ func (s *SessionService) forgetUser(username string) {
 // PruneExpired deletes expired and idle sessions (maintenance job).
 func (s *SessionService) PruneExpired(ctx context.Context) (int64, error) {
 	n, err := s.repo.DeleteExpiredSessions(ctx, s.cfg.idle())
+	if err == nil {
+		err = s.repo.PruneEndedSessions(ctx, s.cfg.EndedRetention)
+	}
 	if err == nil && s.legacy.Load() != legacyNone {
 		s.refreshLegacy(ctx)
 	}
@@ -524,10 +544,8 @@ func allowLegacy(limits *limiterStore, ip string) bool {
 }
 
 // legacySessionHash is the PBKDF2 digest sessions were stored under before
-// the sha256: format. Such sessions are not rewritten on use, because a
-// session's probe key is derived from its stored digest and the mobile app
-// keeps the key it got at sign-in; they are matched by this fallback until
-// they expire (at most SessionConfig.DeviceTTL after the upgrade).
+// the sha256: format. Refresh upgrades these on rotation, when the client
+// also receives the new probe key.
 func legacySessionHash(token string) string {
 	return legacyTokenDigest(token, sessionLegacySalt)
 }
@@ -559,6 +577,12 @@ func (s *SessionService) refreshLegacy(ctx context.Context) bool {
 	}
 	next := legacyPresent
 	if !has {
+		// A removed PBKDF2 token can still be classified until retention expires.
+		archived, err := s.repo.HasLegacyEndedSessions(ctx)
+		if err != nil {
+			return true
+		}
+		s.archivedLegacy.Store(archived)
 		next = legacyNone
 	}
 	// legacyNone is terminal (no legacy digest is ever written again), so a

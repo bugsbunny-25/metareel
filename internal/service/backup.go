@@ -60,7 +60,7 @@ var BackupCacheTables = []string{
 // no live credentials: sessions (token hashes, IPs, user agents). Everyone
 // signs in again after a restore; push subscriptions tied to a session go
 // with it (ON DELETE CASCADE) and are registered again at the next sign-in.
-var BackupSignedOutTables = []string{"sessions"}
+var BackupSignedOutTables = []string{"sessions", "ended_sessions"}
 
 // backupCacheImports are data_imports markers of the cache tables: without
 // them the next import downloads the dataset again instead of skipping it as

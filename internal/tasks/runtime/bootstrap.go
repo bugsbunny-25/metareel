@@ -85,6 +85,8 @@ func Build(log *slog.Logger, cfg *config.Config, db *sql.DB, deps Deps) *Bootstr
 	alerts := service.NewAlertService(log, opsRepo, cfg.Alerts.WebhookURL, cfg.Alerts.Format, cfg.Alerts.Cooldown)
 	sessions := service.NewSessionService(log, repository.NewUserRepository(db),
 		service.SessionConfig{TTL: cfg.Auth.SessionTTL, IdleTimeout: cfg.Auth.SessionIdleTimeout,
+			RotateAfter: cfg.Auth.SessionRotateAfter, RotateGrace: cfg.Auth.SessionRotateGrace,
+			MaxLifetime: cfg.Auth.SessionMaxLifetime, EndedRetention: cfg.Auth.EndedSessionRetention,
 			DeviceTTL: cfg.Auth.DeviceSessionTTL, DeviceIdleTimeout: cfg.Auth.DeviceSessionIdleTimeout})
 	maintenance := service.NewMaintenanceService(log, opsRepo, taskScheduleRepo, alerts, cfg.Maintenance.RunRetentionDays, cfg.Alerts.StaleChartHours).
 		WithCredits(repository.NewCreditsRepository(db)).

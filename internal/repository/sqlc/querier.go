@@ -128,7 +128,7 @@ type Querier interface {
 	DeleteUserImport(ctx context.Context, arg DeleteUserImportParams) (int64, error)
 	// DeleteUserSessionByID ends one session only if it belongs to user_id.
 	DeleteUserSessionByID(ctx context.Context, arg DeleteUserSessionByIDParams) (string, error)
-	DeleteUserSessions(ctx context.Context, username string) (int64, error)
+	DeleteUserSessions(ctx context.Context, arg DeleteUserSessionsParams) (int64, error)
 	DeleteUserSessionsExcept(ctx context.Context, arg DeleteUserSessionsExceptParams) (int64, error)
 	DeleteUserTag(ctx context.Context, arg DeleteUserTagParams) (int64, error)
 	DeleteUserTitle(ctx context.Context, arg DeleteUserTitleParams) (int64, error)
@@ -140,6 +140,7 @@ type Querier interface {
 	DeleteWatchFormatLogo(ctx context.Context, formatID int64) error
 	DeleteWebhook(ctx context.Context, id int64) (int64, error)
 	DisableUserDevice(ctx context.Context, id int64) error
+	EndSession(ctx context.Context, arg EndSessionParams) (int64, error)
 	// One netflix_seasons row per season title a TV title charted with.
 	EnsureNetflixSeasons(ctx context.Context) error
 	EnsureNetflixTitle(ctx context.Context, arg EnsureNetflixTitleParams) (NetflixTitle, error)
@@ -212,6 +213,7 @@ type Querier interface {
 	GetPerson(ctx context.Context, personID int64) (GetPersonRow, error)
 	GetPosterColor(ctx context.Context, posterPath string) (string, error)
 	GetPreviousChartSnapshot(ctx context.Context, arg GetPreviousChartSnapshotParams) (ChartSnapshot, error)
+	GetSessionByPrevHash(ctx context.Context, hash sql.NullString) (GetSessionByPrevHashRow, error)
 	GetTaskRunByID(ctx context.Context, id int64) (TaskRun, error)
 	GetTaskScheduleByID(ctx context.Context, id int64) (TaskSchedule, error)
 	GetTitleByID(ctx context.Context, id int64) (Title, error)
@@ -238,6 +240,7 @@ type Querier interface {
 	GetWatchFormatLogo(ctx context.Context, slug string) (GetWatchFormatLogoRow, error)
 	GetWebhook(ctx context.Context, id int64) (Webhook, error)
 	GetWebhookDeliveryPayload(ctx context.Context, id int64) (string, error)
+	HasLegacyEndedSessions(ctx context.Context) (bool, error)
 	// HasLegacySessions reports whether any session still has a token digest
 	// from before the sha256: format (PBKDF2, no prefix).
 	HasLegacySessions(ctx context.Context) (bool, error)
@@ -660,6 +663,8 @@ type Querier interface {
 	// Outbound webhooks: subscriptions, the event sources they follow and the
 	// delivery queue.
 	ListWebhooks(ctx context.Context) ([]Webhook, error)
+	// Also classify inactive rows before the next maintenance run.
+	LookupEndedSession(ctx context.Context, hash string) (LookupEndedSessionRow, error)
 	MarkTmdbOffersFetched(ctx context.Context, arg MarkTmdbOffersFetchedParams) error
 	// Records a Wikidata lookup (found or not), creating the row if needed.
 	MarkTmdbTitleWikidataFetched(ctx context.Context, arg MarkTmdbTitleWikidataFetchedParams) error
@@ -689,6 +694,7 @@ type Querier interface {
 	// NextActiveUserImport is the oldest import with background work left.
 	NextActiveUserImport(ctx context.Context) (UserImport, error)
 	NextWatchlistPosition(ctx context.Context, userID int64) (int64, error)
+	PruneEndedSessions(ctx context.Context, retention string) error
 	// People left without any credit, charted or tracked (their titles'
 	// credits were replaced or the titles deleted).
 	PruneOrphanPeople(ctx context.Context) (int64, error)
@@ -743,6 +749,7 @@ type Querier interface {
 	// a FROM-clause subquery with the row being updated.
 	RollupUserTitle(ctx context.Context, arg RollupUserTitleParams) error
 	RotateAPIKey(ctx context.Context, arg RotateAPIKeyParams) (ApiKey, error)
+	RotateSession(ctx context.Context, arg RotateSessionParams) (int64, error)
 	SaveBarcodeLookup(ctx context.Context, arg SaveBarcodeLookupParams) error
 	SaveDataImport(ctx context.Context, arg SaveDataImportParams) error
 	SaveFlixPatrolDetails(ctx context.Context, arg SaveFlixPatrolDetailsParams) error

@@ -112,6 +112,7 @@ image (`ghcr.io/bugsbunny-25/metareel`), the web apps and the mobile apps. See
 | | |
 |---|---|
 | [docs/apps.md](docs/apps.md) | The web app, admin console and mobile app in detail |
+| [docs/fail2ban.md](docs/fail2ban.md) | Filter failed password attempts while allowing mobile session renewal |
 | [docs/api.md](docs/api.md) | Endpoints, access (keys, users, sessions), tracking API, webhooks |
 | [docs/data.md](docs/data.md) | Jobs, title matching across sources, data sources and their terms |
 | [docs/development.md](docs/development.md) | Running locally, CI, versions and releasing, migrations |
