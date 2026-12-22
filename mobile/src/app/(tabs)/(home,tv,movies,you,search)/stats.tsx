@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 
 import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { useDetailedStats } from '@/data/queries';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { openTitle } from '@/lib/actions';
 import { starText } from '@/lib/format';
 import { usePersisted } from '@/lib/persisted';
@@ -31,6 +32,7 @@ export default function Stats() {
     setSaved(k);
   };
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   const q = useDetailedStats(kind);
   const s = q.data;
   const [period, setPeriod] = useState<Period>('weeks');
@@ -77,7 +79,7 @@ export default function Stats() {
       </View>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: gutter.compact, gap: 12, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}
+        contentContainerStyle={{ padding: gutter.compact, gap: 12, paddingBottom: 40 + barSpace, width: '100%', maxWidth: 760, alignSelf: 'center' }}
       >
         {q.isPending ? <ActivityIndicator color={colors.textMuted} /> : null}
         {q.isError ? <Text variant="muted">Couldn&apos;t load your statistics. They need a connection.</Text> : null}

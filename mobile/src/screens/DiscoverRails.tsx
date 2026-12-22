@@ -7,9 +7,10 @@ import { Text } from '@/components/Text';
 import { daysUntil, localDay } from '@/data/collections';
 import { useElsewhere, useHiddenGems, useNewOnService, usePreferences } from '@/data/queries';
 import { type LibraryState, libraryMark, providerName, useLibrary, useScope } from '@/data/scope';
+import { usePosterTag } from '@/layout/PosterTransition';
 import { useTheme } from '@/theme';
 
-type Pick = (kind: 'movie' | 'tv', id: string, title?: string, poster?: string) => void;
+type Pick = (kind: 'movie' | 'tv', id: string, title?: string, poster?: string, tag?: string) => void;
 
 /** One poster in a rail: what it is, where it came from, and a line under it. */
 type Tile = { kind: 'movie' | 'tv'; id: string; title: string; poster?: string | null; line?: string; rating?: number | null };
@@ -152,19 +153,20 @@ function Rail({
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ gap: 12, paddingBottom: 4 }}
-          renderItem={({ item }) => <PosterCard tile={item} state={state(item)} onPick={onPick} />}
+          renderItem={({ item }) => <PosterCard tile={item} rail={title} state={state(item)} onPick={onPick} />}
         />
       )}
     </View>
   );
 }
 
-function PosterCard({ tile: t, state, onPick }: { tile: Tile; state?: LibraryState; onPick: Pick }) {
+function PosterCard({ tile: t, rail, state, onPick }: { tile: Tile; rail: string; state?: LibraryState; onPick: Pick }) {
   const { colors } = useTheme();
   const mark = libraryMark(state);
+  const tag = usePosterTag()(rail, `${t.kind}-${t.id}`);
   return (
     <Pressable
-      onPress={() => onPick(t.kind, t.id, t.title, t.poster ?? undefined)}
+      onPress={() => onPick(t.kind, t.id, t.title, t.poster ?? undefined, tag)}
       accessibilityRole="button"
       accessibilityLabel={[t.title, t.line, t.rating ? `IMDb ${t.rating.toFixed(1)}` : '', state?.status === 'watchlist' ? 'on your watchlist' : '']
         .filter(Boolean)
@@ -172,7 +174,7 @@ function PosterCard({ tile: t, state, onPick }: { tile: Tile; state?: LibrarySta
       style={({ pressed }) => [{ width: TILE, gap: 4, opacity: pressed ? 0.75 : 1 }]}
     >
       <View>
-        <Poster path={t.poster} title={t.title} width={TILE} />
+        <Poster path={t.poster} title={t.title} width={TILE} sharedTag={tag} />
         {mark ? (
           <View style={[styles.mark, { backgroundColor: colors.accentYours }]}>
             <Icon name={mark} size={12} color={colors.bgCanvas} />

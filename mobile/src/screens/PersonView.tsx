@@ -10,6 +10,8 @@ import { Poster } from '@/components/Poster';
 import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { usePerson } from '@/data/queries';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
+import { usePosterTag } from '@/layout/PosterTransition';
 import { openTitle, titleHref } from '@/lib/actions';
 import { useTheme } from '@/theme';
 
@@ -34,7 +36,9 @@ const PAGE = 40;
  * poster, episodes they are in, their role), newest first.
  */
 export function PersonView({ id }: { id: number }) {
+  const tag = usePosterTag();
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   const person = usePerson(id);
   const p = person.data;
   const [tab, setTab] = useState<'movie' | 'tv'>('movie');
@@ -80,7 +84,7 @@ export function PersonView({ id }: { id: number }) {
     <ScrollView
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ padding: gutter.compact, gap: 16, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}
+      contentContainerStyle={{ padding: gutter.compact, gap: 16, paddingBottom: 40 + barSpace, width: '100%', maxWidth: 760, alignSelf: 'center' }}
     >
       <Stack.Screen options={{ headerTitle: '' }} />
       <View style={styles.hero}>
@@ -116,10 +120,11 @@ export function PersonView({ id }: { id: number }) {
               <PosterTile
                 key={`${t.kind}:${t.tmdb_id}`}
                 poster={t.poster_path}
+                sharedTag={tag('charted', `${t.kind}-${t.tmdb_id}`)}
                 title={t.title ?? ''}
                 width={104}
                 caption={t.best_rank ? `Best #${t.best_rank} · ${t.days} days` : `${t.days} days`}
-                href={t.tmdb_id ? titleHref({ kind: t.kind === 'tv' ? 'tv' : 'movie', id: t.tmdb_id, title: t.title ?? '' }) : undefined}
+                href={t.tmdb_id ? titleHref({ kind: t.kind === 'tv' ? 'tv' : 'movie', id: t.tmdb_id, title: t.title ?? '', poster: t.poster_path, tag: tag('charted', `${t.kind}-${t.tmdb_id}`) }) : undefined}
               />
             ))}
           </ScrollView>
@@ -178,15 +183,16 @@ export function PersonView({ id }: { id: number }) {
 
 function FilmRow({ f }: { f: Film }) {
   const { colors } = useTheme();
+  const tag = usePosterTag()('filmography', `${f.kind}-${f.tmdb_id}`);
   const roles = (f.roles ?? []).slice(0, 2).join(' · ');
   return (
     <Pressable
-      onPress={() => openTitle({ kind: f.kind === 'tv' ? 'tv' : 'movie', id: f.tmdb_id ?? '', title: f.title ?? '' })}
+      onPress={() => openTitle({ kind: f.kind === 'tv' ? 'tv' : 'movie', id: f.tmdb_id ?? '', title: f.title ?? '', poster: f.poster_path, tag })}
       accessibilityRole="button"
       accessibilityLabel={[f.title, f.year ? String(f.year) : 'not released yet', roles].filter(Boolean).join(', ')}
       style={({ pressed }) => [styles.row, { borderBottomColor: colors.borderSubtle, opacity: pressed ? 0.7 : 1 }]}
     >
-      <Poster path={f.poster_path} title={f.title ?? ''} width={44} />
+      <Poster path={f.poster_path} title={f.title ?? ''} width={44} sharedTag={tag} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="label" numberOfLines={2}>
           {f.title}
@@ -206,17 +212,18 @@ function FilmRow({ f }: { f: Film }) {
 
 function SeasonRow({ s }: { s: Season }) {
   const { colors } = useTheme();
+  const tag = usePosterTag()('seasons', `${s.tmdb_id}-${s.season_number}`);
   const roles = (s.roles ?? []).slice(0, 2).join(' · ');
   const name = s.season_number === 0 ? 'Specials' : s.season_name && !/^season \d+$/i.test(s.season_name) ? s.season_name : `Season ${s.season_number}`;
   const eps = s.season_episode_count ? `${s.episode_count} of ${s.season_episode_count} episodes` : `${s.episode_count} ${s.episode_count === 1 ? 'episode' : 'episodes'}`;
   return (
     <Pressable
-      onPress={() => openTitle({ kind: 'tv', id: s.tmdb_id ?? '', title: s.title ?? '' })}
+      onPress={() => openTitle({ kind: 'tv', id: s.tmdb_id ?? '', title: s.title ?? '', poster: s.poster_path, tag })}
       accessibilityRole="button"
       accessibilityLabel={[s.title, name, s.year ? String(s.year) : 'not aired yet', eps, roles].filter(Boolean).join(', ')}
       style={({ pressed }) => [styles.row, { borderBottomColor: colors.borderSubtle, opacity: pressed ? 0.7 : 1 }]}
     >
-      <Poster path={s.poster_path} title={s.title ?? ''} width={44} />
+      <Poster path={s.poster_path} title={s.title ?? ''} width={44} sharedTag={tag} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="label" numberOfLines={1}>
           {s.title}

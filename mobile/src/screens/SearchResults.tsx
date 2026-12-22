@@ -11,6 +11,7 @@ import { Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
 import { useMyTitle, useTitleSearch, useWatchlist } from '@/data/queries';
 import { DiscoverRails } from '@/screens/DiscoverRails';
+import { usePosterTag } from '@/layout/PosterTransition';
 import { setWatchlist } from '@/lib/actions';
 import { year } from '@/lib/format';
 import { lookupQuery, parseShared } from '@/lib/share';
@@ -37,12 +38,13 @@ export function SearchResults({
   insetRight = 0,
 }: {
   q: string;
-  onPick: (kind: 'movie' | 'tv', id: string, title?: string, poster?: string) => void;
+  onPick: (kind: 'movie' | 'tv', id: string, title?: string, poster?: string, tag?: string) => void;
   contentInsetAdjustmentBehavior?: FlatListProps<Result>['contentInsetAdjustmentBehavior'];
   insetLeft?: number;
   insetRight?: number;
 }) {
   const { colors, gutter } = useTheme();
+  const tag = usePosterTag();
   const parsed = parseShared(q);
   const ref = parsed && parsed.type !== 'search' ? parsed : null;
   const search = useTitleSearch(ref ? '' : q);
@@ -103,8 +105,9 @@ export function SearchResults({
             title={shown.title ?? ''}
             kind={kind}
             tmdbId={id}
+            sharedTag={tag('result', `${kind}-${id}`)}
             subtitle={[kind === 'tv' ? 'Series' : 'Film', year(shown.release_date)].filter(Boolean).join(' · ')}
-            onPress={() => onPick(kind, id, shown.title, shown.poster_path)}
+            onPress={() => onPick(kind, id, shown.title, shown.poster_path, tag('result', `${kind}-${id}`))}
             right={
               id ? <WatchlistButton kind={kind} id={id} title={shown.title ?? ''} on={watchlistShown(outboxItems, kind, id, listed.has(`${kind}:${id}`))} /> : null
             }

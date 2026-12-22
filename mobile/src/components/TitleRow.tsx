@@ -19,6 +19,7 @@ export function TitleRow({
   kind,
   tmdbId,
   prefetch = true,
+  sharedTag,
 }: {
   poster?: string | null;
   title: string;
@@ -33,6 +34,8 @@ export function TitleRow({
   tmdbId?: string | null;
   /** False when the row opens something other than the title overview (e.g. an episode). */
   prefetch?: boolean;
+  /** From usePosterTag, when the row opens the title page. */
+  sharedTag?: string;
 }) {
   const { colors } = useTheme();
   return (
@@ -45,7 +48,7 @@ export function TitleRow({
       accessibilityState={selected ? { selected: true } : undefined}
       style={({ pressed }) => [styles.row, selected && { backgroundColor: colors.bgElevated, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: 12, borderCurve: 'continuous' }, { opacity: pressed ? 0.75 : 1 }]}
     >
-      <Poster path={poster} title={title} width={44} kind={kind} tmdbId={tmdbId} />
+      <Poster path={poster} title={title} width={44} kind={kind} tmdbId={tmdbId} sharedTag={sharedTag} />
       <View style={styles.text}>
         <Text variant="label" numberOfLines={2} style={accent ? { color: accent } : undefined}>
           {title}

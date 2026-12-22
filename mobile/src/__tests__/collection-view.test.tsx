@@ -4,6 +4,7 @@ import type { DiscCopy } from '@/discs/vocab';
 import { CollectionView } from '@/screens/CollectionView';
 
 const mockPush = jest.fn();
+jest.mock('@/layout/tab-bar-space', () => ({ useTabBarSpace: () => 0 }));
 jest.mock('expo-router', () => ({
   router: { push: (...a: unknown[]) => mockPush(...a) },
   Stack: { Screen: () => null },

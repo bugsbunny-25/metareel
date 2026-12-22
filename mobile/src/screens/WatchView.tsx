@@ -13,6 +13,8 @@ import { TitleRow } from '@/components/TitleRow';
 import { FormatLogo } from '@/components/FormatLogo';
 import { LoadError } from '@/components/LoadError';
 import { useMyTitle, useSubscriptions, useWatch } from '@/data/queries';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
+import { usePosterTag } from '@/layout/PosterTransition';
 import { openEpisode, openTitle } from '@/lib/actions';
 import { episodeCode, formatMoney, starText } from '@/lib/format';
 import { queryClient } from '@/query/client';
@@ -49,7 +51,9 @@ export function watchedText(e: { ended_at?: string; tz?: string | null; time_pre
  * selection; on its own screen it goes back.
  */
 export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: boolean; onDeleted?: () => void }) {
+  const tag = usePosterTag()('watch', id);
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   const detail = useDetailScroll(embedded);
   const w = useWatch(Number(id));
   // One watch carries no title or poster (the diary list joins them in).
@@ -93,7 +97,7 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
     <ScrollView
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior={detail.contentInsetAdjustmentBehavior}
-      contentContainerStyle={{ padding: gutter.compact, paddingTop: detail.paddingTop ?? gutter.compact, gap: 16 }}
+      contentContainerStyle={{ padding: gutter.compact, paddingTop: detail.paddingTop ?? gutter.compact, paddingBottom: gutter.compact + barSpace, gap: 16 }}
     >
       {!e ? (
         w.isError || w.fetchStatus === 'paused' ? (
@@ -109,6 +113,7 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
         <>
           <TitleRow
             poster={e.poster_path ?? t.data?.title?.poster_path}
+            sharedTag={e.subject_kind === 'episode' ? undefined : tag}
             title={e.title ?? t.data?.title?.title ?? ''}
             kind={e.tmdb_kind}
             tmdbId={e.tmdb_id}
@@ -116,7 +121,13 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
             onPress={() =>
               e.subject_kind === 'episode' && e.season_number != null && e.episode_number != null
                 ? openEpisode(e.tmdb_id ?? '', e.season_number, e.episode_number)
-                : openTitle({ kind: e.tmdb_kind ?? 'movie', id: e.tmdb_id ?? '' })
+                : openTitle({
+                    kind: e.tmdb_kind ?? 'movie',
+                    id: e.tmdb_id ?? '',
+                    title: e.title ?? undefined,
+                    poster: e.poster_path ?? t.data?.title?.poster_path,
+                    tag,
+                  })
             }
           />
           <Panel>

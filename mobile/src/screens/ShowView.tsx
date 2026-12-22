@@ -16,6 +16,7 @@ import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { localDay } from '@/data/collections';
 import { useMyTitle, usePreferences, useShow, useTitleOverview } from '@/data/queries';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { markEpisode, openEpisode, openLog, setWatchlist } from '@/lib/actions';
 import { episodeCode, year } from '@/lib/format';
 import { duration, easeOut, useReduceMotion } from '@/lib/motion';
@@ -38,6 +39,7 @@ export function ShowView({
   initialTitle,
   initialPoster,
   onOpenEpisode,
+  sharedTag,
 }: {
   id: string;
   embedded?: boolean;
@@ -45,8 +47,11 @@ export function ShowView({
   initialPoster?: string | null;
   /** Beside a list: show an episode in the same pane instead of pushing it. */
   onOpenEpisode?: (season: number, episode: number) => void;
+  /** The tag of the poster that opened the page. */
+  sharedTag?: string;
 }) {
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   const detail = useDetailScroll(embedded);
   const show = useShow(id);
   const outboxItems = useOutbox();
@@ -55,6 +60,7 @@ export function ShowView({
   const [picked, setPicked] = useState<number | null>(null);
   const current = picked ?? firstUnfinished(seasons) ?? seasons[0]?.season_number ?? 1;
   const season = seasons.find((s) => s.season_number === current);
+  const failed = !show.data && (show.isError || show.fetchStatus === 'paused');
   const title = show.data?.title?.title ?? initialTitle ?? '';
   const today = localDay(); // the device's day: tomorrow's episode isn't aired yet at 8 pm west of UTC
   const prefs = usePreferences();
@@ -94,58 +100,62 @@ export function ShowView({
     <ScrollView
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior={detail.contentInsetAdjustmentBehavior}
-      contentContainerStyle={{ padding: gutter.compact, paddingTop: detail.paddingTop ?? gutter.compact, gap: 16, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: gutter.compact, paddingTop: detail.paddingTop ?? gutter.compact, gap: 16, paddingBottom: 40 + barSpace }}
     >
-      {show.data ? null : show.isError || show.fetchStatus === 'paused' ? (
-        <LoadError message="Couldn't load this show. It needs a connection." busy={show.isFetching} onRetry={() => show.refetch()} />
-      ) : (
-        <>
-          {initialTitle || initialPoster ? <Hero kind="tv" tmdbId={id} poster={initialPoster} title={initialTitle ?? ''} facts="" /> : null}
-          <SkeletonGroup testID="show-loading" style={{ gap: 16 }}>
-            {initialTitle || initialPoster ? null : <HeroSkeleton />}
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Skeleton width={96} height={36} radius={18} />
-              <Skeleton width={96} height={36} radius={18} />
-            </View>
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} width="100%" height={56} radius={12} />
-            ))}
-          </SkeletonGroup>
-        </>
+      {failed ? <LoadError message="Couldn't load this show. It needs a connection." busy={show.isFetching} onRetry={() => show.refetch()} /> : null}
+      {/* One Hero from the first frame on: a remount when the show loads would end the poster's move. */}
+      {show.data || (!failed && (initialTitle || initialPoster)) ? (
+        <Hero
+          kind="tv"
+          tmdbId={id}
+          sharedTag={sharedTag}
+          poster={poster}
+          title={title}
+          tint={mine.data?.title?.poster_color}
+          facts={heroFacts}
+          lines={[m?.networks?.[0] ?? '', (m?.genres ?? []).slice(0, 3).join(', ')]}
+          logo={m?.logo_path}
+          certification={country ? m?.certifications?.[country] : undefined}
+        >
+          {show.data ? (
+            <>
+              <Text variant="muted" num>
+                {show.data.progress?.watched_episodes ?? 0} of {show.data.progress?.aired_episodes ?? 0} aired episodes
+              </Text>
+              <Progress percent={show.data.progress?.percent ?? 0} />
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                {next ? (
+                  <Button
+                    grow
+                    title={`Log ${episodeCode(next.season_number, next.episode_number)}`}
+                    onPress={() => openLog({ kind: 'tv', id, title, poster, season: next.season_number, episode: next.episode_number })}
+                  />
+                ) : null}
+                <Button
+                  grow
+                  kind="quiet"
+                  title={onWatchlist ? 'On watchlist' : 'Watchlist'}
+                  onPress={() => setWatchlist({ kind: 'tv', id, title }, !onWatchlist)}
+                />
+              </View>
+            </>
+          ) : null}
+        </Hero>
+      ) : null}
+      {show.data || failed ? null : (
+        <SkeletonGroup testID="show-loading" style={{ gap: 16 }}>
+          {initialTitle || initialPoster ? null : <HeroSkeleton />}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Skeleton width={96} height={36} radius={18} />
+            <Skeleton width={96} height={36} radius={18} />
+          </View>
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} width="100%" height={56} radius={12} />
+          ))}
+        </SkeletonGroup>
       )}
       {show.data ? (
         <>
-          <Hero
-            kind="tv"
-            tmdbId={id}
-            poster={poster}
-            title={title}
-            tint={mine.data?.title?.poster_color}
-            facts={heroFacts}
-            lines={[m?.networks?.[0] ?? '', (m?.genres ?? []).slice(0, 3).join(', ')]}
-            logo={m?.logo_path}
-            certification={country ? m?.certifications?.[country] : undefined}
-          >
-            <Text variant="muted" num>
-              {show.data.progress?.watched_episodes ?? 0} of {show.data.progress?.aired_episodes ?? 0} aired episodes
-            </Text>
-            <Progress percent={show.data.progress?.percent ?? 0} />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-              {next ? (
-                <Button
-                  grow
-                  title={`Log ${episodeCode(next.season_number, next.episode_number)}`}
-                  onPress={() => openLog({ kind: 'tv', id, title, poster, season: next.season_number, episode: next.episode_number })}
-                />
-              ) : null}
-              <Button
-                grow
-                kind="quiet"
-                title={onWatchlist ? 'On watchlist' : 'Watchlist'}
-                onPress={() => setWatchlist({ kind: 'tv', id, title }, !onWatchlist)}
-              />
-            </View>
-          </Hero>
           <Scores overview={overview.data} />
           <Top10Graph kind="tv" id={id} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>

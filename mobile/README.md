@@ -1,6 +1,6 @@
 # metareel mobile
 
-The React Native (Expo SDK 58) app for metareel, for phones, foldables and
+The React Native (Expo SDK 59 beta) app for metareel, for phones, foldables and
 tablets on Android and iOS. The plan, decisions and roadmap are in
 [`docs/mobile-app-plan.md`](../docs/mobile-app-plan.md).
 
@@ -13,8 +13,8 @@ cookies. An optional home-network address is used over plain HTTP only after
 
 | Path | What |
 |---|---|
-| `src/app/` | Routes (Expo Router): `sign-in`, `search` and the `log` sheet (full screen), and the tab shell `(tabs)/` (Tonight, TV, Movies, Diary, You; Settings is behind You's gear; on iOS a system search tab, `(search)/find`, which sits with the other tabs, so in the iPhone Duo's side strip too; Android searches from a button beside each tab's title). Before anything is typed, search shows `src/screens/DiscoverRails.tsx`: the web's Discover, lean -- new on the service your Top 10 follows (last 7 days), hidden gems and popular elsewhere for your country. Each result has a bookmark that puts it on the watchlist or takes it off without opening it, filled when it is already there |
-| `src/app/(tabs)/_layout.tsx` | Android: one navigator for every window size, a bottom bar on compact windows and a rail on medium/expanded ones |
+| `src/app/` | Routes (Expo Router): `sign-in`, `search` and the `log` sheet (full screen), and the tab shell `(tabs)/` (Tonight, TV, Movies, Diary, You; Settings is behind You's gear; on iOS a system search tab, `(search)/find`, which sits with the other tabs, so in the iPhone Duo's side strip too; on Android a search button beside the tabs). Before anything is typed, search shows `src/screens/DiscoverRails.tsx`: the web's Discover, lean -- new on the service your Top 10 follows (last 7 days), hidden gems and popular elsewhere for your country. Each result has a bookmark that puts it on the watchlist or takes it off without opening it, filled when it is already there |
+| `src/app/(tabs)/_layout.tsx` | Android: one navigator for every window size, a bar floating over the content on compact windows and a rail on medium/expanded ones. Drawn by `src/layout/TabBar.tsx`; scroll views in the tabs pad their end with `useTabBarSpace` so the last item clears the bar |
 | `src/app/(tabs)/_layout.ios.tsx` | iOS: the system tab bar (`NativeTabs`), which iOS places itself (side strip on iPhone Duo, sidebar on iPad) |
 | `src/layout/root-header.tsx` | Tab-root titles and actions: native large-title bar and toolbar buttons on iOS, a title row on Android |
 | `src/app/(tabs)/(home,diary,tv,movies,you)/` | Each tab is its own stack; Title, Show, Watch and Subscriptions are shared routes inside every tab, so the bar or rail stays on screen and Back returns within the tab |
@@ -26,7 +26,6 @@ cookies. An optional home-network address is used over plain HTTP only after
 | `src/notifications/` | New-episode reminders: `plan.ts` (pure: upcoming episodes → reminders), `reminders.ts` (permission, settings switch, keeping the OS schedule in step), `use-reminders.ts` (sync on launch/foreground, open the show on tap) |
 | `src/widgets/` | Home and lock screen widgets (`expo-widgets`): Up next and Break-even, SwiftUI on iOS and Compose on Android, fed from `GET /me/glance` by `sync.ts` |
 | `src/nowshowing/` | "Now showing": iOS Live Activity / Android ongoing notification for the film you're watching, ending with a pre-filled log |
-| `plugins/with-unique-extension-plists.js` | Gives the share and widget extensions their own `Info.plist` reference (both plugins would share one, which Xcode rejects) |
 | `src/layout/window-class.ts` | Material window size classes (compact < 600 dp ≤ medium < 840 dp ≤ expanded) |
 | `src/layout/CollectionScreen.tsx` | The TV and Movies tabs: a pinned To watch / Upcoming switch, list cards or a poster grid (kept per tab and segment: To watch and Upcoming each remember their own), collapsible groups, a summary line; grouping in `src/data/collections.ts` |
 | `src/app/(tabs)/(you)/you.tsx`, `.../stats.tsx` | You: profile, statistics tiles, this year, cinema plans' break-even and savings, genres, your shows and films; Detailed stats (Shows / Movies) from `GET /me/stats/detailed` |
@@ -49,7 +48,13 @@ npm run ios                     # dev build on a simulator, e.g. -- --device "iP
 JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" npm run android
 ```
 
-When upgrading, run `npx expo install --check` and `npx expo-doctor`. Keep
+The SDK is a beta until Expo 59 is stable (January 2027): move to it with
+`npx expo install expo@latest --fix`. TypeScript stays on 6 and ESLint on 9
+until Expo supports newer ones.
+
+When upgrading, run `npx expo install --check` and `npx expo-doctor`. If tests
+then can't find `expo-modules-core`, npm nested it under `expo`: delete
+`node_modules` and `package-lock.json` and install again. Keep
 `expo-asset` installed directly so `expo-sqlite` can resolve it after a clean
 install even when npm nests Expo's own copy.
 
@@ -59,6 +64,7 @@ Recheck the npm overrides with each SDK upgrade.
 - `openapi-typescript` still declares a TypeScript 5 peer. API generation uses the same TypeScript 6 as Expo.
 - The React Native Jest preset pulls in an older `test-exclude` with the callback-based glob API. Version 7 works with the patched `glob` and `minimatch` releases.
 - `react-native-svg` pulls in `css-select` with an older selector parser. Keep `css-what` at 8.1 or later until the upstream range includes the fixes.
+- `simple-plist` (Expo's config plugins) and `jsdom` (Jest) ask for `plist` 3 and `parse5` 7, which have open advisories. Drop both overrides when their ranges allow the fixed versions.
 
 Sign in to a local test server (development builds accept `http://`): run
 metareel on a copy of the database (see `.claude/skills/local-verification`),

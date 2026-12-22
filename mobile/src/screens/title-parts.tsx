@@ -40,6 +40,7 @@ export function Hero({
   tmdbId,
   logo,
   certification,
+  sharedTag,
 }: {
   poster?: string | null;
   title: string;
@@ -56,6 +57,8 @@ export function Hero({
   /** The title, for the Top 10 badge and "No. 2 in films today" when it charts. */
   kind?: string;
   tmdbId?: string;
+  /** The tag of the poster that opened the page, which moves here. */
+  sharedTag?: string;
 }) {
   const { colors, radius, scheme } = useTheme();
   const top = useTop10Of(kind, tmdbId);
@@ -80,7 +83,7 @@ export function Hero({
           <View style={[StyleSheet.absoluteFill, { backgroundColor: tint, opacity: 0.4, borderRadius: radius.hero, borderCurve: 'continuous' }]} />
         </Animated.View>
       ) : null}
-      <Poster path={poster} title={title} width={wide ? 180 : 132} />
+      <Poster path={poster} title={title} width={wide ? 180 : 132} sharedTag={sharedTag} />
       <View style={styles.heroText}>
         {top ? (
           <View style={styles.top10} accessible accessibilityLabel={`Number ${top.rank} in ${top.category === 'tv_shows' ? 'shows' : 'films'} today on ${providerName(top.provider)}`}>

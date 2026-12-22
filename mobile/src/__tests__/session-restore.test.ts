@@ -1,10 +1,11 @@
 import type { AppStateStatus } from 'react-native';
 
+const mockLocalNetwork = jest.fn(async () => true);
 const mockStore = { getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() };
 jest.mock('expo-secure-store', () => ({ ...mockStore, AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'afterFirstUnlockThisDeviceOnly' }));
 jest.mock('expo-crypto', () => ({ getRandomBytes: () => new Uint8Array(16) }));
 jest.mock('expo-device', () => ({ modelName: 'Test' }));
-jest.mock('@/net/local-network', () => ({ ensureLocalNetworkAccess: jest.fn() }));
+jest.mock('@/net/local-network', () => ({ ensureLocalNetworkAccess: mockLocalNetwork }));
 jest.mock('@/auth/user-data', () => ({ clearUserData: jest.fn() }));
 
 const saved = JSON.stringify({
@@ -216,4 +217,21 @@ test('cold-start revocation rejects waiting reads without sending them', async (
   await restoring;
   expect(global.fetch).toHaveBeenCalledTimes(1);
   expect(session.currentSession()).toBeNull();
+});
+
+// Updating to a build that targets Android 17 drops the permission for a
+// phone that signed in earlier; without asking, home would never be used again.
+test('restore asks for local network access only with a home address and the app in front', async () => {
+  const withHome = JSON.stringify({ ...JSON.parse(saved), home: 'http://home.test:5080' });
+  const restore = async (value: string, as: AppStateStatus) => {
+    jest.resetModules();
+    mockLocalNetwork.mockClear();
+    appState = as;
+    mockStore.getItemAsync.mockResolvedValue(value);
+    await load().restoreSession();
+    return mockLocalNetwork.mock.calls.length;
+  };
+  expect(await restore(withHome, 'active')).toBe(1);
+  expect(await restore(withHome, 'background')).toBe(0);
+  expect(await restore(saved, 'active')).toBe(0);
 });

@@ -20,12 +20,12 @@ import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
 import { useDiary, useInCinemas, usePreferences, useShowQueue, useTop10, useTrending } from '@/data/queries';
 import { changeText, type LibraryState, libraryMark, movement, providerName, useLibrary, useScope } from '@/data/scope';
+import { usePosterTag } from '@/layout/PosterTransition';
 import { useWindowClass } from '@/layout/window-class';
 import { markEpisode, openEpisode, openLog, openTitle, titleHref } from '@/lib/actions';
 import { episodeCode, starText, tmdbKind } from '@/lib/format';
 import { duration } from '@/lib/motion';
 import { usePullToRefresh } from '@/lib/refresh';
-import { searchAction } from '@/layout/root-header';
 import { useTheme } from '@/theme';
 import { nowShowingProps, stopNowShowing, useNowShowing } from '@/nowshowing';
 import { useEpisodeQueued } from '@/offline';
@@ -57,7 +57,6 @@ export default function Tonight() {
       tab="(home)"
       refreshing={pull.refreshing}
       onRefresh={pull.onRefresh}
-      actions={[searchAction]}
     >
       <ConnectionNote />
       <NowShowingCard />
@@ -147,6 +146,7 @@ type ListItem = components['schemas']['TitleListResponse']['items'][number];
 
 /** A row of posters from a TMDB list (trending, in cinemas), with the Top 10 badge where it applies. */
 function ListRail({ title, hint, items, loading }: { title: string; hint: string; items?: ListItem[]; loading: boolean }) {
+  const tag = usePosterTag();
   if (!loading && !items?.length) return null;
   return (
     <View style={{ gap: 8 }}>
@@ -178,7 +178,14 @@ function ListRail({ title, hint, items, loading }: { title: string; hint: string
                 title={item.title}
                 kind={item.tmdb_kind}
                 tmdbId={item.tmdb_id}
-                href={titleHref({ kind: item.tmdb_kind, id: item.tmdb_id, title: item.title, poster: item.poster_path })}
+                sharedTag={tag(title, `${item.tmdb_kind}-${item.tmdb_id}`)}
+                href={titleHref({
+                  kind: item.tmdb_kind,
+                  id: item.tmdb_id,
+                  title: item.title,
+                  poster: item.poster_path,
+                  tag: tag(title, `${item.tmdb_kind}-${item.tmdb_id}`),
+                })}
               />
               {/* Capped like the title above: the tile is a fixed width. */}
               <View style={styles.railMeta}>
@@ -265,10 +272,11 @@ function ChartTile({ item, state }: { item: ChartItem; state?: LibraryState }) {
   const { colors } = useTheme();
   const wide = useWindowClass() !== 'compact';
   const mark = libraryMark(state);
+  const tag = usePosterTag()(`top10-${item.kind}`, item.tmdb_id);
   const m = movement(item);
   return (
     <Pressable
-      onPress={() => item.tmdb_id && openTitle({ kind: tmdbKind(item.kind), id: item.tmdb_id, title: item.name, poster: item.poster_path })}
+      onPress={() => item.tmdb_id && openTitle({ kind: tmdbKind(item.kind), id: item.tmdb_id, title: item.name, poster: item.poster_path, tag })}
       disabled={!item.tmdb_id}
       accessibilityRole="button"
       accessibilityLabel={`Number ${item.rank}: ${item.name}${
@@ -278,7 +286,7 @@ function ChartTile({ item, state }: { item: ChartItem; state?: LibraryState }) {
     >
       <Numeral value={item.rank} size={wide ? 150 : 124} overlap={18} />
       <View style={styles.tilePoster}>
-        <Poster path={item.poster_path} title={item.name} width={92} />
+        <Poster path={item.poster_path} title={item.name} width={92} sharedTag={tag} />
         {mark ? (
           <View style={[styles.mark, { backgroundColor: colors.accentYours }]}>
             <Icon name={mark} size={12} color={colors.bgCanvas} />
@@ -327,6 +335,7 @@ function UpNextTick({ show, title, season, episode }: { show: string; title: str
 /** The film you're watching right now, with Log it and Stop. */
 function NowShowingCard() {
   const s = useNowShowing();
+  const tag = usePosterTag()('now-showing', s?.id);
   if (!s) return null;
   const p = nowShowingProps(s);
   return (
@@ -334,8 +343,9 @@ function NowShowingCard() {
       <TitleRow
         poster={s.poster}
         title={s.title}
+        sharedTag={tag}
         subtitle={[s.venue, p.startLabel, p.endLabel].filter(Boolean).join(' · ')}
-        onPress={() => openTitle({ kind: s.kind, id: s.id, title: s.title })}
+        onPress={() => openTitle({ kind: s.kind, id: s.id, title: s.title, poster: s.poster, tag })}
       />
       <Button title="Log it" onPress={() => openLog({ kind: s.kind, id: s.id, title: s.title, poster: s.poster })} />
       <Button kind="quiet" title="Stop" onPress={() => void stopNowShowing()} />

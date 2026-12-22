@@ -7,6 +7,7 @@ import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { useMyTitle, usePreferences, useTitleOverview } from '@/data/queries';
 import { useDetailScroll } from '@/layout/root-header';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { openLog, setWatchlist } from '@/lib/actions';
 import { runtimeText, starText, year } from '@/lib/format';
 import { useOutbox, watchlistShown } from '@/offline';
@@ -27,15 +28,19 @@ export function TitleView({
   embedded,
   initialTitle,
   initialPoster,
+  sharedTag,
 }: {
   kind: string;
   id: string;
   embedded?: boolean;
   initialTitle?: string;
   initialPoster?: string | null;
+  /** The tag of the poster that opened the page. */
+  sharedTag?: string;
 }) {
   const kind = k === 'tv' ? 'tv' : 'movie';
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   const detail = useDetailScroll(embedded);
   const prefs = usePreferences();
   const country = prefs.data?.country;
@@ -61,11 +66,12 @@ export function TitleView({
     <ScrollView
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior={detail.contentInsetAdjustmentBehavior}
-      contentContainerStyle={{ padding: gutter.compact, paddingTop: detail.paddingTop ?? gutter.compact, gap: 16, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: gutter.compact, paddingTop: detail.paddingTop ?? gutter.compact, gap: 16, paddingBottom: 40 + barSpace }}
     >
       <Hero
         kind={kind}
         tmdbId={id}
+        sharedTag={sharedTag}
         poster={poster}
         title={title}
         tint={snap?.poster_color}

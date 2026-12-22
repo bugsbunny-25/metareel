@@ -4,6 +4,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { useSavings } from '@/data/queries';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { formatMoney } from '@/lib/format';
 import { useTheme } from '@/theme';
 
@@ -14,10 +15,11 @@ import { useTheme } from '@/theme';
  */
 export default function Subscriptions() {
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   const savings = useSavings();
   const subs = savings.data?.subscriptions ?? [];
   return (
-    <ScrollView style={{ backgroundColor: colors.bgCanvas }} contentContainerStyle={{ padding: gutter.compact, gap: 16 }}>
+    <ScrollView style={{ backgroundColor: colors.bgCanvas }} contentContainerStyle={{ padding: gutter.compact, paddingBottom: gutter.compact + barSpace, gap: 16 }}>
       <Stack.Screen options={{ headerTitle: 'Subscriptions' }} />
       {savings.isPending ? <ActivityIndicator color={colors.textMuted} /> : null}
       {!savings.isPending && !subs.length ? (

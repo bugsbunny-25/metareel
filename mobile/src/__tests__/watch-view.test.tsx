@@ -9,6 +9,7 @@ const mockBack = jest.fn();
 const mockPush = jest.fn();
 const mockDelete = jest.fn();
 const mockRefetch = jest.fn(() => Promise.resolve());
+jest.mock('@/layout/tab-bar-space', () => ({ useTabBarSpace: () => 0 }));
 jest.mock('expo-router', () => ({ router: { back: () => mockBack(), push: (...a: unknown[]) => mockPush(...a) } }));
 jest.mock('@/auth/session', () => ({ api: { DELETE: (...a: unknown[]) => mockDelete(...a) } }));
 jest.mock('@/layout/root-header', () => ({ useDetailScroll: () => ({}) }));

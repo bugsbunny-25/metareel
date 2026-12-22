@@ -5,6 +5,8 @@ import { tickHaptic } from '@/lib/haptics';
 import { enqueue } from '@/offline';
 
 type Target = { kind: 'movie' | 'tv'; id: string; title?: string; poster?: string | null };
+/** With the tapped poster's tag (usePosterTag), the poster moves to the title page. */
+type TitleTarget = Target & { tag?: string };
 
 /** Opens the log sheet for a movie or one episode. */
 export function openLog(t: Target & { season?: number; episode?: number }) {
@@ -21,12 +23,12 @@ export function openLog(t: Target & { season?: number; episode?: number }) {
 }
 
 /** A movie's or show's page, as a link target (carries title and poster for the first frame). */
-export function titleHref(t: Target): Href {
-  const extra = { ...(t.title ? { title: t.title } : {}), ...(t.poster ? { poster: t.poster } : {}) };
+export function titleHref(t: TitleTarget): Href {
+  const extra = { ...(t.title ? { title: t.title } : {}), ...(t.poster ? { poster: t.poster } : {}), ...(t.tag ? { tag: t.tag } : {}) };
   return t.kind === 'tv' ? { pathname: '/show/[id]', params: { id: t.id, ...extra } } : { pathname: '/title/[kind]/[id]', params: { kind: t.kind, id: t.id, ...extra } };
 }
 
-export function openTitle(t: Target) {
+export function openTitle(t: TitleTarget) {
   router.push(titleHref(t));
 }
 

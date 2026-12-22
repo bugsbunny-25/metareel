@@ -12,6 +12,8 @@ import { ScopePicker } from '@/components/ScopePicker';
 import { Text } from '@/components/Text';
 import { useChartDates, usePreferences, useTop10 } from '@/data/queries';
 import { changeText, movement, providerName, useScope } from '@/data/scope';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
+import { usePosterTag } from '@/layout/PosterTransition';
 import { openTitle } from '@/lib/actions';
 import { tmdbKind } from '@/lib/format';
 import { usePersisted } from '@/lib/persisted';
@@ -29,6 +31,7 @@ type Cat = 'movies' | 'tv-shows';
 export default function Charts() {
   const params = useLocalSearchParams<{ cat?: string }>();
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   const prefs = usePreferences();
   const { country, provider } = useScope({ country: prefs.data?.country, provider: prefs.data?.provider });
   const [saved, setSaved] = usePersisted<Cat>('charts.cat', 'movies', ['movies', 'tv-shows']);
@@ -70,7 +73,7 @@ export default function Charts() {
         data={items}
         keyExtractor={(e) => `${e.rank}-${e.slug}`}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: gutter.compact, paddingBottom: 40, gap: 2, width: '100%', maxWidth: 760, alignSelf: 'center' }}
+        contentContainerStyle={{ padding: gutter.compact, paddingBottom: 40 + barSpace, gap: 2, width: '100%', maxWidth: 760, alignSelf: 'center' }}
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 8 }}>
             <Pressable onPress={() => setPicking((p) => !p)} accessibilityRole="button" accessibilityState={{ expanded: picking }} style={styles.scope}>
@@ -144,6 +147,7 @@ function StepButton({ label, icon, disabled, onPress }: { label: string; icon: '
 function ChartRow({ entry: e }: { entry: Entry }) {
   const { colors } = useTheme();
   const m = movement(e);
+  const tag = usePosterTag()('chart', e.tmdb_id);
   const change = changeText(m);
   // The chart carries the title's stored facts, so no lookup per row.
   const facts = [
@@ -156,7 +160,7 @@ function ChartRow({ entry: e }: { entry: Entry }) {
   const tone = change.startsWith('▲') ? colors.deltaUp : change.startsWith('▼') ? colors.deltaDown : change === 'New' ? colors.deltaDebut : colors.textMuted;
   return (
     <Pressable
-      onPress={() => e.tmdb_id && openTitle({ kind: tmdbKind(e.kind), id: e.tmdb_id, title: e.name })}
+      onPress={() => e.tmdb_id && openTitle({ kind: tmdbKind(e.kind), id: e.tmdb_id, title: e.name, poster: e.poster_path, tag })}
       disabled={!e.tmdb_id}
       accessibilityRole="button"
       accessibilityLabel={`Number ${e.rank}: ${e.name}, ${change}`}
@@ -168,7 +172,7 @@ function ChartRow({ entry: e }: { entry: Entry }) {
       {/* Right-aligned so the posters line up; the poster sits over the numeral's edge. */}
       <View style={styles.pair}>
         <Numeral value={e.rank} size={64} strokeWidth={1.5} overlap={5} />
-        <Poster path={e.poster_path} title={e.name} width={44} />
+        <Poster path={e.poster_path} title={e.name} width={44} sharedTag={tag} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="label" numberOfLines={2}>

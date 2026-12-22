@@ -13,6 +13,7 @@ import { usePreferences, useWatchlist, useWatchlistInsights } from '@/data/queri
 import { useScope } from '@/data/scope';
 import { CollectionScreen } from '@/layout/CollectionScreen';
 import { useTwoPane } from '@/layout/ListDetail';
+import { usePosterTag } from '@/layout/PosterTransition';
 import { openLog, openTitle } from '@/lib/actions';
 import { usePullToRefresh } from '@/lib/refresh';
 import { runtimeText, year } from '@/lib/format';
@@ -86,7 +87,8 @@ export default function Movies() {
     return `${all.length} ${all.length === 1 ? 'film' : 'films'} coming · the next in ${next === 1 ? '1 day' : `${next} days`}`;
   }, [segment, split, shown, filtering, today]);
 
-  const open = (f: Film) => (twoPane ? setSelected(f.tmdb_id ?? null) : openTitle({ kind: 'movie', id: f.tmdb_id ?? '', title: f.title, poster: f.poster_path }));
+  const tag = usePosterTag();
+  const open = (f: Film) => (twoPane ? setSelected(f.tmdb_id ?? null) : openTitle({ kind: 'movie', id: f.tmdb_id ?? '', title: f.title, poster: f.poster_path, tag: tag('film', f.tmdb_id) }));
 
   return (
     <CollectionScreen<Film, 'towatch' | 'upcoming'>
@@ -109,6 +111,7 @@ export default function Movies() {
             title={f.title ?? ''}
             kind="movie"
             tmdbId={f.tmdb_id}
+            sharedTag={tag('film', f.tmdb_id)}
             badge={segment === 'upcoming' ? (days === 1 ? 'Tomorrow' : `${days} days`) : null}
             badgeSide="right"
             caption={segment === 'upcoming' ? releaseText(f.release_date) : null}
@@ -187,12 +190,14 @@ function FilmCard({
   onOpen: (f: Film) => void;
 }) {
   const { colors } = useTheme();
+  const tag = usePosterTag();
   return (
     <MediaCard
       poster={f.poster_path}
       title={f.title ?? ''}
       kind="movie"
       tmdbId={f.tmdb_id}
+      sharedTag={tag('film', f.tmdb_id)}
       selected={selected}
       onPress={() => onOpen(f)}
       accessibilityLabel={f.title}

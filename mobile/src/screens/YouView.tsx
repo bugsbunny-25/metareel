@@ -9,8 +9,10 @@ import { Text } from '@/components/Text';
 import { recentDistinct } from '@/data/collections';
 import { useAccount, useDetailedStats, useRecentWatches, useSavings, useShowQueue } from '@/data/queries';
 import { tabBodyScroll } from '@/layout/TabbedRoot';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { useTabScrollToTop } from '@/layout/tab-scroll';
 import { useWindowClass } from '@/layout/window-class';
+import { usePosterTag } from '@/layout/PosterTransition';
 import { titleHref } from '@/lib/actions';
 import { formatMoney } from '@/lib/format';
 import { usePullToRefresh } from '@/lib/refresh';
@@ -23,7 +25,9 @@ import { useTheme } from '@/theme';
  * genres, and your shows and films as posters. Collection has its own tab.
  */
 export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
+  const tag = usePosterTag();
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   useTabScrollToTop('(you)', () => scrollRef.current?.scrollTo({ y: 0, animated: true }));
   const pad = useWindowClass() === 'compact' ? gutter.compact : 24;
@@ -54,7 +58,7 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
       ref={scrollRef}
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior={tabBodyScroll.contentInsetAdjustmentBehavior}
-      contentContainerStyle={[styles.content, { paddingTop: tabBodyScroll.paddingTop, paddingHorizontal: pad }]}
+      contentContainerStyle={{ paddingTop: tabBodyScroll.paddingTop, paddingHorizontal: pad, paddingBottom: 32 + barSpace }}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={colors.textMuted} />}
     >
       <View style={styles.column}>
@@ -172,8 +176,9 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
                 title={x.title ?? ''}
                 kind="tv"
                 tmdbId={x.tmdb_id}
+                sharedTag={tag('shows', x.tmdb_id)}
                 percent={x.percent ?? 0}
-                href={titleHref({ kind: 'tv', id: x.tmdb_id ?? '', title: x.title, poster: x.poster_path })}
+                href={titleHref({ kind: 'tv', id: x.tmdb_id ?? '', title: x.title, poster: x.poster_path, tag: tag('shows', x.tmdb_id) })}
               />
             ))}
             <View style={{ width: gutter.compact - 12 }} />
@@ -194,8 +199,9 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
                 title={w.title ?? ''}
                 kind="movie"
                 tmdbId={w.tmdb_id}
+                sharedTag={tag('films', w.id)}
                 caption={w.rating ? '★'.repeat(Math.floor(w.rating / 2)) + (w.rating % 2 ? '½' : '') : null}
-                href={titleHref({ kind: 'movie', id: w.tmdb_id ?? '', title: w.title, poster: w.poster_path })}
+                href={titleHref({ kind: 'movie', id: w.tmdb_id ?? '', title: w.title, poster: w.poster_path, tag: tag('films', w.id) })}
               />
             ))}
             <View style={{ width: gutter.compact - 12 }} />
@@ -208,7 +214,6 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: 32 },
   column: { gap: 16, width: '100%', maxWidth: 760, alignSelf: 'center' },
   profile: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 4 },
   avatar: { width: 72, height: 72, borderRadius: 36, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },

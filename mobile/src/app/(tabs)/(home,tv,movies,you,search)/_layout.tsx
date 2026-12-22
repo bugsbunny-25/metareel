@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 
 import { ErrorFallback } from '@/components/ErrorFallback';
+import { PosterBoundary } from '@/layout/PosterTransition';
 import { nativeRootHeader, useSideInsets } from '@/layout/root-header';
 import { fonts, useTheme } from '@/theme';
 
@@ -40,6 +41,7 @@ export default function TabStack() {
   const side = useSideInsets();
   return (
     <Stack
+      screenLayout={({ children }) => <PosterBoundary>{children}</PosterBoundary>}
       screenOptions={({ route }) => {
         const root = ROOT_TITLES[route.name];
         // On iOS a root's title and actions live in the system bar with a

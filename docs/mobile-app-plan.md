@@ -3,7 +3,7 @@
 Status: **in progress**; phase status notes are in §8. Written 2026-11-14;
 decisions from the review with the user are in §0 and folded into each section.
 
-A React Native app built with Expo (SDK 58) for phones and foldables on Android
+A React Native app built with Expo (SDK 59 beta) for phones and foldables on Android
 and iOS, talking to the same metareel server as the web user app (`app/`).
 
 Expo facts below were checked against the SDK 58 docs (`expo@58.0.22` and
@@ -80,14 +80,14 @@ open, split-screen, freeform windows, tablets and iPad:
 
 | Class | Width | Layout |
 |---|---|---|
-| Compact | < 600 dp | One column, bottom tab bar, sheets for logging |
+| Compact | < 600 dp | One column, floating tab bar (Android) or system tab bar (iOS), sheets for logging |
 | Medium | 600–839 dp | Navigation rail on the left, list + detail side by side where it helps (Diary, Up next → Show, Watchlist → Title) |
 | Expanded | ≥ 840 dp | Rail + two panes with a wider detail pane; the log sheet opens as a side panel instead of a bottom sheet |
 
 Rules that make fold/unfold and resizing seamless:
 
 - **One navigator for all sizes.** On Android, Expo Router's headless tabs
-  (`expo-router/ui`) with our own tab list that renders as a bottom bar or a rail
+  (`expo-router/ui`) with our own tab list that renders as a floating bar or a rail
   depending on width. Swapping between two different navigators at the moment
   of unfolding would remount the tree and lose scroll and form state.
 - **iOS uses the system bars** (changed after the iPhone Duo review): the tab
@@ -141,7 +141,7 @@ Rules that make fold/unfold and resizing seamless:
 ### iPad
 
 Falls out of the same size classes with `ios.supportsTablet: true`. Expo
-Router's native `SplitView` is iOS-only and alpha in SDK 58, so we don't use it.
+Router's native `SplitView` is iOS-only and alpha, so we don't use it.
 
 ### Test matrix (simulators and emulators only)
 
@@ -166,7 +166,7 @@ No physical devices, so everything is verified on:
 
 | Concern | Choice | Why / notes |
 |---|---|---|
-| Framework | **Expo SDK 58**, TypeScript, New Architecture | Every library below supports it. |
+| Framework | **Expo SDK 59 beta**, TypeScript, New Architecture | Every library below supports it. |
 | Dev workflow | **Development builds from day one** (no Expo Go) | Widgets, hinge, share extension, push and our own modules need native code; Expo Go has no push since SDK 53. |
 | Navigation | **Expo Router** with typed routes; headless tabs (`expo-router/ui`); native `formSheet` presentation for the log sheet on phones | Deep links for free (`metareel://title/movie/603`), needed by notifications, widgets and "Now showing". |
 | Server data | **TanStack Query v5**, cache persisted to SQLite | Stale-while-revalidate, retry, focus/online refetch; the app opens with data in a cinema basement. |
@@ -359,7 +359,9 @@ updates, and is verified on a DB copy per `local-verification`.
     an impostor answering `homelab.local` on someone else's Wi-Fi learns nothing.
   - Android permits cleartext to any host (so no hostname is baked into
     public APKs); iOS allows only local networking (`NSAllowsLocalNetworking`)
-    and asks once for Local Network permission.
+    and asks once for Local Network permission. Android 17 has its own
+    (`ACCESS_LOCAL_NETWORK`), needed since the app targets it (SDK 59): asked
+    for when a home address is added, and at launch if it is missing.
   - Accepted risk: on the home network the token travels unencrypted. Anyone
     able to sniff your home Wi-Fi could reuse it until it's revoked. The toggle
     is off by default.
@@ -457,7 +459,7 @@ TMDB scores (the web app is getting them; reuse when they land).
 **Movies**, each with To watch / Upcoming (list cards or a poster grid):
 TV is the show queue by stage plus `/me/upcoming` by day; Movies is the
 watchlist split by release date. Tonight has a Top 10 shows rail under the
-films (same country/service). Search is in every tab's header on Android; on iOS it is the system search tab, set apart at the end of the tab bar on iPhone and with the other tabs in the iPhone Duo's control strip and iPad's sidebar (toolbar buttons there would stack in the strip beside the tabs). The show page
+films (same country/service). On Android search is a button beside the tabs; on iOS it is the system search tab, set apart at the end of the tab bar on iPhone and with the other tabs in the iPhone Duo's control strip and iPad's sidebar (toolbar buttons there would stack in the strip beside the tabs). The show page
 has the film page's hero, scores, where to watch, charts and facts. The log
 sheet edits every field (exact time in the watch's zone, cinema details,
 plan, money, disc type, label, picture and sound), with format and disc
@@ -547,9 +549,7 @@ Tonight's Now showing card, ends it. Deviation from the plan: Android uses
 `expo-widgets`' custom notifications instead of a hand-written
 `modules/now-showing`, since that API now covers ongoing notifications with
 a custom layout (no live timer, so it shows start and end times and the
-progress is refreshed on foreground). `plugins/with-unique-extension-plists.js`
-works around expo-sharing and expo-widgets both adding an `Info.plist`
-reference that Xcode then rejects. Checked: on the iPhone Duo simulator, the
+progress is refreshed on foreground). Checked: on the iPhone Duo simulator, the
 widget layouts and props reach the App Group (Up next: Grey's Anatomy S1E1,
 next airing S23E6 on Thu 19 Nov) and the Live Activity shows on the lock
 screen; on the Pixel Fold emulator, both widget providers are registered and
@@ -600,5 +600,7 @@ query cache is persisted as JSON); title and show pages say "No. 1 in shows
 today on Prime Video". Settings has a country order; title and show pages
 graph the Top 10 run in the first of those countries the title charted in.
 Movies' To watch sorts by Added, Latest release or Earliest release. On wide
-Android windows Search sits in the rail. TMDB's score is a drawn star in
+Android windows Search sits in the rail; on phones it is the round button
+beside the floating tab bar (2026-12-22, after Google Photos: the picked tab
+shows its name, the others only their icon). TMDB's score is a drawn star in
 TMDB's colours, and Settings' gear is a cog.

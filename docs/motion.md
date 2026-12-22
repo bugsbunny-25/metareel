@@ -48,7 +48,7 @@ These are starting values, not research findings. Never add a minimum display ti
 - CSS transitions on the web are turned off globally, but Svelte's `transition:` and `animate:` are
   not covered: read `prefersReducedMotion.current`.
 - Reanimated's `withTiming`, `withSpring` and layout animations follow the system setting. Its CSS
-  transitions don't (4.7.1): use `useReduceMotion` from `mobile/src/lib/motion.ts`.
+  transitions don't (4.8.1): use `useReduceMotion` from `mobile/src/lib/motion.ts`.
 
 ## Accessibility
 
@@ -58,8 +58,16 @@ targets are at least 44 pt; nothing with a fixed height that clips large text.
 
 ## Revisit
 
-Shared element transitions were skipped: Reanimated's needs 4.8 and Expo Router's zoom transition
-was alpha. Look again at the next Expo SDK upgrade.
+The app's posters move between a list and the title page with Reanimated's shared element
+transitions (since Expo SDK 59, which brought Reanimated 4.8): `usePosterTag`, `PosterBoundary` and
+`PosterImage`. On iOS the poster follows a swipe back. Rules that keep it working:
+
+- The tag names the rail as well as the title, so the same title in two rails moves only once.
+- The title page must draw its poster on the first frame, from the route's params.
+- The image itself is the shared view, with `allowDownscaling` off. With it on, Android reloads the
+  image at each size of the move and the poster goes blank on the way back.
+
+Expo Router's zoom transition is still alpha and iOS only. Look again at the next Expo SDK upgrade.
 
 To compare before and after a change, measure on a production build with a filled account and an
 added delay of 150 ms. Baseline from 2026-12-10, before the motion work: Home to a title 476 ms, Back

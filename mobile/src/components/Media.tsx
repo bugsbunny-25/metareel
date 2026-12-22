@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { type Href, Link } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -6,11 +5,11 @@ import Animated from 'react-native-reanimated';
 
 import { pressPrefetch } from '@/data/prefetch';
 import { useTop10Of } from '@/data/top10now';
-import { tmdbImage } from '@/lib/format';
 import { duration, easeOut, useReduceMotion } from '@/lib/motion';
 import { onArtwork, useTheme } from '@/theme';
 
 import { Icon } from './Icon';
+import { PosterImage } from './PosterImage';
 import { CHROME_MAX_SCALE, Text } from './Text';
 import { Top10Badge } from './Top10Badge';
 
@@ -31,6 +30,7 @@ export function MediaCard({
   right,
   children,
   accessibilityLabel,
+  sharedTag,
 }: {
   poster?: string | null;
   title: string;
@@ -42,10 +42,11 @@ export function MediaCard({
   /** With tmdbId: the Top 10 badge when the title charts today. */
   kind?: string | null;
   tmdbId?: string | null;
+  /** From usePosterTag, when a tap opens the title page. */
+  sharedTag?: string;
 }) {
   const { colors, radius } = useTheme();
   const top = useTop10Of(kind, tmdbId);
-  const uri = tmdbImage(poster, 'w185');
   return (
     <Pressable
       onPress={onPress}
@@ -64,8 +65,8 @@ export function MediaCard({
       ]}
     >
       <View style={[styles.poster, { backgroundColor: colors.bgElevated }]}>
-        {uri ? (
-          <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} accessible={false} />
+        {poster ? (
+          <PosterImage path={poster} width={72} radius={0} sharedTag={sharedTag} />
         ) : (
           <Text variant="caption" style={{ textAlign: 'center' }}>
             {initials(title)}
@@ -97,6 +98,7 @@ export function PosterTile({
   onPress,
   href,
   selected,
+  sharedTag,
 }: {
   poster?: string | null;
   title: string;
@@ -113,10 +115,11 @@ export function PosterTile({
   /** With tmdbId: the Top 10 badge when the title charts today. */
   kind?: string | null;
   tmdbId?: string | null;
+  /** From usePosterTag, when a tap opens the title page. */
+  sharedTag?: string;
 }) {
   const { colors } = useTheme();
   const top = useTop10Of(kind, tmdbId);
-  const uri = tmdbImage(poster, width > 120 ? 'w342' : 'w185');
   // The tile is a fixed width: at accessibility text sizes the title gets a
   // second line, and the text stops growing at CHROME_MAX_SCALE, so a title
   // is never cut to a letter or two.
@@ -143,8 +146,8 @@ export function PosterTile({
           },
         ]}
       >
-        {uri ? (
-          <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} accessible={false} />
+        {poster ? (
+          <PosterImage path={poster} width={width} radius={10} sharedTag={sharedTag} />
         ) : (
           <Text variant="caption" style={{ textAlign: 'center', padding: 6 }} numberOfLines={6} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
             {title}
