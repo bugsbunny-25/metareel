@@ -5,8 +5,7 @@ description: Diagnose a running metareel deployment (scrapes not happening, fail
 
 # Debugging a deployed instance
 
-The user's instance is reachable on the LAN (ask for the host if unknown; it has been
-`http://kundan-eq13.local:5080`). Everything below is read-only unless noted.
+The user's instance is on the LAN (host in the `deployment` memory; ask if it doesn't answer). Everything below is read-only unless noted.
 
 ## 1. Start from the admin API, not the log file
 
@@ -21,6 +20,10 @@ curl -s "$B/task-runs?status=failed&limit=200" | jq -r '.[].error_message' | sor
 curl -s $B/task-runs/<id>/logs | jq -r '.[] | "\(.created_at) \(.level) \(.message)"'
 curl -s $B/task-schedules | jq .
 ```
+
+Since 0.9.0 the admin API needs an admin session by default (`AUTH_REQUIRE_ADMIN_LOGIN`). On a
+401, ask the user to run the commands or to export a session token (`-H "Authorization: Bearer
+$TOKEN"`); never ask for the password.
 
 `/task-schedules/{id}/runs?limit=500` gives a long history per schedule — group by
 date + status to find when failures started.
