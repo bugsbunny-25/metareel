@@ -60,6 +60,6 @@ new/upcoming releases over a public API plus an admin API + Svelte admin UI.
 
 ## Commands
 
-- Build and test commands: `CLAUDE.md`, "Checking your work".
+- Build and test commands: `AGENTS.md`, "Checking your work".
 - `make sqlc` (needs `make tools` once: sqlc and goose, versions pinned in the `Makefile`)
 - A PostToolUse hook gofmts edited Go files and vets their package; fix what it reports.

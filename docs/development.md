@@ -1,6 +1,7 @@
 # Development
 
 Building, running and releasing metareel. For what it does, see the [README](../README.md); for how it works, [architecture.md](architecture.md).
+Open work and past decisions are in [roadmap.md](roadmap.md), the rules for movement and loading states in [motion.md](motion.md), and how the coding-agent instructions are kept in [agent-learning.md](agent-learning.md).
 
 ## Stack
 
@@ -112,7 +113,7 @@ Each workflow's jobs run only when files they cover change: a first `changes` jo
 (`dorny/paths-filter`) lists the changed files and the other jobs skip themselves otherwise,
 so a change to `docs/` or a README runs only those small jobs. Each filter is one allow-list
 pattern plus `!**/*.md` under `predicate-quantifier: every`, so Markdown anywhere (READMEs
-inside `mobile/` or `web/`, `mobile/AGENTS.md`), `CLAUDE.md` and the vendored agent skills in
+inside `mobile/` or `web/`, `mobile/AGENTS.md`), `AGENTS.md`, `CLAUDE.md` and the vendored agent skills in
 `.claude/` never start a check. The jobs stay in the workflow rather than behind trigger-level
 `paths`, so required checks still report (as skipped) and such PRs can merge. Releases run
 every check regardless, and if `changes` fails everything runs.

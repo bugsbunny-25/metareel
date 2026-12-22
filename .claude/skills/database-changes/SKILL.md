@@ -55,5 +55,5 @@ LIMIT sqlc.arg(limit) OFFSET sqlc.arg(offset);
 
 ## Verify
 
-- `make sqlc && go build ./cmd/... ./internal/...`, then the Go checks in `CLAUDE.md` (not `./...`: it reaches `mobile/node_modules`).
+- `make sqlc && go build ./cmd/... ./internal/...`, then the Go checks in `AGENTS.md` (not `./...`: it reaches `mobile/node_modules`).
 - Query against a **copy** of real data (never `data/metareel.db` directly): `cp data/metareel.db $SCRATCH/x.db && sqlite3 $SCRATCH/x.db '...'`.

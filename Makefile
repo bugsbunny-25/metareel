@@ -72,6 +72,15 @@ skills-check: ## Check the vendored agent skills (.claude/skills/vendored.json) 
 skills-update: ## Update the vendored agent skills to their source branch head (review the diff, commit it on its own)
 	node .github/scripts/agent-skills.mjs update
 
+.PHONY: lessons
+lessons: ## List repairs that repeated across agent sessions (review them with /learn)
+	node .github/scripts/lessons.mjs list
+
+.PHONY: guidance-check
+guidance-check: ## Check agent instructions against the repo, and test the learning scripts
+	node --test .github/scripts/*.test.mjs
+	node .github/scripts/guidance.mjs
+
 .PHONY: build
 build: ## Build local binary
 	mkdir -p $(BIN_DIR)

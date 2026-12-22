@@ -277,7 +277,7 @@ Result screen: poster + "Add to watchlist" / "Log it" / "Open".
 
 ## 5. Backend changes in this repo (Go)
 
-Follow `CLAUDE.md`, `project-conventions` and `database-changes`: queries in
+Follow `AGENTS.md`, `project-conventions` and `database-changes`: queries in
 `db/queries` + `make sqlc`, new migrations numbered after the latest
 (`000035_cinema_subscriptions.sql` in this worktree; re-check `main` first),
 OpenAPI + README + `docs/architecture.md` updated with each change, `/me`
