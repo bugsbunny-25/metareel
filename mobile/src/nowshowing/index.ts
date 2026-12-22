@@ -3,6 +3,7 @@ import { AndroidImportance } from 'expo-notifications';
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
+import { showActivity } from './activity';
 import type { NowShowingProps } from './props';
 
 // "Now showing": a film you're watching right now, shown on the lock screen
@@ -104,13 +105,7 @@ async function notification() {
 async function show(s: NowShowingSession) {
   const props = nowShowingProps(s);
   if (process.env.EXPO_OS === 'ios') {
-    const factory = await liveActivity();
-    const existing = factory.getInstances();
-    if (existing.length) {
-      await Promise.all(existing.map((a) => a.update(props)));
-    } else {
-      factory.start(props, props.logUrl, new Date(endMs(s) + EXPIRE_AFTER_MS));
-    }
+    await showActivity(await liveActivity(), props, new Date(endMs(s) + EXPIRE_AFTER_MS));
     return;
   }
   await Notifications.setNotificationChannelAsync(CHANNEL, {
@@ -138,7 +133,7 @@ export async function stopNowShowing() {
   try {
     if (process.env.EXPO_OS === 'ios') {
       const factory = await liveActivity();
-      await Promise.all(factory.getInstances().map((a) => a.end('immediate')));
+      await Promise.allSettled(factory.getInstances().map((a) => a.end('immediate')));
     } else {
       await (await notification()).cancelAll();
     }

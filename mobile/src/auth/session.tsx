@@ -289,6 +289,11 @@ async function readSession() {
     endpoint.configure(s.server, s.home);
     const check = startCheck(false);
     notify();
+    // An Android update, or an app update that targets Android 17, takes the
+    // permission away from a phone that signed in before it was needed.
+    if (s.home && AppState.currentState === 'active') {
+      void ensureLocalNetworkAccess({ explain: false }).then((ok) => (ok ? endpoint.refresh() : undefined));
+    }
     await check.catch(ignoreEnded);
     return;
   }

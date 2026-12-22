@@ -35,7 +35,7 @@ export default function Find() {
       />
       <SearchResults
         q={q}
-        onPick={(kind, id, title) => openTitle({ kind, id, title })}
+        onPick={(kind, id, title, poster, tag) => openTitle({ kind, id, title, poster, tag })}
         contentInsetAdjustmentBehavior="automatic"
         insetLeft={insets.left}
         insetRight={insets.right}

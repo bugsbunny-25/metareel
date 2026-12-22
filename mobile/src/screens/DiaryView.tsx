@@ -9,6 +9,7 @@ import { Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
 import { diaryMonths, recentDistinct } from '@/data/collections';
 import { useDiary, useRatingStats, useRecentWatches, useStatsSummary } from '@/data/queries';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { usePullToRefresh } from '@/lib/refresh';
 import { ListDetail, useTwoPane } from '@/layout/ListDetail';
 import { tabBodyScroll } from '@/layout/TabbedRoot';
@@ -27,6 +28,7 @@ type Entry = components['schemas']['WatchEntry'];
  */
 export function DiaryView() {
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   const listRef = useRef<SectionList<Entry>>(null);
   useTabScrollToTop('(you)', () => listRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: true }));
   const scroll = tabBodyScroll;
@@ -52,7 +54,7 @@ export function DiaryView() {
       ref={listRef}
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior={scroll.contentInsetAdjustmentBehavior}
-      contentContainerStyle={{ paddingTop: scroll.paddingTop, paddingHorizontal: pad, paddingBottom: 32, width: '100%', maxWidth: 760, alignSelf: 'center' }}
+      contentContainerStyle={{ paddingTop: scroll.paddingTop, paddingHorizontal: pad, paddingBottom: 32 + barSpace, width: '100%', maxWidth: 760, alignSelf: 'center' }}
       sections={sections}
       keyExtractor={(w) => String(w.id)}
       stickySectionHeadersEnabled={false}

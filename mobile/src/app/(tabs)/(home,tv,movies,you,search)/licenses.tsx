@@ -4,6 +4,7 @@ import { FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
 import licenses from '@/data/licenses.json';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { useTheme } from '@/theme';
 
 type Item = { name: string; version?: string; license: string; url: string };
@@ -15,6 +16,7 @@ type Item = { name: string; version?: string; license: string; url: string };
  */
 export default function Licenses() {
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   const items: Item[] = [...licenses.fonts, ...licenses.packages];
   return (
     <View style={{ flex: 1, backgroundColor: colors.bgCanvas }}>
@@ -24,7 +26,7 @@ export default function Licenses() {
         keyExtractor={(i) => `${i.name}@${i.version ?? ''}`}
         contentInsetAdjustmentBehavior="automatic"
         initialNumToRender={30}
-        contentContainerStyle={{ padding: gutter.compact, paddingBottom: 40, width: '100%', maxWidth: 760, alignSelf: 'center' }}
+        contentContainerStyle={{ padding: gutter.compact, paddingBottom: 40 + barSpace, width: '100%', maxWidth: 760, alignSelf: 'center' }}
         ListHeaderComponent={
           <Text variant="muted" style={{ marginBottom: 12 }}>
             metareel is built on {licenses.packages.length} open source packages and {licenses.fonts.length} typefaces. Tap one to open its project and full

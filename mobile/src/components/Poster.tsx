@@ -1,10 +1,9 @@
-import { Image } from 'expo-image';
 import { StyleSheet, View } from 'react-native';
 
 import { useTop10Of } from '@/data/top10now';
-import { tmdbImage } from '@/lib/format';
 import { useTheme } from '@/theme';
 
+import { PosterImage } from './PosterImage';
 import { Text } from './Text';
 import { Top10Badge } from './Top10Badge';
 
@@ -19,21 +18,24 @@ export function Poster({
   width = 56,
   kind,
   tmdbId,
+  sharedTag,
 }: {
   path?: string | null;
   title?: string;
   width?: number;
   kind?: string | null;
   tmdbId?: string | null;
+  /** From usePosterTag: the artwork moves to or from the title page. */
+  sharedTag?: string;
 }) {
   const { colors } = useTheme();
   const top = useTop10Of(kind, tmdbId);
-  const uri = tmdbImage(path, width > 120 ? 'w342' : 'w185');
-  const box = { width, height: Math.round(width * 1.5), borderRadius: width > 100 ? 12 : 8, borderCurve: 'continuous' as const };
+  const radius = width > 100 ? 12 : 8;
+  const box = { width, height: Math.round(width * 1.5), borderRadius: radius, borderCurve: 'continuous' as const };
   return (
     <View style={[box, styles.wrap, { backgroundColor: colors.bgElevated, borderColor: colors.posterHairline }]}>
-      {uri ? (
-        <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} accessible={false} />
+      {path ? (
+        <PosterImage path={path} width={width} radius={radius} sharedTag={sharedTag} />
       ) : (
         <Text variant="caption" style={{ textAlign: 'center' }}>
           {(title ?? '')

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { ShowView } from '@/screens/ShowView';
 
+jest.mock('@/layout/tab-bar-space', () => ({ useTabBarSpace: () => 0 }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
 jest.mock('@/auth/session', () => ({ api: { DELETE: jest.fn() } }));
 jest.mock('@/layout/root-header', () => ({ useDetailScroll: () => ({}) }));

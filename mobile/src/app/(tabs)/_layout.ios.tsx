@@ -2,6 +2,9 @@ import { NativeTabs } from 'expo-router/native-tabs';
 
 import { useTheme } from '@/theme';
 
+// Tonight comes first when the tabs appear without a link, as after signing in.
+export const unstable_settings = { anchor: '(home)' };
+
 /**
  * iOS uses the system tab bar (UITabBarController), so it is placed the way
  * the platform expects: at the bottom on iPhone, as a sidebar or top bar on

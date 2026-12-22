@@ -20,7 +20,7 @@ export default function Search() {
   const pick = (kind: 'movie' | 'tv', id: string, title?: string, poster?: string) => {
     router.back();
     if (mode === 'log' && kind === 'movie') openLog({ kind, id, title, poster });
-    else openTitle({ kind, id, title });
+    else openTitle({ kind, id, title, poster });
   };
 
   return (

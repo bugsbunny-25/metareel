@@ -1,4 +1,4 @@
-# metareel mobile (Expo SDK 58, React Native 0.88, npm)
+# metareel mobile (Expo SDK 59 beta, React Native 0.89, npm)
 
 Setup and commands are in `README.md`; for product or design decisions, read the matching
 section of `../docs/mobile-app-plan.md`.

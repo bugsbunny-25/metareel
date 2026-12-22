@@ -15,6 +15,7 @@ import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { deleteDisc, deleteDiscImage, updateDisc, uploadDiscImage, useDisc } from '@/discs/data';
 import { DiscCase, DiscImage } from '@/discs/parts';
 import { allImages, type Condition, CONDITIONS, type DiscRelease, HIGHLIGHT, IMAGE_KINDS, type ImageKind, isBoxSet, label, videoLine } from '@/discs/vocab';
+import { usePosterTag } from '@/layout/PosterTransition';
 import { openTitle } from '@/lib/actions';
 import { attempt } from '@/lib/attempt';
 import { usePullToRefresh } from '@/lib/refresh';
@@ -373,19 +374,21 @@ function ChoiceList({ title, choices }: { title: string; choices: Choice[] }) {
 /** What is on a release or disc, each with a way to its film or show. */
 function OnIt({ titles, title = 'On it' }: { titles: DiscTitle[]; title?: string }) {
   const { colors } = useTheme();
+  const tag = usePosterTag();
   if (!titles.length) return null;
+  const tagOf = (t: DiscTitle) => tag(`disc-${title}`, `${t.tmdb_kind}-${t.tmdb_id}-${t.season_number ?? ''}`);
   return (
     <Panel title={title}>
       {titles.map((t) => (
         <Pressable
           key={`${t.tmdb_kind}${t.tmdb_id}${t.season_number ?? ''}`}
           style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
-          onPress={() => openTitle({ kind: t.tmdb_kind, id: t.tmdb_id, title: t.title })}
+          onPress={() => openTitle({ kind: t.tmdb_kind, id: t.tmdb_id, title: t.title, poster: t.poster_path, tag: tagOf(t) })}
           accessibilityRole="button"
           accessibilityLabel={`${t.title}${t.season_number != null ? `, season ${t.season_number}` : ''}`}
           accessibilityHint={t.tmdb_kind === 'tv' ? 'Opens the show' : 'Opens the film'}
         >
-          <Poster path={t.poster_path} title={t.title} width={40} />
+          <Poster path={t.poster_path} title={t.title} width={40} sharedTag={tagOf(t)} />
           <Text variant="label" style={{ flex: 1 }}>
             {t.title}
             <Text variant="muted">

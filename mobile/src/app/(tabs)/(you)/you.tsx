@@ -1,6 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
 
-import { searchAction } from '@/layout/root-header';
 import { TabbedRoot } from '@/layout/TabbedRoot';
 import { usePersisted } from '@/lib/persisted';
 import { DiaryView } from '@/screens/DiaryView';
@@ -32,7 +31,7 @@ export default function YouTab() {
   return (
     <TabbedRoot
       title="You"
-      actions={[{ label: 'Settings', sf: 'gearshape', icon: 'settings', onPress: () => router.push('/settings') }, searchAction]}
+      actions={[{ label: 'Settings', sf: 'gearshape', icon: 'settings', onPress: () => router.push('/settings') }]}
       segments={[
         { key: 'you', label: 'You' },
         { key: 'diary', label: 'Diary' },

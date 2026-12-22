@@ -14,6 +14,7 @@ import { Text } from '@/components/Text';
 import { episodeBadge, localDay } from '@/data/collections';
 import { useEpisode } from '@/data/queries';
 import { useDetailScroll } from '@/layout/root-header';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { useWindowClass } from '@/layout/window-class';
 import { markEpisode, openLog, openTitle } from '@/lib/actions';
 import { episodeCode, runtimeText, starText, tmdbImage } from '@/lib/format';
@@ -42,6 +43,7 @@ export function EpisodeView({
   onOpenShow?: () => void;
 }) {
   const { colors, gutter, radius } = useTheme();
+  const barSpace = useTabBarSpace();
   const detail = useDetailScroll(embedded);
   const wide = useWindowClass() !== 'compact';
   const q = useEpisode(show, season, episode);
@@ -73,7 +75,7 @@ export function EpisodeView({
         padding: gutter.compact,
         paddingTop: detail.paddingTop ?? gutter.compact,
         gap: 16,
-        paddingBottom: 40,
+        paddingBottom: 40 + barSpace,
         width: '100%',
         maxWidth: 760,
         alignSelf: 'center',

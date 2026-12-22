@@ -11,10 +11,9 @@ import { useTheme } from '@/theme';
 
 import { posterGrid } from './grid';
 import { ListDetail } from './ListDetail';
-import { nativeRootHeader, type RootAction, RootActions, RootTitle, searchAction, useRootSideInsets } from './root-header';
+import { nativeRootHeader, type RootAction, RootActions, RootTitle, useRootSideInsets } from './root-header';
+import { useTabBarSpace } from './tab-bar-space';
 import { subscribeTabScrollToTop } from './tab-scroll';
-
-export { searchAction };
 
 type Segment<S extends string> = { key: S; label: string };
 
@@ -70,6 +69,7 @@ export function CollectionScreen<T, S extends string>({
   placeholder: string;
 }) {
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   const insets = useSafeAreaInsets();
   // Both sides on Android (a landscape cutout can be on either; none on the
   // left beside a rail); iOS insets the list itself.
@@ -139,7 +139,6 @@ export function CollectionScreen<T, S extends string>({
     view === 'grid'
       ? { label: 'List', sf: 'list.bullet', icon: 'list', onPress: () => onView('list') }
       : { label: 'Grid', sf: 'square.grid.2x2', icon: 'grid', onPress: () => onView('grid') },
-    searchAction,
   ];
 
   const list = (
@@ -174,7 +173,7 @@ export function CollectionScreen<T, S extends string>({
         scrollEventThrottle={32}
         onContentSizeChange={(_, h) => restoreScroll(h)}
         contentInsetAdjustmentBehavior={nativeRootHeader ? 'automatic' : undefined}
-        contentContainerStyle={{ paddingLeft: padLeft, paddingRight: padRight, paddingTop: 8, paddingBottom: 32 }}
+        contentContainerStyle={{ paddingLeft: padLeft, paddingRight: padRight, paddingTop: 8, paddingBottom: 32 + barSpace }}
         sections={sections}
         keyExtractor={(r) => r.key}
         stickySectionHeadersEnabled={false}

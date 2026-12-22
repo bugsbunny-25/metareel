@@ -11,6 +11,7 @@ import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { useDiscs } from '@/discs/data';
 import { DiscCase, DiscSpine } from '@/discs/parts';
 import { CASE, type DiscCopy, HIGHLIGHT, isBoxSet, label, MEDIA_FORMATS, type MediaFormat } from '@/discs/vocab';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { chunk } from '@/lib/chunk';
 import { formatMoney } from '@/lib/format';
 import { tabBodyScroll } from '@/layout/TabbedRoot';
@@ -30,6 +31,7 @@ import { useTheme } from '@/theme';
  */
 export function CollectionView({ standalone }: { standalone?: boolean }) {
   const { colors, gutter, radius } = useTheme();
+  const barSpace = useTabBarSpace();
   const listRef = useRef<FlatList<DiscCopy[]>>(null);
   useTabScrollToTop(standalone ? undefined : '(you)', () => listRef.current?.scrollToOffset({ offset: 0, animated: true }));
   const discs = useDiscs();
@@ -68,7 +70,7 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
       contentContainerStyle={{
         padding: gutter.compact,
         paddingTop: standalone ? gutter.compact : tabBodyScroll.paddingTop,
-        paddingBottom: 40,
+        paddingBottom: 40 + barSpace,
       }}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={colors.textMuted} />}
       data={caseRows}

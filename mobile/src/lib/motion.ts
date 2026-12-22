@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo } from 'react-native';
-import { cubicBezier, Easing, LinearTransition } from 'react-native-reanimated';
+import { cubicBezier, Easing, LinearTransition, SharedTransition } from 'react-native-reanimated';
 
 import { tokens } from '@/theme/tokens';
 
@@ -15,6 +15,9 @@ export const easeOutWorklet = Easing.bezier(...tokens.easing.out);
 
 /** Shared layout reflow transition (follows the system's Reduce Motion setting). */
 export const layoutTransition = LinearTransition.duration(duration.base).easing(easeOutWorklet);
+
+/** A poster moving between a list and its title page (follows the system's Reduce Motion setting). */
+export const posterTransition = SharedTransition.duration(duration.slow).easing(easeOutWorklet);
 
 /** How long a write may run before its button swaps the label for a spinner. */
 export const BUSY_DELAY = 200;
@@ -76,7 +79,7 @@ const getReduceMotion = () => reducedValue;
 /**
  * The system's Reduce Motion setting, following changes while the app runs
  * (Reanimated's useReducedMotion reads it once, at start). Reanimated's CSS
- * animations and transitions ignore the setting in 4.7.1, so gate them on this.
+ * animations and transitions still ignore the setting in 4.8.1, so gate them on this.
  */
 export function useReduceMotion(): boolean {
   return useSyncExternalStore(subscribeReduceMotion, getReduceMotion, getReduceMotion);

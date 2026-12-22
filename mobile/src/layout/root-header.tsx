@@ -1,4 +1,4 @@
-import { router, Stack } from 'expo-router';
+import { Stack } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -77,24 +77,15 @@ export function RootTitle({ children }: { children: string }) {
 
 type SFSymbol = NonNullable<ComponentProps<typeof Stack.Toolbar.Button>['icon']>;
 
-export type RootAction = { label: string; sf: SFSymbol; icon: IconName; onPress: () => void; search?: boolean };
-
-/**
- * Search, beside every tab's title on Android. iOS leaves it out: its search
- * is the system search tab, which sits with the other tabs (and so in the
- * iPhone Duo's control strip, where toolbar buttons stack up beside them).
- */
-export const searchAction: RootAction = { label: 'Search', sf: 'magnifyingglass', icon: 'search', onPress: () => router.push('/search'), search: true };
+export type RootAction = { label: string; sf: SFSymbol; icon: IconName; onPress: () => void };
 
 /**
  * A tab root's actions: toolbar buttons (symbol plus title, as the HIG asks)
- * on iOS, round icon buttons beside the title elsewhere.
+ * on iOS, round icon buttons beside the title elsewhere. Search isn't one:
+ * it sits with the tabs on both platforms.
  */
 export function RootActions({ actions }: { actions: RootAction[] }) {
   const { colors } = useTheme();
-  // Search lives with the tabs where they can hold it: iOS's search tab, Android's rail.
-  const rail = useWindowClass() !== 'compact';
-  if (nativeRootHeader || rail) actions = actions.filter((a) => !a.search);
   if (!actions.length) return null;
   if (nativeRootHeader) {
     return (

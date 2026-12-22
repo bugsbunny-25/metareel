@@ -3,6 +3,7 @@ import { type ComponentRef, type PropsWithChildren, useRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { nativeRootHeader, type RootAction, RootActions, RootTitle, useRootScroll, useRootSideInsets } from '@/layout/root-header';
+import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { useTabScrollToTop } from '@/layout/tab-scroll';
 import { useWindowClass } from '@/layout/window-class';
 import { useTheme } from '@/theme';
@@ -11,7 +12,8 @@ import { Text } from './Text';
 
 /**
  * A scrolling screen on the canvas with the gutter for the window class.
- * The tab shell owns the bottom inset; screens pad the top and the sides
+ * Screens pad the top, the bottom under Android's floating bar
+ * (useTabBarSpace) and the sides
  * (a landscape notch or Dynamic Island, see useRootSideInsets).
  */
 export function Screen({
@@ -30,6 +32,7 @@ export function Screen({
   onRefresh?: () => void;
 }>) {
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   useTabScrollToTop(tab, () => scrollRef.current?.scrollTo({ y: 0, animated: true }));
   const scroll = useRootScroll();
@@ -42,9 +45,9 @@ export function Screen({
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior={scroll.contentInsetAdjustmentBehavior}
       contentContainerStyle={[
-        styles.content,
         {
           paddingTop: scroll.paddingTop,
+          paddingBottom: 32 + barSpace,
           paddingLeft: pad + side.left,
           paddingRight: pad + side.right,
         },
@@ -78,7 +81,6 @@ export function Panel({ children, title }: PropsWithChildren<{ title?: string }>
 }
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: 32 },
   // Single-column screens stay readable on unfolded and tablet windows;
   // list-detail screens (phase 4) use the width for a second pane instead.
   column: { gap: 16, width: '100%', maxWidth: 760, alignSelf: 'center' },
@@ -97,13 +99,14 @@ const styles = StyleSheet.create({
  */
 export function DetailScreen({ title, children, refreshing, onRefresh }: PropsWithChildren<{ title: string; refreshing?: boolean; onRefresh?: () => void }>) {
   const { colors, gutter } = useTheme();
+  const barSpace = useTabBarSpace();
   return (
     <ScrollView
       style={{ backgroundColor: colors.bgCanvas }}
       contentInsetAdjustmentBehavior="automatic"
       // A Save button under a field works on the first tap with the keyboard up.
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[styles.content, { padding: gutter.compact }]}
+      contentContainerStyle={{ padding: gutter.compact, paddingBottom: 32 + barSpace }}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} /> : undefined}
     >
       <Stack.Screen options={{ headerTitle: title }} />
