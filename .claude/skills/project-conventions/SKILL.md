@@ -17,7 +17,8 @@ new/upcoming releases over a public API plus an admin API + Svelte admin UI.
 | `cmd/server` | Entry point. `cmd/fpcheck` = one-off scrape + mapping check (no DB). |
 | `internal/router` | Route registration. `registerReadRoutes` is mounted twice: on the public group (`Authenticate`: API key or user session) and under `/api/v1/admin` (`AdminAuth`: no key; an admin session when `AUTH_REQUIRE_ADMIN_LOGIN` is on; used by the UI). Sign-in lives under `/api/v1/auth`. Admin-only routes go on `admin` only. |
 | `internal/handler` | Thin: parse/validate input → call service → map errors to status. `admin.go` holds admin/key/settings handlers; `auth.go` the `Authenticate` / `AdminAuth` middleware and login/logout; `users_admin.go` user and session management (`PrincipalFrom(c)` = the caller). |
-| `internal/service` | Business logic. One service per concern: reads (`top10_read`, `title_rankings`, `charts`, `title_overview`, `analytics`, `ratings` + `ratings_batch`, `releases`), admin (`title_admin`, `users` + `sessions` + `auth` (sign-in, `Principal`), `title_candidates`, `api_keys`, `admin_stats`, `task_schedule_admin`, `admin_jobs`, `data_quality`), jobs (`flixpatrol_job`, `title_enrich` + `title_matcher` + `title_match`, `mapping_writer` + `mapping_compute` + `title_mapping` (sync, `mapping.refresh`), `title_metadata`, `netflix_import`, `imdb_import`, `maintenance`, `alerts`, `health`). |
+| `internal/service` | Business logic, one service per concern, named by file: chart and title reads, `analytics*`, `tracking_*` (watchlist, watches, imports, stats, venues), `discs*`, `releases`, `ratings*`; admin (`users`, `sessions`, `auth`, `api_keys`, `backup*`, `export`, `admin_*`); jobs (`flixpatrol_job`, `title_enrich` + `title_matcher`, `mapping_*`, `*_import`, `maintenance`). List the folder rather than trusting this row. |
+| `internal/mcpserver` | Read-only MCP server at `/mcp` (API-key bearer auth). Tools call services, never routes; logic a handler and a tool both need goes in the service. See `docs/architecture.md`. |
 | `internal/repository` | Wrappers over sqlc code; convert `sql.Null*` ↔ pointers. Never put SQL here. |
 | `internal/repository/sqlc` | **Generated. Never edit** (a hook blocks it). See the `database-changes` skill. |
 | `internal/client` | Typed clients: JustWatch GraphQL, TMDB, Rotten Tomatoes (Algolia), MDBList, Wikidata, FlareSolverr. See `external-providers`. |
@@ -45,8 +46,9 @@ new/upcoming releases over a public API plus an admin API + Svelte admin UI.
 2. Handler using existing error mappers (`writeTitleError`, `writeReleasesError`, …).
 3. Route: public data → `registerReadRoutes` (gets both public + admin copies); admin-only → `admin` group.
 4. OpenAPI: `internal/openapi/spec/public.yaml` or `admin.yaml` (validate YAML; quote descriptions containing `: `).
-5. `docs/api.md` endpoint table; `docs/architecture.md` if a flow changed; README only if it adds a feature.
-6. Verify live (see `local-verification`): auth (401 without key on public routes), happy path, error codes.
+5. If agents should have the data too, extend the matching `internal/mcpserver` tool (task-shaped, not one per route).
+6. `docs/api.md` endpoint table; `docs/architecture.md` if a flow changed; README only if it adds a feature.
+7. Verify live (see `local-verification`): auth (401 without key on public routes), happy path, error codes.
 
 ## Adding a background job (checklist)
 
@@ -58,7 +60,6 @@ new/upcoming releases over a public API plus an admin API + Svelte admin UI.
 
 ## Commands
 
-- `go build ./cmd/... ./internal/... && make vet && go test -race -count=1 ./internal/...` (scoped: `./...` also walks `mobile/node_modules`)
-- `make sqlc` (needs `make tools` once: sqlc v1.31.1, goose v3.28.0)
-- UI: `cd web && npm run build` (admin) and `cd app && npm test && npm run build` (user app; `npm test` runs its vitest unit tests)
+- Build and test commands: `CLAUDE.md`, "Checking your work".
+- `make sqlc` (needs `make tools` once: sqlc and goose, versions pinned in the `Makefile`)
 - A PostToolUse hook gofmts edited Go files and vets their package; fix what it reports.

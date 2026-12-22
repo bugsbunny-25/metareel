@@ -10,7 +10,7 @@ description: How to add migrations and sqlc queries in metareel, including the S
 - Files are **sequential, 6 digits**: `db/migrations/000NNN_short_name.sql`. Create with `make migrate-new MIGRATION_NAME=add_x` (writes the next number with empty Up/Down blocks). Don't use plain `goose create` — it makes timestamped or 5-digit names.
 - Each file has `-- +goose Up` and `-- +goose Down`; Down must undo Up.
 - Migrations run automatically at server start (`repository.Migrate`) and in tests (`newTestDB`). Never edit a migration that has shipped (deployed DB already ran it); an unreleased one on your branch may be edited.
-- After schema changes: `make sqlc`, then `go build ./...`.
+- After schema changes: `make sqlc`, then `go build ./cmd/... ./internal/...`.
 
 ## Writing queries (`db/queries/*.sql`)
 
@@ -55,5 +55,5 @@ LIMIT sqlc.arg(limit) OFFSET sqlc.arg(offset);
 
 ## Verify
 
-- `make sqlc && go build ./... && go test -count=1 ./internal/...`
+- `make sqlc && go build ./cmd/... ./internal/...`, then the Go checks in `CLAUDE.md` (not `./...`: it reaches `mobile/node_modules`).
 - Query against a **copy** of real data (never `data/metareel.db` directly): `cp data/metareel.db $SCRATCH/x.db && sqlite3 $SCRATCH/x.db '...'`.

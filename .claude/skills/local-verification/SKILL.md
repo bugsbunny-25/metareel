@@ -13,15 +13,20 @@ upstream field names, stuck runs, UI layout) only showed up when running for rea
 ```bash
 S=<scratchpad dir>
 cp data/metareel.db $S/test.db && rm -f $S/test.db-wal $S/test.db-shm
-sqlite3 $S/test.db "update task_schedules set enabled=0"   # never scrape from a test run
+"$(go env GOPATH)/bin/goose" -dir db/migrations sqlite3 $S/test.db up    # first: some migrations add enabled schedules
+sqlite3 $S/test.db "DELETE FROM task_schedule_run_times; DELETE FROM task_schedules;"   # never run jobs from a test server
 go build -o $S/metareel ./cmd/server
 (cd web && npm run build)                                  # only if the admin UI changed
 (cd app && npm run build)                                  # only if the user app changed
 ```
 
-Never point a test server at `data/metareel.db` itself.
+Never point a test server at `data/metareel.db` itself. Keep that order: the server migrates at
+start, so clearing the schedules of an unmigrated copy lets new ones back in.
 
 ## 2. Start Redis and the server (background tasks)
+
+If 18080 or 16379 is taken (`lsof -nP -iTCP:18080 -sTCP:LISTEN`), it may be a tides session's
+metareel: leave it running and use other ports.
 
 ```bash
 go -C tools run ./cmd/devredis --addr=127.0.0.1:16379        # spare port, background
@@ -47,7 +52,7 @@ in as an admin from the copy). Wait for `curl localhost:18080/healthz`.
 
 - Admin console: `http://localhost:18080/admin/#/...`; user app: `http://localhost:18080/#/...` (sign in as a user). Set a 1440×900 viewport (reset to desktop after).
 - Prefer `find`/`read_page` refs over pixel coordinates for clicks; take screenshots/zooms to judge layout.
-- Walk every page touched, open drawers, try one real edit on the copy, and check both themes (`document.documentElement.dataset.theme='light'`).
+- Walk every page touched (not the whole app), open its drawers, try one real edit on the copy, and check both themes (`document.documentElement.dataset.theme='light'`).
 
 ## 5. Clean up
 

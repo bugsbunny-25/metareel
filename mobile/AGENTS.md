@@ -1,48 +1,19 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# metareel mobile (Expo SDK 58, React Native 0.88, npm)
 
-## Expo has changed — do not trust your training data
-
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
-
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
-
-## Commands
-
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
-
-```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
-```
-
-Run lint and typecheck before declaring any task done.
-
-## Navigation & Routing
-
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
-
-## Building with EAS
-
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+Setup and commands are in `README.md`; for product or design decisions, read the matching
+section of `../docs/mobile-app-plan.md`.
 
 ## Rules
 
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
-
-## metareel specifics
-
-- Read `README.md` here and `docs/mobile-app-plan.md` first.
+- Expo APIs change every SDK. Before using an Expo, EAS or React Native API that isn't already
+  used in this app, check the docs for the SDK version in `package.json`
+  (`https://docs.expo.dev/versions/v<major>.0.0/`; index: https://docs.expo.dev/llms.txt).
+- Add packages with `npx expo install <package>`, never plain `npm install`.
+- `ios/` and `android/` are generated and git-ignored, even though they exist on disk. Never
+  edit them: change `app.config.ts` or a config plugin in `plugins/`, then prebuild.
+- The app needs its own development build (native modules, widgets), never Expo Go. After a
+  native change: `npx expo prebuild --platform <p>` and rebuild.
+- Routes live in `src/app/`; keep components, hooks and utils outside it.
 - `src/api/schema.ts` and `src/theme/tokens.ts` are generated: change the
   OpenAPI spec or `app/src/tokens.css` and run `npm run gen:api` /
   `npm run gen:theme`, never edit them.
@@ -50,8 +21,31 @@ Docs: https://docs.expo.dev/eas/index.md
   with the token yourself, and never send cookies.
 - Lay out by window class (`useWindowClass`), never by device model.
 - Use the Screening Room tokens via `useTheme()`; no hard-coded colours.
-- Expo skills (expo/skills, entry point `expo-overview`) and React Native skills
-  (Callstack's performance skill, Testing Library's RNTL skill, Vercel's rule list) are
-  vendored in `../.claude/skills`; run `make skills-check` from the repo root before mobile
-  work and update them when it reports changes. Where they're wrong for this app (Expo Go,
-  RN Switch on Android, file naming, profiling tools), `../CLAUDE.md` says so and wins.
+- With the React Compiler on, don't add `memo`/`useCallback`/`useMemo` for performance;
+  in Reanimated code use `.get()`/`.set()`, not `.value`.
+
+## Skills
+
+Start with `expo-overview`, which routes to the other Expo skills. When skills disagree: this
+file first, then Expo's on Expo APIs (`@expo/ui` menus and sheets, not zeego or Galeria),
+Callstack's `react-native-best-practices` for measuring and profiling, and Vercel's
+`vercel-react-native-skills` only as a checklist. `react-native-testing` covers RNTL v14.
+Measure before acting on any performance rule.
+
+Where the vendored skills are wrong for this app (checked 2026-11-29):
+
+- Ignore `expo-native-ui`'s "try Expo Go first".
+- Toggles go through `Toggle`: SwiftUI's on iOS, React Native's `Switch` on Android, because
+  `@expo/ui`'s Compose switch gives TalkBack an unlabelled node. `expo-ui` says never use
+  RN's Switch; on Android it is the right one here.
+- Component files are PascalCase (`DiscView.tsx`), not kebab-case.
+- `agent-device` isn't installed: profile with React DevTools (`j` in Metro) and check compiler
+  coverage with `npm run check:compiler` (lists any component the React Compiler skips, and why).
+- Files dropped from the vendored copies (`exclude` in `vendored.json`) may still be mentioned in
+  a SKILL.md; ignore that. If the app starts using what one covers, take it out of `exclude` and
+  run `make skills-update`.
+
+## Before saying done
+
+`npm run typecheck && npm run lint && npm test && npm run check:generated && npm run check:compiler`;
+after dependency or config changes also `npx expo-doctor`.
