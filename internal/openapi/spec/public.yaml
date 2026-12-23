@@ -2743,6 +2743,7 @@ paths:
               type: object
               properties:
                 watchlist_note: { type: string, nullable: true }
+                watchlist_position: { type: integer, minimum: 1, description: "Put it here instead of at the end, to undo a removal; ignored when it is already on the watchlist" }
       responses:
         "200":
           description: The stored state
@@ -3016,6 +3017,11 @@ paths:
                   - type: object
                     properties:
                       marked: { type: integer, description: How many episodes were newly marked }
+                      watch_ids:
+                        type: array
+                        items: { type: integer, format: int64 }
+                        description: The watches this stored. Delete each to undo it; DELETE on this path removes every watch of the episodes.
+                      previous_state: { $ref: "#/components/schemas/PreviousTitleState" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
         "403": { $ref: "#/components/responses/TrackingCrossSite" }
@@ -6303,6 +6309,19 @@ components:
         status: { $ref: "#/components/schemas/TrackingStatus" }
         favorite: { type: boolean }
         watchlist_note: { type: string, nullable: true }
+        watchlist_position:
+          type: integer
+          minimum: 1
+          description: >
+            Where on the watchlist to put a title that isn't on it, instead of
+            the end; undoing a removal sends the old one. Ignored otherwise.
+    PreviousTitleState:
+      type: object
+      description: Where the title stood before the watch was stored. Send it back to PUT /api/v1/me/titles/{kind}/{id} to undo a change of status.
+      required: [status]
+      properties:
+        status: { type: string, description: Empty when the title had no status }
+        watchlist_position: { type: integer }
     WatchInput:
       type: object
       required: [tmdb_kind, tmdb_id, ended_at]
@@ -6314,6 +6333,13 @@ components:
             An idempotency key chosen by the client. Sending the same one
             again returns the watch stored the first time, so a retry cannot
             create a duplicate. A rewatch is a new watch with a new key.
+        restore_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: >
+            The id of a watch you just deleted, to bring it back with the same id and so the same
+            place in the diary. If that id is taken, the watch gets a new one. Ignored on an edit.
         tmdb_kind: { type: string, enum: [movie, tv] }
         tmdb_id: { type: string, description: "TMDB ID (numeric); for a show, the show's ID" }
         season_number:
@@ -6386,6 +6412,9 @@ components:
     WatchEntry:
       type: object
       properties:
+        previous_state:
+          allOf: [{ $ref: "#/components/schemas/PreviousTitleState" }]
+          description: Only in the 201 answer to POST /api/v1/me/watches
         id: { type: integer, format: int64 }
         client_key: { type: string, nullable: true }
         subject_kind: { type: string, enum: [movie, episode] }

@@ -1084,6 +1084,27 @@ func (q *Queries) RenumberWatches(ctx context.Context, arg RenumberWatchesParams
 	return err
 }
 
+const restoreWatchEntryID = `-- name: RestoreWatchEntryID :execrows
+UPDATE watch_entries SET id = ?1
+WHERE watch_entries.id = ?2 AND ?1 > 0 AND ?1 < ?2
+  AND NOT EXISTS (SELECT 1 FROM watch_entries o WHERE o.id = ?1)
+`
+
+type RestoreWatchEntryIDParams struct {
+	OldID int64 `json:"old_id"`
+	ID    int64 `json:"id"`
+}
+
+// RestoreWatchEntryID gives a watch just stored the id a deleted one had, when
+// that id is free. It must be lower than the new id, so ids never jump ahead.
+func (q *Queries) RestoreWatchEntryID(ctx context.Context, arg RestoreWatchEntryIDParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreWatchEntryID, arg.OldID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const rollupUserTitle = `-- name: RollupUserTitle :exec
 UPDATE user_titles SET
     episodes_watched = (SELECT COUNT(DISTINCT w.season_number * 100000 + w.episode_number)

@@ -13,7 +13,7 @@
   import { fromUTC } from '../lib/dates.js'
   import { epCode } from '../lib/shows.js'
   import { formatMoney } from '../lib/money.js'
-  import { toast } from '../lib/toast.svelte.js'
+  import { deletedLine } from '../lib/undo.js'
   import { SCREENINGS, PLANS, OTHER_MEDIA, DIMENSIONS, RESOLUTIONS, HDRS, labelOf } from '../lib/watch-fields.js'
 
   let { id, onlog, onconfirm } = $props()
@@ -111,13 +111,15 @@
   function remove() {
     onconfirm({
       title: 'Delete this watch?',
-      body: `${title}${episode ? ` ${epCode(w.season_number, w.episode_number)}` : ''}, ${watchedText(w)}. This can’t be undone; the title’s rating and watch count are recalculated.`,
+      body: `${title}${episode ? ` ${epCode(w.season_number, w.episode_number)}` : ''}, ${watchedText(w)}. The title’s rating and watch count are recalculated.`,
       confirm: 'Delete watch',
       danger: true,
       run: async () => {
+        const gone = $state.snapshot(w)
+        const before = library.get(w.tmdb_kind, w.tmdb_id)
         await api.deleteWatch(w.id)
         await library.refresh(w.tmdb_kind, w.tmdb_id).catch(() => {})
-        toast('Watch deleted.')
+        deletedLine('Watch deleted.', gone, before)
         navigate('/diary')
       },
     })

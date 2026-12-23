@@ -94,7 +94,7 @@ it('draws the tick at once, holds it, then rolls to the next episode', async () 
   expect(screen.getByText('Watched')).toBeOnTheScreen();
   expect(ticks()[0]).toBeBusy();
   expect(ticks()[1]).toBeEnabled();
-  expect(said).toEqual(['S01 E01 marked watched']);
+  expect(said).toEqual(['S01 E01 marked watched. Undo is available.']);
 
   // A fast reply: the new list is in, the tick is still shown.
   mockQueue = lists(show('1', 'Severance', 2, 1), show('2', 'Slow Horses', 1, 0));

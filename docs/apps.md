@@ -28,7 +28,7 @@ favourites, a poster grid or a list, and a per-title menu that sets the
 status or favourite through `PUT /me/titles/{kind}/{id}` or clears it) and
 Diary (your last 4 films and 4 shows, your ratings, every watch grouped by its
 local day, this year's totals, a year heatmap from `/me/stats/calendar`, and
-edit and delete; deletes are permanent and ask first; each watch has a page,
+edit and delete; a delete asks first and offers Undo for 6 seconds; each watch has a page,
 `#/watch/:id`, with every detail and its formats and discs as logos), TV
 (`#/tv`, as on mobile: To watch -- shows by stage from `/me/shows`, new
 episodes (a series or season out within the stale window), continue

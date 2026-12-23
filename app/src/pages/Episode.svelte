@@ -16,7 +16,7 @@
   import { dayLabel, clock } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
   import { markWatched, epCode, EPISODE_TYPE } from '../lib/shows.js'
-  import { toast } from '../lib/toast.svelte.js'
+  import { watchedLine } from '../lib/undo.js'
   import { arrive, easeHeight, settle, wait, TICK_HOLD } from '../lib/motion.js'
   import { listMotion } from '../lib/list-motion.svelte.js'
   import Mark from '../components/Mark.svelte'
@@ -76,8 +76,8 @@
     const at = Date.now()
     mark = 'saving'
     try {
-      await markWatched(show, { season, episode, precision: 'minute' })
-      toast(`${title}: ${epCode(season, episode)} watched.`)
+      const res = await markWatched(show, { season, episode, precision: 'minute' })
+      watchedLine(`${title}: ${epCode(season, episode)} watched.`, 'tv', show, res?.watch_ids, res?.previous_state)
       await wait(Math.max(0, at + TICK_HOLD - Date.now()))
       mark = 'saved'
       reload()

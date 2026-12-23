@@ -738,6 +738,9 @@ type Querier interface {
 	RequeueTitleMatch(ctx context.Context, arg RequeueTitleMatchParams) error
 	// Hands a season back to automatic mapping.
 	ResetNetflixSeason(ctx context.Context, id int64) (NetflixSeason, error)
+	// RestoreWatchEntryID gives a watch just stored the id a deleted one had, when
+	// that id is free. It must be lower than the new id, so ids never jump ahead.
+	RestoreWatchEntryID(ctx context.Context, arg RestoreWatchEntryIDParams) (int64, error)
 	RetryWebhookDelivery(ctx context.Context, id int64) (int64, error)
 	// RollupUserTitle recomputes the watch roll-up of one title from the log:
 	// watch count, distinct episodes seen, first and last watch, and the rating

@@ -148,14 +148,16 @@ func (r *TrackingRepository) MarkableEpisodes(ctx context.Context, userID int64,
 
 // MarkEpisodes records a watch for each episode in one transaction and
 // refreshes the show's roll-up. Every episode gets the same time, because a
-// bulk mark says "I have seen these", not when each one was watched.
-func (r *TrackingRepository) MarkEpisodes(ctx context.Context, userID int64, tmdbID string, episodes []TrackedEpisode, w NewWatch) (int, error) {
+// bulk mark says "I have seen these", not when each one was watched. It
+// returns the id of each watch, in the order of the episodes, so a client can
+// take back exactly these.
+func (r *TrackingRepository) MarkEpisodes(ctx context.Context, userID int64, tmdbID string, episodes []TrackedEpisode, w NewWatch) ([]int64, error) {
 	if len(episodes) == 0 {
-		return 0, nil
+		return []int64{}, nil
 	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, fmt.Errorf("begin tx: %w", err)
+		return nil, fmt.Errorf("begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	q := r.q.WithTx(tx)
@@ -164,6 +166,7 @@ func (r *TrackingRepository) MarkEpisodes(ctx context.Context, userID int64, tmd
 	if w.Liked {
 		liked = 1
 	}
+	ids := make([]int64, 0, len(episodes))
 	for _, e := range episodes {
 		season, episode := e.SeasonNumber, e.EpisodeNumber
 		// runtime_minutes_used records the runtime a start was derived
@@ -176,7 +179,7 @@ func (r *TrackingRepository) MarkEpisodes(ctx context.Context, userID int64, tmd
 			src := "tmdb_episode"
 			runtimeSource = &src
 		}
-		if _, err := q.InsertWatchEntry(ctx, sqlc.InsertWatchEntryParams{
+		id, err := q.InsertWatchEntry(ctx, sqlc.InsertWatchEntryParams{
 			UserID: userID, ClientKey: sql.NullString{}, SubjectKind: "episode",
 			TmdbKind: "tv", TmdbID: tmdbID,
 			SeasonNumber:  sql.NullInt64{Int64: season, Valid: true},
@@ -189,17 +192,19 @@ func (r *TrackingRepository) MarkEpisodes(ctx context.Context, userID int64, tmd
 			// Placeholder numbering; rollup renumbers the show in time order.
 			Rating: toNullInt64(w.Rating), Liked: liked, IsRewatch: 0, WatchNumber: 1,
 			Notes: toNullString(w.Notes), VenueKind: toNullString(w.VenueKind), Source: w.Source,
-		}); err != nil {
-			return 0, fmt.Errorf("mark S%dE%d of tv %s: %w", season, episode, tmdbID, err)
+		})
+		if err != nil {
+			return nil, fmt.Errorf("mark S%dE%d of tv %s: %w", season, episode, tmdbID, err)
 		}
+		ids = append(ids, id)
 	}
 	if err := rollup(ctx, q, userID, "tv", tmdbID); err != nil {
-		return 0, err
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("commit episode marks: %w", err)
+		return nil, fmt.Errorf("commit episode marks: %w", err)
 	}
-	return len(episodes), nil
+	return ids, nil
 }
 
 // UnmarkEpisodes deletes every watch of the episodes a scope selects and

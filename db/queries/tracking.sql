@@ -225,6 +225,13 @@ INSERT INTO watch_entries (
 )
 RETURNING id;
 
+-- RestoreWatchEntryID gives a watch just stored the id a deleted one had, when
+-- that id is free. It must be lower than the new id, so ids never jump ahead.
+-- name: RestoreWatchEntryID :execrows
+UPDATE watch_entries SET id = sqlc.arg(old_id)
+WHERE watch_entries.id = sqlc.arg(id) AND sqlc.arg(old_id) > 0 AND sqlc.arg(old_id) < sqlc.arg(id)
+  AND NOT EXISTS (SELECT 1 FROM watch_entries o WHERE o.id = sqlc.arg(old_id));
+
 -- name: GetWatchEntry :one
 SELECT * FROM watch_entries
 WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);

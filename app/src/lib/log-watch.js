@@ -3,6 +3,7 @@
 import { api } from './api.js'
 import { library } from './library.svelte.js'
 import { toast } from './toast.svelte.js'
+import { watchedLine } from './undo.js'
 import { userGeneration } from './user-state.js'
 
 /** "Severance S1 E2", or a film's name. */
@@ -33,6 +34,6 @@ export async function sendWatch(target, input, { draft, key, reopen, onlogged = 
   await library.refresh(target.kind, target.id).catch(() => {})
   if (gen !== userGeneration()) return
   library.logged++
-  toast(`Logged ${called(target, draft)}.`)
+  watchedLine(`Logged ${called(target, draft)}.`, target.kind, target.id, entry?.id ? [entry.id] : [], entry?.previous_state)
   target.onsaved?.(entry)
 }

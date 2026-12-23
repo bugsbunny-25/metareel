@@ -1,6 +1,9 @@
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { OutboxNotice } from '@/components/OutboxNotice';
+import { AccessibilityInfo } from 'react-native';
+import { UNDO_MS } from '@/components/UndoRow';
+import { undo } from '@/offline/undo';
 import { claimWrite } from '@/offline/claims';
 import { WAITING_AFTER_MS } from '@/offline/save-state';
 import type { OutboxItem } from '@/offline';
@@ -124,5 +127,44 @@ describe('OutboxNotice grace period', () => {
     expect(screen.queryByText(/Severance S02 E01/)).toBeNull();
     await act(async () => release());
     expect(screen.getByText(/Severance S02 E01 and 1 more/)).toBeOnTheScreen();
+  });
+});
+
+describe('Undo on the floating line', () => {
+  const offer = () => act(() => undo.offer('Severance S02 E03 watched', null, () => []));
+  const button = () => screen.queryByRole('button', { name: /^Undo/ });
+  beforeEach(() => undo.clear());
+
+  it('is offered for 6 seconds, and waits while a keyboard is on it', async () => {
+    await render(<OutboxNotice />, { wrapper });
+    await offer();
+    expect(screen.getByText('Severance S02 E03 watched')).toBeOnTheScreen();
+    await act(() => jest.advanceTimersByTime(UNDO_MS - 1000));
+    await fireEvent(button()!, 'focus');
+    await act(() => jest.advanceTimersByTime(UNDO_MS));
+    expect(button()).toBeOnTheScreen();
+    await fireEvent(button()!, 'blur');
+    await act(() => jest.advanceTimersByTime(999));
+    expect(button()).toBeOnTheScreen();
+    await act(() => jest.advanceTimersByTime(1));
+    expect(button()).toBeNull();
+  });
+
+  it('stays with a screen reader on, until Dismiss', async () => {
+    jest.mocked(AccessibilityInfo.isScreenReaderEnabled).mockResolvedValueOnce(true);
+    await render(<OutboxNotice />, { wrapper });
+    await offer();
+    await act(() => jest.advanceTimersByTime(UNDO_MS * 3));
+    expect(button()).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(button()).toBeNull();
+  });
+
+  it('shows with what is still waiting to sync', async () => {
+    mockItems = [item(1, { attempts: 1 })];
+    await render(<OutboxNotice />, { wrapper });
+    await offer();
+    expect(waiting()).toBeOnTheScreen();
+    expect(button()).toBeOnTheScreen();
   });
 });

@@ -11,13 +11,15 @@
 
   // 12, "1,234" and "7.5" are numbers; anything else is null.
   const count = (t) => (typeof t === 'number' ? t : /^\d[\d,.]*$/.test(t ?? '') ? Number(t.replaceAll(',', '')) : null)
+  // S1 E3 comes after S1 E2, so taking an episode back rolls the other way too.
+  const episode = (t) => { const m = /^S(\d+) E(\d+)/.exec(t ?? ''); return m ? m[1] * 1e4 + +m[2] : null }
   let prev
   const move = $derived.by(() => {
     const was = prev
     prev = text
     const [now, then] = [count(text), count(was)]
     const num = now !== null
-    return { by: by ?? (num ? 9 : 18), up: back || (num && then > now) ? -1 : 1, play: play && !(num && then === null) }
+    return { by: by ?? (num ? 9 : 18), up: back || (num && then > now) || (episode(text) !== null && episode(was) > episode(text)) ? -1 : 1, play: play && !(num && then === null) }
   })
   // Read it before every change, so it always compares with the text on screen.
   $effect.pre(() => void move)

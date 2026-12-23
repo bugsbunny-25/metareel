@@ -28,6 +28,12 @@ describe('diaryLines', () => {
     expect(lines[2]).toMatchObject({ waiting: true, watch: { title: 'Heat', rating: 8, watched_on: '2026-12-10' } });
   });
 
+  it('puts a deleted watch on its way back where it was in its day', () => {
+    const day = [saved(9, '2026-12-10T10:00:00Z'), saved(5, '2026-12-10T22:00:00Z')];
+    const back = queued('new', '2026-12-10T20:00:00Z');
+    expect(keys(diaryLines(day, [{ ...back, body: { ...(back.body as object), restore_id: 7 } }]))).toEqual(['month 2026-12', '9', 'new', '5']);
+  });
+
   it('files a film that ran past midnight under the day it started, like the server', () => {
     const late = queued('late', '2026-12-10T00:30:00Z');
     const day = (i: OutboxItem) => diaryLines(diary, [i]).flatMap((l) => (l.type === 'row' && l.waiting ? [l.watch.watched_on] : []));

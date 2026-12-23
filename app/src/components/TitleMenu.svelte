@@ -6,6 +6,7 @@
   import Icon from './Icon.svelte'
   import { library, libKey } from '../lib/library.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
+  import { acted, statusLine } from '../lib/undo.js'
   import { bookmark } from '../lib/bookmark.js'
   import { duration, wait } from '../lib/motion.js'
   import { tick } from 'svelte'
@@ -58,12 +59,18 @@
     picked = null
     void setStatus(row, status)
   }
-  async function setStatus({ tmdb_kind, tmdb_id, title }, status) {
+  async function setStatus({ tmdb_kind, tmdb_id, title, poster_path }, status) {
+    const before = library.get(tmdb_kind, tmdb_id)
     try {
       await library.setState(tmdb_kind, tmdb_id, { status })
-      toast(`${title}: ${STATUSES.find(([v]) => v === status)?.[1] ?? 'No status'}.`)
+      const said = `${title}: ${STATUSES.find(([v]) => v === status)?.[1] ?? 'No status'}.`
+      if ((status === 'watchlist') !== (before?.status === 'watchlist')) statusLine(said, tmdb_kind, tmdb_id, before, { title, poster_path })
+      else {
+        acted(tmdb_kind, tmdb_id)
+        toast(said)
+      }
     } catch (err) {
-      toast(err.message, 'error', { actions: [{ label: 'Retry', run: () => setStatus({ tmdb_kind, tmdb_id, title }, status) }] })
+      toast(err.message, 'error', { actions: [{ label: 'Retry', run: () => setStatus({ tmdb_kind, tmdb_id, title, poster_path }, status) }] })
     }
   }
   function again() {
@@ -85,6 +92,7 @@
     const { title, watch_count } = t
     try {
       await library.clear(t.tmdb_kind, t.tmdb_id)
+      acted(t.tmdb_kind, t.tmdb_id)
       toast(watch_count > 0 ? `Cleared ${title}'s status. Your watches are kept.` : `Removed ${title} from your library.`)
     } catch (err) {
       toast(err.message, 'error')

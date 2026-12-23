@@ -10,9 +10,11 @@ import { announce } from '@/lib/announce';
 import { flushOutbox, outbox, retryWrite, useOutbox } from '@/offline';
 import { useClaimedWrites } from '@/offline/claims';
 import { useOverdue } from '@/offline/save-state';
+import { useUndoLine } from '@/offline/undo';
 import { useTheme } from '@/theme';
 
 import { Text } from './Text';
+import { UndoRow } from './UndoRow';
 
 /** The height of iOS's own tab bar, above the home indicator. */
 const IOS_TAB_BAR = 49;
@@ -24,7 +26,9 @@ const depart = FadeOut.duration(160).reduceMotion(ReduceMotion.Never);
 /**
  * P9: what hasn't reached the server yet, on a line floating above the tabs
  * so it never moves the page: how many changes wait, or a refused one whose
- * own row isn't on screen, with Retry and Discard.
+ * own row isn't on screen, with Retry and Discard. What you just did, with
+ * Undo, is its bottom row: the box grows upwards, so Undo stays where it is
+ * when a change starts to wait.
  *
  * A healthy online write is sent in well under a second and its control
  * shows it as saving meanwhile, so "waiting to sync" appears only once a
@@ -41,7 +45,8 @@ export function OutboxNotice() {
   const failed = items.filter((i) => i.status === 'failed' && !claimed.has(i.id));
   const overdue = useOverdue(pending.length ? Math.min(...pending.map((i) => i.createdAt)) : undefined);
   const waiting = pending.length > 0 && (overdue || pending.some((i) => i.attempts > 0));
-  const shown = waiting || failed.length > 0;
+  const line = useUndoLine();
+  const shown = waiting || failed.length > 0 || !!line;
 
   // Said once, when it starts to wait. A refusal is announced as it happens (offline/index.ts).
   useEffect(() => {
@@ -92,6 +97,7 @@ export function OutboxNotice() {
             </Text>
           </Pressable>
         ) : null}
+        {line ? <UndoRow key={line.id} line={line} /> : null}
       </Animated.View>
     </View>
   );

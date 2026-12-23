@@ -160,10 +160,10 @@ class Library {
     return !on
   }
 
-  /** Set status and/or favourite, showing it at once. Returns the stored state. */
-  async setState(kind, id, patch) {
+  /** Set status and/or favourite, showing it at once. meta as for toggleWatchlist. Returns the stored state. */
+  async setState(kind, id, patch, { title, poster_path } = {}) {
     try {
-      const res = await this.#optimistic(kind, id, (prev) => ({ tmdb_kind: kind, tmdb_id: Number(id), ...(prev ?? {}), ...patch }), () => api.setTitle(kind, id, patch), applyReply)
+      const res = await this.#optimistic(kind, id, (prev) => ({ tmdb_kind: kind, tmdb_id: Number(id), title, poster_path, ...(prev ?? {}), ...patch }), () => api.setTitle(kind, id, patch), applyReply)
       return res?.state ?? null
     } catch (err) {
       throw undone(err, 'Nothing was changed.')

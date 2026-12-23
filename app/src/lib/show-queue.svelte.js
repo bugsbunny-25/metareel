@@ -7,6 +7,7 @@ import { api } from './api.js'
 import { cached } from './cache.js'
 import { epCode, markWatched } from './shows.js'
 import { toast } from './toast.svelte.js'
+import { watchedLine } from './undo.js'
 import { userGeneration } from './user-state.js'
 import { DONE_HOLD, TICK_HOLD, wait } from './motion.js'
 
@@ -110,9 +111,9 @@ export class ShowQueue {
     const what = `${s.title}: ${epCode(ep.season_number, ep.episode_number)}`
     this.#start(s)
     try {
-      await markWatched(s.tmdb_id, { season: ep.season_number, episode: ep.episode_number, precision: 'minute' })
+      const res = await markWatched(s.tmdb_id, { season: ep.season_number, episode: ep.episode_number, precision: 'minute' })
       if (gen !== userGeneration()) return
-      toast(`${what} watched.`)
+      watchedLine(`${what} watched.`, 'tv', s.tmdb_id, res?.watch_ids, res?.previous_state)
       this.#saved(s)
     } catch (err) {
       if (gen !== userGeneration()) return

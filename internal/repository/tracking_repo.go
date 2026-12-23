@@ -366,9 +366,20 @@ func (r *TrackingRepository) ListUserTitles(ctx context.Context, userID int64, f
 	return out, total, nil
 }
 
+// PreviousTitleState is where a title stood just before a watch moved its
+// status. Deleting the watch does not put a film back on the watchlist, so a
+// client that undoes a watch sends this back.
+type PreviousTitleState struct {
+	Status            string `json:"status"`
+	WatchlistPosition *int64 `json:"watchlist_position,omitempty"`
+}
+
 // WatchEntry is one watch. A rewatch is another entry, with its own rating
 // and tags.
 type WatchEntry struct {
+	// PreviousState is set only in the answer to logging the watch.
+	PreviousState *PreviousTitleState `json:"previous_state,omitempty"`
+
 	ID            int64   `json:"id"`
 	ClientKey     *string `json:"client_key,omitempty"`
 	SubjectKind   string  `json:"subject_kind"`
@@ -434,6 +445,9 @@ type NewWatch struct {
 	Tags               []string
 	Context            *WatchContext
 	FormatIDs          []int64
+	// RestoreID is the id a deleted watch had, taken again when it is free:
+	// the diary orders a day by id, so the watch returns to its place.
+	RestoreID *int64
 	// ImportID is the import that wrote this watch (nil when logged by hand).
 	ImportID *int64
 }
@@ -467,6 +481,15 @@ func (r *TrackingRepository) CreateWatch(ctx context.Context, userID int64, w Ne
 	})
 	if err != nil {
 		return 0, fmt.Errorf("insert watch: %w", err)
+	}
+	if w.RestoreID != nil {
+		n, err := q.RestoreWatchEntryID(ctx, sqlc.RestoreWatchEntryIDParams{OldID: *w.RestoreID, ID: id})
+		if err != nil {
+			return 0, fmt.Errorf("restore watch id: %w", err)
+		}
+		if n > 0 {
+			id = *w.RestoreID
+		}
 	}
 	if err := setTags(ctx, q, userID, id, w.Tags); err != nil {
 		return 0, err

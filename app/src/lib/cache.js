@@ -14,6 +14,7 @@
 // Values are stored as JSON and parsed again for every reader, so a page that changes its
 // copy can't change what the next visit sees. Values must be plain JSON data.
 import { untrack } from 'svelte'
+import { createSubscriber } from 'svelte/reactivity'
 import { onUserReset, userGeneration } from './user-state.js'
 
 const MAX_ENTRIES = 60
@@ -70,6 +71,14 @@ export function noteWrite() {
   drop('me:')
 }
 
+// Makes every page showing /me data read it again, after a change made from outside the page (Undo).
+let reread = () => {}
+const onReread = createSubscriber((update) => {
+  reread = update
+  return () => { reread = () => {} }
+})
+export const rereadMine = () => reread()
+
 const MAX_STALE_RETRIES = 3
 
 /**
@@ -83,6 +92,8 @@ const MAX_STALE_RETRIES = 3
  * Returns a function that aborts the fetch (return it from the $effect).
  */
 export function cached(key, fetch, { show: display, fail = () => {}, last = false }) {
+  const me = key.startsWith('me:')
+  if (me) onReread()
   const ctrl = new AbortController()
   const hit = peek(key)
   const had = hit !== undefined
@@ -94,7 +105,6 @@ export function cached(key, fetch, { show: display, fail = () => {}, last = fals
   if (had) untrack(() => show(hit, { cached: true }))
   else if (last && shown.has(key)) untrack(() => show(JSON.parse(shown.get(key)), { cached: true, stale: true }))
   const before = had ? JSON.stringify(hit) : undefined
-  const me = key.startsWith('me:')
 
   function run(attempt) {
     const gens = generations()

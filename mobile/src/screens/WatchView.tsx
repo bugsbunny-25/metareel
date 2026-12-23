@@ -17,7 +17,7 @@ import { LoadError } from '@/components/LoadError';
 import { useMyTitle, useSubscriptions, useWatch } from '@/data/queries';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { usePosterTag } from '@/layout/PosterTransition';
-import { openEpisode, openTitle } from '@/lib/actions';
+import { offerRelog, openEpisode, openTitle } from '@/lib/actions';
 import { useWhileFocused } from '@/lib/follow';
 import { useListChanges } from '@/lib/list-changes';
 import { episodeCode, formatMoney, starText } from '@/lib/format';
@@ -69,6 +69,7 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
   const del = useMutation({
     mutationFn: async () => unwrap(await api.DELETE('/api/v1/me/watches/{id}', { params: { path: { id: Number(id) } } })),
     onSuccess: () => {
+      if (w.data) offerRelog('Watch deleted', w.data, w.data.title || t.data?.title?.title, w.data.poster_path || t.data?.title?.poster_path);
       void queryClient.invalidateQueries();
       if (onDeleted) onDeleted();
       else if (!embedded) router.back();
@@ -199,7 +200,7 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
               kind="quiet"
               busy={del.isPending}
               onPress={() =>
-                Alert.alert('Delete this watch?', 'It is removed from your diary for good.', [
+                Alert.alert('Delete this watch?', "It is removed from your diary, and the title's rating and watch count are updated.", [
                   { text: 'Cancel', style: 'cancel' },
                   { text: 'Delete', style: 'destructive', onPress: () => del.mutate() },
                 ])

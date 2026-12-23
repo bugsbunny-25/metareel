@@ -503,7 +503,8 @@ Logging a movie whose status is `watchlist` or `watching` moves it to
 Any other status, including none, is left alone. To see a film again, put it
 back on the watchlist; the next watch logged completes it again.
 
-Deletes are permanent; there is no trash.
+Deletes are permanent; there is no trash. A client that offers Undo logs the
+watch again (see `restore_id` under Shows and episodes).
 
 ### Shows and episodes
 
@@ -524,6 +525,19 @@ piles rewatches onto the episodes you have. One time applies to every episode
 marked, which is why its precision defaults to a whole day; log episodes
 individually when the exact times matter. `DELETE` on the same path takes
 them back, deleting those watches for good.
+
+To undo one mark or log exactly, use what its answer says. `watch_ids` (the
+`id` of a logged watch) are the watches it stored: delete each with
+`DELETE /api/v1/me/watches/{id}`, which leaves earlier watches alone.
+`previous_state` is the status and watchlist place the title had before; a
+watch takes a title off the watchlist and deleting it does not put it back, so
+send that state to `PUT /api/v1/me/titles/{kind}/{id}`. The same
+`watchlist_position` on `PUT /api/v1/me/watchlist/{kind}/{id}` returns a
+removed title to its old place. A repeated `client_key` has no
+`previous_state`. To undo a delete, log the same facts again with
+`restore_id`, the old id: a day in the diary is ordered by id, so the watch
+returns to its place (or gets a new id when that one is taken). Its import and
+its creation time are not kept.
 
 `GET /api/v1/me/shows/{id}/episodes/{season}/{episode}` is one episode for a
 details screen: TMDB's synopsis, still, score, directors, writers and up to 12

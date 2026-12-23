@@ -25,10 +25,11 @@ import { useMyTitle, usePreferences, useShow, useTitleOverview } from '@/data/qu
 import { savedText } from '@/data/show-follow';
 import { offersWatchlist, titleState } from '@/data/title-state';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
-import { markEpisode, openEpisode, openLog } from '@/lib/actions';
+import { offerRelog, markEpisode, openEpisode, openLog } from '@/lib/actions';
 import { episodeCode, year } from '@/lib/format';
 import { duration, easeOut, useReduceMotion } from '@/lib/motion';
 import { episodeQueued, episodeWrite, titleWrite, useOutbox } from '@/offline';
+import { undo } from '@/offline/undo';
 import { useSaveState } from '@/offline/save-state';
 import { queryClient } from '@/query/client';
 import { useTheme } from '@/theme';
@@ -94,13 +95,21 @@ export function ShowView({
   const percent = ticking && aired ? (((show.data?.progress?.watched_episodes ?? 0) + ticking) / aired) * 100 : (show.data?.progress?.percent ?? 0);
 
   const unmark = useMutation({
-    mutationFn: async (e: { season: number; episode: number }) =>
+    mutationFn: async (e: { season: number; episode: number; count: number }) => {
+      // The one watch is read first, so Undo can log it again.
+      const page = e.count === 1 ? unwrap(await api.GET('/api/v1/me/shows/{id}/episodes/{season}/{episode}', { params: { path: { id, season: e.season, episode: e.episode } } })) : null;
       unwrap(
         await api.DELETE('/api/v1/me/shows/{id}/watched', {
           params: { path: { id }, query: { scope: 'episode', season: e.season, episode: e.episode } },
         }),
-      ),
-    onSuccess: () => void queryClient.invalidateQueries(),
+      );
+      return page?.watches?.length === 1 ? page.watches[0] : null;
+    },
+    onSuccess: (watch, e) => {
+      void queryClient.invalidateQueries();
+      if (watch) offerRelog(`${title} ${episodeCode(e.season, e.episode)} unmarked`, watch, title, poster);
+      else undo.dismiss();
+    },
     onError: () => Alert.alert("Couldn't unmark", 'Unmarking needs a connection. Try again when you are online.'),
   });
 
@@ -200,7 +209,7 @@ export function ShowView({
                   onOpen={() => (onOpenEpisode ? onOpenEpisode(e.season_number!, e.episode_number!) : openEpisode(id, e.season_number!, e.episode_number!))}
                   onUpTo={() => confirmUpTo(e.season_number!, e.episode_number!)}
                   onMark={() => markEpisode(id, title, e.season_number!, e.episode_number!)}
-                  onUnmark={() => unmark.mutate({ season: e.season_number!, episode: e.episode_number! })}
+                  onUnmark={() => unmark.mutate({ season: e.season_number!, episode: e.episode_number!, count: e.watch_count ?? 0 })}
                 />
               ))}
             </Panel>
@@ -287,7 +296,7 @@ function EpisodeLine({
         disabled={!aired || pending}
         onPress={() =>
           watched
-            ? Alert.alert(`Unmark ${code}?`, 'Its watch is deleted for good.', [
+            ? Alert.alert(`Unmark ${code}?`, e.watch_count === 1 ? 'Its watch is removed from your diary.' : `Its ${e.watch_count} watches are deleted for good.`, [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Unmark', style: 'destructive', onPress: onUnmark },
               ])

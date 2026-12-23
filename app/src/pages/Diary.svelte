@@ -21,6 +21,7 @@
   import { listMotion } from '../lib/list-motion.svelte.js'
   import { arrive, leave, settle, fold, unfold, easeHeight, after, SKELETON_DELAY } from '../lib/motion.js'
   import { untrack } from 'svelte'
+  import { deletedLine } from '../lib/undo.js'
   import { toast } from '../lib/toast.svelte.js'
 
   let { onlog, onconfirm } = $props()
@@ -186,15 +187,17 @@
   function remove(w) {
     onconfirm({
       title: 'Delete this watch?',
-      body: `${w.title}${w.subject_kind === 'episode' ? ` S${w.season_number} E${w.episode_number}` : ''} on ${dayLabel(w.watched_on)}. This can’t be undone; the title’s rating and watch count are recalculated.`,
+      body: `${w.title}${w.subject_kind === 'episode' ? ` S${w.season_number} E${w.episode_number}` : ''} on ${dayLabel(w.watched_on)}. The title’s rating and watch count are recalculated.`,
       confirm: 'Delete watch',
       danger: true,
       run: async () => {
+        const gone = $state.snapshot(w)
+        const before = library.get(w.tmdb_kind, w.tmdb_id)
         await api.deleteWatch(w.id)
         entries = entries.filter((x) => x.id !== w.id)
         changed++
         await library.refresh(w.tmdb_kind, w.tmdb_id).catch(() => {})
-        toast('Watch deleted.')
+        deletedLine('Watch deleted.', gone, before)
       },
     })
   }

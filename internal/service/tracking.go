@@ -86,6 +86,10 @@ type TitleStateInput struct {
 	Rating        *int64  `json:"rating"`
 	Favorite      *bool   `json:"favorite"`
 	WatchlistNote *string `json:"watchlist_note"`
+	// WatchlistPosition puts a title that goes onto the watchlist at this
+	// place instead of the end, so undoing a removal restores the order. It is
+	// ignored for a title that is already there.
+	WatchlistPosition *int64 `json:"watchlist_position"`
 }
 
 // GetTitleState returns the user's state for a title plus what is known about
@@ -107,7 +111,8 @@ func (s *TrackingService) GetTitleState(ctx context.Context, userID int64, kind,
 }
 
 // SetTitleState sets the status, favourite flag and watchlist note of a
-// title. A title moved onto the watchlist is put at the end of it.
+// title. A title moved onto the watchlist is put at the end of it unless the
+// input says where.
 //
 // A rating here is not accepted: "my rating" is the latest watch's rating, so
 // ratings are set on a watch.
@@ -117,6 +122,9 @@ func (s *TrackingService) SetTitleState(ctx context.Context, userID int64, kind,
 	}
 	if in.Rating != nil {
 		return nil, &ValidationError{Message: "rating is set on a watch, not on a title; log a watch with a rating instead"}
+	}
+	if in.WatchlistPosition != nil && *in.WatchlistPosition < 1 {
+		return nil, &ValidationError{Message: "watchlist_position must be 1 or more"}
 	}
 	current, err := s.write.UserTitle(ctx, userID, kind, id)
 	if err != nil {
@@ -136,11 +144,14 @@ func (s *TrackingService) SetTitleState(ctx context.Context, userID int64, kind,
 			return nil, &ValidationError{Message: "status must be one of watchlist, watching, completed, dropped, on_hold, not_interested, or empty"}
 		}
 		if status == StatusWatchlist && state.Status != StatusWatchlist {
-			pos, err := s.write.NextWatchlistPosition(ctx, userID)
-			if err != nil {
-				return nil, err
+			state.WatchlistPosition = in.WatchlistPosition
+			if state.WatchlistPosition == nil {
+				pos, err := s.write.NextWatchlistPosition(ctx, userID)
+				if err != nil {
+					return nil, err
+				}
+				state.WatchlistPosition = &pos
 			}
-			state.WatchlistPosition = &pos
 		}
 		if status != StatusWatchlist {
 			state.WatchlistPosition = nil
@@ -292,6 +303,9 @@ type WatchInput struct {
 	// screening mixes independent things: a brand, a projection, a sound
 	// system, a motion rig.
 	Formats []string `json:"formats"`
+	// RestoreID is the id of a watch just deleted that this one brings back.
+	// It is only a wish: a taken id gives the watch a new one.
+	RestoreID *int64 `json:"restore_id"`
 	// Where and how it was watched, flattened into this body.
 	WatchContextInput
 }
@@ -347,7 +361,11 @@ func (s *TrackingService) LogWatch(ctx context.Context, userID int64, in WatchIn
 	if err != nil {
 		return repository.WatchEntry{}, false, err
 	}
-	w.Context, w.FormatIDs = watchContext, formatIDs
+	w.Context, w.FormatIDs, w.RestoreID = watchContext, formatIDs, in.RestoreID
+	previous, err := s.previousState(ctx, userID, in.Kind, in.TmdbID)
+	if err != nil {
+		return repository.WatchEntry{}, false, err
+	}
 	id, err := s.write.CreateWatch(ctx, userID, w)
 	if err != nil {
 		return repository.WatchEntry{}, false, err
@@ -359,7 +377,21 @@ func (s *TrackingService) LogWatch(ctx context.Context, userID int64, in WatchIn
 	if err != nil {
 		return repository.WatchEntry{}, false, err
 	}
+	entry.PreviousState = previous
 	return entry, true, nil
+}
+
+// previousState is the title's status and watchlist place before a watch is
+// stored; a title without any state has an empty status.
+func (s *TrackingService) previousState(ctx context.Context, userID int64, kind, tmdbID string) (*repository.PreviousTitleState, error) {
+	st, err := s.write.UserTitle(ctx, userID, kind, tmdbID)
+	if err != nil {
+		return nil, err
+	}
+	if st == nil {
+		return &repository.PreviousTitleState{}, nil
+	}
+	return &repository.PreviousTitleState{Status: st.Status, WatchlistPosition: st.WatchlistPosition}, nil
 }
 
 // advanceStatus updates a title's status after a watch is logged: a movie is

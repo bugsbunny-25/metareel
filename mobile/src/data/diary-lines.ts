@@ -41,14 +41,24 @@ function waitingEntry(i: OutboxItem): Entry {
  */
 export function diaryLines(entries: Entry[], queue: readonly OutboxItem[]): DiaryLine[] {
   const saved = new Set(entries.map((w) => w.client_key).filter(Boolean));
+  const places = new Map<Entry, number>();
   const waiting = queue
     .filter((i) => i.kind === 'watch' && i.status === 'pending')
-    .map(waitingEntry)
+    .map((i) => {
+      const w = waitingEntry(i);
+      // A deleted watch on its way back goes where it was.
+      const old = (i.body as Input | undefined)?.restore_id;
+      if (old) places.set(w, old);
+      return w;
+    })
     .filter((w) => w.client_key && !saved.has(w.client_key));
   // The server's order: by day, and within a day the last one logged first.
   const all: Entry[] = [...entries];
   for (const w of waiting) {
-    const i = all.findIndex((x) => (x.watched_on ?? '') <= w.watched_on!);
+    const i = all.findIndex((x) => {
+      const day = x.watched_on ?? '';
+      return day < w.watched_on! || (day === w.watched_on && (x.id ?? Infinity) < (places.get(w) ?? Infinity));
+    });
     all.splice(i < 0 ? all.length : i, 0, w);
   }
   const mine = new Set(waiting);

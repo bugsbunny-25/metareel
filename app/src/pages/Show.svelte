@@ -16,6 +16,7 @@
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
+  import { acted, deletedLine, watchedLine } from '../lib/undo.js'
   import { statusLabel } from '../lib/status.js'
   import { titleState } from '../lib/title-state.js'
   import { sinceDay, dayLabel, hm } from '../lib/dates.js'
@@ -113,7 +114,12 @@
         // EpisodeWrites reloads the current view instead of overwriting it with the old one.
         return sp === specials ? r : r ? { ...r, title: undefined } : r
       })
-      if (res && done) toast(done(res))
+      if (!res) return
+      const text = done?.(res)
+      if (text) {
+        acted('tv', id)
+        toast(text)
+      }
     } catch (err) {
       toast(err.message, 'error')
     } finally {
@@ -131,7 +137,7 @@
         const r = await markWatched(id, { season: e.season_number, episode: e.episode_number, includeSpecials: sp })
         return sp === specials ? r : r ? { ...r, title: undefined } : r
       })
-      if (res) toast(`${code} watched.`)
+      if (res) watchedLine(`${code} watched.`, 'tv', id, res.watch_ids, res.previous_state)
     } catch (err) {
       failed.set(epKey(e.season_number, e.episode_number), { from, why: `${err.message.replace(/\.$/, '')}. ${code} is still unwatched.` })
     }
@@ -143,13 +149,26 @@
   const markAll = () => run('all', (sp) => markWatched(id, { scope: 'all', includeSpecials: sp }),
     (r) => `Marked ${plural(r.marked, 'episode')} watched. Caught up.`, true)
 
+  // One watch, with Undo: what it says is read first, because the delete is for good.
+  async function unmarkOne(e) {
+    const code = epCode(e.season_number, e.episode_number)
+    const before = library.get('tv', id)
+    let watch = null
+    await run(`unmark:${epKey(e.season_number, e.episode_number)}`, async (sp) => {
+      const { watches } = await api.episode(id, e.season_number, e.episode_number)
+      const res = await unmarkWatched(id, { season: e.season_number, episode: e.episode_number, includeSpecials: sp })
+      if (res.removed === 1 && watches.length === 1) watch = watches[0]
+      return res
+    }, () => { if (!watch) return `${code} marked unwatched.`; deletedLine(`${code} marked unwatched.`, watch, before) })
+  }
   function unmark(e) {
+    const one = e.watch_count === 1
     onconfirm({
       title: `Remove ${epCode(e.season_number, e.episode_number)} from your diary?`,
-      body: `This deletes ${e.watch_count === 1 ? 'its watch' : `all ${e.watch_count} watches`} of “${e.name || 'this episode'}”, ratings and notes included. It can’t be undone.`,
-      confirm: e.watch_count === 1 ? 'Delete watch' : 'Delete watches',
+      body: `This deletes ${one ? 'its watch' : `all ${e.watch_count} watches`} of “${e.name || 'this episode'}”, ratings and notes included.${one ? '' : ' It can’t be undone.'}`,
+      confirm: one ? 'Delete watch' : 'Delete watches',
       danger: true,
-      run: () => run(`unmark:${epKey(e.season_number, e.episode_number)}`, (sp) => unmarkWatched(id, { season: e.season_number, episode: e.episode_number, includeSpecials: sp }),
+      run: () => one ? unmarkOne(e) : run(`unmark:${epKey(e.season_number, e.episode_number)}`, (sp) => unmarkWatched(id, { season: e.season_number, episode: e.episode_number, includeSpecials: sp }),
         () => `${epCode(e.season_number, e.episode_number)} marked unwatched.`),
     })
   }

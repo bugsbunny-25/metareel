@@ -2,6 +2,7 @@ import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
 import type { OutboxItem } from '@/offline';
+import { useUndoPlaying } from '@/offline/undo';
 
 import { CLOSE_MS, LEAVE_MS, useLinger } from './motion';
 import { focusOrder, focusRow } from './row-focus';
@@ -162,7 +163,8 @@ export function useFollow<T>(rows: readonly T[], items: readonly OutboxItem[], r
     return () => timers.forEach(clearTimeout);
   }, [holds, shown, rules, focused]);
 
-  const moving = useLinger(holds.size > 0, LEAVE_MS + CLOSE_MS);
+  const undoing = useUndoPlaying();
+  const moving = useLinger(holds.size > 0 || undoing, LEAVE_MS + CLOSE_MS);
   return {
     shown,
     phase: (key) => holds.get(key)?.phase,

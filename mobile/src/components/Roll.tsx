@@ -34,6 +34,13 @@ function Layer({ from, to, center, children }: { from: number; to: number; cente
   );
 }
 
+/** "S01 E03" to "S01 E02": an episode taken back. */
+function goesBack(from: string, to: string): boolean {
+  const at = (t: string) => /^S(\d+) E(\d+)/.exec(t);
+  const [a, b] = [at(from), at(to)];
+  return !!a && !!b && +a[1] * 1e4 + +a[2] > +b[1] * 1e4 + +b[2];
+}
+
 /**
  * P3: text that changes in place. The old text rolls out and the new one in;
  * the first text is just there. It takes the new text's height, so large
@@ -60,7 +67,7 @@ export function Roll({
   const [s, setS] = useState<{ text: string; old: string | null; oldWidth: number; n: number; back: boolean }>({ text, old: null, oldWidth: 0, n: 0, back: false });
   // The old text keeps its own width while it leaves, or a shorter one would cut it off ("Arriva…").
   const [width, setWidth] = useState(0);
-  if (s.text !== text) setS({ text, old: s.text, oldWidth: width, n: s.n + 1, back });
+  if (s.text !== text) setS({ text, old: s.text, oldWidth: width, n: s.n + 1, back: back || goesBack(s.text, text) });
   useEffect(() => {
     if (s.old == null) return;
     const t = setTimeout(() => setS((x) => (x.n === s.n ? { ...x, old: null } : x)), CLEAR_MS);

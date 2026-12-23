@@ -26,6 +26,7 @@ import { blankForm, buildInput, DetailsError, FORM_VERSION, formDay, formFromEnt
 import { MoreDetails, PictureSection, Section, TakeSection, WhenSection, WhereSection } from '@/log/sections';
 import { loggedTitle, startNowShowing, useNowShowing } from '@/nowshowing';
 import { enqueue } from '@/offline';
+import { undo, unwatch } from '@/offline/undo';
 import { queryClient } from '@/query/client';
 import { useTheme } from '@/theme';
 
@@ -114,7 +115,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
       return;
     }
     const label = `${p.title ?? 'Title'}${season != null ? ` ${episodeCode(season, episode)}` : ''}`;
-    enqueue({
+    const item = enqueue({
       kind: 'watch',
       method: 'POST',
       path: '/api/v1/me/watches',
@@ -122,6 +123,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
       label,
       meta: { title: p.title, poster: p.poster, ended_at: body.ended_at, rating: body.rating, tmdb_kind: kind, tmdb_id: p.id, season, episode, runtime: meta.data?.title?.runtime || null },
     });
+    undo.offer(`Logged ${label}`, item, unwatch({ kind, id: p.id, title: p.title }, label));
     draftSubmitted.current = true;
     pendingDraft.current = null;
     try {
@@ -131,7 +133,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
     }
     loggedTitle(kind, p.id);
     successHaptic();
-    announce(`${label} logged`);
+    announce(`${label} logged. Undo is available.`);
     router.back();
   }
 

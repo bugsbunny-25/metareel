@@ -44,7 +44,7 @@ a logged film) and 650 ms on "All caught up". They never block another tap.
 - Haptics mark outcomes and value changes, never navigation. Use `mobile/src/lib/haptics.ts`:
   Android throws for effects its version doesn't support.
 - Undo must never delete more than the action added. "Up to here" and bulk marks have no Undo,
-  because unmarking also deletes earlier watches.
+  because unmarking also deletes earlier watches. What it does cover: [Undo](design/undo.md).
 
 ## Reduced motion
 

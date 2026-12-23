@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -718,5 +719,104 @@ func TestNormalizeTagsLimits(t *testing.T) {
 	}
 	if len(got) != 2 || got[0] != "A" || got[1] != "b" {
 		t.Errorf("tags = %v, want A and b", got)
+	}
+}
+
+// Undo sends back what the answer to a watch said: the ids it stored and where
+// the title stood before.
+func TestUndoAWatchFromItsAnswer(t *testing.T) {
+	s, _, alice, _ := newTrackingEnv(t)
+	ctx := context.Background()
+	watchlist := StatusWatchlist
+	for _, r := range [][2]string{{"movie", "27205"}, {"tv", "1396"}, {"movie", "155"}} {
+		if _, err := s.SetTitleState(ctx, alice, r[0], r[1], TitleStateInput{Status: &watchlist}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	order := func() string {
+		t.Helper()
+		rows, _, err := s.read.ListUserTitles(ctx, alice, repository.UserTitleFilter{Status: StatusWatchlist, Sort: "position_asc", Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{}
+		for _, r := range rows {
+			ids = append(ids, r.ID)
+		}
+		return strings.Join(ids, ",")
+	}
+	undo := func(kind, id string, watches []int64, prev *repository.PreviousTitleState) {
+		t.Helper()
+		for _, w := range watches {
+			if err := s.DeleteWatch(ctx, alice, w); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.SetTitleState(ctx, alice, kind, id, TitleStateInput{Status: &prev.Status, WatchlistPosition: prev.WatchlistPosition}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	key := "undo-1"
+	in := WatchInput{ClientKey: &key, Kind: "movie", TmdbID: "27205", EndedAt: "2026-07-01T12:00:00Z"}
+	e := mustLog(t, s, alice, in)
+	if e.PreviousState == nil || e.PreviousState.Status != StatusWatchlist {
+		t.Fatalf("previous state = %+v, want watchlist", e.PreviousState)
+	}
+	if again := mustLog(t, s, alice, in); again.PreviousState != nil {
+		t.Errorf("a repeated client_key reported a previous state: %+v", again.PreviousState)
+	}
+	undo("movie", "27205", []int64{e.ID}, e.PreviousState)
+
+	out, err := s.MarkEpisodes(ctx, alice, "1396", MarkEpisodesInput{Scope: ScopeSeason, SeasonNumber: new(int64(1)), EndedAt: "2026-07-01T12:00:00Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := out["watch_ids"].([]int64)
+	if len(ids) == 0 || len(ids) != out["marked"].(int) {
+		t.Fatalf("watch_ids = %v for %v marked", ids, out["marked"])
+	}
+	again, err := s.MarkEpisodes(ctx, alice, "1396", MarkEpisodesInput{Scope: ScopeSeason, SeasonNumber: new(int64(1))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again["watch_ids"].([]int64); got == nil || len(got) != 0 {
+		t.Errorf("nothing marked gave watch_ids %v, want an empty list", got)
+	}
+	undo("tv", "1396", ids, out["previous_state"].(*repository.PreviousTitleState))
+
+	if got := order(); got != "27205,1396,155" {
+		t.Errorf("watchlist after undo = %s, want the original order", got)
+	}
+	if _, err := s.SetTitleState(ctx, alice, "movie", "999", TitleStateInput{Status: &watchlist, WatchlistPosition: new(int64(0))}); err == nil {
+		t.Error("a watchlist_position of 0 was accepted")
+	}
+}
+
+// A deleted watch logged again with its old id returns to its place in the day.
+func TestRestoreADeletedWatch(t *testing.T) {
+	s, _, alice, bob := newTrackingEnv(t)
+	ctx := context.Background()
+	log := func(user int64, id string, restore *int64) int64 {
+		return mustLog(t, s, user, WatchInput{Kind: "movie", TmdbID: id, EndedAt: "2026-07-01T12:00:00Z", Tags: []string{"kept"}, RestoreID: restore}).ID
+	}
+	first, second := log(alice, "27205", nil), log(alice, "155", nil)
+	other := log(bob, "155", nil)
+	if err := s.DeleteWatch(ctx, alice, first); err != nil {
+		t.Fatal(err)
+	}
+	if got := log(alice, "27205", &first); got != first {
+		t.Errorf("restored id = %d, want %d", got, first)
+	}
+	if e, err := s.GetWatch(ctx, alice, first); err != nil || len(e.Tags) != 1 {
+		t.Errorf("restored watch = %+v, %v; want its tag", e, err)
+	}
+	for name, id := range map[string]int64{"in use": second, "another user's": other, "far ahead": 1 << 60, "negative": -1} {
+		if got := log(alice, "999", &id); got == id {
+			t.Errorf("%s id %d was given out", name, id)
+		}
+	}
+	if err := s.DeleteWatch(ctx, bob, other); err != nil {
+		t.Errorf("bob's watch is gone: %v", err)
 	}
 }

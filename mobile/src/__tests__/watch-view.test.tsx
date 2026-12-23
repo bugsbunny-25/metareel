@@ -13,7 +13,8 @@ jest.mock('@/layout/tab-bar-space', () => ({ useTabBarSpace: () => 0 }));
 jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { back: () => mockBack(), push: (...a: unknown[]) => mockPush(...a) } }));
 jest.mock('@/auth/session', () => ({ api: { DELETE: (...a: unknown[]) => mockDelete(...a) } }));
 jest.mock('@/layout/root-header', () => ({ useDetailScroll: () => ({}) }));
-jest.mock('@/lib/actions', () => ({ openEpisode: jest.fn(), openTitle: jest.fn() }));
+const mockOffer = jest.fn();
+jest.mock('@/lib/actions', () => ({ offerRelog: (...a: unknown[]) => mockOffer(...a), openEpisode: jest.fn(), openTitle: jest.fn() }));
 jest.mock('@/components/FormatLogo', () => ({ FormatLogo: () => null }));
 jest.mock('@/components/TitleRow', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -103,6 +104,8 @@ describe('WatchView delete', () => {
     await deleteWatch(user);
     expect(mockDelete).toHaveBeenCalledWith('/api/v1/me/watches/{id}', { params: { path: { id: 7 } } });
     expect(mockBack).toHaveBeenCalledTimes(1);
+    // Undo has the whole watch to log again.
+    expect(mockOffer).toHaveBeenCalledWith('Watch deleted', expect.objectContaining({ id: 7 }), expect.anything(), undefined);
   });
 
   it('clears the Diary selection beside the list instead of navigating away', async () => {
