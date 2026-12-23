@@ -5,6 +5,8 @@
   import { toast } from '../lib/toast.svelte.js'
   import { confirm } from '../lib/confirm.svelte.js'
   import Drawer from '../components/Drawer.svelte'
+  import JobIcon from '../components/JobIcon.svelte'
+  import Roll from '../components/Roll.svelte'
   import Icon from '../components/Icon.svelte'
   import KindBadge from '../components/KindBadge.svelte'
   import MappingHistory from '../components/MappingHistory.svelte'
@@ -42,11 +44,11 @@
   let searching = $state(false)
 
   // Matching
-  let rematching = $state(false)
+  let rematching = $state('') // '', 'again' or 'clear': the button that was pressed
   let historyVersion = $state(0)
   async function rematch(clear) {
     if (clear && !(await confirm({ title: 'Clear and match again?', message: `Forget what "${title.name}" is mapped to (and Netflix matches made through it) and match it from scratch. Linked titles that took this mapping fall back to their own.`, confirmLabel: 'Clear and match', danger: true }))) return
-    rematching = true
+    rematching = clear ? 'clear' : 'again'
     try {
       const res = await rematchTitle(title.id, clear)
       title = { ...title, ...res.title }
@@ -58,7 +60,7 @@
     } catch (e) {
       toast.error(e.message)
     } finally {
-      rematching = false
+      rematching = ''
     }
   }
 
@@ -137,8 +139,8 @@
     {#if title}
       <div class="row" style="gap:10px">
         <div class="drawer-title">{title.name}</div>
-        <KindBadge kind={title.kind} />
-        <span class="badge {MATCH_BADGE[title.match_status] ?? ''}">{title.match_status}</span>
+        <Roll text={title.kind}><KindBadge kind={title.kind} /></Roll>
+        <Roll text={title.match_status}><span class="badge {MATCH_BADGE[title.match_status] ?? ''}">{title.match_status}</span></Roll>
       </div>
       <div class="row small muted" style="margin-top:4px;flex-wrap:wrap">
         <span>FlixPatrol title #{title.id}</span>·<span class="mono">{title.slug}</span>·
@@ -163,7 +165,7 @@
       <dl class="kv">
         <dt>Status</dt>
         <dd>
-          <span class="badge {MATCH_BADGE[title.match_status] ?? ''}">{title.match_status}</span>
+          <Roll text={title.match_status}><span class="badge {MATCH_BADGE[title.match_status] ?? ''}">{title.match_status}</span></Roll>
           <span class="muted small">
             {#if title.match_status === 'manual'}fixed by hand — automatic matching leaves it alone
             {:else if title.match_status === 'unmatched'}{title.match_attempts} attempt(s){#if title.next_match_at}; next <span title={dateTime(title.next_match_at)}>{relativeTime(title.next_match_at)}</span>{/if}
@@ -171,7 +173,7 @@
             {:else if title.match_source}via {title.match_source}{/if}
           </span>
         </dd>
-        {#if title.matched_name}<dt>Matched to</dt><dd>{title.matched_name} {title.matched_year ? `(${title.matched_year})` : ''}</dd>{/if}
+        {#if title.matched_name}<dt>Matched to</dt><dd><Roll text="{title.matched_name} {title.matched_year ? `(${title.matched_year})` : ''}" /></dd>{/if}
         {#if title.flixpatrol}
           <dt>FlixPatrol page</dt>
           <dd class="small">{title.flixpatrol.name ?? '—'}{title.flixpatrol.kind ? ` · ${title.flixpatrol.kind}` : ''}{title.flixpatrol.premiere_date ? ` · premiered ${dateOnly(title.flixpatrol.premiere_date)}` : ''}{title.flixpatrol.country ? ` · ${title.flixpatrol.country}` : ''}</dd>
@@ -190,8 +192,8 @@
         {/if}
       </dl>
       <div class="row" style="margin:10px 0 4px">
-        <button class="btn btn-sm" onclick={() => rematch(false)} disabled={rematching}><Icon name="refresh" size={12} />Match again</button>
-        <button class="btn btn-sm" onclick={() => rematch(true)} disabled={rematching || !title.tmdb_id}><Icon name="x" size={12} />Clear and rematch</button>
+        <button class="btn btn-sm" onclick={() => rematch(false)} disabled={!!rematching} aria-busy={rematching === 'again'}><JobIcon busy={rematching === 'again'} name="refresh" size={12} />Match again</button>
+        <button class="btn btn-sm" onclick={() => rematch(true)} disabled={!!rematching || !title.tmdb_id} aria-busy={rematching === 'clear'}><JobIcon busy={rematching === 'clear'} name="x" size={12} />Clear and rematch</button>
         <span class="field-hint">Saving IDs below marks the title as fixed by hand.</span>
       </div>
 

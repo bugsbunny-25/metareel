@@ -26,14 +26,14 @@
 {:else}
   <dl class="kv">
     <dt>TMDB</dt>
-    <dd><IdCell value={`${tmdbKind}/${tmdbId}`} url={links.tmdb(tmdbKind, tmdbId)} />
+    <dd><IdCell roll value={`${tmdbKind}/${tmdbId}`} url={links.tmdb(tmdbKind, tmdbId)} />
       {#if mappingHref}<a class="small" style="margin-left:6px" href={mappingHref}>TMDB mapping</a>{/if}</dd>
     {#each ROWS as r (r.key)}
       {@const value = ids?.[r.field]}
       {@const src = value ? ids.sources?.[r.key] : ''}
       <dt>{r.label}</dt>
       <dd>
-        <IdCell {value} url={r.url?.(value)} label="Unknown" />
+        <IdCell roll {value} url={r.url?.(value)} label="Unknown" />
         {#if src}<span class="small muted id-source" title={ID_SOURCES[src]?.hint ?? ''}>{ID_SOURCES[src]?.label ?? src}</span>{/if}
         {#if r.key === 'netflix' && ownNetflixId && ownNetflixId !== value}
           <div class="small muted">This Netflix title's own ID: <a class="mono" href={links.netflix(ownNetflixId)} target="_blank" rel="noopener">{ownNetflixId}</a></div>

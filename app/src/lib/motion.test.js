@@ -3,6 +3,7 @@ import { duration, after, toMs, rollIn, rollOut, leave, arrive, settle, drawn, c
 
 // The browser's setting, as Svelte reports it: here, reduce.
 const media = vi.hoisted(() => ({ current: true }))
+vi.mock('svelte/animate', () => ({ flip: (_node, _rects, options) => options }))
 vi.mock('svelte/motion', () => ({ prefersReducedMotion: media }))
 
 describe('duration', () => {
@@ -88,6 +89,12 @@ describe('follow-through', () => {
     expect(closeDelay(list)).toBe(0)
     leave(el({ parentElement: list }), { reduced: false })
     expect(closeDelay(list)).toBe(LEAVE)
+    // A row that makes room for a new one doesn't wait, or the new one would lie on top of it.
+    vi.stubGlobal('innerHeight', 900)
+    const row = el({ parentElement: list, clientWidth: 100, clientHeight: 40 })
+    const at = (top) => ({ left: 0, top, bottom: top + 40, width: 100, height: 40 })
+    expect(settle(row, { from: at(80), to: at(40) }, { reduced: false }).delay).toBe(LEAVE)
+    expect(settle(row, { from: at(40), to: at(80) }, { reduced: false }).delay).toBe(0)
     vi.unstubAllGlobals()
   })
 

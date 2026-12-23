@@ -4,8 +4,8 @@ What happens after an action: the control answers at once, the result plays in p
 data settles without a jump. [docs/motion.md](../motion.md) holds the general rules and wins on any
 conflict, apart from the short holds it lists as an exception.
 
-Still to build: [the admin console](screens-web.md). The phone and the web app are built; a screen without
-motion today was left still on purpose, and gets none without the owner's approval.
+The phone, the web app and the admin console are built. A screen without motion today was left still on
+purpose, and gets none without the owner's approval.
 
 ## Patterns
 
@@ -68,11 +68,12 @@ refuses it, a selection tick per half star. None for rolling text, closing gaps 
 - **On the web, Home's Up next rolls only the next episode:** it has no bar and no counts to move.
 - **Settings chips dim while they save, with no spinner:** a spinner line pushed the cards below down.
 - **On larger windows** the log sheet is a panel on the right, so it slides sideways.
+- **The admin console waits for the server.** Most of its changes are not undoable by a tap, so nothing shows
+  before the reply. A changed value fades in place of the row flash it had before.
 - **Widgets and Now showing** update with the system's own transition. We add none.
 
 ## Building it
 
-- **Order:** phone and web (built); admin.
 - **Phone patterns, ready to reuse:** `Drawn.tsx`, `Roll.tsx`, `SaveLine.tsx`, `Stale.tsx`,
   `WatchlistButton.tsx`, `MoreText.tsx` and `Settle` (`Skeleton.tsx`) in `mobile/src/components/`;
   timings in `mobile/src/lib/motion.ts`. `useFollow` (`mobile/src/lib/follow.ts`) holds a list back
@@ -91,6 +92,11 @@ refuses it, a selection tick per half star. None for rolling text, closing gaps 
   old result while a filter loads, together with what it was asked for, so its labels never describe the new one.
 - **Web saving:** a mark or a new log shows at once and is put back on failure, with no page reload
   (`bookmark.js`, `log-watch.js`, `show-queue.svelte.js`). Bulk marks, edits and deletes wait for the reply.
+- **Admin (`web/`):** its own small copy, `Roll`, `JobIcon` (a job button's icon, a spinner after 200 ms) and
+  `PagedList` with `listMotion` (`web/src/lib/list.svelte.js`). `Roll settle` cross-fades a value that
+  refreshed by itself; without it, a value you edited rolls. A row with a detail row under it is its own `<tbody>`.
+- **Rows that make room don't wait for a leaving row,** only rows that close its gap do. Otherwise a new row
+  lies on top of the next one when another drops off the end of a full page.
 - **`$effect` doesn't run in the web tests** (they compile for the server): call the load function directly.
 
 ## Done when

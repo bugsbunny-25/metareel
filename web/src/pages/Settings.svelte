@@ -4,6 +4,9 @@
   import { relativeTime, dateTime } from '../lib/format.js'
   import { toast } from '../lib/toast.svelte.js'
   import { confirm } from '../lib/confirm.svelte.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
+  import { listMotion } from '../lib/list.svelte.js'
+  import Roll from '../components/Roll.svelte'
   import Icon from '../components/Icon.svelte'
   import Modal from '../components/Modal.svelte'
   import WebhooksCard from '../components/WebhooksCard.svelte'
@@ -14,6 +17,7 @@
   let settings = $state(null)
   let rateLimit = $state(0)
   let keys = $state([])
+  const keyMotion = listMotion(() => keys.map((k) => k.id), () => String(settings !== null))
   let error = $state('')
   let newName = $state('')
   let creating = $state(false)
@@ -173,12 +177,12 @@
           <button class="btn btn-primary" type="submit" disabled={!newName.trim() || creating}><Icon name="key" size={14} />Generate key</button>
         </form>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" use:easeHeight={keyMotion.size}>
         <table class="table">
           <thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Rotated</th><th>Last used</th><th></th></tr></thead>
           <tbody>
             {#each keys as k (k.id)}
-              <tr>
+              <tr animate:settle={keyMotion.play} in:arrive={keyMotion.play} out:leave={{ ...keyMotion.play, act: 'delete' }}>
                 <td>
                   {#if renaming?.id === k.id}
                     <form class="row" onsubmit={(e) => { e.preventDefault(); saveRename() }}>
@@ -187,17 +191,17 @@
                       <button class="btn btn-sm" type="button" onclick={() => (renaming = null)}>Cancel</button>
                     </form>
                   {:else}
-                    <span class="cell-title">{k.name}</span>
+                    <span class="cell-title"><Roll text={k.name} /></span>
                   {/if}
                 </td>
-                <td class="mono">{k.prefix}</td>
+                <td class="mono"><Roll text={k.prefix} /></td>
                 <td class="nowrap" title={dateTime(k.created_at)}>{relativeTime(k.created_at)}</td>
                 <td class="nowrap" title={k.rotated_at ? dateTime(k.rotated_at) : ''}>{k.rotated_at ? relativeTime(k.rotated_at) : '—'}</td>
                 <td class="nowrap" title={k.last_used_at ? dateTime(k.last_used_at) : ''}>{k.last_used_at ? relativeTime(k.last_used_at) : 'Never'}</td>
                 <td class="right nowrap">
                   <button class="btn btn-sm" onclick={() => (renaming = { id: k.id, name: k.name })}><Icon name="edit" size={12} />Rename</button>
                   <button class="btn btn-sm" onclick={() => rotate(k)}><Icon name="refresh" size={12} />Rotate</button>
-                  <button class="btn btn-sm btn-danger" onclick={() => revoke(k)}><Icon name="trash" size={12} />Revoke</button>
+                  <button class="btn btn-sm btn-danger" data-act="delete" onclick={() => revoke(k)}><Icon name="trash" size={12} />Revoke</button>
                 </td>
               </tr>
             {:else}

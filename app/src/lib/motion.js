@@ -101,7 +101,9 @@ export function arrive(_, { play = true, reduced = reducedNow() } = {}) {
 /** P4 and P5, the rows around it: slide to their new places (`animate:settle`), after a leaving row has gone. */
 export function settle(node, rects, { play = true, reduced = reducedNow() } = {}) {
   if (!play || reduced || !inView(rects.from, rects.to)) return { duration: 0 }
-  return flip(node, rects, { delay: closeDelay(node.parentElement), duration: CLOSE, easing: quintOut })
+  // Only rows closing the gap wait for it; one that makes room for a new row moves at once.
+  const delay = rects.to.top < rects.from.top ? closeDelay(node.parentElement) : 0
+  return flip(node, rects, { delay, duration: CLOSE, easing: quintOut })
 }
 
 // Rows that start and end off screen just take their places, so a long list moves as cheaply as a short one.
@@ -193,7 +195,7 @@ export function easeHeight(node, params) {
       running = null
       last = node.offsetHeight
       if (!next.play || reducedNow() || from === last) return
-      running = node.animate([{ height: `${from}px` }, { height: `${last}px` }], { delay: closeDelay(node), duration: CLOSE, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' })
+      running = node.animate([{ height: `${from}px` }, { height: `${last}px` }], { delay: last < from ? closeDelay(node) : 0, duration: CLOSE, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' })
       const mine = running
       running.onfinish = () => { if (running === mine) { running = null; last = node.offsetHeight } }
     },

@@ -1,5 +1,4 @@
 <script>
-  import { flip } from 'svelte/animate'
   import PageHeader from '../components/PageHeader.svelte'
   import { define } from '../lib/glossary.js'
   import { listRuns, listSchedules, listTaskTypes, getStats } from '../lib/api.js'
@@ -8,10 +7,11 @@
   import Legend from '../components/Legend.svelte'
   import { route, setQuery, intParam } from '../lib/router.svelte.js'
   import { relativeTime, dateTime, dateTimeUTC, duration, shortError } from '../lib/format.js'
-  import { flipOpts, pageDirection, rowEnter } from '../lib/motion.js'
-  import { createPollTracker, changedClass } from '../lib/poll-diff.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
+  import { PagedList, listMotion } from '../lib/list.svelte.js'
   import Icon from '../components/Icon.svelte'
   import Pagination from '../components/Pagination.svelte'
+  import Roll from '../components/Roll.svelte'
   import RunStatus from '../components/RunStatus.svelte'
   import RunDrawer from './RunDrawer.svelte'
   import Delayed from '../components/Delayed.svelte'
@@ -27,22 +27,15 @@
 
   let schedules = $state([])
   let taskTypes = $state([])
-  let data = $state({ items: [], total: 0 })
-  let loading = $state(false)
-  let error = $state('')
-  let loadedAt = $state(null) // when the list on screen arrived
-  let loadedKey = $state('') // the filter/page that loadedAt belongs to
+  const list = new PagedList()
+  const data = $derived(list.data)
+  const loading = $derived(list.loading)
+  const error = $derived(list.error)
+  // Rows move only when they came or went by themselves, never for a filter, sort or page.
+  const motion = listMotion(() => data.items.map((r) => r.id), () => list.key)
   let autoRefresh = $state(true)
   let tick = $state(0)
-  let changed = $state({})
-  let hasLoaded = $state(false)
-  let pageDir = $state(0)
-  let prevPage = 1
   const queryKey = $derived(JSON.stringify({ status, schedule, taskType, size, page }))
-  const runKey = (r) => r.id
-  const runFp = (r) => `${r.status}|${r.targets_succeeded ?? ''}|${r.targets_skipped ?? ''}|${r.targets_failed ?? ''}|${r.retry_count}|${r.finished_at ?? ''}|${r.error_message ?? ''}`
-  const pollTracker = createPollTracker({ onChange: (m) => (changed = m) })
-  $effect(() => () => pollTracker.destroy())
 
   $effect(() => {
     listSchedules().then((s) => (schedules = s)).catch(() => {})
@@ -51,26 +44,8 @@
 
   $effect(() => {
     const params = { status, schedule_id: schedule, task_type: taskType, limit: size, offset: (page - 1) * size }
-    const key = queryKey
-    pageDir = pageDirection(prevPage, page)
-    prevPage = page
-    tick
-    loading = true
-    let cancelled = false
-    listRuns(params)
-      .then((d) => {
-        if (!cancelled) {
-          pollTracker.update(key, d.items, runKey, runFp)
-          data = d
-          error = ''
-          loadedAt = new Date()
-          loadedKey = key
-          queueMicrotask(() => (hasLoaded = true))
-        }
-      })
-      .catch((e) => { if (!cancelled) error = e.message })
-      .finally(() => { if (!cancelled) loading = false })
-    return () => { cancelled = true }
+    void tick
+    return list.load(queryKey, () => listRuns(params))
   })
 
   // Daily outcomes for the chart; refreshed with the list.
@@ -86,6 +61,14 @@
     return () => clearInterval(t)
   })
 
+  // A run you just started is written a moment after its job is queued.
+  let soon
+  $effect(() => () => clearTimeout(soon))
+  function refreshSoon() {
+    clearTimeout(soon)
+    soon = setTimeout(() => tick++, 1500)
+  }
+
   const typeLabel = (t) => taskTypes.find((x) => x.type === t)?.label ?? t
   const scheduleName = (id, type) => (id == null ? `Ad hoc · ${typeLabel(type)}` : schedules.find((s) => s.id === id)?.name ?? `Schedule #${id}`)
   const set = (patch) => setQuery({ ...patch, page: '' })
@@ -98,7 +81,7 @@
     info={`${define('Job run')} ${define('Partial run')}`}
   >
     {#snippet actions()}
-      <Updated at={loadedAt} />
+      <Updated at={list.at} />
       <label class="checkbox small"><input type="checkbox" bind:checked={autoRefresh} />Auto-refresh</label>
       <button class="btn" onclick={() => tick++} disabled={loading}><Icon name="refresh" />Refresh</button>
     {/snippet}
@@ -139,10 +122,10 @@
 
   <!-- Refreshed every 10 s: a failed refresh keeps the last list and says how old it is
        (only when the failure is for the same filters/page that are already shown). -->
-  {#if error}<RefreshError what="the job runs" {error} had={loadedAt !== null && loadedKey === queryKey} at={loadedAt} onretry={() => tick++} busy={loading} style="margin-bottom:16px" />{/if}
+  {#if error}<RefreshError what="the job runs" {error} had={list.key === queryKey} at={list.at} onretry={() => tick++} busy={loading} style="margin-bottom:16px" />{/if}
 
   <div class="card">
-    <div class="table-wrap">
+    <div class="table-wrap held" class:stale={list.stale} use:easeHeight={motion.size}>
       <table class="table">
         <thead>
           <tr><th>Run</th><th>Schedule</th><th>Status</th><th>Charts</th><th>Attempt</th><th>Started</th><th class="right">Duration</th><th>Error</th></tr>
@@ -150,10 +133,11 @@
         <tbody>
           {#each data.items as r (r.id)}
             <tr
-              class="clickable {changedClass(changed, r.id)}"
+              class="clickable"
               class:selected={openId === r.id}
-              animate:flip={flipOpts(data.items.length)}
-              in:rowEnter={{ count: data.items.length, dir: pageDir, animate: hasLoaded }}
+              animate:settle={motion.play}
+              in:arrive={motion.play}
+              out:leave={motion.play}
               onclick={() => setQuery({ open: r.id })}
             >
               <td class="mono">#{r.id}</td>
@@ -161,13 +145,13 @@
               <td><RunStatus status={r.status} /></td>
               <td class="nowrap small">
                 {#if r.targets_total}
-                  <span title="saved / skipped (stored or not published yet) / failed">{r.targets_succeeded} saved{#if r.targets_skipped} · {r.targets_skipped} skipped{/if}{#if r.targets_failed} · <span style="color:var(--danger)">{r.targets_failed} failed</span>{/if}</span>
+                  <Roll settle text="{r.targets_succeeded}|{r.targets_skipped}|{r.targets_failed}"><span title="saved / skipped (stored or not published yet) / failed">{r.targets_succeeded} saved{#if r.targets_skipped} · {r.targets_skipped} skipped{/if}{#if r.targets_failed} · <span style="color:var(--danger)">{r.targets_failed} failed</span>{/if}</span></Roll>
                 {:else}<span class="muted">—</span>{/if}
               </td>
-              <td class="nowrap muted">{r.retry_count + 1} / {r.max_retry + 1}</td>
+              <td class="nowrap muted"><Roll settle text="{r.retry_count + 1} / {r.max_retry + 1}" /></td>
               <td class="nowrap" title="{dateTime(r.started_at)} · {dateTimeUTC(r.started_at)}">{relativeTime(r.started_at)}</td>
               <td class="right nowrap mono">{r.error_message?.startsWith('interrupted') ? '—' : duration(r.started_at, r.finished_at)}</td>
-              <td class="small" style="color:var(--danger);max-width:420px">{shortError(r.error_message, 110)}</td>
+              <td class="small" style="color:var(--danger);max-width:420px"><Roll settle text={shortError(r.error_message, 110)} /></td>
             </tr>
           {:else}
             <tr><td colspan="8">
@@ -182,5 +166,5 @@
 </div>
 
 {#if openId}
-  <RunDrawer id={openId} {scheduleName} onclose={() => setQuery({ open: '' })} onchange={() => tick++} />
+  <RunDrawer id={openId} {scheduleName} onclose={() => setQuery({ open: '' })} onchange={refreshSoon} />
 {/if}
