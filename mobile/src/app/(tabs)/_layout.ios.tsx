@@ -1,5 +1,7 @@
 import { NativeTabs } from 'expo-router/native-tabs';
+import { View } from 'react-native';
 
+import { OutboxNotice } from '@/components/OutboxNotice';
 import { useTheme } from '@/theme';
 
 // Tonight comes first when the tabs appear without a link, as after signing in.
@@ -17,29 +19,32 @@ export const unstable_settings = { anchor: '(home)' };
 export default function TabsLayout() {
   const { colors } = useTheme();
   return (
-    <NativeTabs tintColor={colors.textPrimary}>
-      <NativeTabs.Trigger name="(home)">
-        <NativeTabs.Trigger.Label>Tonight</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'moon', selected: 'moon.fill' }} />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(tv)">
-        <NativeTabs.Trigger.Label>TV</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'tv', selected: 'tv.fill' }} />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(movies)">
-        <NativeTabs.Trigger.Label>Movies</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'film', selected: 'film.fill' }} />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(you)">
-        <NativeTabs.Trigger.Label>You</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }} />
-      </NativeTabs.Trigger>
-      {/* The system search tab: set apart at the end of the bar on iPhone, and
-          with the other tabs in the iPhone Duo's control strip and iPad's sidebar.
-          Picking it opens its search field. */}
-      <NativeTabs.Trigger name="(search)" role="search">
-        <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-    </NativeTabs>
+    <View style={{ flex: 1 }}>
+      <NativeTabs tintColor={colors.textPrimary}>
+        <NativeTabs.Trigger name="(home)">
+          <NativeTabs.Trigger.Label>Tonight</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf={{ default: 'moon', selected: 'moon.fill' }} />
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="(tv)">
+          <NativeTabs.Trigger.Label>TV</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf={{ default: 'tv', selected: 'tv.fill' }} />
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="(movies)">
+          <NativeTabs.Trigger.Label>Movies</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf={{ default: 'film', selected: 'film.fill' }} />
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="(you)">
+          <NativeTabs.Trigger.Label>You</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }} />
+        </NativeTabs.Trigger>
+        {/* The system search tab: set apart at the end of the bar on iPhone, and
+            with the other tabs in the iPhone Duo's control strip and iPad's sidebar.
+            Picking it opens its search field. */}
+        <NativeTabs.Trigger name="(search)" role="search">
+          <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      </NativeTabs>
+      <OutboxNotice />
+    </View>
   );
 }

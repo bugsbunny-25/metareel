@@ -1,4 +1,4 @@
-import { queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import { ApiError, unwrap } from '@/api/client';
 import { api } from '@/auth/session';
@@ -157,11 +157,14 @@ export function useFormats() {
   });
 }
 
-/** Today's Top 10 movies or shows for a country and service. */
-/** One Top 10: the latest, or a past day (date YYYY-MM-DD). */
+/**
+ * One Top 10: the latest, or a past day (date YYYY-MM-DD). While another
+ * scope or day loads, the last one stays (isPlaceholderData; see Stale).
+ */
 export function useTop10(country: string, provider: string, category: 'movies' | 'tv-shows' = 'movies', date?: string) {
   return useQuery({
     queryKey: ['top10', category, country, provider, date ?? ''],
+    placeholderData: keepPreviousData,
     enabled: !!country && !!provider,
     queryFn: async ({ signal }) => {
       const params = { path: { country, provider }, query: date ? { date } : {} };

@@ -248,9 +248,9 @@ export class Outbox {
     return this.store.all().filter((i) => i.status === 'pending').length;
   }
 
-  /** Try a failed or waiting item again now. */
+  /** Try a failed or waiting item again now. It starts over, so its control reads "saving", not "waiting". */
   retry(id: number) {
-    this.store.update(id, { status: 'pending', nextAttemptAt: 0 });
+    this.store.update(id, { status: 'pending', nextAttemptAt: 0, attempts: 0, lastError: null, createdAt: this.now() });
     this.changed();
     return this.flush();
   }

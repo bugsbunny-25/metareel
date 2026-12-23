@@ -6,18 +6,24 @@ import type { components } from '@/api/schema';
 import { Button } from '@/components/Button';
 import { Countdown, MediaCard, PosterTile, TickButton } from '@/components/Media';
 import { Chip } from '@/components/Chip';
-import { OutboxBanner } from '@/components/OutboxBanner';
+import { Roll } from '@/components/Roll';
+import { SaveLine } from '@/components/SaveLine';
 import { Text } from '@/components/Text';
-import { daysUntil, type FilmSort, type Group, hoursText, localDay, moviesSplit, onMyServices, sortToWatch } from '@/data/collections';
+import { daysUntil, type FilmSort, type Group, hoursText, moviesSplit, onMyServices, sortToWatch } from '@/data/collections';
 import { usePreferences, useWatchlist, useWatchlistInsights } from '@/data/queries';
 import { useScope } from '@/data/scope';
+import { FILM_RULES, savedText, tickOf } from '@/data/show-follow';
 import { CollectionScreen } from '@/layout/CollectionScreen';
 import { useTwoPane } from '@/layout/ListDetail';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { openLog, openTitle } from '@/lib/actions';
+import { type Phase, useFollow } from '@/lib/follow';
+import { runtimeText, starText, year } from '@/lib/format';
 import { usePullToRefresh } from '@/lib/refresh';
-import { runtimeText, year } from '@/lib/format';
+import { useToday } from '@/lib/today';
 import { usePersisted } from '@/lib/persisted';
+import { type OutboxItem, retryWrite, titleWrite, useOutbox } from '@/offline';
+import { useSaveState } from '@/offline/save-state';
 import { TitleView } from '@/screens/TitleView';
 import { useTheme } from '@/theme';
 
@@ -55,7 +61,7 @@ export default function Movies() {
   const list = useWatchlist();
   const twoPane = useTwoPane();
   const [selected, setSelected] = useState<string | null>(null);
-  const today = localDay();
+  const today = useToday();
   const [sort, setSort] = usePersisted<FilmSort>('tabs.movies.sort', 'added', ['added', 'latest', 'earliest']);
   const [onMine, setOnMine] = usePersisted<'off' | 'on'>('tabs.movies.onmine', 'off', ['off', 'on']);
   const prefs = usePreferences();
@@ -70,10 +76,14 @@ export default function Movies() {
     const s = moviesSplit(list.data?.titles ?? [], today);
     return { ...s, toWatch: sortToWatch(s.toWatch, sort) };
   }, [list.data, today, sort]);
-  const shown = filtering ? onMyServices(split.toWatch, insights.data?.streaming_now ?? []) : split.toWatch;
+  const mine = insights.data?.streaming_now;
+  const toWatch = useMemo(() => (filtering ? onMyServices(split.toWatch, mine ?? []) : split.toWatch), [filtering, split, mine]);
+  // The list as it's drawn: a logged film shows its tick and your stars before it leaves.
+  const follow = useFollow(toWatch, useOutbox(), FILM_RULES);
+  const shown = follow.shown;
 
   const groups: Group<Film>[] =
-    segment === 'towatch' ? (shown.length ? [{ key: 'towatch', title: filtering ? 'On your services' : 'Out now', data: shown }] : []) : split.upcoming;
+    segment === 'towatch' ? (shown.length ? [{ key: 'towatch', title: filtering ? 'On your services' : 'Out now', data: [...shown] }] : []) : split.upcoming;
 
   const summary = useMemo(() => {
     if (segment === 'towatch') {
@@ -100,8 +110,9 @@ export default function Movies() {
       segment={segment}
       onSegment={setSegment}
       groups={groups}
-      itemKey={(f) => f.tmdb_id ?? ''}
-      renderRow={(f) => <FilmCard film={f} today={today} upcoming={segment === 'upcoming'} selected={twoPane && selected === f.tmdb_id} onOpen={open} />}
+      itemKey={FILM_RULES.key}
+      motion={follow}
+      renderRow={(f) => <FilmCard film={f} today={today} upcoming={segment === 'upcoming'} phase={follow.phase(FILM_RULES.key(f))} held={follow.write(FILM_RULES.key(f))} selected={twoPane && selected === f.tmdb_id} onOpen={open} />}
       renderTile={(f, width) => {
         const days = f.release_date ? daysUntil(f.release_date, today) : 0;
         return (
@@ -135,9 +146,7 @@ export default function Movies() {
       refreshing={pull.refreshing}
       onRefresh={pull.onRefresh}
       banner={
-        <>
-          <OutboxBanner kinds={['watchlist', 'watch']} />
-          {segment === 'towatch' && split.toWatch.length ? (
+        segment === 'towatch' && split.toWatch.length ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               <Chip label="On my services" selected={onMine === 'on'} onPress={() => setOnMine(onMine === 'on' ? 'off' : 'on')} />
               {split.toWatch.length > 1 ? (
@@ -148,8 +157,7 @@ export default function Movies() {
                 </View>
               ) : null}
             </View>
-          ) : null}
-        </>
+          ) : null
       }
       detail={selected ? <TitleView key={selected} kind="movie" id={selected} embedded /> : null}
       placeholder="Pick a film to see it here."
@@ -180,17 +188,29 @@ function FilmCard({
   film: f,
   today,
   upcoming,
+  phase,
+  held,
   selected,
   onOpen,
 }: {
   film: Film;
   today: string;
   upcoming: boolean;
+  /** Set while its log is in and the card is about to leave, with that log. */
+  phase?: Phase;
+  held?: OutboxItem;
   selected: boolean;
   onOpen: (f: Film) => void;
 }) {
   const { colors } = useTheme();
   const tag = usePosterTag();
+  const queue = useOutbox();
+  const write = held ?? titleWrite(queue, 'watch', 'movie', f.tmdb_id ?? '');
+  const save = useSaveState(held ? undefined : write);
+  const tick = tickOf(save, phase);
+  const failed = tick === 'idle' && save === 'failed';
+  const facts = [year(f.release_date), runtimeText(f.runtime)].filter(Boolean).join(' · ');
+  const line = tick === 'idle' ? facts : savedText(save, tick, ['Watched', starText(write?.meta?.rating as number | null)].filter(Boolean).join(' '));
   return (
     <MediaCard
       poster={f.poster_path}
@@ -200,12 +220,19 @@ function FilmCard({
       sharedTag={tag('film', f.tmdb_id)}
       selected={selected}
       onPress={() => onOpen(f)}
-      accessibilityLabel={f.title}
+      write={write}
+      accessibilityLabel={failed ? `${f.title}, didn't save` : tick === 'idle' ? f.title : `${f.title}, ${savedText(save, tick).toLowerCase()}`}
       right={
         upcoming ? (
           <Countdown days={daysUntil(f.release_date!, today)} />
         ) : (
-          <TickButton label={`Log ${f.title}`} onPress={() => openLog({ kind: 'movie', id: f.tmdb_id ?? '', title: f.title, poster: f.poster_path })} />
+          <TickButton
+            state={tick}
+            label={failed ? `Retry ${f.title}` : `Log ${f.title}`}
+            focusKey={FILM_RULES.key(f)}
+            // Refused: send the same log again, rather than an empty form.
+            onPress={() => (failed && write ? void retryWrite(write.id) : openLog({ kind: 'movie', id: f.tmdb_id ?? '', title: f.title, poster: f.poster_path }))}
+          />
         )
       }
     >
@@ -216,11 +243,25 @@ function FilmCard({
         <Text variant="label" style={{ color: colors.accentYours }}>
           {releaseText(f.release_date)}
         </Text>
+      ) : failed ? (
+        <SaveLine item={write} />
       ) : (
-        <Text variant="muted" num>
-          {[year(f.release_date), runtimeText(f.runtime)].filter(Boolean).join(' · ')}
-        </Text>
+        <Roll text={line} variant="muted" num look={(t) => <Stars text={t} />} />
       )}
     </MediaCard>
+  );
+}
+
+/** Text with its stars in orange, your own colour. */
+function Stars({ text }: { text: string }) {
+  const { colors } = useTheme();
+  return text.split(/([★½]+)/).map((t, i) =>
+    i % 2 ? (
+      <Text key={i} variant="muted" style={{ color: colors.accentYours }}>
+        {t}
+      </Text>
+    ) : (
+      t
+    ),
   );
 }

@@ -11,6 +11,7 @@ import { Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { RatingLogo } from '@/components/RatingLogo';
 import { Top10Badge } from '@/components/Top10Badge';
 import { Panel } from '@/components/Screen';
+import { Stale } from '@/components/Stale';
 import { Text } from '@/components/Text';
 import { titleAvailabilityQuery, usePreferences } from '@/data/queries';
 import { providerName } from '@/data/scope';
@@ -263,7 +264,8 @@ export function WhereToWatch({ overview, country, kind, id }: { overview?: Overv
       {failed ? (
         <Text variant="muted">Couldn&apos;t load where this streams in {where}.</Text>
       ) : (
-        <View style={{ gap: 12, opacity: pending ? 0.45 : 1 }} accessibilityState={{ busy: pending }}>
+        <Stale stale={pending}>
+          <View style={{ gap: 12 }}>
           {streams.length ? (
             row(streams)
           ) : pending ? (
@@ -277,7 +279,8 @@ export function WhereToWatch({ overview, country, kind, id }: { overview?: Overv
               {row(buy)}
             </>
           ) : null}
-        </View>
+          </View>
+        </Stale>
       )}
       <Text variant="caption">Data from JustWatch</Text>
     </Panel>

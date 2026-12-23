@@ -5,8 +5,8 @@ look is in [docs/apps.md](../apps.md), the motion rules in [docs/motion.md](../m
 
 | Order | Work | Status | Read |
 | --- | --- | --- | --- |
-| 1 | Watched titles say so everywhere | Built; phone not yet seen on a device | [watched-state.md](watched-state.md) |
-| 2 | Follow-through motion, with accessibility (N10) | Approved, not started | [follow-through.md](follow-through.md), then your screen in [screens-mobile.md](screens-mobile.md) or [screens-web.md](screens-web.md) |
+| 1 | Watched titles say so everywhere | Built; phone seen on the Android emulator with order 2 | [watched-state.md](watched-state.md) |
+| 2 | Follow-through motion, with accessibility (N10) | Phone: shared patterns, Tonight, Top 10, TV, Movies, Show, Episode and Film built. Other phone screens, web and admin not started | [follow-through.md](follow-through.md), then your screen in [screens-mobile.md](screens-mobile.md) or [screens-web.md](screens-web.md) |
 | 3 | Undo | Approved, not started | [undo.md](undo.md) |
 | 4 | Nine design changes, N1 to N9 | Approved, not started | One section of [proposals.md](proposals.md) |
 

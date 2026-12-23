@@ -9,6 +9,7 @@ import { ShowView } from '@/screens/ShowView';
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   router: { push: (...a: unknown[]) => mockPush(...a) },
+  useIsFocused: () => true,
   Stack: { Screen: () => null },
 }));
 jest.mock('@/auth/session', () => ({ api: {}, currentSession: () => null, endpoint: () => '' }));
@@ -23,7 +24,7 @@ jest.mock('@/lib/actions', () => ({
   openTitle: jest.fn(),
   setWatchlist: jest.fn(),
 }));
-jest.mock('@/offline', () => ({ useOutbox: () => [], watchlistShown: () => false, episodeQueued: () => false, useEpisodeQueued: () => false }));
+jest.mock('@/offline', () => ({ ...jest.requireActual<object>('@/offline/writes'), useOutbox: () => [], watchlistShown: () => false, episodeQueued: () => false, useEpisodeQueued: () => false }));
 jest.mock('@/data/top10now', () => ({ useTop10Of: () => null }));
 
 let mockEpisode: unknown;

@@ -3,7 +3,6 @@ import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, SectionList, View } from 'react-native';
 
 import type { components } from '@/api/schema';
-import { OutboxBanner } from '@/components/OutboxBanner';
 import { Placeholder } from '@/components/Placeholder';
 import { Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
@@ -62,7 +61,6 @@ export function DiaryView() {
       onEndReached={() => diary.hasNextPage && !diary.isFetchingNextPage && void diary.fetchNextPage()}
       ListHeaderComponent={
         <View style={{ gap: 18, marginBottom: 12 }} onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}>
-          <OutboxBanner kinds={['watch']} />
           {pending.map((p) => (
             <TitleRow key={`p${p.id}`} poster={p.meta?.poster as string} title={p.label} subtitle="Waiting to sync" />
           ))}

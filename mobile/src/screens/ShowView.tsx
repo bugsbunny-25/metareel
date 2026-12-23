@@ -9,21 +9,27 @@ import { unwrap } from '@/api/client';
 import { api } from '@/auth/session';
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
+import { TickMark, type TickState } from '@/components/Drawn';
 import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
+import { Roll, RollCounts } from '@/components/Roll';
+import { SaveLine } from '@/components/SaveLine';
 import { Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { Panel } from '@/components/Screen';
 import { SeeAgain } from '@/components/SeeAgain';
 import { Text } from '@/components/Text';
 import { TitleStateLine } from '@/components/TitleStateLine';
+import { WatchlistButton } from '@/components/WatchlistButton';
 import { localDay } from '@/data/collections';
 import { useMyTitle, usePreferences, useShow, useTitleOverview } from '@/data/queries';
+import { savedText } from '@/data/show-follow';
 import { offersWatchlist, titleState } from '@/data/title-state';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
-import { markEpisode, openEpisode, openLog, setWatchlist } from '@/lib/actions';
+import { markEpisode, openEpisode, openLog } from '@/lib/actions';
 import { episodeCode, year } from '@/lib/format';
 import { duration, easeOut, useReduceMotion } from '@/lib/motion';
-import { episodeQueued, useOutbox } from '@/offline';
+import { episodeQueued, episodeWrite, titleWrite, useOutbox } from '@/offline';
+import { useSaveState } from '@/offline/save-state';
 import { queryClient } from '@/query/client';
 import { useTheme } from '@/theme';
 
@@ -77,8 +83,15 @@ export function ShowView({
   const heroFacts = [years, m?.number_of_seasons ? `${m.number_of_seasons} ${m.number_of_seasons === 1 ? 'season' : 'seasons'}` : '']
     .filter(Boolean)
     .join(' · ');
-  // The first aired episode not seen yet, for "Log S01 E02".
-  const next = seasons.flatMap((s) => s.episodes ?? []).find((e) => (e.season_number ?? 0) > 0 && !(e.watch_count ?? 0) && !!e.air_date && e.air_date <= today);
+  const isQueued = (s: number, e: number) => episodeQueued(outboxItems, id, s, e);
+  // The first aired episode not seen yet, for "Log S01 E02"; one just ticked counts as seen.
+  const next = seasons.flatMap((s) => s.episodes ?? []).find((e) => (e.season_number ?? 0) > 0 && !(e.watch_count ?? 0) && !!e.air_date && e.air_date <= today && !isQueued(e.season_number!, e.episode_number!));
+  // The bar counts a tick at once, the numbers when it's saved. A bulk mark waits for the reply.
+  const aired = show.data?.progress?.aired_episodes ?? 0;
+  const ticking = seasons
+    .flatMap((s) => s.episodes ?? [])
+    .filter((e) => (e.season_number ?? 0) > 0 && !(e.watch_count ?? 0) && outboxItems.some((i) => i.meta?.scope === 'episode' && episodeQueued([i], id, e.season_number, e.episode_number))).length;
+  const percent = ticking && aired ? (((show.data?.progress?.watched_episodes ?? 0) + ticking) / aired) * 100 : (show.data?.progress?.percent ?? 0);
 
   const unmark = useMutation({
     mutationFn: async (e: { season: number; episode: number }) =>
@@ -90,8 +103,6 @@ export function ShowView({
     onSuccess: () => void queryClient.invalidateQueries(),
     onError: () => Alert.alert("Couldn't unmark", 'Unmarking needs a connection. Try again when you are online.'),
   });
-
-  const isQueued = (s: number, e: number) => episodeQueued(outboxItems, id, s, e);
 
   const confirmUpTo = (s: number, e: number) =>
     Alert.alert(`Mark up to ${episodeCode(s, e)}?`, 'Every aired episode before it is marked watched too.', [
@@ -123,12 +134,10 @@ export function ShowView({
           {show.data ? (
             <>
               {yours.started ? null : (
-                <Text variant="muted" num>
-                  {show.data.progress?.watched_episodes ?? 0} of {show.data.progress?.aired_episodes ?? 0} aired episodes
-                </Text>
+                <RollCounts variant="muted" num text={`${show.data.progress?.watched_episodes ?? 0} of ${aired} aired episodes`} />
               )}
               <TitleStateLine state={yours} />
-              <Progress percent={show.data.progress?.percent ?? 0} />
+              <Progress percent={percent} />
               {yours.watched && !next ? (
                 <SeeAgain target={{ kind: 'tv', id, title }} state={yours} />
               ) : (
@@ -140,16 +149,10 @@ export function ShowView({
                       onPress={() => openLog({ kind: 'tv', id, title, poster, season: next.season_number, episode: next.episode_number })}
                     />
                   ) : null}
-                  {offersWatchlist(yours) ? (
-                    <Button
-                      grow
-                      kind="quiet"
-                      title={yours.onWatchlist ? 'On watchlist' : 'Watchlist'}
-                      onPress={() => setWatchlist({ kind: 'tv', id, title }, !yours.onWatchlist)}
-                    />
-                  ) : null}
+                  {offersWatchlist(yours) ? <WatchlistButton target={{ kind: 'tv', id, title }} on={yours.onWatchlist} /> : null}
                 </View>
               )}
+              <SaveLine item={titleWrite(outboxItems, 'watchlist', 'tv', id)} reason />
             </>
           ) : null}
         </Hero>
@@ -185,59 +188,18 @@ export function ShowView({
           {season?.episodes?.length ? (
             <Animated.View key={current} testID="episodes" entering={picked === null ? undefined : FadeIn.duration(duration.base)}>
             <Panel>
-              {(season.episodes ?? []).map((e) => {
-                const watched = (e.watch_count ?? 0) > 0;
-                const pending = isQueued(e.season_number!, e.episode_number!);
-                const aired = !!e.air_date && e.air_date <= today;
-                return (
-                  <View key={e.episode_number} style={styles.episode}>
-                    <Pressable
-                      style={{ flex: 1, gap: 2 }}
-                      onPress={() =>
-                        onOpenEpisode ? onOpenEpisode(e.season_number!, e.episode_number!) : openEpisode(id, e.season_number!, e.episode_number!)
-                      }
-                      onLongPress={() => confirmUpTo(e.season_number!, e.episode_number!)}
-                      // The long-press as a VoiceOver / TalkBack action (swipe up or down,
-                      // or TalkBack's actions menu), so it isn't gesture-only.
-                      accessibilityRole="button"
-                      accessibilityActions={[{ name: 'markUpTo', label: 'Mark watched up to here' }]}
-                      onAccessibilityAction={(ev) => ev.nativeEvent.actionName === 'markUpTo' && confirmUpTo(e.season_number!, e.episode_number!)}
-                      accessibilityHint="Opens the episode; long-press marks up to here"
-                    >
-                      <Text variant="label" numberOfLines={1}>
-                        <Text variant="label" num style={{ color: colors.textMuted }}>
-                          {e.episode_number}.{' '}
-                        </Text>
-                        {e.name}
-                      </Text>
-                      <Text variant="caption">{aired ? (e.air_date ?? '') : e.air_date ? `Airs ${e.air_date}` : 'Not aired'}</Text>
-                    </Pressable>
-                    <Pressable
-                      disabled={!aired || pending}
-                      onPress={() =>
-                        watched
-                          ? Alert.alert(`Unmark ${episodeCode(e.season_number, e.episode_number)}?`, 'Its watch is deleted for good.', [
-                              { text: 'Cancel', style: 'cancel' },
-                              { text: 'Unmark', style: 'destructive', onPress: () => unmark.mutate({ season: e.season_number!, episode: e.episode_number! }) },
-                            ])
-                          : markEpisode(id, title, e.season_number!, e.episode_number!)
-                      }
-                      accessibilityRole="checkbox"
-                      // Pending: a clock instead of the tick (not colour alone), busy until it's sent.
-                      accessibilityState={{ checked: watched || pending, busy: pending, disabled: !aired || pending }}
-                      accessibilityLabel={`${episodeCode(e.season_number, e.episode_number)} watched`}
-                      hitSlop={8}
-                      style={[styles.tick, { opacity: aired ? 1 : 0.3 }]}
-                    >
-                      <Icon
-                        name={pending ? 'clock' : 'check-circle'}
-                        size={28}
-                        color={watched ? colors.deltaUp : pending ? colors.accentYours : colors.borderStrong}
-                      />
-                    </Pressable>
-                  </View>
-                );
-              })}
+              {(season.episodes ?? []).map((e) => (
+                <EpisodeLine
+                  key={e.episode_number}
+                  show={id}
+                  episode={e}
+                  today={today}
+                  onOpen={() => (onOpenEpisode ? onOpenEpisode(e.season_number!, e.episode_number!) : openEpisode(id, e.season_number!, e.episode_number!))}
+                  onUpTo={() => confirmUpTo(e.season_number!, e.episode_number!)}
+                  onMark={() => markEpisode(id, title, e.season_number!, e.episode_number!)}
+                  onUnmark={() => unmark.mutate({ season: e.season_number!, episode: e.episode_number! })}
+                />
+              ))}
             </Panel>
             </Animated.View>
           ) : (
@@ -250,6 +212,93 @@ export function ShowView({
         </>
       ) : null}
     </ScrollView>
+  );
+}
+
+type Episode = NonNullable<NonNullable<NonNullable<ReturnType<typeof useShow>['data']>['seasons']>[number]['episodes']>[number];
+
+/**
+ * One episode with its tick. Ticked, the tick draws at once in a dashed ring
+ * and the date reads "Watched just now"; marking up to here waits for the
+ * reply, then every tick it covers draws together.
+ */
+function EpisodeLine({
+  show,
+  episode: e,
+  today,
+  onOpen,
+  onUpTo,
+  onMark,
+  onUnmark,
+}: {
+  show: string;
+  episode: Episode;
+  today: string;
+  onOpen: () => void;
+  onUpTo: () => void;
+  onMark: () => void;
+  onUnmark: () => void;
+}) {
+  const { colors } = useTheme();
+  const write = episodeWrite(useOutbox(), show, e.season_number, e.episode_number);
+  const save = useSaveState(write);
+  const watched = (e.watch_count ?? 0) > 0;
+  const pending = save === 'saving' || save === 'waiting';
+  const bulk = write?.meta?.scope === 'up_to';
+  const failed = save === 'failed' && !watched;
+  const aired = !!e.air_date && e.air_date <= today;
+  // Marked while this page is open: says so instead of the air date. Not one
+  // that "up to here" also covers but was watched before.
+  const [justNow, setJustNow] = useState(false);
+  if (pending && !watched && !justNow) setJustNow(true);
+  if (failed && justNow) setJustNow(false);
+  const state: TickState = watched ? 'saved' : pending ? (bulk ? 'queued' : 'saving') : 'idle';
+  const code = episodeCode(e.season_number, e.episode_number);
+  const line =
+    justNow && (watched || (pending && !bulk)) ? (watched || save !== 'waiting' ? 'Watched just now' : savedText(save, 'saving')) : aired ? (e.air_date ?? '') : e.air_date ? `Airs ${e.air_date}` : 'Not aired';
+  return (
+    <View style={styles.episode}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Pressable
+          style={{ gap: 2 }}
+          onPress={onOpen}
+          onLongPress={onUpTo}
+          // The long-press as a VoiceOver / TalkBack action (swipe up or down,
+          // or TalkBack's actions menu), so it isn't gesture-only.
+          accessibilityRole="button"
+          accessibilityActions={[{ name: 'markUpTo', label: 'Mark watched up to here' }]}
+          onAccessibilityAction={(ev) => ev.nativeEvent.actionName === 'markUpTo' && onUpTo()}
+          accessibilityHint="Opens the episode; long-press marks up to here"
+        >
+          <Text variant="label" numberOfLines={1}>
+            <Text variant="label" num style={{ color: colors.textMuted }}>
+              {e.episode_number}.{' '}
+            </Text>
+            {e.name}
+          </Text>
+          {failed ? null : <Roll text={line} variant="caption" />}
+        </Pressable>
+        {failed ? <SaveLine item={write} /> : null}
+      </View>
+      <Pressable
+        disabled={!aired || pending}
+        onPress={() =>
+          watched
+            ? Alert.alert(`Unmark ${code}?`, 'Its watch is deleted for good.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Unmark', style: 'destructive', onPress: onUnmark },
+              ])
+            : onMark()
+        }
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: watched || pending, busy: pending, disabled: !aired || pending }}
+        accessibilityLabel={`${code} watched`}
+        hitSlop={8}
+        style={[styles.tick, { opacity: aired ? 1 : 0.3 }]}
+      >
+        <TickMark state={state} size={28} idle={<Icon name="check-circle" size={28} color={colors.borderStrong} />} />
+      </Pressable>
+    </View>
   );
 }
 

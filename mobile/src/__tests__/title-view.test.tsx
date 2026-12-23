@@ -6,11 +6,11 @@ import { setWatchlist } from '@/lib/actions';
 import { TitleView } from '@/screens/TitleView';
 
 jest.mock('@/layout/tab-bar-space', () => ({ useTabBarSpace: () => 0 }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useIsFocused: () => true, Stack: { Screen: () => null } }));
 jest.mock('@/auth/session', () => ({ api: {} }));
 jest.mock('@/layout/root-header', () => ({ useDetailScroll: () => ({}) }));
 jest.mock('@/lib/actions', () => ({ openLog: jest.fn(), setWatchlist: jest.fn() }));
-jest.mock('@/offline', () => ({ useOutbox: () => [] }));
+jest.mock('@/offline', () => ({ ...jest.requireActual<object>('@/offline/writes'), useOutbox: () => [] }));
 jest.mock('@/components/Top10Graph', () => ({ Top10Graph: () => null }));
 jest.mock('@/screens/cast-parts', () => ({ CastAndCrew: () => null }));
 jest.mock('@/screens/title-parts', () => {

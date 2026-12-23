@@ -9,6 +9,7 @@ import { CertificationBadge } from '@/components/CertificationBadge';
 import { Numeral } from '@/components/Numeral';
 import { Poster } from '@/components/Poster';
 import { ScopePicker } from '@/components/ScopePicker';
+import { Stale } from '@/components/Stale';
 import { Text } from '@/components/Text';
 import { useChartDates, usePreferences, useTop10 } from '@/data/queries';
 import { changeText, movement, providerName, useScope } from '@/data/scope';
@@ -54,7 +55,9 @@ export default function Charts() {
     return [...new Set((dates.data?.items ?? []).filter((d) => d.category === want && d.date).map((d) => d.date!))].sort().reverse();
   }, [dates.data, cat]);
   const chart = useTop10(country, provider, cat, date);
-  const shown = chart.data?.date ?? date ?? days[0];
+  // While another day loads, the last chart stays (dimmed) under the day picked.
+  const stale = chart.isPlaceholderData;
+  const shown = (stale ? undefined : chart.data?.date) ?? date ?? days[0];
   const at = shown ? days.indexOf(shown) : -1;
   const older = at >= 0 && at < days.length - 1 ? days[at + 1] : null;
   const newer = at > 0 ? days[at - 1] : null;
@@ -119,7 +122,11 @@ export default function Charts() {
             <Text variant="muted">{chart.isError ? 'No chart for this service and day.' : 'Nothing charted.'}</Text>
           )
         }
-        renderItem={({ item }) => <ChartRow entry={item} />}
+        renderItem={({ item }) => (
+          <Stale stale={stale}>
+            <ChartRow entry={item} />
+          </Stale>
+        )}
       />
     </View>
   );

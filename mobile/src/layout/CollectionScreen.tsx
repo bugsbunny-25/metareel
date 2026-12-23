@@ -1,21 +1,58 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import { createContext, type ReactNode, type Ref, use, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, type ListViewToken, Pressable, RefreshControl, StyleSheet, View, type ViewProps } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { Placeholder } from '@/components/Placeholder';
+import { Roll, RollCounts } from '@/components/Roll';
 import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import type { Group } from '@/data/collections';
 import { chunk } from '@/lib/chunk';
+import type { Follow } from '@/lib/follow';
+import { duration, easeOut, leaving, reflow, reflowAfterLeave, ROLL_NUMBER, useReduceMotion } from '@/lib/motion';
 import { useTheme } from '@/theme';
 
 import { posterGrid } from './grid';
 import { ListDetail } from './ListDetail';
 import { nativeRootHeader, type RootAction, RootActions, RootTitle, useRootSideInsets } from './root-header';
+import { RowOnScreen, visibleRows } from './row-visible';
 import { useTabBarSpace } from './tab-bar-space';
 import { subscribeTabScrollToTop } from './tab-scroll';
 
 type Segment<S extends string> = { key: S; label: string };
+
+/** One line of the flat list: a group's heading, or a row of it (several tiles in the grid). */
+type Line<T> =
+  | { type: 'head'; key: string; id: string; title: string; count: number; collapsible: boolean; open: boolean }
+  | { type: 'row'; key: string; items: T[] };
+
+type Motion = Pick<Follow<unknown>, 'leaving' | 'moving'>;
+const STILL: Motion = { leaving: new Set(), moving: false };
+const CellMotion = createContext<Motion>(STILL);
+
+/**
+ * A list cell. Only while a tick is being followed does it slide to a new
+ * place or leave sideways (P4); sorting, filtering and scrolling a row in
+ * or out of the window never animate.
+ */
+function Cell({ item, children, style, onLayout }: Pick<ViewProps, 'children' | 'style' | 'onLayout'> & { item: { key: string } }) {
+  const { leaving: gone, moving } = use(CellMotion);
+  const reduced = useReduceMotion();
+  return (
+    <Animated.View
+      onLayout={onLayout}
+      style={style}
+      layout={moving ? (gone.size ? reflowAfterLeave : reflow) : undefined}
+      exiting={gone.has(item.key) ? leaving(reduced) : undefined}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/** A row is on screen when half of it is, not when only the gap below it still is. */
+const HALF_SEEN = { itemVisiblePercentThreshold: 50 };
 
 /**
  * The TV and Movies tabs: a To watch / Upcoming switch pinned under the
@@ -44,6 +81,7 @@ export function CollectionScreen<T, S extends string>({
   banner,
   detail,
   placeholder,
+  motion = STILL,
 }: {
   title: string;
   /** Tab route name so tapping the active tab scrolls to top on Android. */
@@ -67,6 +105,8 @@ export function CollectionScreen<T, S extends string>({
   banner?: ReactNode;
   detail: ReactNode | null;
   placeholder: string;
+  /** From useFollow, for the list view: which rows may slide or leave now. */
+  motion?: Motion;
 }) {
   const { colors, gutter } = useTheme();
   const barSpace = useTabBarSpace();
@@ -82,7 +122,7 @@ export function CollectionScreen<T, S extends string>({
   // Each segment keeps its own scroll position: the list is remounted per
   // segment (so a switch never lands the new one mid-way down), and goes back
   // to where that segment was left once its content is laid out.
-  const listRef = useRef<SectionList<{ key: string; items: T[] }, { key: string; title: string; count: number; collapsible: boolean; data: { key: string; items: T[] }[] }>>(null);
+  const listRef = useRef<FlatList<Line<T>>>(null);
   const offsets = useRef<Partial<Record<S, number>>>({});
   const restoring = useRef<S | null>(null);
   const listHeight = useRef(0);
@@ -118,27 +158,58 @@ export function CollectionScreen<T, S extends string>({
     });
   };
 
+  // List to grid and back keeps the first show in view: the line it is on is
+  // scrolled to once the other view is laid out.
+  const [onScreen] = useState(visibleRows);
+  const topItem = useRef<string | null>(null);
+  const anchor = useRef<{ key: string; tries: number } | null>(null);
+  const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+    const rows = viewableItems.map((v) => v.item as Line<T>).filter((l) => l.type === 'row');
+    onScreen.set(new Set(rows.map((l) => l.key)));
+    topItem.current = rows[0]?.key ?? null;
+  });
+  const pickView = (v: 'list' | 'grid') => {
+    const key = topItem.current?.split('|')[0];
+    anchor.current = key && (offsets.current[segment] ?? 0) > 0 ? { key, tries: 5 } : null;
+    onView(v);
+  };
+  const toAnchor = () => {
+    const a = anchor.current;
+    if (!a) return;
+    const index = lines.findIndex((l) => l.type === 'row' && l.items.some((t) => itemKey(t) === a.key));
+    if (index < 0 || a.tries-- <= 0) {
+      anchor.current = null;
+      return;
+    }
+    requestAnimationFrame(() => {
+      if (anchor.current !== a) return;
+      anchor.current = null; // kept only if this fails, below
+      retry.current = a;
+      listRef.current?.scrollToIndex({ index, animated: false });
+    });
+  };
+  const retry = useRef<{ key: string; tries: number } | null>(null);
+
   const pad = gutter.compact;
   const padLeft = pad + (nativeRootHeader ? 0 : side.left);
   const padRight = pad + (nativeRootHeader ? 0 : side.right);
   const gap = 12;
   const { cols, tileWidth } = posterGrid(width, padLeft, padRight, gap);
 
-  type Row = { key: string; items: T[] };
-  // React Compiler memoizes this on what it reads.
-  const sections = groups.map((g) => {
-    const shown = isCollapsed(g) ? [] : g.data;
-    const rows: Row[] =
-      view === 'grid'
-        ? chunk(shown, cols).map((items) => ({ key: items.map(itemKey).join('|'), items }))
-        : shown.map((t) => ({ key: itemKey(t), items: [t] }));
-    return { key: g.key, title: g.title, count: g.data.length, collapsible: !!g.collapsed, data: rows };
+  // One flat list, headings included: a row can then slide from one group to another.
+  const lines: Line<T>[] = groups.flatMap((g) => {
+    const open = !isCollapsed(g);
+    const rows = !open ? [] : view === 'grid' ? chunk(g.data, cols) : g.data.map((t) => [t]);
+    return [
+      { type: 'head' as const, key: `head ${g.key}`, id: g.key, title: g.title, count: g.data.length, collapsible: !!g.collapsed, open },
+      ...rows.map((items) => ({ type: 'row' as const, key: items.map(itemKey).join('|'), items })),
+    ];
   });
 
   const actions: RootAction[] = [
     view === 'grid'
-      ? { label: 'List', sf: 'list.bullet', icon: 'list', onPress: () => onView('list') }
-      : { label: 'Grid', sf: 'square.grid.2x2', icon: 'grid', onPress: () => onView('grid') },
+      ? { label: 'List', sf: 'list.bullet', icon: 'list', onPress: () => pickView('list') }
+      : { label: 'Grid', sf: 'square.grid.2x2', icon: 'grid', onPress: () => pickView('grid') },
   ];
 
   const list = (
@@ -161,65 +232,75 @@ export function CollectionScreen<T, S extends string>({
         )}
         <Segmented segments={segments} value={segment} onChange={pickSegment} />
       </View>
-      <SectionList
+      <CellMotion value={view === 'list' ? motion : STILL}>
+      <FlatList
         key={segment}
-        ref={listRef}
+        ref={listRef as Ref<FlatList<Line<T>>>}
         style={{ flex: 1 }}
         onLayout={(e) => (listHeight.current = e.nativeEvent.layout.height)}
         onScroll={(e) => {
           if (restoring.current !== segment) offsets.current[segment] = e.nativeEvent.contentOffset.y;
         }}
-        onScrollBeginDrag={() => (restoring.current = null)}
+        onScrollBeginDrag={() => {
+          restoring.current = null;
+          anchor.current = null;
+        }}
         scrollEventThrottle={32}
-        onContentSizeChange={(_, h) => restoreScroll(h)}
+        onContentSizeChange={(_, h) => {
+          restoreScroll(h);
+          toAnchor();
+        }}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          // Not laid out yet: go near it, then try again as rows render.
+          anchor.current = retry.current;
+          listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+          toAnchor();
+        }}
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={HALF_SEEN}
         contentInsetAdjustmentBehavior={nativeRootHeader ? 'automatic' : undefined}
         contentContainerStyle={{ paddingLeft: padLeft, paddingRight: padRight, paddingTop: 8, paddingBottom: 32 + barSpace }}
-        sections={sections}
-        keyExtractor={(r) => r.key}
-        stickySectionHeadersEnabled={false}
+        data={lines}
+        keyExtractor={(l) => l.key}
+        CellRendererComponent={Cell}
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} /> : undefined}
         ListHeaderComponent={
           <View style={{ gap: 10 }}>
             {banner}
-            {summary ? (
-              <Text variant="muted" num>
-                {summary}
-              </Text>
-            ) : null}
+            {summary ? <RollCounts key={segment} text={summary} variant="muted" num /> : null}
           </View>
         }
-        renderSectionHeader={({ section }) => (
-          <Pressable
-            disabled={!section.collapsible}
-            onPress={() => setToggled((t) => ({ ...t, [section.key]: !(t[section.key] ?? true) }))}
-            accessibilityRole={section.collapsible ? 'button' : 'header'}
-            accessibilityState={section.collapsible ? { expanded: !!section.data.length } : undefined}
-            style={styles.sectionHead}
-          >
-            <View style={[styles.sectionPill, { backgroundColor: colors.bgElevated }]}>
-              <Text variant="caption" style={styles.sectionText} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
-                {section.title}
-              </Text>
-              {section.collapsible ? (
-                <>
-                  <Text variant="caption" num maxFontSizeMultiplier={CHROME_MAX_SCALE}>
-                    {section.count}
-                  </Text>
-                  <Icon name={section.data.length ? 'chevron-down' : 'chevron'} size={14} color={colors.textMuted} />
-                </>
-              ) : null}
-            </View>
-          </Pressable>
-        )}
-        renderItem={({ item: row }) =>
-          view === 'grid' ? (
+        renderItem={({ item: line }) =>
+          line.type === 'head' ? (
+            <Pressable
+              disabled={!line.collapsible}
+              onPress={() => setToggled((t) => ({ ...t, [line.id]: line.open }))}
+              accessibilityRole={line.collapsible ? 'button' : 'header'}
+              accessibilityState={line.collapsible ? { expanded: line.open } : undefined}
+              style={styles.sectionHead}
+            >
+              <View style={[styles.sectionPill, { backgroundColor: colors.bgElevated }]}>
+                <Text variant="caption" style={styles.sectionText} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
+                  {line.title}
+                </Text>
+                {line.collapsible ? (
+                  <>
+                    <Roll text={String(line.count)} by={ROLL_NUMBER} variant="caption" num maxFontSizeMultiplier={CHROME_MAX_SCALE} />
+                    <Icon name={line.open ? 'chevron-down' : 'chevron'} size={14} color={colors.textMuted} />
+                  </>
+                ) : null}
+              </View>
+            </Pressable>
+          ) : view === 'grid' ? (
             <View style={[styles.gridRow, { gap }]}>
-              {row.items.map((t) => (
+              {line.items.map((t) => (
                 <View key={itemKey(t)}>{renderTile(t, tileWidth)}</View>
               ))}
             </View>
           ) : (
-            <View style={styles.listRow}>{renderRow(row.items[0])}</View>
+            <RowOnScreen rows={onScreen} id={line.key}>
+              <View style={styles.listRow}>{renderRow(line.items[0])}</View>
+            </RowOnScreen>
           )
         }
         ListEmptyComponent={
@@ -234,6 +315,7 @@ export function CollectionScreen<T, S extends string>({
           )
         }
       />
+      </CellMotion>
     </View>
   );
   return <ListDetail list={list} detail={detail} placeholder={<Placeholder text={placeholder} />} />;
@@ -242,6 +324,8 @@ export function CollectionScreen<T, S extends string>({
 /** Tabs pinned under a root's title (TV and Movies' To watch / Upcoming, You's You / Diary / Library). */
 export function Segmented<S extends string>({ segments, value, onChange }: { segments: Segment<S>[]; value: S; onChange: (s: S) => void }) {
   const { colors } = useTheme();
+  const reduced = useReduceMotion();
+  const share = 100 / segments.length;
   return (
     <View style={[styles.segments, { borderBottomColor: colors.borderSubtle }]} accessibilityRole="tablist">
       {segments.map((s) => {
@@ -252,7 +336,7 @@ export function Segmented<S extends string>({ segments, value, onChange }: { seg
             onPress={() => onChange(s.key)}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            style={[styles.segment, { borderBottomColor: on ? colors.textPrimary : 'transparent' }]}
+            style={styles.segment}
           >
             <Text
               variant="label"
@@ -264,6 +348,13 @@ export function Segmented<S extends string>({ segments, value, onChange }: { seg
           </Pressable>
         );
       })}
+      <Animated.View
+        style={[
+          styles.underline,
+          { width: `${share}%`, left: `${share * segments.findIndex((s) => s.key === value)}%`, backgroundColor: colors.textPrimary },
+          reduced ? null : { transitionProperty: 'left', transitionDuration: duration.base, transitionTimingFunction: easeOut },
+        ]}
+      />
     </View>
   );
 }
@@ -271,7 +362,8 @@ export function Segmented<S extends string>({ segments, value, onChange }: { seg
 const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   segments: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
-  segment: { flex: 1, alignItems: 'center', paddingVertical: 10, borderBottomWidth: 2, marginBottom: -StyleSheet.hairlineWidth },
+  segment: { flex: 1, alignItems: 'center', paddingVertical: 10, paddingBottom: 12 },
+  underline: { position: 'absolute', bottom: -StyleSheet.hairlineWidth, height: 2, pointerEvents: 'none' },
   sectionHead: { alignItems: 'center', marginTop: 18, marginBottom: 10 },
   sectionPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderCurve: 'continuous' },
   sectionText: { textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 12.5 },

@@ -4,12 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ShowView } from '@/screens/ShowView';
 
 jest.mock('@/layout/tab-bar-space', () => ({ useTabBarSpace: () => 0 }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useIsFocused: () => true, Stack: { Screen: () => null } }));
 jest.mock('@/auth/session', () => ({ api: { DELETE: jest.fn() } }));
 jest.mock('@/layout/root-header', () => ({ useDetailScroll: () => ({}) }));
 jest.mock('@/lib/actions', () => ({ markEpisode: jest.fn(), openEpisode: jest.fn(), openLog: jest.fn(), setWatchlist: jest.fn() }));
 let mockQueue: object[] = [];
 jest.mock('@/offline', () => ({
+  ...jest.requireActual<object>('@/offline/writes'),
   useOutbox: () => mockQueue,
   episodeQueued: jest.requireActual('@/offline/settle').episodeQueued,
 }));
@@ -141,7 +142,65 @@ describe('ShowView pending ticks', () => {
     await renderShow();
     expect(screen.getByRole('checkbox', { name: 'S01 E01 watched' })).toBeBusy();
     expect(screen.getByRole('checkbox', { name: 'S01 E02 watched' })).toBeBusy();
+    // Its ticks wait for the reply and then draw together.
+    expect(screen.queryByTestId('tick-saving')).toBeNull();
+    expect(screen.queryByText('Watched just now')).toBeNull();
     expect(screen.getByRole('checkbox', { name: 'S01 E03 watched' })).not.toBeBusy();
+  });
+});
+
+describe('ShowView follow-through', () => {
+  const write = (patch: object) => ({ id: 1, kind: 'episodes', status: 'pending', attempts: 0, createdAt: Date.now(), nextAttemptAt: 0, lastError: null, label: 'Severance S01 E01', meta: { show: '95396', season: 1, episode: 1, scope: 'episode' }, ...patch });
+  const page = () => (
+    <QueryClientProvider client={new QueryClient()}>
+      <ShowView id="95396" />
+    </QueryClientProvider>
+  );
+  beforeEach(() => jest.setSystemTime(new Date(2026, 11, 10, 12)));
+
+  it('says so in the row while saving and after, and moves the Log button on', async () => {
+    mockShow = show([episode(1, '2026-12-01'), episode(2, '2026-12-02')]);
+    mockQueue = [write({})];
+    const { rerender } = await render(page());
+    expect(screen.getByText('Watched just now')).toBeOnTheScreen();
+    expect(screen.getByText('Log S01 E02')).toBeOnTheScreen();
+    mockQueue = [];
+    mockShow = show([{ ...episode(1, '2026-12-01'), watch_count: 1 }, episode(2, '2026-12-02')]);
+    await rerender(page());
+    expect(screen.getByTestId('tick-saved')).toBeOnTheScreen();
+    expect(screen.getByText('Watched just now')).toBeOnTheScreen();
+  });
+
+  it('leaves an episode watched before as it is when "up to here" covers it', async () => {
+    mockShow = show([{ ...episode(1, '2026-12-01'), watch_count: 1 }, episode(2, '2026-12-02')]);
+    mockQueue = [write({ meta: { show: '95396', season: 1, episode: 2, scope: 'up_to' } })];
+    const { rerender } = await render(page());
+    expect(screen.queryByText('Watched just now')).toBeNull();
+    // The page can have the new marks just before the write leaves the queue.
+    mockQueue = [write({ attempts: 1, meta: { show: '95396', season: 1, episode: 2, scope: 'up_to' } })];
+    mockShow = show([1, 2].map((n) => ({ ...episode(n, `2026-12-0${n}`), watch_count: 1 })));
+    await rerender(page());
+    expect(screen.getByText('2026-12-01')).toBeOnTheScreen();
+    expect(screen.getAllByText('Watched just now')).toHaveLength(1);
+    expect(screen.queryByText('Watched · waiting to sync')).toBeNull();
+  });
+
+  it('puts a refused tick back, with Retry in the row', async () => {
+    mockShow = show([episode(1, '2026-12-01')]);
+    mockQueue = [write({ status: 'failed', attempts: 1 })];
+    await render(page());
+    const tick = screen.getByRole('checkbox', { name: 'S01 E01 watched' });
+    expect(tick).not.toBeChecked();
+    expect(tick).toBeEnabled();
+    expect(screen.getByText("! Didn't save.")).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Retry Severance S01 E01' })).toBeOnTheScreen();
+  });
+
+  it('says a slow tick is waiting', async () => {
+    mockShow = show([episode(1, '2026-12-01')]);
+    mockQueue = [write({ attempts: 1 })];
+    await render(page());
+    expect(screen.getByText('Watched · waiting to sync')).toBeOnTheScreen();
   });
 });
 
@@ -173,7 +232,7 @@ describe('ShowView says where you are with it', () => {
   it('not started: the watchlist is offered', async () => {
     mockShow = withState(null, 0, [episode(1, '2026-12-01'), episode(2, '2026-12-02')]);
     await renderShow();
-    expect(screen.getByText('0 of 2 aired episodes')).toBeOnTheScreen();
+    expect(screen.getByLabelText('0 of 2 aired episodes')).toBeOnTheScreen();
     expect(screen.getByText('Watchlist')).toBeOnTheScreen();
   });
 });

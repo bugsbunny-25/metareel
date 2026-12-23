@@ -52,15 +52,25 @@ refuses it, a selection tick per half star. None for rolling text, closing gaps 
 - 650 ms on "All caught up" before a finished show leaves.
 - A hold never blocks a tap anywhere else, or a second tick.
 
+## Decisions made while building
+
+- The bar moves at the tap; counts and the next episode wait for the reply, so a number is never wrong.
+- "Up to here" shows a dashed ring with no tick until the reply. Episodes watched before stay as they are.
+- A solid ring never says "waiting", even if the write is still leaving the queue.
+- The floating line counts every waiting change, also those whose row is on screen. For a refused one it
+  appears only when less than half of its row is on screen.
+
 ## Building it
 
-- **Order:** shared patterns; phone TV and Movies; other phone screens; web; admin.
-- **Phone patterns:** the drawn tick, rolling text and rolling number are shared components beside
-  `mobile/src/components/Media.tsx`, with timings in `mobile/src/lib/motion.ts`.
-- **Phone lists:** rows that leave and close up need Reanimated's list layout animation, which needs a
-  flat list. `mobile/src/layout/CollectionScreen.tsx` uses sections, so that changes first.
-- **Phone saving:** pending comes from the outbox, never the query cache. `mobile/src/offline/settle.ts`
-  refetches only what a change affects; `mobile/src/components/OutboxBanner.tsx` moves out of the list.
+- **Order:** shared patterns, phone Tonight, TV, Movies and title pages (built); other phone screens;
+  web; admin.
+- **Phone patterns, ready to reuse:** `Drawn.tsx`, `Roll.tsx`, `SaveLine.tsx`, `Stale.tsx` and
+  `WatchlistButton.tsx` in `mobile/src/components/`; timings in `mobile/src/lib/motion.ts`. `useFollow`
+  (`mobile/src/lib/follow.ts`) holds a list back while a tick or a finished row plays.
+- **Phone saving:** pending comes from the outbox, never the query cache: find a control's write with
+  `mobile/src/offline/writes.ts` and its state with `save-state.ts`.
+- **Text rolls by a shared value, not an entering animation.** Those start late on a busy screen, and
+  until then both the old and the new text are invisible.
 - **Web:** single marks (`app/src/pages/TV.svelte`) and new logs (`app/src/components/LogWatch.svelte`)
   show at once and are put back on failure, with no page reload. Bulk marks, edits and deletes wait.
 

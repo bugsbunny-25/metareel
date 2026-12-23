@@ -24,7 +24,7 @@ describe('settleEpisodes', () => {
     const op = tick('95396', 1, 3);
     const invalidate = jest.fn(() => Promise.resolve());
     await settleEpisodes(op, [queued(op)], invalidate);
-    expect(invalidate.mock.calls).toEqual([[['show', '95396']], [['shows']], [['library']]]);
+    expect(invalidate.mock.calls).toEqual([[['show', '95396']], [['episode', '95396']], [['shows']], [['library']]]);
   });
 
   it('leaves it to the last of several ticks for the same show', async () => {
@@ -34,14 +34,14 @@ describe('settleEpisodes', () => {
     await settleEpisodes(a, [queued(a, 1), queued(b, 2)], invalidate);
     expect(invalidate).not.toHaveBeenCalled();
     await settleEpisodes(b, [queued(b, 2)], invalidate);
-    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(invalidate).toHaveBeenCalledTimes(4);
   });
 
   it("isn't held back by another show's tick or a refused one", async () => {
     const a = tick('95396', 1, 3);
     const invalidate = jest.fn(() => Promise.resolve());
     await settleEpisodes(a, [queued(a, 1), queued(tick('1399', 1, 1), 2), queued(tick('95396', 1, 9), 3, 'failed')], invalidate);
-    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(invalidate).toHaveBeenCalledTimes(4);
   });
 
   it("doesn't wait longer than SETTLE_MS for a slow refetch", async () => {
@@ -84,6 +84,7 @@ describe('settleEpisodes', () => {
     expect(events).toEqual([
       'send 95396 S1 E3',
       'refetch ["show","95396"] while queued=true',
+      'refetch ["episode","95396"] while queued=true',
       'refetch ["shows"] while queued=true',
       'refetch ["library"] while queued=true',
       'after flush queued=false',
@@ -122,7 +123,7 @@ describe('settleWatch', () => {
   it("also refetches a show's page and the show queue", async () => {
     const invalidate = jest.fn(() => Promise.resolve());
     await settleWatch(op('tv'), invalidate);
-    expect(invalidate.mock.calls).toEqual([[['my-title', 'tv', '7']], [['show', '7']], [['shows']], [['watchlist']], [['library']]]);
+    expect(invalidate.mock.calls).toEqual([[['my-title', 'tv', '7']], [['show', '7']], [['episode', '7']], [['shows']], [['watchlist']], [['library']]]);
   });
 });
 

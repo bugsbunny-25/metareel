@@ -2,7 +2,9 @@ import { type Href, router } from 'expo-router';
 
 import { deviceTimeZone, episodeCode } from '@/lib/format';
 import { tickHaptic } from '@/lib/haptics';
-import { enqueue } from '@/offline';
+import { enqueue, episodeQueued, outbox, retryWrite } from '@/offline';
+
+import { announce } from './announce';
 
 type Target = { kind: 'movie' | 'tv'; id: string; title?: string; poster?: string | null };
 /** With the tapped poster's tag (usePosterTag), the poster moves to the title page. */
@@ -42,8 +44,22 @@ export function openEpisode(show: string, season: number, episode: number) {
   router.push({ pathname: '/episode/[show]/[season]/[episode]', params: { show, season: String(season), episode: String(episode) } });
 }
 
-/** Marks one episode watched now (queued; marking skips episodes already watched). */
+/**
+ * Marks one episode watched now (queued; marking skips episodes already
+ * watched). A second tap while it's queued does nothing, and ticking one the
+ * server refused tries that mark again.
+ */
 export function markEpisode(showId: string, title: string, season: number, episode: number, scope: 'episode' | 'up_to' = 'episode') {
+  if (scope === 'episode') {
+    const items = outbox.items();
+    if (episodeQueued(items, showId, season, episode)) return;
+    const refused = items.find((i) => i.kind === 'episodes' && i.status === 'failed' && i.meta?.show === showId && i.meta?.season === season && i.meta?.episode === episode && i.meta?.scope === scope);
+    if (refused) {
+      void retryWrite(refused.id);
+      tickHaptic();
+      return;
+    }
+  }
   enqueue({
     kind: 'episodes',
     method: 'POST',
@@ -62,10 +78,13 @@ export function markEpisode(showId: string, title: string, season: number, episo
   });
   // Same moment as the control turning pending.
   tickHaptic();
+  announce(`${scope === 'up_to' ? 'Up to ' : ''}${episodeCode(season, episode)} marked watched`);
 }
 
 /** Adds a title to the watchlist or takes it off (queued; both are idempotent). */
 export function setWatchlist(t: Target, on: boolean) {
+  // A new choice replaces one the server refused.
+  for (const i of outbox.items()) if (i.kind === 'watchlist' && i.status === 'failed' && i.meta?.kind === t.kind && i.meta?.id === t.id) outbox.discard(i.id);
   enqueue({
     kind: 'watchlist',
     method: on ? 'PUT' : 'DELETE',
@@ -74,4 +93,5 @@ export function setWatchlist(t: Target, on: boolean) {
     label: `${on ? 'Add' : 'Remove'} ${t.title ?? 'title'} ${on ? 'to' : 'from'} the watchlist`,
     meta: { kind: t.kind, id: t.id, on },
   });
+  announce(on ? 'Added to your watchlist' : 'Removed from your watchlist');
 }

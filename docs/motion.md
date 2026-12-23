@@ -24,8 +24,8 @@ is generated (`npm run gen:theme`). Springs are only for what a finger is drivin
 | Submitting | Disable at once; spinner after about 200 ms |
 | Loading, nothing cached | Nothing for about 250 ms, then a skeleton shaped like the result |
 | Loading, cached | Show the cache, refresh quietly |
-| Queued write (mobile) | The control shows pending; a banner after 1.2 s or a failed attempt |
-| Rejected write | Show at once, with Retry and Discard |
+| Queued write (mobile) | The control shows pending; its row and a floating line say so after 1.2 s or a failed attempt |
+| Rejected write | Put the control back at once, with Retry and Discard beside it |
 | Over 10 s | Say what is happening and offer a way out |
 
 These are starting values, not research findings. Never add a minimum display time, except the short

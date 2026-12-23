@@ -17,6 +17,7 @@ import { Text } from '@/components/Text';
 import { useMyTitle, usePreferences, useSubscriptions, useWatch } from '@/data/queries';
 import { useWindowClass } from '@/layout/window-class';
 import { isBookSplit, isTabletop, useFold } from 'fold-info';
+import { announce } from '@/lib/announce';
 import { attempt } from '@/lib/attempt';
 import { errorHaptic, successHaptic, tickHaptic } from '@/lib/haptics';
 import { BUSY_DELAY, layoutTransition, useDelayed } from '@/lib/motion';
@@ -116,7 +117,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
       path: '/api/v1/me/watches',
       body,
       label,
-      meta: { title: p.title, poster: p.poster, ended_at: body.ended_at, rating: body.rating, tmdb_kind: kind, tmdb_id: p.id },
+      meta: { title: p.title, poster: p.poster, ended_at: body.ended_at, rating: body.rating, tmdb_kind: kind, tmdb_id: p.id, season, episode },
     });
     draftSubmitted.current = true;
     pendingDraft.current = null;
@@ -127,6 +128,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
     }
     loggedTitle(kind, p.id);
     successHaptic();
+    announce(`${label} logged`);
     router.back();
   }
 

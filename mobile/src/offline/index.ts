@@ -3,11 +3,12 @@ import { useSyncExternalStore } from 'react';
 
 import { apiRequest } from '@/api/client';
 import { apiFetch, currentSession, subscribeSession, waitForSession } from '@/auth/session';
+import { announce } from '@/lib/announce';
 import { errorHaptic } from '@/lib/haptics';
 import { queryClient } from '@/query/client';
 import { refreshWidgets } from '@/widgets/sync';
 
-import { Outbox, type OutboxItem, type OutboxKind, type OutboxOp } from './outbox';
+import { type FlushResult, Outbox, type OutboxItem, type OutboxKind, type OutboxOp } from './outbox';
 import { episodeQueued, settleEpisodes, settleWatch, settleWatchlist } from './settle';
 import { SessionTracker } from './session-tracker';
 import { SQLiteStore } from './sqlite-store';
@@ -15,6 +16,7 @@ import { SQLiteStore } from './sqlite-store';
 export type { OutboxItem, OutboxKind, OutboxOp };
 export { episodeQueued } from './settle';
 export { watchlistShown } from './watchlist';
+export { episodeWrite, titleWrite } from './writes';
 
 async function send(op: OutboxOp) {
   const res = await apiFetch(apiRequest(op.method, op.path, op.body));
@@ -58,11 +60,25 @@ export const outbox = new Outbox(
 export async function flushOutbox(opts?: { force?: boolean }) {
   if (!currentSession()) return;
   try { await waitForSession(); } catch { return; }
-  return outbox.flush(opts).then((r) => {
-    if (r.failed) errorHaptic();
-    // A log or a tick changes what the widgets show.
-    if (r.sent && currentSession()) void refreshWidgets({ force: true });
-  });
+  return outbox.flush(opts).then(finished);
+}
+
+// Flushes asked for during a run share its result: report it once.
+let reported: FlushResult | null = null;
+function finished(r: FlushResult) {
+  if (r === reported) return;
+  reported = r;
+  if (r.failed) {
+    errorHaptic();
+    announce("Didn't save. Retry is available.");
+  }
+  // A log or a tick changes what the widgets show.
+  if (r.sent && currentSession()) void refreshWidgets({ force: true });
+}
+
+/** Sends a refused write again (Retry on its row or on the floating line). */
+export function retryWrite(id: number) {
+  return outbox.retry(id).then(finished);
 }
 
 /** Queue a write and try to send it right away. */

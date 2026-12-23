@@ -1,36 +1,46 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { type PropsWithChildren, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from 'react-native-reanimated';
 
 import type { components } from '@/api/schema';
 import { Button } from '@/components/Button';
 import { CertificationBadge } from '@/components/CertificationBadge';
 import { ConnectionNote } from '@/components/ConnectionNote';
 import { Icon } from '@/components/Icon';
-import { OutboxBanner } from '@/components/OutboxBanner';
+import { TickMark } from '@/components/Drawn';
 import { PosterTile } from '@/components/Media';
 import { Numeral } from '@/components/Numeral';
 import { Poster } from '@/components/Poster';
+import { Roll } from '@/components/Roll';
+import { SaveLine } from '@/components/SaveLine';
 import { Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { RatingLogo } from '@/components/RatingLogo';
 import { ScopePicker } from '@/components/ScopePicker';
 import { Panel, Screen } from '@/components/Screen';
+import { Stale } from '@/components/Stale';
 import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
 import { useDiary, useInCinemas, usePreferences, useShowQueue, useTop10, useTrending } from '@/data/queries';
 import { changeText, type LibraryState, libraryMark, movement, providerName, useLibrary, useScope } from '@/data/scope';
+import { savedText, showRules, tickOf } from '@/data/show-follow';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { useWindowClass } from '@/layout/window-class';
 import { markEpisode, openEpisode, openLog, openTitle, titleHref } from '@/lib/actions';
 import { episodeCode, starText, tmdbKind } from '@/lib/format';
-import { duration } from '@/lib/motion';
+import { type Phase, useFollow, useWhileFocused } from '@/lib/follow';
+import { arriving, duration, leaving, reflow, reflowAfterLeave, useReduceMotion } from '@/lib/motion';
 import { usePullToRefresh } from '@/lib/refresh';
+import { rowFocusRef } from '@/lib/row-focus';
 import { useTheme } from '@/theme';
 import { nowShowingProps, stopNowShowing, useNowShowing } from '@/nowshowing';
-import { useEpisodeQueued } from '@/offline';
+import { episodeWrite, useOutbox } from '@/offline';
+import { useSaveState } from '@/offline/save-state';
 
+type Show = components['schemas']['ShowQueueItem'];
 type ChartItem = components['schemas']['Top10Result'];
+
+const RULES = showRules('tonight ');
 
 /** Tonight: log a film, what to watch next, today's Top 10, your last logs. */
 export default function Tonight() {
@@ -48,8 +58,17 @@ export default function Tonight() {
   const pull = usePullToRefresh(() =>
     Promise.all([queue.refetch(), top10.refetch(), top10tv.refetch(), diary.refetch(), trending.refetch(), cinemas.refetch()]),
   );
-  const recent = diary.data?.pages[0]?.watches?.slice(0, 5) ?? [];
-  const watching = (queue.data?.shows ?? []).filter((s) => (s.stage === 'watching' || (s.stage === 'new_episodes' && !!s.watched_episodes)) && s.next_episode).slice(0, 4);
+  const recent = useWhileFocused(diary.data)?.pages[0]?.watches?.slice(0, 5) ?? [];
+  const reduced = useReduceMotion();
+  const inProgress = useMemo(
+    () => (queue.data?.shows ?? []).filter((s) => (s.stage === 'watching' || (s.stage === 'new_episodes' && !!s.watched_episodes)) && s.next_episode),
+    [queue.data],
+  );
+  // As it's drawn: a ticked show moves on, or leaves, once its tick has been seen.
+  const follow = useFollow(inProgress, useOutbox(), RULES);
+  const watching = follow.shown.slice(0, 4);
+  // While a row leaves, what is below it slides up instead of jumping.
+  const slide = follow.moving ? (follow.leaving.size ? reflowAfterLeave : reflow) : undefined;
 
   return (
     <Screen
@@ -61,32 +80,26 @@ export default function Tonight() {
       <ConnectionNote />
       <NowShowingCard />
       <Button title="Log a film" onPress={() => router.push({ pathname: '/search', params: { mode: 'log' } })} />
-      <OutboxBanner />
 
       {watching.length ? (
-        <Panel title="Up next">
+        <Panel title="Up next" layout={slide}>
           {watching.map((s) => {
-            const ep = s.next_episode!;
+            const key = RULES.key(s);
             return (
-              <TitleRow
-                key={s.tmdb_id}
-                poster={s.poster_path}
-                title={s.title ?? ''}
-                kind="tv"
-                tmdbId={s.tmdb_id}
-                subtitle={`${episodeCode(ep.season_number, ep.episode_number)}${ep.name ? ` · ${ep.name}` : ''}`}
-                prefetch={false}
-                onPress={() => openEpisode(s.tmdb_id ?? '', ep.season_number ?? 0, ep.episode_number ?? 1)}
-                right={<UpNextTick show={s.tmdb_id ?? ''} title={s.title ?? ''} season={ep.season_number!} episode={ep.episode_number!} />}
-              />
+              <Animated.View key={key} layout={slide} entering={follow.moving ? arriving(reduced) : undefined} exiting={follow.leaving.has(key) ? leaving(reduced) : undefined}>
+                <UpNextRow show={s} phase={follow.phase(key)} />
+              </Animated.View>
             );
           })}
         </Panel>
       ) : null}
 
+      <Slide layout={slide}>
       <ListRail title="Trending" hint="Today on TMDB" items={trending.data?.items} loading={trending.isPending} />
       <ListRail title="In cinemas" hint={`Now playing in ${country}`} items={cinemas.data?.items} loading={cinemas.isPending} />
+      </Slide>
 
+      <Slide layout={slide}>
       <View style={{ gap: 8 }}>
         <Pressable
           onPress={() => setPicking((p) => !p)}
@@ -118,11 +131,15 @@ export default function Tonight() {
         <ViewAll label="All of today's Top 10 shows" onPress={() => router.push({ pathname: '/charts', params: { cat: 'tv-shows' } })} />
       </View>
 
+      </Slide>
+
       {recent.length ? (
-        <Panel title="Recently logged">
+        // A new log opens its own space at the top; the rows below make room.
+        <LayoutAnimationConfig skipEntering>
+          <Panel title="Recently logged" layout={slide}>
           {recent.map((w) => (
+            <Animated.View key={w.id} layout={reflow} entering={arriving(reduced)}>
             <TitleRow
-              key={w.id}
               poster={w.poster_path}
               title={w.title ?? ''}
               subtitle={
@@ -135,10 +152,21 @@ export default function Tonight() {
               }
               onPress={() => router.push({ pathname: '/watch/[id]', params: { id: String(w.id) } })}
             />
+            </Animated.View>
           ))}
-        </Panel>
+          </Panel>
+        </LayoutAnimationConfig>
       ) : null}
     </Screen>
+  );
+}
+
+/** A block of the page that slides when a row above it leaves. */
+function Slide({ layout, children }: PropsWithChildren<{ layout: typeof reflow | undefined }>) {
+  return (
+    <Animated.View layout={layout} style={{ gap: 16 }}>
+      {children}
+    </Animated.View>
   );
 }
 
@@ -236,6 +264,7 @@ function ChartRail({ query, yours, empty }: { query: ReturnType<typeof useTop10>
   const items = query.data?.items ?? [];
   if (!items.length) return <Text variant="muted">{empty}</Text>;
   return (
+    <Stale stale={query.isPlaceholderData}>
     <FlatList
       horizontal
       data={items}
@@ -244,6 +273,7 @@ function ChartRail({ query, yours, empty }: { query: ReturnType<typeof useTop10>
       contentContainerStyle={{ gap: 4, paddingTop: 6, paddingBottom: 12 }}
       renderItem={({ item }) => <ChartTile item={item} state={item.tmdb_id ? yours?.get(`${tmdbKind(item.kind)}:${item.tmdb_id}`) : undefined} />}
     />
+    </Stale>
   );
 }
 
@@ -310,25 +340,46 @@ const styles = StyleSheet.create({
 });
 
 /**
- * Up next's tick. While the mark is queued it shows a clock instead of the
- * tick and is busy and disabled, so a second tap can't mark it twice; the
- * row moves on to the next episode once the server has it (see settle.ts).
+ * A show in Up next. Ticked, its tick draws at once; the row moves on to the
+ * next episode, or says "All caught up", once the server has it.
  */
-function UpNextTick({ show, title, season, episode }: { show: string; title: string; season: number; episode: number }) {
+function UpNextRow({ show: s, phase }: { show: Show; phase?: Phase }) {
   const { colors } = useTheme();
-  const pending = useEpisodeQueued(show, season, episode);
+  const id = s.tmdb_id ?? '';
+  const ep = s.next_episode!;
+  const season = ep.season_number ?? 0;
+  const episode = ep.episode_number ?? 1;
+  const code = episodeCode(season, episode);
+  const write = episodeWrite(useOutbox(), id, season, episode);
+  const save = useSaveState(write);
+  const tick = tickOf(save, phase);
+  const off = tick !== 'idle';
+  const line = phase === 'done' ? 'All caught up' : off ? savedText(save, tick, `Watched ${code}`) : `${code}${ep.name ? ` · ${ep.name}` : ''}`;
   return (
-    <Pressable
-      onPress={() => markEpisode(show, title, season, episode)}
-      disabled={pending}
-      accessibilityRole="button"
-      accessibilityLabel={`Mark ${episodeCode(season, episode)} watched`}
-      accessibilityState={{ busy: pending, disabled: pending }}
-      hitSlop={8}
-      style={({ pressed }) => [styles.tick, { opacity: pressed ? 0.6 : 1 }]}
-    >
-      <Icon name={pending ? 'clock' : 'check-circle'} size={28} color={pending ? colors.accentYours : colors.textMuted} />
-    </Pressable>
+    <TitleRow
+      poster={s.poster_path}
+      title={s.title ?? ''}
+      kind="tv"
+      tmdbId={id}
+      subtitle={!off && save === 'failed' ? <SaveLine item={write} /> : <Roll text={line} variant="muted" numberOfLines={2} />}
+      prefetch={false}
+      write={phase ? undefined : write}
+      onPress={() => openEpisode(id, season, episode)}
+      right={
+        <Pressable
+          ref={rowFocusRef(RULES.key(s))}
+          onPress={() => markEpisode(id, s.title ?? '', season, episode)}
+          disabled={off}
+          accessibilityRole="button"
+          accessibilityLabel={`Mark ${code} watched`}
+          accessibilityState={{ busy: tick === 'saving', disabled: off }}
+          hitSlop={8}
+          style={({ pressed }) => [styles.tick, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <TickMark state={tick} size={28} idle={<Icon name="check-circle" size={28} color={colors.textMuted} />} />
+        </Pressable>
+      }
+    />
   );
 }
 

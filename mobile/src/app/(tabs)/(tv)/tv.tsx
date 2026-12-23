@@ -1,19 +1,26 @@
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import type { components } from '@/api/schema';
 import { Badge, Countdown, MediaCard, PosterTile, TickButton } from '@/components/Media';
-import { OutboxBanner } from '@/components/OutboxBanner';
+import { Roll } from '@/components/Roll';
+import { SaveLine } from '@/components/SaveLine';
 import { Text } from '@/components/Text';
-import { daysUntil, episodeBadge, type Group, hoursText, localDay, nextPerShow, tvToWatch, tvUpcoming } from '@/data/collections';
+import { daysUntil, episodeBadge, type Group, hoursText, nextPerShow, tvToWatch, tvUpcoming } from '@/data/collections';
 import { useShowQueue, useUpcoming } from '@/data/queries';
+import { percentWith, savedText, showRules, tickOf } from '@/data/show-follow';
 import { CollectionScreen } from '@/layout/CollectionScreen';
 import { useTwoPane } from '@/layout/ListDetail';
 import { markEpisode, openEpisode, openTitle } from '@/lib/actions';
 import { episodeCode, runtimeText } from '@/lib/format';
+import { type Phase, useFollow } from '@/lib/follow';
+import { duration } from '@/lib/motion';
 import { usePersisted } from '@/lib/persisted';
 import { usePullToRefresh } from '@/lib/refresh';
-import { useEpisodeQueued } from '@/offline';
+import { useToday } from '@/lib/today';
+import { episodeWrite, useOutbox } from '@/offline';
+import { useSaveState } from '@/offline/save-state';
 import { EpisodeView } from '@/screens/EpisodeView';
 import { ShowView } from '@/screens/ShowView';
 import { useTheme } from '@/theme';
@@ -22,6 +29,11 @@ type Show = components['schemas']['ShowQueueItem'];
 type Episode = components['schemas']['UpcomingEpisode'];
 type Item = { type: 'show'; show: Show } | { type: 'episode'; ep: Episode };
 
+
+const RULES = showRules('s');
+const TO_WATCH = ['new_episodes', 'watching', 'stalled', 'not_started', 'on_hold'];
+const isEpisode = (a: { show: string; season: number; episode: number } | null, show?: string, ep?: Show['next_episode']) =>
+  !!a && !!ep && a.show === show && a.season === ep.season_number && a.episode === ep.episode_number;
 
 type ViewMode = 'list' | 'grid';
 const VIEWS: ViewMode[] = ['list', 'grid'];
@@ -49,7 +61,7 @@ export default function TV() {
   const [upcomingView, setUpcomingView] = usePersisted<ViewMode>('tabs.tv.view.upcoming', 'list', VIEWS, 'tabs.tv.view');
   const view = segment === 'towatch' ? towatchView : upcomingView;
   const setView = segment === 'towatch' ? setTowatchView : setUpcomingView;
-  const today = localDay();
+  const today = useToday();
 
   const open = (id: string, title?: string, poster?: string | null) => {
     setEpisodeSel(null);
@@ -70,10 +82,24 @@ export default function TV() {
   const isShowSel = (id?: string) => twoPane && !!id && (selected === id || episodeSel?.show === id);
 
   // Memoised so the lists below only recompute when the data changes.
-  const shows = useMemo(() => queue.data?.shows ?? [], [queue.data]);
+  const toWatch = useMemo(() => (queue.data?.shows ?? []).filter((s) => s.next_episode && TO_WATCH.includes(s.stage ?? '')), [queue.data]);
+  // The list as it's drawn: a ticked show moves on once its tick has been seen.
+  const follow = useFollow(toWatch, useOutbox(), RULES);
+  const shows = follow.shown;
+
+  // Beside the list, the episode shown follows a tick made on its row to the next one.
+  const [ticked, setTicked] = useState<{ show: string; season: number; episode: number } | null>(null);
+  const after = ticked ? shows.find((s) => s.tmdb_id === ticked.show) : undefined;
+  if (ticked && !isEpisode(ticked, after?.tmdb_id, after?.next_episode)) {
+    setTicked(null);
+    const n = after?.next_episode;
+    if (n && isEpisode(episodeSel, ticked.show, { season_number: ticked.season, episode_number: ticked.episode })) {
+      setEpisodeSel({ show: ticked.show, season: n.season_number ?? 0, episode: n.episode_number ?? 1 });
+    }
+  }
   const eps = useMemo(() => upcoming.data?.episodes ?? [], [upcoming.data]);
   const groups: Group<Item>[] = useMemo(() => {
-    if (segment === 'towatch') return tvToWatch(shows).map((g) => ({ ...g, data: g.data.map((show) => ({ type: 'show' as const, show })) }));
+    if (segment === 'towatch') return tvToWatch([...shows]).map((g) => ({ ...g, data: g.data.map((show) => ({ type: 'show' as const, show })) }));
     // The grid shows one poster per show; the list every episode by day.
     if (view === 'grid') {
       const next = nextPerShow(eps);
@@ -84,7 +110,7 @@ export default function TV() {
 
   const summary = useMemo(() => {
     if (segment === 'towatch') {
-      const on = shows.filter((s) => s.next_episode && ['new_episodes', 'watching', 'stalled', 'not_started', 'on_hold'].includes(s.stage ?? ''));
+      const on = shows;
       if (!on.length) return null;
       const left = on.reduce((n, s) => n + (s.remaining_episodes ?? 0), 0);
       const mins = on.reduce((n, s) => n + (s.minutes_left ?? 0), 0);
@@ -107,27 +133,27 @@ export default function TV() {
       segment={segment}
       onSegment={setSegment}
       groups={groups}
-      itemKey={(i) => (i.type === 'show' ? `s${i.show.tmdb_id}` : `e${i.ep.tmdb_id}-${i.ep.season_number}-${i.ep.episode_number}`)}
+      itemKey={(i) => (i.type === 'show' ? RULES.key(i.show) : `e${i.ep.tmdb_id}-${i.ep.season_number}-${i.ep.episode_number}`)}
       renderRow={(i) =>
         i.type === 'show' ? (
-          <ShowCard show={i.show} selected={isShowSel(i.show.tmdb_id)} onOpen={() => openNext(i.show)} />
+          <ShowCard
+            show={i.show}
+            phase={follow.phase(RULES.key(i.show))}
+            selected={isShowSel(i.show.tmdb_id)}
+            onOpen={() => openNext(i.show)}
+            onTick={() => {
+              const ep = i.show.next_episode!;
+              setTicked({ show: i.show.tmdb_id ?? '', season: ep.season_number!, episode: ep.episode_number! });
+              markEpisode(i.show.tmdb_id ?? '', i.show.title ?? '', ep.season_number!, ep.episode_number!);
+            }}
+          />
         ) : (
           <EpisodeCard ep={i.ep} today={today} selected={isSel(i.ep)} onOpen={() => openEp(i.ep)} />
         )
       }
       renderTile={(i, width) =>
         i.type === 'show' ? (
-          <PosterTile
-            width={width}
-            poster={i.show.poster_path}
-            title={i.show.title ?? ''}
-            kind="tv"
-            tmdbId={i.show.tmdb_id}
-            badge={episodeCode(i.show.next_episode?.season_number, i.show.next_episode?.episode_number)}
-            percent={i.show.percent ?? 0}
-            selected={isShowSel(i.show.tmdb_id)}
-            onPress={() => openNext(i.show)}
-          />
+          <ShowTile show={i.show} width={width} phase={follow.phase(RULES.key(i.show))} selected={isShowSel(i.show.tmdb_id)} onOpen={() => openNext(i.show)} />
         ) : (
           <PosterTile
             width={width}
@@ -153,18 +179,19 @@ export default function TV() {
       }
       refreshing={pull.refreshing}
       onRefresh={pull.onRefresh}
-      banner={<OutboxBanner kinds={['episodes']} />}
+      motion={follow}
       detail={
         episodeSel ? (
-          <EpisodeView
-            key={`${episodeSel.show}-${episodeSel.season}-${episodeSel.episode}`}
-            {...episodeSel}
-            embedded
-            onOpenShow={() => {
-              setSelected(episodeSel.show);
-              setEpisodeSel(null);
-            }}
-          />
+          <Animated.View key={`${episodeSel.show}-${episodeSel.season}-${episodeSel.episode}`} entering={FadeIn.duration(duration.base)} style={styles.detail}>
+            <EpisodeView
+              {...episodeSel}
+              embedded
+              onOpenShow={() => {
+                setSelected(episodeSel.show);
+                setEpisodeSel(null);
+              }}
+            />
+          </Animated.View>
         ) : selected ? (
           <ShowView key={selected} id={selected} embedded onOpenEpisode={(season, episode) => openEpisodeOf(selected, season, episode)} />
         ) : null
@@ -176,12 +203,48 @@ export default function TV() {
 
 const countdownBadge = (days: number) => (days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${days} days`);
 
-function ShowCard({ show: s, selected, onOpen }: { show: Show; selected: boolean; onOpen: () => void }) {
-  const { colors } = useTheme();
+type ShowProps = { show: Show; /** Set while its tick holds, and while it says it's finished. */ phase?: Phase; selected: boolean; onOpen: () => void };
+
+/** Where the show's next episode stands: its write, how that's going, and its tick. */
+function useShowTick(s: Show, phase?: Phase) {
   const ep = s.next_episode!;
-  const pending = useEpisodeQueued(s.tmdb_id, ep.season_number, ep.episode_number);
+  const write = episodeWrite(useOutbox(), s.tmdb_id, ep.season_number, ep.episode_number);
+  const save = useSaveState(write);
+  const tick = tickOf(save, phase);
+  return { ep, write: phase ? undefined : write, save, tick, percent: percentWith(s, tick !== 'idle') };
+}
+
+function ShowTile({ show: s, phase, selected, onOpen, width }: ShowProps & { width: number }) {
+  const { ep, percent } = useShowTick(s, phase);
+  return (
+    <PosterTile
+      width={width}
+      poster={s.poster_path}
+      title={s.title ?? ''}
+      kind="tv"
+      tmdbId={s.tmdb_id}
+      badge={phase === 'done' ? 'All caught up' : episodeCode(ep.season_number, ep.episode_number)}
+      percent={percent}
+      selected={selected}
+      onPress={onOpen}
+    />
+  );
+}
+
+/**
+ * A show's next episode with its tick. Ticked, the tick draws and the bar
+ * fills; when the reply lands the next episode rolls into the same card, or
+ * "All caught up" before the card leaves.
+ */
+function ShowCard({ show: s, phase, selected, onOpen, onTick }: ShowProps & { onTick: () => void }) {
+  const { colors } = useTheme();
+  const { ep, write, save, tick, percent } = useShowTick(s, phase);
+  const code = episodeCode(ep.season_number, ep.episode_number);
   const badge = episodeBadge(ep);
   const more = (s.remaining_episodes ?? 0) - 1;
+  const done = phase === 'done';
+  const failed = tick === 'idle' && save === 'failed';
+  const line = done ? 'Moving to Caught up' : tick !== 'idle' ? savedText(save, tick) : [ep.name, runtimeText(ep.runtime)].filter(Boolean).join(' · ');
   return (
     <MediaCard
       poster={s.poster_path}
@@ -190,34 +253,26 @@ function ShowCard({ show: s, selected, onOpen }: { show: Show; selected: boolean
       tmdbId={s.tmdb_id}
       selected={selected}
       onPress={onOpen}
-      accessibilityLabel={`${s.title}, next ${episodeCode(ep.season_number, ep.episode_number)}`}
-      right={
-        <TickButton
-          pending={pending}
-          label={`Mark ${episodeCode(ep.season_number, ep.episode_number)} watched`}
-          onPress={() => markEpisode(s.tmdb_id ?? '', s.title ?? '', ep.season_number!, ep.episode_number!)}
-        />
-      }
+      percent={percent}
+      write={write}
+      accessibilityLabel={done ? `${s.title}, all caught up` : `${s.title}, next ${code}${failed ? ", didn't save" : tick !== 'idle' ? `, ${savedText(save, tick).toLowerCase()}` : ''}`}
+      right={<TickButton state={tick} label={`Mark ${code} watched`} focusKey={RULES.key(s)} onPress={onTick} />}
     >
       <Text variant="caption" numberOfLines={1} style={{ color: colors.accentYours, textTransform: 'uppercase', letterSpacing: 0.5 }}>
         {s.title}
       </Text>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-        <Text variant="title" num>
-          {episodeCode(ep.season_number, ep.episode_number)}
-        </Text>
-        {more > 0 ? (
-          <Text variant="muted" num>
-            +{more}
-          </Text>
-        ) : null}
+        <Roll text={done ? 'All caught up' : code} variant="title" num />
+        <Roll text={more > 0 && !done ? `+${more}` : ''} variant="muted" num />
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        {badge ? <Badge text={badge} /> : null}
-        <Text variant="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-          {[ep.name, runtimeText(ep.runtime)].filter(Boolean).join(' · ')}
-        </Text>
-      </View>
+      {failed ? (
+        <SaveLine item={write} />
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {badge && tick === 'idle' ? <Badge text={badge} /> : null}
+          <Roll text={line} variant="muted" numberOfLines={1} />
+        </View>
+      )}
     </MediaCard>
   );
 }
@@ -252,3 +307,5 @@ function EpisodeCard({ ep, today, selected, onOpen }: { ep: Episode; today: stri
     </MediaCard>
   );
 }
+
+const styles = StyleSheet.create({ detail: { flex: 1 } });
