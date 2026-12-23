@@ -1,7 +1,8 @@
 # Motion and perceived speed
 
 The rules for movement, feedback and loading states in `app/`, `web/` and `mobile/`. In priority
-order; when two conflict, the earlier one wins.
+order; when two conflict, the earlier one wins. Approved designs that build on them, screen by
+screen, are in [design/README.md](design/README.md).
 
 1. Never lose or misstate the user's data. Pending, saved and failed look different, by more than colour.
 2. Acknowledge every action at once.
@@ -27,7 +28,9 @@ is generated (`npm run gen:theme`). Springs are only for what a finger is drivin
 | Rejected write | Show at once, with Retry and Discard |
 | Over 10 s | Say what is happening and offer a way out |
 
-These are starting values, not research findings. Never add a minimum display time.
+These are starting values, not research findings. Never add a minimum display time, except the short
+holds approved for [follow-through motion](design/follow-through.md): 280 ms on a drawn tick (700 ms on
+a logged film) and 650 ms on "All caught up". They never block another tap.
 
 ## Rules
 

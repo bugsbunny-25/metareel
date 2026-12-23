@@ -1,7 +1,7 @@
 # Development
 
 Building, running and releasing metareel. For what it does, see the [README](../README.md); for how it works, [architecture.md](architecture.md).
-Open work and past decisions are in [roadmap.md](roadmap.md), the rules for movement and loading states in [motion.md](motion.md), and how the coding-agent instructions are kept in [agent-learning.md](agent-learning.md).
+Open work and past decisions are in [roadmap.md](roadmap.md), the approved designs in [design/README.md](design/README.md), the rules for movement and loading states in [motion.md](motion.md), and how the coding-agent instructions are kept in [agent-learning.md](agent-learning.md).
 
 ## Stack
 

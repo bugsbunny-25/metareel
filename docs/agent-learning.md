@@ -14,7 +14,7 @@ and how stale guidance is removed. The procedure is the `learn` skill
 | Approve | The user sees each change as a diff with its evidence. Nothing shared changes without that | |
 | Apply | The smallest fix that works: test or type, then lint or hook, then a rule, then a skill, then `AGENTS.md` | |
 | Check | The decision is recorded; the group returns if it repeats, which shows the fix didn't work | `lessons.mjs close` |
-| Prune | Broken paths, commands and names, lessons without evidence, and files over their size limit are reported | `make guidance-check` |
+| Prune | Broken paths, commands and names (in the design specs too), lessons without evidence, and files over their size limit are reported | `make guidance-check` |
 
 Only Claude Code runs the hook, so other agents' repairs aren't logged; any agent can follow the
 `learn` skill and run the make targets. The log is a list of hints. It misses mistakes no check catches, so user corrections and review
@@ -30,6 +30,7 @@ findings count as evidence too. Personal preferences stay in Claude's own memory
 | Mobile rules | `mobile/AGENTS.md` | With `mobile/` |
 | Shared by all agents | `AGENTS.md`; each `CLAUDE.md` only imports it, and `AGENTS.md` points other agents to the rules and skills | |
 | Personal preferences, machine facts | Claude's auto memory (not in the repo) | Index always |
+| Approved designs, one file per task, pruned as they ship | [design/README.md](design/README.md) | Before UI work |
 | Open work and decisions | [roadmap.md](roadmap.md), [motion.md](motion.md) | When read |
 
 ## Replaying past bugs

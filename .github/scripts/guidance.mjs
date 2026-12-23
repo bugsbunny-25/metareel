@@ -1,4 +1,4 @@
-// Checks the instructions agents load (AGENTS.md, CLAUDE.md, rules, project skills, agents)
+// Checks the instructions agents load (AGENTS.md, CLAUDE.md, rules, project skills, agents, design specs)
 // against the repo, so they can't quietly go stale (make guidance-check):
 // paths, make targets and npm scripts exist; each rule's globs match files; the names in a
 // rule still exist in the files it covers and each lesson cites its evidence; sizes stay small.
@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob, resolve } from 'node:path';
 
-const MAX_LINES = { 'AGENTS.md': 120, 'mobile/AGENTS.md': 100, rule: 40, skill: 400 };
+const MAX_LINES = { 'AGENTS.md': 120, 'mobile/AGENTS.md': 100, rule: 40, skill: 400, spec: 300 };
 
 export function check(root) {
   const read = (f) => readFileSync(join(root, f), 'utf8');
@@ -23,6 +23,7 @@ export function check(root) {
     ...list('.claude/rules').filter((f) => f.endsWith('.md')).map((f) => `.claude/rules/${f}`),
     ...list('.claude/agents').filter((f) => f.endsWith('.md')).map((f) => `.claude/agents/${f}`),
     ...list('.claude/skills').filter((d) => !vendored.has(d) && existsSync(join(root, '.claude/skills', d, 'SKILL.md'))).map((d) => `.claude/skills/${d}/SKILL.md`),
+    ...list('docs/design').filter((f) => f.endsWith('.md')).map((f) => `docs/design/${f}`),
   ];
 
   const targets = new Set([...read('Makefile').matchAll(/^([\w-]+):/gm)].map((m) => m[1]));
@@ -34,7 +35,7 @@ export function check(root) {
     const say = (msg) => problems.push(`${file}: ${msg}`);
     const rule = file.startsWith('.claude/rules/');
     const count = text.trimEnd().split('\n').length;
-    const max = MAX_LINES[file] ?? (rule ? MAX_LINES.rule : MAX_LINES.skill);
+    const max = MAX_LINES[file] ?? (rule ? MAX_LINES.rule : file.startsWith('docs/design/') ? MAX_LINES.spec : MAX_LINES.skill);
     if (count > max) say(`${count} lines, over ${max}: cut or move something before adding`);
 
     const code = [...text.matchAll(/```[\s\S]*?```|`([^`\n]+)`/g)].map((m) => m[1] ?? m[0]);

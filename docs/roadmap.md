@@ -4,6 +4,9 @@ Open work and the decisions behind it, as of 2026-12-22. Remove an item when it 
 
 ## Open
 
+**Approved designs.** Follow-through motion, Undo and nine design changes, in order, with their status:
+[design/README.md](design/README.md).
+
 **Read performance.** Do this only if measurements show a problem: title-page latency during a
 scrape, and `EXPLAIN QUERY PLAN` on the chart and venue queries. Candidates:
 

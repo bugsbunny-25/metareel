@@ -39,6 +39,13 @@ them in place. This file, `mobile/AGENTS.md` and the project skills win over the
   repos and https://docs.expo.dev/skills/, and re-check the exceptions in `mobile/AGENTS.md`.
   Prefer a library's own repo over a re-vendored copy. Ask the user before adding or removing one.
 
+## Design specs
+
+Before you change what a user sees or how it moves, in any app, open `docs/design/README.md`: it
+lists the approved designs and their status, and names the one file to read for your task. A new
+design needs the user's approval first. When you ship part of a spec, or the user corrects the
+result, update the spec in the same change.
+
 ## Learning
 
 `.claude/rules/` holds lessons from repeated bugs, one file per area. When the user corrects
