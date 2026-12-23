@@ -4,11 +4,11 @@ import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from 'react-native-reanimated';
 
 import type { components } from '@/api/schema';
-import { Button } from '@/components/Button';
 import { CertificationBadge } from '@/components/CertificationBadge';
 import { ConnectionNote } from '@/components/ConnectionNote';
 import { Icon } from '@/components/Icon';
 import { TickMark } from '@/components/Drawn';
+import { LeadCard } from '@/components/LeadCard';
 import { PosterTile } from '@/components/Media';
 import { Numeral } from '@/components/Numeral';
 import { Poster } from '@/components/Poster';
@@ -21,19 +21,18 @@ import { Panel, Screen } from '@/components/Screen';
 import { Stale } from '@/components/Stale';
 import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
-import { useDiary, useInCinemas, usePreferences, useShowQueue, useTop10, useTrending } from '@/data/queries';
+import { useDiary, useInCinemas, usePreferences, useShowQueue, useTop10, useTrending, useWatchlist, useWatchlistInsights } from '@/data/queries';
 import { changeText, type LibraryState, libraryMark, movement, providerName, useLibrary, useScope } from '@/data/scope';
 import { savedText, showRules, tickOf } from '@/data/show-follow';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { useWindowClass } from '@/layout/window-class';
-import { markEpisode, openEpisode, openLog, openTitle, titleHref } from '@/lib/actions';
+import { markEpisode, openEpisode, openTitle, titleHref } from '@/lib/actions';
 import { episodeCode, starText, tmdbKind } from '@/lib/format';
 import { type Phase, useFollow, useWhileFocused } from '@/lib/follow';
 import { arriving, duration, leaving, reflow, reflowAfterLeave, useReduceMotion } from '@/lib/motion';
 import { usePullToRefresh } from '@/lib/refresh';
 import { rowFocusRef } from '@/lib/row-focus';
 import { useTheme } from '@/theme';
-import { nowShowingProps, stopNowShowing, useNowShowing } from '@/nowshowing';
 import { episodeWrite, useOutbox } from '@/offline';
 import { useSaveState } from '@/offline/save-state';
 
@@ -42,7 +41,7 @@ type ChartItem = components['schemas']['Top10Result'];
 
 const RULES = showRules('tonight ');
 
-/** Tonight: log a film, what to watch next, today's Top 10, your last logs. */
+/** Tonight: one thing to watch, what to watch next, today's Top 10, your last logs. */
 export default function Tonight() {
   const { colors } = useTheme();
   const prefs = usePreferences();
@@ -55,8 +54,11 @@ export default function Tonight() {
   const [picking, setPicking] = useState(false);
   const queue = useShowQueue();
   const diary = useDiary(5);
+  // Read by the lead card; here so a pull refreshes them.
+  const watchlist = useWatchlist();
+  const insights = useWatchlistInsights(country, !!country);
   const pull = usePullToRefresh(() =>
-    Promise.all([queue.refetch(), top10.refetch(), top10tv.refetch(), diary.refetch(), trending.refetch(), cinemas.refetch()]),
+    Promise.all([queue.refetch(), top10.refetch(), top10tv.refetch(), diary.refetch(), trending.refetch(), cinemas.refetch(), watchlist.refetch(), insights.refetch()]),
   );
   const recent = useWhileFocused(diary.data)?.pages[0]?.watches?.slice(0, 5) ?? [];
   const reduced = useReduceMotion();
@@ -74,12 +76,12 @@ export default function Tonight() {
     <Screen
       title="Tonight"
       tab="(home)"
+      actions={[{ label: 'Log a film', sf: 'plus', icon: 'plus', onPress: () => router.push({ pathname: '/search', params: { mode: 'log' } }) }]}
       refreshing={pull.refreshing}
       onRefresh={pull.onRefresh}
     >
       <ConnectionNote />
-      <NowShowingCard />
-      <Button title="Log a film" onPress={() => router.push({ pathname: '/search', params: { mode: 'log' } })} />
+      <LeadCard country={country} />
 
       {watching.length ? (
         <Panel title="Up next" layout={slide}>
@@ -389,26 +391,5 @@ function UpNextRow({ show: s, phase }: { show: Show; phase?: Phase }) {
         </Pressable>
       }
     />
-  );
-}
-
-/** The film you're watching right now, with Log it and Stop. */
-function NowShowingCard() {
-  const s = useNowShowing();
-  const tag = usePosterTag()('now-showing', s?.id);
-  if (!s) return null;
-  const p = nowShowingProps(s);
-  return (
-    <Panel title="Now showing">
-      <TitleRow
-        poster={s.poster}
-        title={s.title}
-        sharedTag={tag}
-        subtitle={[s.venue, p.startLabel, p.endLabel].filter(Boolean).join(' · ')}
-        onPress={() => openTitle({ kind: s.kind, id: s.id, title: s.title, poster: s.poster, tag })}
-      />
-      <Button title="Log it" onPress={() => openLog({ kind: s.kind, id: s.id, title: s.title, poster: s.poster })} />
-      <Button kind="quiet" title="Stop" onPress={() => void stopNowShowing()} />
-    </Panel>
   );
 }

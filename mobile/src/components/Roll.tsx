@@ -15,7 +15,7 @@ const CLEAR_MS = ROLL_OUT_MS + duration.slow;
  * One side of a roll. It moves by a shared value, not an entering animation:
  * those start late on a busy screen, with both texts invisible until then.
  */
-function Layer({ from, to, center, children }: { from: number; to: number; center?: boolean; children: ReactNode }) {
+function Layer({ from, to, center, bottom, children }: { from: number; to: number; center?: boolean; /** Line up with the new text's last line, not its first. */ bottom?: boolean; children: ReactNode }) {
   const reduced = useReduceMotion();
   const p = useSharedValue(from === to ? 1 : 0);
   const leaves = to !== 0;
@@ -28,7 +28,7 @@ function Layer({ from, to, center, children }: { from: number; to: number; cente
     transform: [{ translateY: reduced ? 0 : from + (to - from) * p.get() }],
   }));
   return (
-    <Animated.View style={[leaves && styles.old, center && styles.center, style]} accessibilityElementsHidden={leaves} importantForAccessibility={leaves ? 'no-hide-descendants' : 'auto'}>
+    <Animated.View style={[leaves && (bottom ? styles.oldBottom : styles.old), center && styles.center, style]} accessibilityElementsHidden={leaves} importantForAccessibility={leaves ? 'no-hide-descendants' : 'auto'}>
       {children}
     </Animated.View>
   );
@@ -91,6 +91,34 @@ export function Roll({
 }
 
 /**
+ * P3 for more than one line: when `id` changes, what was drawn for the old
+ * item rolls out and the new item's rolls in. Changes to the same item just
+ * appear; `look` names the ones the old item must still show as it leaves.
+ */
+export function RollSwap<T>({ id, item, look = '', children }: { id: string; item: T; look?: string; children: (item: T) => ReactNode }) {
+  const [s, setS] = useState<{ id: string; look: string; item: T; old: { item: T } | null; n: number }>({ id, look, item, old: null, n: 0 });
+  if (s.id !== id) setS({ id, look, item, old: { item: s.item }, n: s.n + 1 });
+  else if (s.look !== look) setS({ ...s, look, item });
+  useEffect(() => {
+    if (!s.old) return;
+    const t = setTimeout(() => setS((x) => (x.n === s.n ? { ...x, old: null } : x)), CLEAR_MS);
+    return () => clearTimeout(t);
+  }, [s.old, s.n]);
+  return (
+    <View style={styles.swap}>
+      <Layer key={s.n} from={s.n ? ROLL_LINE : 0} to={0}>
+        {children(s.id === id ? item : s.item)}
+      </Layer>
+      {s.old ? (
+        <Layer key={`old${s.n}`} from={0} to={-ROLL_LINE} bottom>
+          {children(s.old.item)}
+        </Layer>
+      ) : null}
+    </View>
+  );
+}
+
+/**
  * A line of words and numbers ("5 shows · 40 episodes · 20h 05m") in which
  * only what changed rolls. Read out as one line.
  */
@@ -108,6 +136,8 @@ export function RollCounts({ text, style, word, ...rest }: TextLook & { text: st
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden', flexShrink: 1 },
   old: { position: 'absolute', left: 0, right: 0, top: 0 },
+  oldBottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  swap: { justifyContent: 'flex-end' },
   center: { alignItems: 'center' },
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 3.5 },
 });

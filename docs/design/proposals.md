@@ -1,19 +1,8 @@
 # Approved design changes
 
-Each is approved and separate. Build them in this order, after Follow-through and Undo: N1, N2, N4, N3, N8, N6, N5, N7, N9.
+Each is approved and separate. Build them in this order, after Follow-through and Undo: N2, N4, N3, N8, N6, N5, N7, N9.
 N10 (accessibility) is part of Follow-through, not a later extra. Read only the one you're building,
 and remove it when it ships. The look stays Screening Room.
-
-## N1 Tonight opens with one answer
-
-- One lead card, picked in this order: a film now showing; an episode that aired in the last 2
-  days; the show you ticked most recently; a watchlist film on a service you pay for
-- The card always says why it was picked
-- "Something else" steps to the next pick; it never repeats in one visit
-- Log a film moves into the header as a + button
-- With nothing to suggest, Up next comes first
-- Motion: Log from the card follows P6. The next pick rolls in (P3). The card keeps its height, so
-  nothing below moves.
 
 ## N2 Discover: ten tabs become four
 

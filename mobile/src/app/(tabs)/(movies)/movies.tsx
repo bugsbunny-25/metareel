@@ -8,6 +8,7 @@ import { Countdown, MediaCard, PosterTile, TickButton } from '@/components/Media
 import { Chip } from '@/components/Chip';
 import { Roll } from '@/components/Roll';
 import { SaveLine } from '@/components/SaveLine';
+import { StarredText } from '@/components/StarredText';
 import { Text } from '@/components/Text';
 import { daysUntil, type FilmSort, type Group, hoursText, moviesSplit, onMyServices, sortToWatch } from '@/data/collections';
 import { usePreferences, useWatchlist, useWatchlistInsights } from '@/data/queries';
@@ -246,22 +247,8 @@ function FilmCard({
       ) : failed ? (
         <SaveLine item={write} />
       ) : (
-        <Roll text={line} variant="muted" num look={(t) => <Stars text={t} />} />
+        <Roll text={line} variant="muted" num look={(t) => <StarredText text={t} />} />
       )}
     </MediaCard>
-  );
-}
-
-/** Text with its stars in orange, your own colour. */
-function Stars({ text }: { text: string }) {
-  const { colors } = useTheme();
-  return text.split(/([★½]+)/).map((t, i) =>
-    i % 2 ? (
-      <Text key={i} variant="muted" style={{ color: colors.accentYours }}>
-        {t}
-      </Text>
-    ) : (
-      t
-    ),
   );
 }
