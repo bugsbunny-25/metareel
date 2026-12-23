@@ -151,13 +151,11 @@ func (h *Handler) AddToWatchlist(c *echo.Context) error {
 	return h.writeTracking(c, http.StatusOK, out, err)
 }
 
-// RemoveFromWatchlist: DELETE /api/v1/me/watchlist/{kind}/{id}. It clears the
-// watchlist status and keeps any rating, favourite flag and watches.
+// RemoveFromWatchlist: DELETE /api/v1/me/watchlist/{kind}/{id}. It keeps any
+// rating, favourite flag and watches; a title with watches goes back to the
+// status they give it.
 func (h *Handler) RemoveFromWatchlist(c *echo.Context) error {
-	none := service.StatusNone
-	_, err := h.Tracking.SetTitleState(c.Request().Context(), userID(c), c.Param("kind"), c.Param("id"),
-		service.TitleStateInput{Status: &none})
-	if err != nil {
+	if err := h.Tracking.RemoveFromWatchlist(c.Request().Context(), userID(c), c.Param("kind"), c.Param("id")); err != nil {
 		return h.writeTracking(c, http.StatusOK, nil, err)
 	}
 	return c.NoContent(http.StatusNoContent)

@@ -8,6 +8,7 @@
   import { api } from '../../lib/api.js'
   import { cached } from '../../lib/cache.js'
   import { library } from '../../lib/library.svelte.js'
+  import { canList, titleState } from '../../lib/title-state.js'
   import { prefs } from '../../lib/prefs.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry } from '../../lib/scope.svelte.js'
@@ -71,10 +72,7 @@
     return `S${it.season_number} · ${range}`
   }
   const epName = (it) => (it.episodes?.length === 1 && it.episodes[0].name && !/^Episode \d+$/.test(it.episodes[0].name) ? it.episodes[0].name : '')
-  const status = (it) => {
-    const t = library.get('tv', it.tmdb_id)
-    return t?.status === 'watchlist' ? 'On your watchlist' : t?.status === 'watching' ? 'Watching' : t?.watch_count > 0 ? 'You’ve watched some' : ''
-  }
+  const status = (it) => titleState('tv', library.get('tv', it.tmdb_id)).text
 
   async function toggle(it) {
     try {
@@ -143,9 +141,9 @@
                   </div>
                   <div class="acts">
                     {#if t}<a class="btn-secondary sm" href="#/show/{it.tmdb_id}">Episodes</a>{/if}
-                    <button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.title}" onclick={() => toggle(it)}>
+                    {#if canList('tv', t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.title}" onclick={() => toggle(it)}>
                       <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={15} />
-                    </button>
+                    </button>{/if}
                   </div>
                 </li>
               {/each}

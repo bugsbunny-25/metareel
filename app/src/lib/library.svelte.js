@@ -19,9 +19,14 @@ export function applyReply(prev, res) {
   return { ...(prev ?? {}), ...state, title: res.title?.title ?? prev?.title, poster_path: res.title?.poster_path ?? prev?.poster_path }
 }
 
-/** A title's row once it leaves the watchlist: the server keeps it while it has watches or is a favourite. */
+/**
+ * A title's row once it leaves the watchlist: the server keeps it while it has watches or is a
+ * favourite, and one with watches goes back to the status they give it. (A show may turn out
+ * completed; toggleWatchlist re-reads it.)
+ */
 export function offWatchlist(prev) {
-  return prev?.watch_count > 0 || prev?.favorite ? { ...prev, status: '', watchlist_position: null } : null
+  if (!(prev?.watch_count > 0 || prev?.favorite)) return null
+  return { ...prev, status: prev.watch_count > 0 ? (prev.tmdb_kind === 'tv' ? 'watching' : 'completed') : '', watchlist_position: null }
 }
 
 /** The row to show while an add to the watchlist is on its way. */
@@ -149,6 +154,7 @@ class Library {
     } catch (err) {
       throw undone(err, on ? 'It’s still on your watchlist.' : 'It wasn’t added to your watchlist.')
     }
+    if (on && kind === 'tv' && this.get(kind, id)) this.refresh(kind, id).catch(() => {})
     return !on
   }
 

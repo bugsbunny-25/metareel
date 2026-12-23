@@ -16,10 +16,11 @@ jest.mock('@/screens/DiscoverRails', () => {
 });
 jest.mock('@/data/queries', () => ({
   useTitleSearch: () => mockSearch,
-  useWatchlist: () => ({ data: undefined }),
+  useShowQueue: () => ({ data: undefined }),
   useMyTitle: () => ({ data: undefined }),
 }));
-jest.mock('@/offline', () => ({ useOutbox: () => [], watchlistShown: () => false }));
+jest.mock('@/data/scope', () => ({ useLibrary: () => ({ data: undefined }) }));
+jest.mock('@/offline', () => ({ useOutbox: () => [] }));
 jest.mock('@tanstack/react-query', () => ({ useQuery: () => mockLookup }));
 jest.mock('@/components/TitleRow', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');

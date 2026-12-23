@@ -1516,7 +1516,7 @@ export interface paths {
         post?: never;
         /**
          * Take a title off the watchlist
-         * @description Keeps any favourite flag and every watch; only the watchlist status goes.
+         * @description Keeps any favourite flag and every watch. A title with watches goes back to the status they give it (a film to completed, a show to watching or completed); a title that isn't on the watchlist is left as it is.
          */
         delete: operations["removeFromWatchlist"];
         options?: never;

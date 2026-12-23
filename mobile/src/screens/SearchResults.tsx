@@ -9,13 +9,15 @@ import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
 import { Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
-import { useMyTitle, useTitleSearch, useWatchlist } from '@/data/queries';
+import { TitleStateLine } from '@/components/TitleStateLine';
+import { useMyTitle, useTitleSearch } from '@/data/queries';
+import { offersWatchlist } from '@/data/title-state';
+import { useTitleStates } from '@/data/use-title-state';
 import { DiscoverRails } from '@/screens/DiscoverRails';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { setWatchlist } from '@/lib/actions';
 import { year } from '@/lib/format';
 import { lookupQuery, parseShared } from '@/lib/share';
-import { useOutbox, watchlistShown } from '@/offline';
 import { useTheme } from '@/theme';
 
 type Result = components['schemas']['TitleSearchResult'] & {
@@ -26,8 +28,9 @@ type Result = components['schemas']['TitleSearchResult'] & {
 /**
  * Results for a search: a pasted link or ID is looked up, anything else is
  * a title search. Before anything is typed, the Discover rails. Each result
- * has a bookmark to put it on the watchlist (or take it off) without opening
- * it, filled when it's already there. Shared by the Search sheet and iOS's
+ * says where you stand with it ("Watched", "Watching · 3 of 30", "On your
+ * watchlist"); one you haven't started has a bookmark to put it on the
+ * watchlist (or take it off) without opening it. Shared by the Search sheet and iOS's
  * search tab.
  */
 export function SearchResults({
@@ -63,10 +66,7 @@ export function SearchResults({
   // Offline with nothing to show the query pauses rather than failing: say so too.
   const active = ref ? lookup : search;
   const failed = ref?.type !== 'tmdb' && !active.data && (active.isError || active.fetchStatus === 'paused');
-  // What's on the watchlist now: the server's list, then any change still queued.
-  const watchlist = useWatchlist();
-  const outboxItems = useOutbox();
-  const listed = new Set((watchlist.data?.titles ?? []).filter((t) => t?.status === 'watchlist').map((t) => `${t!.tmdb_kind}:${t!.tmdb_id}`));
+  const stateOf = useTitleStates();
 
   return (
     <FlatList
@@ -99,6 +99,7 @@ export function SearchResults({
       renderItem={({ item: r }) => {
         const kind = r.tmdb_kind ?? 'movie';
         const id = r.tmdb_id ?? '';
+        const state = stateOf(kind, id);
         const row = (shown: Result) => (
           <TitleRow
             poster={shown.poster_path}
@@ -106,11 +107,14 @@ export function SearchResults({
             kind={kind}
             tmdbId={id}
             sharedTag={tag('result', `${kind}-${id}`)}
-            subtitle={[kind === 'tv' ? 'Series' : 'Film', year(shown.release_date)].filter(Boolean).join(' · ')}
-            onPress={() => onPick(kind, id, shown.title, shown.poster_path, tag('result', `${kind}-${id}`))}
-            right={
-              id ? <WatchlistButton kind={kind} id={id} title={shown.title ?? ''} on={watchlistShown(outboxItems, kind, id, listed.has(`${kind}:${id}`))} /> : null
+            subtitle={
+              <>
+                <Text variant="muted">{[kind === 'tv' ? 'Series' : 'Film', year(shown.release_date)].filter(Boolean).join(' · ')}</Text>
+                <TitleStateLine state={state} />
+              </>
             }
+            onPress={() => onPick(kind, id, shown.title, shown.poster_path, tag('result', `${kind}-${id}`))}
+            right={id && offersWatchlist(state) ? <WatchlistButton kind={kind} id={id} title={shown.title ?? ''} on={state.onWatchlist} /> : null}
           />
         );
         return r.linked ? <LinkedRow result={r} render={row} /> : row(r);

@@ -4,13 +4,16 @@ import { ApiError } from '@/api/client';
 import { Button } from '@/components/Button';
 import { LoadError } from '@/components/LoadError';
 import { Panel } from '@/components/Screen';
+import { SeeAgain } from '@/components/SeeAgain';
 import { Text } from '@/components/Text';
+import { TitleStateLine } from '@/components/TitleStateLine';
 import { useMyTitle, usePreferences, useTitleOverview } from '@/data/queries';
+import { titleState } from '@/data/title-state';
 import { useDetailScroll } from '@/layout/root-header';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { openLog, setWatchlist } from '@/lib/actions';
 import { runtimeText, starText, year } from '@/lib/format';
-import { useOutbox, watchlistShown } from '@/offline';
+import { useOutbox } from '@/offline';
 import { useTheme } from '@/theme';
 
 import { Top10Graph } from '@/components/Top10Graph';
@@ -53,7 +56,7 @@ export function TitleView({
   const state = mine.data?.state;
   const title = m?.title ?? snap?.title ?? initialTitle ?? '';
   const poster = m?.poster_path ?? snap?.poster_path ?? initialPoster;
-  const onWatchlist = watchlistShown(outboxItems, kind, id, state?.status === 'watchlist');
+  const yours = titleState(kind, id, state, outboxItems);
   // A 404 overview is expected (metareel has no catalogue entry; what /me/titles
   // knows is shown instead), so only other failures, or a pause offline, need a
   // connection. When /me/titles 404s too, there's no such title.
@@ -81,10 +84,19 @@ export function TitleView({
         lines={[(m?.genres ?? []).slice(0, 3).join(', ')]}
       >
         {missing ? null : (
-          <View style={styles.actions}>
-            {kind === 'movie' ? <Button grow title="Log" onPress={() => openLog({ kind, id, title, poster })} /> : null}
-            <Button grow kind="quiet" title={onWatchlist ? 'On watchlist' : 'Watchlist'} onPress={() => setWatchlist({ kind, id, title }, !onWatchlist)} />
-          </View>
+          <>
+            <TitleStateLine state={yours} />
+            {yours.watched ? (
+              <SeeAgain target={{ kind, id, title }} state={yours}>
+                {kind === 'movie' ? <Button grow title="Log again" onPress={() => openLog({ kind, id, title, poster })} /> : null}
+              </SeeAgain>
+            ) : (
+              <View style={styles.actions}>
+                {kind === 'movie' ? <Button grow title="Log" onPress={() => openLog({ kind, id, title, poster })} /> : null}
+                <Button grow kind="quiet" title={yours.onWatchlist ? 'On watchlist' : 'Watchlist'} onPress={() => setWatchlist({ kind, id, title }, !yours.onWatchlist)} />
+              </View>
+            )}
+          </>
         )}
       </Hero>
 

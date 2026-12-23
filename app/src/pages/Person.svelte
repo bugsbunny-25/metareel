@@ -13,7 +13,7 @@
   import { route, setQuery } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import { compact } from '../lib/viz.js'
-  import { stars } from '../lib/rows.js'
+  import { canList, progressById, titleState } from '../lib/title-state.js'
   import { currentDay } from '../lib/today.svelte.js'
 
   let { id } = $props()
@@ -55,10 +55,9 @@
   // The local day (not UTC's), and it moves on at midnight while the page is open.
   const today = $derived(currentDay())
   const upcoming = (f) => !f.date || f.date > today
-  const seenIt = (f) => {
-    const t = library.get(f.kind, f.tmdb_id)
-    return !!t && (t.watch_count > 0 || t.status === 'completed')
-  }
+  let queue = $state.raw(null)
+  $effect(() => cached('me:show-queue', (signal) => api.showQueue(undefined, signal), { show: (r) => (queue = r) }))
+  const progress = $derived(progressById(queue))
 
   // Departments, biggest first, with the person's own department leading.
   const base = $derived(films.filter((f) => showSelf || !selfOnly(f)))
@@ -243,9 +242,9 @@
                 <span class="when num">{f.date ? shortDate(f.date) : 'Date TBA'}</span>
                 <a class="name" href="#/title/{f.kind}/{f.tmdb_id}">{f.title}</a>
                 <span class="muted s-role">{f.kind === 'tv' ? 'Series' : 'Film'}{#if roleLine(f)}{' · '}{roleLine(f)}{/if}</span>
-                <button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {f.title}" title={t?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'} onclick={() => toggle(f)}>
+                {#if canList(f.kind, t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {f.title}" title={t?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'} onclick={() => toggle(f)}>
                   <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={15} />
-                </button>
+                </button>{:else}<span></span>{/if}
               </li>
             {/each}
           </ol>
@@ -256,6 +255,7 @@
         <ul class="grid">
           {#each grid.slice(0, shown) as f (f.kind + f.tmdb_id)}
             {@const t = library.get(f.kind, f.tmdb_id)}
+            {@const yours = titleState(f.kind, t, progress.get(String(f.tmdb_id)))}
             {@const c = chartOf.get(`${f.kind}:${f.tmdb_id}`)}
             <li class="tile">
               <a class="art" href="#/title/{f.kind}/{f.tmdb_id}">
@@ -265,13 +265,13 @@
               </a>
               <div class="tt">
                 <a class="name" href="#/title/{f.kind}/{f.tmdb_id}">{f.title}</a>
-                <button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {f.title}" title={t?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'} onclick={() => toggle(f)}>
+                {#if canList(f.kind, t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {f.title}" title={t?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'} onclick={() => toggle(f)}>
                   <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={15} />
-                </button>
+                </button>{:else}<span></span>{/if}
               </div>
               <p class="meta">{f.year ?? 'TBA'} · {f.kind === 'tv' ? 'Series' : 'Film'}{#if rated(f)}{' · '}<span title="TMDB {f.vote_average.toFixed(1)} from {f.vote_count.toLocaleString()} votes" class="tmdb"><RatingLogo source="tmdb" height={12} />{f.vote_average.toFixed(1)}</span>{/if}</p>
               {#if roleLine(f)}<p class="role">{roleLine(f)}</p>{/if}
-              {#if seenIt(f)}<p class="seen"><Icon name="check" size={12} />Seen{#if t?.rating}{' · '}{stars(t.rating)}{/if}</p>{/if}
+              {#if yours.text}<p class="seen">{#if yours.watched}<Icon name="check" size={12} />{/if}{yours.text}</p>{/if}
             </li>
           {/each}
         </ul>

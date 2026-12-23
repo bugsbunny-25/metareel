@@ -8,7 +8,7 @@ import { queryClient } from '@/query/client';
 import { refreshWidgets } from '@/widgets/sync';
 
 import { Outbox, type OutboxItem, type OutboxKind, type OutboxOp } from './outbox';
-import { episodeQueued, settleEpisodes, settleWatchlist } from './settle';
+import { episodeQueued, settleEpisodes, settleWatch, settleWatchlist } from './settle';
 import { SessionTracker } from './session-tracker';
 import { SQLiteStore } from './sqlite-store';
 
@@ -22,6 +22,7 @@ async function send(op: OutboxOp) {
     // Before the item leaves the queue: see settle.ts.
     const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey });
     if (op.kind === 'watchlist') await settleWatchlist(op, invalidate);
+    if (op.kind === 'watch') await settleWatch(op, invalidate);
     if (op.kind === 'episodes') await settleEpisodes(op, outbox.items(), invalidate);
   }
   let error: string | undefined;

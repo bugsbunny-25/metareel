@@ -9,6 +9,7 @@
   import { api } from '../../lib/api.js'
   import { cached } from '../../lib/cache.js'
   import { library } from '../../lib/library.svelte.js'
+  import { canList } from '../../lib/title-state.js'
   import { prefs } from '../../lib/prefs.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry } from '../../lib/scope.svelte.js'
@@ -114,9 +115,9 @@
               </a>
               <div class="tt">
                 <a class="name" href="#/title/{it.kind}/{it.tmdb_id}">{it.title}</a>
-                <button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.title}" title={t?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'} onclick={() => toggle(it)}>
+                {#if canList(it.kind, t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.title}" title={t?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'} onclick={() => toggle(it)}>
                   <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={15} />
-                </button>
+                </button>{/if}
               </div>
               <p class="meta">{it.year ?? ''}{it.year ? ' · ' : ''}{it.kind === 'tv' ? 'Series' : 'Film'}{#if it.genres?.length}{' · '}{it.genres.slice(0, 2).join(', ')}{/if}</p>
               <p class="svc">

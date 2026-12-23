@@ -9,6 +9,7 @@
   import { api } from '../../lib/api.js'
   import { cached } from '../../lib/cache.js'
   import { library } from '../../lib/library.svelte.js'
+  import { canList, titleState } from '../../lib/title-state.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
   import { dayLabel } from '../../lib/dates.js'
@@ -110,14 +111,14 @@
             <svelte:element this={href ? 'a' : 'span'} class="pic" {href} tabindex="-1" aria-hidden="true"><Poster path={it.poster_path ?? null} seed={it.tmdb_id ?? it.slug} title={it.name} width={42} radius={5} size="w92" /></svelte:element>
             <div class="txt">
               {#if href}<a class="name" {href}>{it.name}</a>{:else}<span class="name">{it.name}</span>{/if}
-              <span class="sub">{k === 'tv' ? 'Series' : 'Film'} · best No. {it.best_rank} · {it.days_on_charts} {it.days_on_charts === 1 ? 'day' : 'days'}{#if where === 'world'}{' · '}{it.countries.length} {it.countries.length === 1 ? 'country' : 'countries'}{:else if where === 'country'}{' · '}{it.providers.map(providerName).join(', ')}{/if}{#if t}{' · '}<span class="you">{t.status === 'watchlist' ? 'On your watchlist' : t.watch_count > 0 ? 'Seen' : 'In your library'}</span>{/if}</span>
+              <span class="sub">{k === 'tv' ? 'Series' : 'Film'} · best No. {it.best_rank} · {it.days_on_charts} {it.days_on_charts === 1 ? 'day' : 'days'}{#if where === 'world'}{' · '}{it.countries.length} {it.countries.length === 1 ? 'country' : 'countries'}{:else if where === 'country'}{' · '}{it.providers.map(providerName).join(', ')}{/if}{#if t}{' · '}<span class="you">{titleState(k, t).text || 'In your library'}</span>{/if}</span>
               <span class="bar" aria-hidden="true"><i style:width="{(it.points / top) * 100}%"></i></span>
             </div>
             <b class="pts num">{it.points}<span class="hint"> pts</span></b>
             {#if it.tmdb_id}
-              <button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.name}" onclick={() => toggle(it)}>
+              {#if canList(k, t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.name}" onclick={() => toggle(it)}>
                 <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={15} />
-              </button>
+              </button>{:else}<span></span>{/if}
             {:else}<span></span>{/if}
           </li>
         {/each}

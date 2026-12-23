@@ -174,6 +174,35 @@ func (s *TrackingService) SetTitleState(ctx context.Context, userID int64, kind,
 	return map[string]any{"title": titlePayload(snap), "state": st}, nil
 }
 
+// RemoveFromWatchlist takes a title off the watchlist. One with watches goes
+// back to the status they give it (a film completed, a show watching or
+// completed) instead of losing it; anything else is left without a status. A
+// title that isn't on the watchlist keeps the status it has, so a late or
+// repeated removal cannot clear "watching" or "completed".
+func (s *TrackingService) RemoveFromWatchlist(ctx context.Context, userID int64, kind, id string) error {
+	if err := ValidateRef(kind, id); err != nil {
+		return err
+	}
+	current, err := s.write.UserTitle(ctx, userID, kind, id)
+	if err != nil {
+		return err
+	}
+	if current != nil && current.Status != StatusWatchlist {
+		return nil
+	}
+	status := StatusNone
+	if current != nil && kind == "movie" && current.WatchCount > 0 {
+		status = StatusCompleted
+	}
+	if _, err := s.SetTitleState(ctx, userID, kind, id, TitleStateInput{Status: &status}); err != nil {
+		return err
+	}
+	if current != nil && kind == "tv" && current.WatchCount > 0 {
+		return s.advanceShowStatus(ctx, userID, id, false)
+	}
+	return nil
+}
+
 // DeleteTitleState clears a user's state for a title. Watches are kept, so
 // the roll-up is recomputed afterwards.
 func (s *TrackingService) DeleteTitleState(ctx context.Context, userID int64, kind, id string) error {

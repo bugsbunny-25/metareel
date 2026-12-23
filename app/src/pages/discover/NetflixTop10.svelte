@@ -9,6 +9,7 @@
   import { api } from '../../lib/api.js'
   import { cached } from '../../lib/cache.js'
   import { library } from '../../lib/library.svelte.js'
+  import { canList, titleState } from '../../lib/title-state.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry } from '../../lib/scope.svelte.js'
   import { compact } from '../../lib/viz.js'
@@ -133,13 +134,13 @@
                 <span class="sub">
                   {#if views(it)}<span class="num">{compact(views(it))} views</span>{/if}
                   {#if it.cumulative_weeks === 1}<span class="tag new">New</span>{:else if it.cumulative_weeks}<span class="num">{it.cumulative_weeks} weeks</span>{/if}
-                  {#if t}<span class="you"><Icon name="check" size={11} />{t.status === 'watchlist' ? 'Watchlist' : t.watch_count > 0 ? 'Seen' : 'Yours'}</span>{/if}
+                  {#if t}<span class="you"><Icon name="check" size={11} />{titleState(k, t).short || 'Yours'}</span>{/if}
                 </span>
               </div>
               {#if it.tmdb_id}
-                <button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.show_title}" onclick={() => toggle(it)}>
+                {#if canList(k, t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.show_title}" onclick={() => toggle(it)}>
                   <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={14} />
-                </button>
+                </button>{:else}<span></span>{/if}
               {/if}
             </li>
           {/each}

@@ -15,6 +15,7 @@
   import { api } from '../lib/api.js'
   import { cached } from '../lib/cache.js'
   import { loadCharts, offersFor, tmdbKind, chartDateParam } from '../lib/charts.js'
+  import { canList } from '../lib/title-state.js'
   import { library, libKey } from '../lib/library.svelte.js'
   import { scope, providerName, countryName, inCountry } from '../lib/scope.svelte.js'
   import { sampleColor, seriesPath, debutsPerDay, dayMonth } from '../lib/viz.js'
@@ -238,10 +239,12 @@
           {data.hero.kind === 'tv' ? (data.hero.seasons ? `Series · ${data.hero.seasons} season${data.hero.seasons === 1 ? '' : 's'}` : 'Series') : 'Film'}{#if data.hero.genres.length}{' · '}{data.hero.genres.slice(0, 2).join(', ')}{/if}{#if data.hero.year}{' · '}{data.hero.year}{/if}
         </p>
         <div class="hero-actions">
-          <button class="btn-primary" class:pending-write={heroPending} type="button" aria-pressed={heroState?.status === 'watchlist'} aria-busy={heroPending} title={heroPending ? 'Saving…' : undefined} onclick={toggleHero}>
-            <Icon name={heroState?.status === 'watchlist' ? 'check' : 'plus'} size={17} />{heroState?.status === 'watchlist' ? 'On your Watchlist' : 'Add to Watchlist'}
-          </button>
-          <button class="btn-secondary" type="button" onclick={() => onlog({ kind: data.hero.kind, id: data.hero.id, name: data.hero.name, poster: data.hero.poster, season: heroEntry?.item.season_number })}>
+          {#if canList(data.hero.kind, heroState)}
+            <button class="btn-primary" class:pending-write={heroPending} type="button" aria-pressed={heroState?.status === 'watchlist'} aria-busy={heroPending} title={heroPending ? 'Saving…' : undefined} onclick={toggleHero}>
+              <Icon name={heroState?.status === 'watchlist' ? 'check' : 'plus'} size={17} />{heroState?.status === 'watchlist' ? 'On your Watchlist' : 'Add to Watchlist'}
+            </button>
+          {/if}
+          <button class={canList(data.hero.kind, heroState) ? 'btn-secondary' : 'btn-primary'} type="button" onclick={() => onlog({ kind: data.hero.kind, id: data.hero.id, name: data.hero.name, poster: data.hero.poster, season: heroEntry?.item.season_number })}>
             <Icon name="plus" size={17} />Log a watch
           </button>
         </div>

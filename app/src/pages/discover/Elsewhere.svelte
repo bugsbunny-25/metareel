@@ -8,6 +8,7 @@
   import { api } from '../../lib/api.js'
   import { cached } from '../../lib/cache.js'
   import { library } from '../../lib/library.svelte.js'
+  import { canList } from '../../lib/title-state.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
   import { toast } from '../../lib/toast.svelte.js'
@@ -114,9 +115,9 @@
               <span class="hint">Not available in {inCountry(country)}</span>
             {/if}
           </div>
-          <button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.title}" title={t?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'} onclick={() => toggle(it)}>
+          {#if canList(it.kind, t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.title}" title={t?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'} onclick={() => toggle(it)}>
             <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={15} />
-          </button>
+          </button>{:else}<span></span>{/if}
         </li>
       {/each}
     </ol>

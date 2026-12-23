@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { render, screen, userEvent } from '@testing-library/react-native';
 
 import { ApiError } from '@/api/client';
+import { setWatchlist } from '@/lib/actions';
 import { TitleView } from '@/screens/TitleView';
 
 jest.mock('@/layout/tab-bar-space', () => ({ useTabBarSpace: () => 0 }));
@@ -9,7 +10,7 @@ jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Stack: { Screen: 
 jest.mock('@/auth/session', () => ({ api: {} }));
 jest.mock('@/layout/root-header', () => ({ useDetailScroll: () => ({}) }));
 jest.mock('@/lib/actions', () => ({ openLog: jest.fn(), setWatchlist: jest.fn() }));
-jest.mock('@/offline', () => ({ useOutbox: () => [], watchlistShown: () => false }));
+jest.mock('@/offline', () => ({ useOutbox: () => [] }));
 jest.mock('@/components/Top10Graph', () => ({ Top10Graph: () => null }));
 jest.mock('@/screens/cast-parts', () => ({ CastAndCrew: () => null }));
 jest.mock('@/screens/title-parts', () => {
@@ -83,5 +84,36 @@ describe('TitleView load states', () => {
     mockOverview = q({ fetchStatus: 'paused' });
     await render(<TitleView kind="movie" id="1" />);
     expect(screen.getByText(connection)).toBeOnTheScreen();
+  });
+});
+
+describe('TitleView for a film you have watched', () => {
+  const watched = (over: object = {}) => q({ data: { ...mineData, state: { status: 'completed', watch_count: 1, rating: 8, ...over } } });
+
+  it('says so, offers Log again, and keeps the watchlist in the menu', async () => {
+    const user = userEvent.setup();
+    mockOverview = notFound();
+    mockMine = watched();
+    await render(<TitleView kind="movie" id="1" />);
+    expect(screen.getByText('Watched · ★★★★')).toBeOnTheScreen();
+    expect(screen.getByText('Log again')).toBeOnTheScreen();
+    expect(screen.queryByText('Watchlist')).toBeNull();
+    expect(screen.queryByText('Add to watchlist to see again')).toBeNull();
+    const more = screen.getByRole('button', { name: 'More for Uncharted Film' });
+    expect(more).toBeCollapsed();
+    await user.press(more);
+    await user.press(screen.getByRole('button', { name: 'Add to watchlist to see again' }));
+    expect(setWatchlist).toHaveBeenLastCalledWith({ kind: 'movie', id: '1', title: 'Uncharted Film' }, true);
+  });
+
+  it('says when it is on the watchlist again, and takes it off from the menu', async () => {
+    const user = userEvent.setup();
+    mockOverview = notFound();
+    mockMine = watched({ status: 'watchlist' });
+    await render(<TitleView kind="movie" id="1" />);
+    expect(screen.getByText('Watched · to see again')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'More for Uncharted Film' }));
+    await user.press(screen.getByRole('button', { name: 'Remove from watchlist' }));
+    expect(setWatchlist).toHaveBeenLastCalledWith({ kind: 'movie', id: '1', title: 'Uncharted Film' }, false);
   });
 });

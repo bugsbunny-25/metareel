@@ -11,7 +11,6 @@ jest.mock('@/lib/actions', () => ({ markEpisode: jest.fn(), openEpisode: jest.fn
 let mockQueue: object[] = [];
 jest.mock('@/offline', () => ({
   useOutbox: () => mockQueue,
-  watchlistShown: () => false,
   episodeQueued: jest.requireActual('@/offline/settle').episodeQueued,
 }));
 jest.mock('@/query/client', () => ({ queryClient: { invalidateQueries: jest.fn() } }));
@@ -19,7 +18,12 @@ jest.mock('@/components/Top10Graph', () => ({ Top10Graph: () => null }));
 jest.mock('@/screens/cast-parts', () => ({ CastAndCrew: () => null }));
 jest.mock('@/screens/title-parts', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
-  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, Hero: ({ title }: { title: string }) => <Text>{title}</Text> };
+  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, Hero: ({ title, children }: { title: string; children?: React.ReactNode }) => (
+      <>
+        <Text>{title}</Text>
+        {children}
+      </>
+    ) };
 });
 
 type ShowQuery = { data?: object; isError: boolean; fetchStatus: 'idle' | 'fetching' | 'paused'; isFetching: boolean; refetch: () => Promise<void> };
@@ -138,5 +142,38 @@ describe('ShowView pending ticks', () => {
     expect(screen.getByRole('checkbox', { name: 'S01 E01 watched' })).toBeBusy();
     expect(screen.getByRole('checkbox', { name: 'S01 E02 watched' })).toBeBusy();
     expect(screen.getByRole('checkbox', { name: 'S01 E03 watched' })).not.toBeBusy();
+  });
+});
+
+describe('ShowView says where you are with it', () => {
+  const withState = (state: object | null, watched: number, episodes: object[]) => {
+    const s = show(episodes);
+    return { ...s, data: { ...s.data, state, progress: { watched_episodes: watched, aired_episodes: 2, percent: watched * 50 } } };
+  };
+  const seen = (n: number) => ({ ...episode(n, '2026-12-01'), watch_count: 1 });
+
+  beforeEach(() => jest.setSystemTime(new Date(2026, 11, 10, 12)));
+
+  it('part-way: how far, the next episode, and no watchlist', async () => {
+    mockShow = withState({ status: 'watching', watch_count: 1 }, 1, [seen(1), episode(2, '2026-12-02')]);
+    await renderShow();
+    expect(screen.getByText('Watching · 1 of 2')).toBeOnTheScreen();
+    expect(screen.getByText('Log S01 E02')).toBeOnTheScreen();
+    expect(screen.queryByText('Watchlist')).toBeNull();
+  });
+
+  it('finished: watched, with the watchlist in the menu', async () => {
+    mockShow = withState({ status: 'completed', watch_count: 2 }, 2, [seen(1), seen(2)]);
+    await renderShow();
+    expect(screen.getByText('Watched · all 2')).toBeOnTheScreen();
+    expect(screen.queryByText('Watchlist')).toBeNull();
+    expect(screen.getByRole('button', { name: 'More for Severance' })).toBeOnTheScreen();
+  });
+
+  it('not started: the watchlist is offered', async () => {
+    mockShow = withState(null, 0, [episode(1, '2026-12-01'), episode(2, '2026-12-02')]);
+    await renderShow();
+    expect(screen.getByText('0 of 2 aired episodes')).toBeOnTheScreen();
+    expect(screen.getByText('Watchlist')).toBeOnTheScreen();
   });
 });

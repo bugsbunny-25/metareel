@@ -17,6 +17,7 @@
   import { route, setQuery } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import { statusLabel } from '../lib/status.js'
+  import { titleState } from '../lib/title-state.js'
   import { sinceDay, dayLabel, hm } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
   import { markWatched, unmarkWatched, epCode, EPISODE_TYPE } from '../lib/shows.js'
@@ -149,6 +150,7 @@
   const shut = (ev) => ev.currentTarget.closest('details')?.removeAttribute('open')
 
   const lib = $derived(library.get('tv', id))
+  const yours = $derived(titleState('tv', lib, p))
 </script>
 
 <div class="page">
@@ -165,14 +167,14 @@
         {#if top}<p class="top10"><Top10Badge size={22} /><b>No. {top.rank} in shows today</b><span class="hint">on {providerName(top.provider)} in {countryName(scope.country)}</span></p>{/if}
         <p class="sub">
           {#if title.release_date}{title.release_date.slice(0, 4)}{' · '}{/if}{plural(regular.length, 'season')} · {plural(regular.reduce((n, s) => n + s.total_episodes, 0), 'episode')}
-          {#if lib}{' · '}<span class="pill">{statusLabel(lib)}</span>{/if}
+          {#if lib}{' · '}<span class="pill mine">{#if yours.watched}<Icon name="check" size={12} />{/if}{yours.text || statusLabel(lib)}</span>{/if}
         </p>
         <div class="hactions">
           {#if next}
             <button class="btn-primary" onclick={() => markOne(next)}><Icon name="check" size={16} />Watched {epCode(next.season_number, next.episode_number)}</button>
           {/if}
           <a class="btn-secondary" href="#/title/tv/{id}">Title page</a>
-          {#if lib}<TitleMenu t={lib} {onlog} align="left" />{/if}
+          {#if lib}<TitleMenu t={lib} {onlog} progress={p} align="left" />{/if}
         </div>
       </div>
       <dl class="numbers" aria-label="In numbers">
@@ -354,6 +356,7 @@
   .tag { color: var(--accent-yours); font: 700 11.5px/1 var(--font-sans); text-transform: uppercase; letter-spacing: 0.05em; }
   .badge { display: inline-block; padding: 1px 7px; border-radius: 9px; background: var(--bg-elevated); font: 700 11.5px/1.5 var(--font-sans); }
   .when { display: inline-flex; align-items: center; gap: 8px; }
+  .mine { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-yours); white-space: nowrap; }
   .times { display: inline-flex; align-items: center; gap: 3px; color: var(--accent-yours); font-size: 12.5px; font-weight: 700; }
 
   .emenu { position: relative; }

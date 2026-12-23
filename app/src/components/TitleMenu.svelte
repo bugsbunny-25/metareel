@@ -7,13 +7,17 @@
   import { library, libKey } from '../lib/library.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import { STATUSES } from '../lib/status.js'
+  import { titleState } from '../lib/title-state.js'
 
   /** t: a library entry (tmdb_kind, tmdb_id, title, status, favorite, watch_count, poster_path) */
-  let { t, onlog, align = 'right' } = $props()
+  let { t, onlog, align = 'right', progress = null } = $props()
 
   let details = $state(null)
   let open = $state(false)
   const saving = $derived(library.pending.has(libKey(t.tmdb_kind, t.tmdb_id)))
+  const yours = $derived(titleState(t.tmdb_kind, t, progress))
+  // A watched title goes on the watchlist "to see again", from its own line below.
+  const statuses = $derived(yours.watched ? STATUSES.filter(([v]) => v !== 'watchlist') : STATUSES)
   const shut = () => details?.removeAttribute('open')
 
   // A tap anywhere but the button or the menu closes it (on a phone, the scrim is "anywhere").
@@ -33,6 +37,16 @@
     try {
       await library.setState(t.tmdb_kind, t.tmdb_id, { status })
       toast(`${t.title}: ${STATUSES.find(([v]) => v === status)?.[1] ?? 'No status'}.`)
+    } catch (err) {
+      toast(err.message, 'error')
+    }
+  }
+  async function again() {
+    shut()
+    const { title } = t
+    try {
+      const on = await library.toggleWatchlist(t.tmdb_kind, t.tmdb_id, { title, poster_path: t.poster_path })
+      toast(on ? `Added ${title} to your watchlist, to see again.` : `Removed ${title} from your watchlist.`)
     } catch (err) {
       toast(err.message, 'error')
     }
@@ -73,12 +87,15 @@
   <div class="pop" class:left={align === 'left'}>
     <p class="sheet-title">{t.title}</p>
     <p class="h">Status</p>
-    {#each STATUSES as [v, label]}
+    {#each statuses as [v, label]}
       <button type="button" aria-pressed={t.status === v} onclick={() => setStatus(v)}>
         <span class="dot" class:on={t.status === v} aria-hidden="true"></span>{label}
       </button>
     {/each}
     <hr />
+    {#if yours.watched}
+      <button type="button" onclick={again}><Icon name={yours.onWatchlist ? 'bookmark-fill' : 'bookmark'} size={14} />{yours.onWatchlist ? 'Remove from watchlist' : 'Add to watchlist to see again'}</button>
+    {/if}
     <button type="button" onclick={favourite}><Icon name={t.favorite ? 'heart-fill' : 'heart'} size={14} />{t.favorite ? 'Remove from favourites' : 'Add to favourites'}</button>
     <button type="button" onclick={log}><Icon name="plus" size={14} />Log a watch</button>
     {#if t.status || t.favorite}
@@ -93,7 +110,7 @@
   summary::-webkit-details-marker { display: none; }
   summary:hover, .menu[open] summary { background: var(--accent-primary); color: var(--accent-on); }
   summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-  .pop { position: absolute; right: 0; top: 38px; z-index: 20; display: grid; gap: 1px; min-width: 220px; padding: 8px; border-radius: 14px; background: var(--bg-surface); box-shadow: 0 18px 50px -12px rgb(0 0 0 / 0.55), 0 0 0 1px var(--border-subtle); }
+  .pop { position: absolute; right: 0; top: 38px; z-index: 20; display: grid; gap: 1px; min-width: 250px; padding: 8px; border-radius: 14px; background: var(--bg-surface); box-shadow: 0 18px 50px -12px rgb(0 0 0 / 0.55), 0 0 0 1px var(--border-subtle); }
   .pop.left { right: auto; left: 0; }
   /* Grows from the button (top right, or top left when aligned left); from the bottom as a sheet. */
   .menu[open] .pop { animation: menu-in var(--dur-fast) var(--ease-out); transform-origin: top right; }

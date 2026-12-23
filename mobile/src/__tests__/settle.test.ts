@@ -1,5 +1,5 @@
 import { MemoryStore, Outbox, type OutboxItem, type OutboxOp } from '@/offline/outbox';
-import { SETTLE_MS, episodeQueued, settleEpisodes, settleWatchlist } from '@/offline/settle';
+import { SETTLE_MS, episodeQueued, settleEpisodes, settleWatch, settleWatchlist } from '@/offline/settle';
 
 const tick = (show: string, season: number, episode: number, scope: 'episode' | 'up_to' = 'episode'): OutboxOp => ({
   kind: 'episodes',
@@ -24,7 +24,7 @@ describe('settleEpisodes', () => {
     const op = tick('95396', 1, 3);
     const invalidate = jest.fn(() => Promise.resolve());
     await settleEpisodes(op, [queued(op)], invalidate);
-    expect(invalidate.mock.calls).toEqual([[['show', '95396']], [['shows']]]);
+    expect(invalidate.mock.calls).toEqual([[['show', '95396']], [['shows']], [['library']]]);
   });
 
   it('leaves it to the last of several ticks for the same show', async () => {
@@ -34,14 +34,14 @@ describe('settleEpisodes', () => {
     await settleEpisodes(a, [queued(a, 1), queued(b, 2)], invalidate);
     expect(invalidate).not.toHaveBeenCalled();
     await settleEpisodes(b, [queued(b, 2)], invalidate);
-    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledTimes(3);
   });
 
   it("isn't held back by another show's tick or a refused one", async () => {
     const a = tick('95396', 1, 3);
     const invalidate = jest.fn(() => Promise.resolve());
     await settleEpisodes(a, [queued(a, 1), queued(tick('1399', 1, 1), 2), queued(tick('95396', 1, 9), 3, 'failed')], invalidate);
-    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledTimes(3);
   });
 
   it("doesn't wait longer than SETTLE_MS for a slow refetch", async () => {
@@ -85,6 +85,7 @@ describe('settleEpisodes', () => {
       'send 95396 S1 E3',
       'refetch ["show","95396"] while queued=true',
       'refetch ["shows"] while queued=true',
+      'refetch ["library"] while queued=true',
       'after flush queued=false',
     ]);
   });
@@ -99,13 +100,29 @@ describe('settleWatchlist', () => {
       const p = settleWatchlist({ kind: 'watchlist', method: 'PUT', path: '/x', label: 'x', meta: { kind: 'tv', id: '7' } }, invalidate).then(() => {
         done = true;
       });
-      expect(invalidate.mock.calls).toEqual([[['my-title', 'tv', '7']], [['show', '7']], [['watchlist']]]);
+      expect(invalidate.mock.calls).toEqual([[['my-title', 'tv', '7']], [['show', '7']], [['watchlist']], [['library']]]);
       await jest.advanceTimersByTimeAsync(SETTLE_MS);
       await p;
       expect(done).toBe(true);
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('settleWatch', () => {
+  const op = (kind: string): OutboxOp => ({ kind: 'watch', method: 'POST', path: '/x', label: 'x', meta: { tmdb_kind: kind, tmdb_id: '7' } });
+
+  it('refetches what says the title is watched before the log leaves the queue', async () => {
+    const invalidate = jest.fn(() => Promise.resolve());
+    await settleWatch(op('movie'), invalidate);
+    expect(invalidate.mock.calls).toEqual([[['my-title', 'movie', '7']], [['watchlist']], [['library']]]);
+  });
+
+  it("also refetches a show's page and the show queue", async () => {
+    const invalidate = jest.fn(() => Promise.resolve());
+    await settleWatch(op('tv'), invalidate);
+    expect(invalidate.mock.calls).toEqual([[['my-title', 'tv', '7']], [['show', '7']], [['shows']], [['watchlist']], [['library']]]);
   });
 });
 

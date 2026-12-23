@@ -68,7 +68,9 @@ once there is data for them). Search (⌘K / Ctrl K
 or `/`) keeps three result lists apart: titles with chart data (`/api/v1/search`,
 with when they last charted), all of TMDB (`/me/titles/search`, for logging
 anything) and people (`/me/people/search`, opening their person page); a pasted IMDb ID or an IMDb, TMDB or Netflix link resolves through
-`/titles/lookup`. ↵ opens, ⌘/Ctrl ↵ logs a watch, ⇧ ↵ toggles the watchlist.
+`/titles/lookup`. ↵ opens, ⌘/Ctrl ↵ logs a watch, ⇧ ↵ toggles the watchlist
+(only on a title not started, or already on it). Each result says where you stand with it, in the
+words of [the watched state](design/watched-state.md).
 Watchlist toggles and "Log a watch" write through `/api/v1/me`. The log
 dialog takes the time to the minute, day, month or year; a rating, tags and
 notes; and where you watched, which opens that place's fields: a cinema

@@ -9,7 +9,10 @@ import { PosterTile } from '@/components/Media';
 import { Poster } from '@/components/Poster';
 import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
+import { TitleStateLine } from '@/components/TitleStateLine';
 import { usePerson } from '@/data/queries';
+import type { TitleState } from '@/data/title-state';
+import { useTitleStates } from '@/data/use-title-state';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { openTitle, titleHref } from '@/lib/actions';
@@ -41,6 +44,7 @@ export function PersonView({ id }: { id: number }) {
   const barSpace = useTabBarSpace();
   const person = usePerson(id);
   const p = person.data;
+  const stateOf = useTitleStates();
   const [tab, setTab] = useState<'movie' | 'tv'>('movie');
   const [self, setSelf] = useState(false);
   const [bioOpen, setBioOpen] = useState(false);
@@ -161,10 +165,10 @@ export function PersonView({ id }: { id: number }) {
           ) : null}
           <View>
             {tab === 'movie'
-              ? films.slice(0, limit).map((f) => <FilmRow key={`${f.kind}:${f.tmdb_id}`} f={f} />)
+              ? films.slice(0, limit).map((f) => <FilmRow key={`${f.kind}:${f.tmdb_id}`} f={f} state={stateOf(f.kind === 'tv' ? 'tv' : 'movie', f.tmdb_id ?? '')} />)
               : bySeason
-                ? seasons.slice(0, limit).map((s) => <SeasonRow key={`${s.tmdb_id}:${s.season_number}`} s={s} />)
-                : shows.slice(0, limit).map((f) => <FilmRow key={`${f.kind}:${f.tmdb_id}`} f={f} />)}
+                ? seasons.slice(0, limit).map((s) => <SeasonRow key={`${s.tmdb_id}:${s.season_number}`} s={s} state={stateOf('tv', s.tmdb_id ?? '')} />)
+                : shows.slice(0, limit).map((f) => <FilmRow key={`${f.kind}:${f.tmdb_id}`} f={f} state={stateOf(f.kind === 'tv' ? 'tv' : 'movie', f.tmdb_id ?? '')} />)}
           </View>
           {(tab === 'movie' ? films.length : bySeason ? seasons.length : shows.length) > limit ? (
             <View style={{ flexDirection: 'row' }}>
@@ -181,7 +185,7 @@ export function PersonView({ id }: { id: number }) {
   );
 }
 
-function FilmRow({ f }: { f: Film }) {
+function FilmRow({ f, state }: { f: Film; state: TitleState }) {
   const { colors } = useTheme();
   const tag = usePosterTag()('filmography', `${f.kind}-${f.tmdb_id}`);
   const roles = (f.roles ?? []).slice(0, 2).join(' · ');
@@ -189,7 +193,7 @@ function FilmRow({ f }: { f: Film }) {
     <Pressable
       onPress={() => openTitle({ kind: f.kind === 'tv' ? 'tv' : 'movie', id: f.tmdb_id ?? '', title: f.title ?? '', poster: f.poster_path, tag })}
       accessibilityRole="button"
-      accessibilityLabel={[f.title, f.year ? String(f.year) : 'not released yet', roles].filter(Boolean).join(', ')}
+      accessibilityLabel={[f.title, f.year ? String(f.year) : 'not released yet', roles, state.text].filter(Boolean).join(', ')}
       style={({ pressed }) => [styles.row, { borderBottomColor: colors.borderSubtle, opacity: pressed ? 0.7 : 1 }]}
     >
       <Poster path={f.poster_path} title={f.title ?? ''} width={44} sharedTag={tag} />
@@ -205,12 +209,13 @@ function FilmRow({ f }: { f: Film }) {
             {roles}
           </Text>
         ) : null}
+        <TitleStateLine state={state} />
       </View>
     </Pressable>
   );
 }
 
-function SeasonRow({ s }: { s: Season }) {
+function SeasonRow({ s, state }: { s: Season; state: TitleState }) {
   const { colors } = useTheme();
   const tag = usePosterTag()('seasons', `${s.tmdb_id}-${s.season_number}`);
   const roles = (s.roles ?? []).slice(0, 2).join(' · ');
@@ -220,7 +225,7 @@ function SeasonRow({ s }: { s: Season }) {
     <Pressable
       onPress={() => openTitle({ kind: 'tv', id: s.tmdb_id ?? '', title: s.title ?? '', poster: s.poster_path, tag })}
       accessibilityRole="button"
-      accessibilityLabel={[s.title, name, s.year ? String(s.year) : 'not aired yet', eps, roles].filter(Boolean).join(', ')}
+      accessibilityLabel={[s.title, name, s.year ? String(s.year) : 'not aired yet', eps, roles, state.short].filter(Boolean).join(', ')}
       style={({ pressed }) => [styles.row, { borderBottomColor: colors.borderSubtle, opacity: pressed ? 0.7 : 1 }]}
     >
       <Poster path={s.poster_path} title={s.title ?? ''} width={44} sharedTag={tag} />
@@ -234,6 +239,8 @@ function SeasonRow({ s }: { s: Season }) {
         <Text variant="muted" numberOfLines={1} num>
           {[eps, roles].filter(Boolean).join(' · ')}
         </Text>
+        {/* The show as a whole, so without counts: the row's own are this season's. */}
+        <TitleStateLine state={state} short />
       </View>
     </Pressable>
   );

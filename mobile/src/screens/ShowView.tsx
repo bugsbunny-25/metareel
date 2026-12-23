@@ -13,14 +13,17 @@ import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
 import { Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { Panel } from '@/components/Screen';
+import { SeeAgain } from '@/components/SeeAgain';
 import { Text } from '@/components/Text';
+import { TitleStateLine } from '@/components/TitleStateLine';
 import { localDay } from '@/data/collections';
 import { useMyTitle, usePreferences, useShow, useTitleOverview } from '@/data/queries';
+import { offersWatchlist, titleState } from '@/data/title-state';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { markEpisode, openEpisode, openLog, setWatchlist } from '@/lib/actions';
 import { episodeCode, year } from '@/lib/format';
 import { duration, easeOut, useReduceMotion } from '@/lib/motion';
-import { episodeQueued, useOutbox, watchlistShown } from '@/offline';
+import { episodeQueued, useOutbox } from '@/offline';
 import { queryClient } from '@/query/client';
 import { useTheme } from '@/theme';
 
@@ -55,7 +58,7 @@ export function ShowView({
   const detail = useDetailScroll(embedded);
   const show = useShow(id);
   const outboxItems = useOutbox();
-  const onWatchlist = watchlistShown(outboxItems, 'tv', id, show.data?.state?.status === 'watchlist');
+  const yours = titleState('tv', id, show.data?.state, outboxItems, show.data?.progress);
   const seasons = (show.data?.seasons ?? []).filter((s) => (s.season_number ?? 0) > 0 || (show.data?.seasons ?? []).length === 1);
   const [picked, setPicked] = useState<number | null>(null);
   const current = picked ?? firstUnfinished(seasons) ?? seasons[0]?.season_number ?? 1;
@@ -119,25 +122,34 @@ export function ShowView({
         >
           {show.data ? (
             <>
-              <Text variant="muted" num>
-                {show.data.progress?.watched_episodes ?? 0} of {show.data.progress?.aired_episodes ?? 0} aired episodes
-              </Text>
+              {yours.started ? null : (
+                <Text variant="muted" num>
+                  {show.data.progress?.watched_episodes ?? 0} of {show.data.progress?.aired_episodes ?? 0} aired episodes
+                </Text>
+              )}
+              <TitleStateLine state={yours} />
               <Progress percent={show.data.progress?.percent ?? 0} />
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-                {next ? (
-                  <Button
-                    grow
-                    title={`Log ${episodeCode(next.season_number, next.episode_number)}`}
-                    onPress={() => openLog({ kind: 'tv', id, title, poster, season: next.season_number, episode: next.episode_number })}
-                  />
-                ) : null}
-                <Button
-                  grow
-                  kind="quiet"
-                  title={onWatchlist ? 'On watchlist' : 'Watchlist'}
-                  onPress={() => setWatchlist({ kind: 'tv', id, title }, !onWatchlist)}
-                />
-              </View>
+              {yours.watched && !next ? (
+                <SeeAgain target={{ kind: 'tv', id, title }} state={yours} />
+              ) : (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                  {next ? (
+                    <Button
+                      grow
+                      title={`Log ${episodeCode(next.season_number, next.episode_number)}`}
+                      onPress={() => openLog({ kind: 'tv', id, title, poster, season: next.season_number, episode: next.episode_number })}
+                    />
+                  ) : null}
+                  {offersWatchlist(yours) ? (
+                    <Button
+                      grow
+                      kind="quiet"
+                      title={yours.onWatchlist ? 'On watchlist' : 'Watchlist'}
+                      onPress={() => setWatchlist({ kind: 'tv', id, title }, !yours.onWatchlist)}
+                    />
+                  ) : null}
+                </View>
+              )}
             </>
           ) : null}
         </Hero>

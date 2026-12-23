@@ -91,6 +91,16 @@ func TestLoggedEpisodesAdvanceTheShowStatus(t *testing.T) {
 	if got := status(); got != StatusCompleted {
 		t.Errorf("after every aired episode = %q, want completed", got)
 	}
+	// On the watchlist to see again, then off it: completed as before.
+	if _, err := s.SetTitleState(ctx, alice, "tv", "1396", TitleStateInput{Status: new(StatusWatchlist)}); err != nil {
+		t.Fatalf("watchlist again: %v", err)
+	}
+	if err := s.RemoveFromWatchlist(ctx, alice, "tv", "1396"); err != nil {
+		t.Fatalf("remove from watchlist: %v", err)
+	}
+	if got := status(); got != StatusCompleted {
+		t.Errorf("after leaving the watchlist = %q, want completed", got)
+	}
 	if err := s.DeleteWatch(ctx, alice, last); err != nil {
 		t.Fatalf("delete: %v", err)
 	}

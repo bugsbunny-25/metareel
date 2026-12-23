@@ -487,6 +487,53 @@ func TestLogWatchCompletesAWatchlistedMovie(t *testing.T) {
 	}
 }
 
+// Taking a title off the watchlist gives a watched one back the status its
+// watches earn, and never clears a status that isn't "watchlist".
+func TestRemoveFromWatchlistRestoresTheStatus(t *testing.T) {
+	s, _, alice, _ := newTrackingEnv(t)
+	ctx := context.Background()
+	set := func(kind, id, status string) {
+		t.Helper()
+		if _, err := s.SetTitleState(ctx, alice, kind, id, TitleStateInput{Status: &status}); err != nil {
+			t.Fatalf("set %s/%s: %v", kind, id, err)
+		}
+	}
+	remove := func(kind, id string) *repository.UserTitle {
+		t.Helper()
+		if err := s.RemoveFromWatchlist(ctx, alice, kind, id); err != nil {
+			t.Fatalf("remove %s/%s: %v", kind, id, err)
+		}
+		st, err := s.read.UserTitle(ctx, alice, kind, id)
+		if err != nil {
+			t.Fatalf("user title %s/%s: %v", kind, id, err)
+		}
+		return st
+	}
+
+	// Watched, then on the list to see again.
+	mustLog(t, s, alice, WatchInput{Kind: "movie", TmdbID: "27205", EndedAt: "2026-11-10T01:30:00Z"})
+	set("movie", "27205", StatusWatchlist)
+	if st := remove("movie", "27205"); st == nil || st.Status != StatusCompleted || st.WatchCount != 1 || st.WatchlistPosition != nil {
+		t.Errorf("watched film = %+v, want completed with its watch and no position", st)
+	}
+	// Again (a retried request): still completed.
+	if st := remove("movie", "27205"); st == nil || st.Status != StatusCompleted {
+		t.Errorf("after a second removal = %+v, want completed", st)
+	}
+
+	// Never watched: nothing is left to keep.
+	set("movie", "155", StatusWatchlist)
+	if st := remove("movie", "155"); st != nil {
+		t.Errorf("unwatched film = %+v, want the empty row pruned", st)
+	}
+
+	// A status that isn't the watchlist's stays.
+	set("movie", "155", StatusDropped)
+	if st := remove("movie", "155"); st == nil || st.Status != StatusDropped {
+		t.Errorf("dropped film = %+v, want dropped", st)
+	}
+}
+
 // One user must never see or change another's rows, and a miss looks like a
 // miss rather than a refusal, so ids do not leak.
 func TestWatchesAreScopedToTheirUser(t *testing.T) {

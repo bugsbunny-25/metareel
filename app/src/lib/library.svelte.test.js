@@ -31,7 +31,9 @@ beforeEach(() => {
 
 describe('row helpers', () => {
   test('leaving the watchlist keeps a watched or favourite title', () => {
-    expect(offWatchlist({ status: 'watchlist', watch_count: 2 })).toMatchObject({ status: '', watchlist_position: null, watch_count: 2 })
+    // A watched one goes back to the status its watches give it.
+    expect(offWatchlist({ tmdb_kind: 'movie', status: 'watchlist', watch_count: 2 })).toMatchObject({ status: 'completed', watchlist_position: null, watch_count: 2 })
+    expect(offWatchlist({ tmdb_kind: 'tv', status: 'watchlist', watch_count: 2 })).toMatchObject({ status: 'watching' })
     expect(offWatchlist({ status: 'watchlist', favorite: true })).toMatchObject({ status: '' })
     expect(offWatchlist({ status: 'watchlist' })).toBeNull()
     expect(offWatchlist(null)).toBeNull()
@@ -81,12 +83,12 @@ describe('toggleWatchlist', () => {
     expect(library.get('tv', 3)).toEqual(before) // note and position back
   })
 
-  test('a removal keeps a watched title in the library', async () => {
+  test('a removal leaves a watched title completed', async () => {
     api.setTitle.mockResolvedValue(reply({ tmdb_kind: 'movie', tmdb_id: 9, status: 'watchlist', watch_count: 1 }))
     await library.setState('movie', 9, { status: 'watchlist' })
     api.removeFromWatchlist.mockResolvedValue(null)
     await expect(library.toggleWatchlist('movie', 9)).resolves.toBe(false)
-    expect(library.get('movie', 9)).toMatchObject({ status: '', watch_count: 1 })
+    expect(library.get('movie', 9)).toMatchObject({ status: 'completed', watch_count: 1 })
   })
 
   test('a double tap sends in order and ends on the last tap', async () => {

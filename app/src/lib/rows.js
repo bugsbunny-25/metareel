@@ -84,13 +84,6 @@ export function ratingList(r) {
   return out;
 }
 
-/** /me/titles state → the one mark a chart row shows. Watched wins over watchlist. */
-export function userMark(state) {
-  if (state?.watch_count > 0) return { kind: 'watched', count: state.watch_count, rating: state.rating ?? null };
-  if (state?.status === 'watchlist') return { kind: 'watchlist', count: 0, rating: null };
-  return { kind: 'none', count: 0, rating: null };
-}
-
 /** 1–10 half-stars → "★★★★½". There is no zero. */
 export const stars = (r) => (r ? '★'.repeat(Math.floor(r / 2)) + (r % 2 ? '½' : '') : '');
 export const starsLabel = (r) => (r ? `rated ${r / 2} of 5` : 'not rated');
@@ -130,7 +123,6 @@ export function chartRow({ item, category, poster_path = null, ratings = null, s
     href: item.tmdb_id ? `#/title/${kind}/${item.tmdb_id}` : null,
     scores: ratingList(ratings),
     stale: !!ratings?.stale,
-    mark: userMark(state),
     flags: offerFlags(offers),
   };
 }
