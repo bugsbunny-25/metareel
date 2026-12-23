@@ -5,20 +5,26 @@
      episode opens the episode first; its page links to the whole series. -->
 <script>
   import { untrack } from 'svelte'
-  import { flip } from 'svelte/animate'
-  import { flipOpts } from '../lib/motion.js'
+  import { arrive, easeHeight, fold, leave, settle, unfold } from '../lib/motion.js'
+  import { listMotion } from '../lib/list-motion.svelte.js'
+  import { ShowQueue } from '../lib/show-queue.svelte.js'
+  import { Held } from '../lib/held.svelte.js'
+  import Mark from '../components/Mark.svelte'
+  import Roll from '../components/Roll.svelte'
+  import RollCounts from '../components/RollCounts.svelte'
+  import SaveError from '../components/SaveError.svelte'
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
   import Columns from '../components/Columns.svelte'
   import TitleMenu from '../components/TitleMenu.svelte'
   import { api } from '../lib/api.js'
-  import { cached } from '../lib/cache.js'
   import { library, libKey } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import { ago, sinceDay, daysUntil, dayLabel, weekdayLabel, addDays, hm } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
-  import { markWatched, epCode, EPISODE_TYPE } from '../lib/shows.js'
+  import { stars } from '../lib/rows.js'
+  import { epCode, EPISODE_TYPE } from '../lib/shows.js'
   import { remembered } from '../lib/remember.svelte.js'
   import { tabScroll } from '../lib/tab-scroll.js'
 
@@ -55,33 +61,22 @@
     ['dropped', 'Dropped', 'Stopped watching; left out of Upcoming'],
   ]
 
-  let queue = $state(null)
-  let upcoming = $state(null)
-  let error = $state('')
-  let nonce = $state(0)
-  let busy = $state(new Set())
   // The library status each show had when the queue was read. A status changed from a
   // title menu (or anywhere else) shows up as a difference, and the queue is re-read.
   let seen = new Map()
-
-  $effect(() => {
-    nonce
-    return cached('me:show-queue', (signal) => api.showQueue(undefined, signal), {
-      show: (q) => {
-        seen = new Map(q.shows.map((s) => [s.tmdb_id, library.get('tv', s.tmdb_id)?.status ?? null]))
-        queue = q
-        error = ''
-      },
-      fail: (err, { cached }) => { if (!cached) error = err.message },
-    })
+  const shows = new ShowQueue({
+    onfresh: (q) => (seen = new Map(q.shows.map((s) => [s.tmdb_id, library.get('tv', s.tmdb_id)?.status ?? null]))),
   })
+  const queue = $derived(shows.queue)
+  $effect(() => shows.load())
+  let nonce = $state(0)
+  const ahead = new Held()
+  // { days, episodes, truncated }: the range on screen, which can be the one before while the next loads.
+  const upcoming = $derived(ahead.value)
   $effect(() => {
     nonce
     const d = days
-    return cached(`me:upcoming:${d}`, (signal) => api.upcoming(d, signal), {
-      show: (u) => (upcoming = u),
-      fail: (err, { cached }) => { if (!cached) error = err.message },
-    })
+    return ahead.load(`me:upcoming:${d}`, (signal) => api.upcoming(d, signal), (u) => ({ ...u, days: d }))
   })
   $effect(() => {
     if (!queue || !library.loaded) return
@@ -92,18 +87,24 @@
         // Once per change: forget the snapshot until the new queue arrives, and bump nonce
         // without reading it here (that would make this effect re-run itself).
         seen = new Map()
-        untrack(() => nonce++)
+        untrack(reload)
         return
       }
     }
   })
-  const reload = () => nonce++
+  const reload = () => {
+    shows.reload()
+    nonce++
+  }
+
+  const error = $derived(shows.error || ahead.error)
 
   const byStage = $derived.by(() => {
     const m = Object.fromEntries(STAGES.map(([k]) => [k, []]))
-    for (const s of queue?.shows ?? []) m[s.stage]?.push(s)
+    for (const s of shows.shows) m[s.stage]?.push(s)
     return m
   })
+  const motion = Object.fromEntries(STAGES.map(([k]) => [k, listMotion(() => byStage[k].map((s) => s.tmdb_id), () => view.value)]))
   const count = (k) => queue?.counts?.[k] ?? 0
   const inProgress = $derived([...byStage.watching, ...byStage.stalled])
   const toCatchUp = $derived([...byStage.new_episodes, ...inProgress].reduce((n, s) => n + s.remaining_episodes, 0))
@@ -131,7 +132,7 @@
   })
   // Episodes per week across the window, for the strip above the timeline.
   const weeks = $derived.by(() => {
-    const n = Math.ceil(days / 7)
+    const n = Math.ceil((upcoming?.days ?? days) / 7)
     const cols = Array.from({ length: n }, (_, i) => {
       const start = addDays(today, i * 7 + 1)
       return { label: dayLabel(start), value: 0, title: '' }
@@ -152,23 +153,9 @@
     return n <= 1 ? '' : n < 14 ? `in ${n} days` : ago(date)
   }
 
-  async function watched(s) {
-    const ep = s.next_episode
-    busy = new Set(busy).add(s.tmdb_id)
-    try {
-      await markWatched(s.tmdb_id, { season: ep.season_number, episode: ep.episode_number, precision: 'minute' })
-      toast(`${s.title}: ${epCode(ep.season_number, ep.episode_number)} watched.`)
-      reload()
-    } catch (err) {
-      toast(err.message, 'error')
-    } finally {
-      busy.delete(s.tmdb_id)
-      busy = new Set(busy)
-    }
-  }
   function logIt(s) {
     const ep = s.next_episode
-    onlog({ kind: 'tv', id: s.tmdb_id, name: s.title, poster: s.poster_path, season: ep?.season_number ?? 1, episode: ep?.episode_number ?? 1, onsaved: reload })
+    onlog({ kind: 'tv', id: s.tmdb_id, name: s.title, poster: s.poster_path, season: ep?.season_number ?? 1, episode: ep?.episode_number ?? 1, ...shows.follow(s) })
   }
   async function resume(s) {
     try {
@@ -211,10 +198,10 @@
       </section>
     {:else}
       <section class="kpis" aria-label="Shows at a glance">
-        <div class="kpi"><span class="k-label">To catch up</span><b class="num">{toCatchUp}</b><span class="k-sub">episode{toCatchUp === 1 ? '' : 's'} · about {hm(minutesLeft)}</span></div>
-        <div class="kpi"><span class="k-label">In progress</span><b class="num">{inProgress.length}</b><span class="k-sub">{count('stalled')} not watched for {queue.stale_days ?? 30}+ days</span></div>
+        <div class="kpi"><span class="k-label">To catch up</span><b class="num"><Roll text={toCatchUp} /></b><span class="k-sub"><RollCounts text="episode{toCatchUp === 1 ? '' : 's'} · about {hm(minutesLeft)}" /></span></div>
+        <div class="kpi"><span class="k-label">In progress</span><b class="num"><Roll text={inProgress.length} /></b><span class="k-sub"><Roll text={count('stalled')} /> not watched for {queue.stale_days ?? 30}+ days</span></div>
         <div class="kpi"><span class="k-label">Airing this week</span><b class="num">{upcoming ? soon.length : '–'}</b><span class="k-sub">{#if soon.length}next: {soon[0].show_title}, {whenLabel(soon[0].air_date)}{:else}nothing in the next 7 days{/if}</span></div>
-        <div class="kpi"><span class="k-label">Caught up</span><b class="num">{count('caught_up')}</b><span class="k-sub">{(queue.shows ?? []).filter((s) => s.stage === 'caught_up' && s.next_air_date).length} with episodes on the way</span></div>
+        <div class="kpi"><span class="k-label">Caught up</span><b class="num"><Roll text={count('caught_up')} /></b><span class="k-sub">{(queue.shows ?? []).filter((s) => s.stage === 'caught_up' && s.next_air_date).length} with episodes on the way</span></div>
       </section>
 
       {#if view.value === 'grid'}
@@ -222,15 +209,15 @@
         {#each STAGES as [key, name, hint]}
           {@const list = byStage[key]}
           {#if list.length}
-            <section class="stage" aria-labelledby="sg-{key}">
-              <div class="sh"><h2 id="sg-{key}">{name}</h2><span class="n num">{list.length}</span><span class="hint">{typeof hint === 'function' ? hint(queue.stale_days ?? 30) : hint}</span></div>
-              <div class="tiles">
+            <section class="stage" aria-labelledby="sg-{key}" in:unfold={motion[key].play} out:fold={motion[key].play}>
+              <div class="sh"><h2 id="sg-{key}">{name}</h2><span class="n num"><Roll text={list.length} /></span><span class="hint">{typeof hint === 'function' ? hint(queue.stale_days ?? 30) : hint}</span></div>
+              <div class="tiles" use:easeHeight={motion[key].size}>
                 {#each list as s (s.tmdb_id)}
                   {@const ep = s.next_episode}
-                  <a class="ptile" href={nextHref(s)} class:stalled={s.stage === 'stalled'} animate:flip={flipOpts(list.length)}>
+                  <a class="ptile" href={nextHref(s)} class:stalled={s.stage === 'stalled'} in:arrive={motion[key].play} out:leave={motion[key].play} animate:settle={motion[key].play}>
                     <span class="pwrap">
                       <Poster path={s.poster_path} seed={s.tmdb_id} title={s.title} kind="tv" tmdbId={s.tmdb_id} width={150} radius={10} size="w342" />
-                      {#if ep}<span class="corner num">{epCode(ep.season_number, ep.episode_number)}</span>{/if}
+                      {#if ep}<span class="corner num"><Roll text={epCode(ep.season_number, ep.episode_number)} /></span>{/if}
                     </span>
                     <span class="bar" aria-hidden="true"><i style:width="{s.percent}%"></i></span>
                     <span class="name">{s.title}</span>
@@ -246,24 +233,27 @@
       {#each STAGES as [key, name, hint]}
         {@const list = byStage[key]}
         {#if list.length}
-          <section class="stage" aria-labelledby="st-{key}">
-            <div class="sh"><h2 id="st-{key}">{name}</h2><span class="n num">{list.length}</span><span class="hint">{typeof hint === 'function' ? hint(queue.stale_days ?? 30) : hint}</span></div>
-            <ul class="rows">
+          <section class="stage" aria-labelledby="st-{key}" in:unfold={motion[key].play} out:fold={motion[key].play}>
+            <div class="sh"><h2 id="st-{key}">{name}</h2><span class="n num"><Roll text={list.length} /></span><span class="hint">{typeof hint === 'function' ? hint(queue.stale_days ?? 30) : hint}</span></div>
+            <ul class="rows" use:easeHeight={motion[key].size}>
               {#each list as s (s.tmdb_id)}
                 {@const ep = s.next_episode}
                 {@const t = library.get('tv', s.tmdb_id)}
+                {@const mark = shows.mark(s)}
+                {@const ticked = shows.ticked(s)}
                 {@const going = (key === 'new_episodes' || key === 'watching' || key === 'stalled') && ep}
-                <li class:stalled={key === 'stalled'} animate:flip={flipOpts(list.length)}>
+                <li class:stalled={key === 'stalled'} in:arrive={motion[key].play} out:leave={motion[key].play} animate:settle={motion[key].play}>
                   <a class="art" href={going ? nextHref(s) : `#/show/${s.tmdb_id}`} tabindex="-1" aria-hidden="true"><Poster path={s.poster_path} seed={s.tmdb_id} title={s.title} kind="tv" tmdbId={s.tmdb_id} width={44} radius={5} size="w92" /></a>
                   <div class="rbody">
                     <a class="name" href="#/show/{s.tmdb_id}">{s.title}</a>
                     {#if going}
-                      <a class="ep" href={nextHref(s)}><span class="code num">{epCode(ep.season_number, ep.episode_number)}</span>{' '}{ep.name || 'Untitled episode'}{#if EPISODE_TYPE[ep.episode_type]}{' '}<span class="badge">{EPISODE_TYPE[ep.episode_type]}</span>{/if}</a>
+                      <a class="ep" href={nextHref(s)}><Roll line text={mark?.state === 'finished' ? 'All caught up' : epCode(ep.season_number, ep.episode_number)}>{#if mark?.state === 'finished'}All caught up{:else}<span class="code num">{epCode(ep.season_number, ep.episode_number)}</span>{' '}{ep.name || 'Untitled episode'}{#if EPISODE_TYPE[ep.episode_type]}{' '}<span class="badge">{EPISODE_TYPE[ep.episode_type]}</span>{/if}{/if}</Roll></a>
                       <span class="hint">
-                        {s.remaining_episodes} left{#if s.minutes_left}{' · '}<span class="nb">{hm(s.minutes_left)}</span>{/if}{#if s.last_watched_at}{' · '}<span class:stale={key === 'stalled'}>last watched {sinceDay(s.last_watched_at)}</span>{/if}
+                        {#if mark?.state === 'failed'}<SaveError why={mark.error} onretry={() => shows.tick(s)} />{' · '}{/if}<Roll text={s.remaining_episodes} /> left{#if s.minutes_left}{' · '}<span class="nb">{hm(s.minutes_left)}</span>{/if}{#if s.last_watched_at}{' · '}<span class:stale={key === 'stalled'}>last watched {sinceDay(s.last_watched_at)}</span>{/if}
                       </span>
                     {:else if key === 'not_started'}
                       <span class="hint">
+                        {#if mark?.state === 'failed'}<SaveError why={mark.error} onretry={() => shows.tick(s)} />{' · '}{/if}
                         {#if s.aired_episodes}
                           {s.aired_episodes} episode{s.aired_episodes === 1 ? '' : 's'} out{#if s.minutes_left}{' · '}<span class="nb">{hm(s.minutes_left)}</span>{/if}{#if s.next_air_date}{' · '}<span class="new">new episode {dayLabel(s.next_air_date)}</span>{/if}
                         {:else if s.next_air_date}
@@ -280,18 +270,18 @@
                     {/if}
                   </div>
                   <span class="prog" title="{s.watched_episodes} of {s.aired_episodes} aired episodes watched">
-                    {#if s.aired_episodes && s.watched_episodes}<span class="bar" aria-hidden="true"><i style:width="{s.percent}%"></i></span><span class="num">{s.watched_episodes}/{s.aired_episodes}</span>{/if}
+                    {#if s.aired_episodes && s.watched_episodes}<span class="bar" aria-hidden="true"><i style:width="{s.percent}%"></i></span><span class="num"><Roll text={s.watched_episodes} />/{s.aired_episodes}</span>{/if}
                   </span>
                   <div class="racts">
                     {#if going}
-                      <button class="btn-primary sm" disabled={busy.has(s.tmdb_id)} onclick={() => watched(s)} title="Mark {epCode(ep.season_number, ep.episode_number)} watched, just now">
-                        <Icon name="check" size={15} />Watched
+                      <button class="btn-primary sm" class:on={ticked} class:pending-write={shows.saving(s)} data-act="watched" aria-busy={shows.saving(s)} aria-disabled={ticked || shows.stale} onclick={() => shows.tick(s)} title="Mark {epCode(ep.season_number, ep.episode_number)} watched, just now">
+                        <Mark name="check" size={15} on={ticked} live={ticked} />Watched{#if mark?.rating && ticked}{' '}{stars(mark.rating)}{/if}
                       </button>
                       <button class="btn-secondary sm" onclick={() => logIt(s)}>Log…</button>
                     {:else if key === 'not_started'}
                       {#if ep}
-                        <button class="btn-secondary sm" disabled={busy.has(s.tmdb_id)} onclick={() => watched(s)}>
-                          <Icon name="check" size={14} />Watched {epCode(ep.season_number, ep.episode_number)}
+                        <button class="btn-secondary sm" class:on={ticked} class:pending-write={shows.saving(s)} data-act="watched" aria-busy={shows.saving(s)} aria-disabled={ticked || shows.stale} onclick={() => shows.tick(s)}>
+                          <Mark name="check" size={14} on={ticked} live={ticked} />Watched {epCode(ep.season_number, ep.episode_number)}
                         </button>
                       {/if}
                     {:else}
@@ -320,10 +310,11 @@
       </div>
       {#if !upcoming}
         <div class="skeleton" style="height:160px" aria-busy="true" aria-label="Loading"></div>
-      {:else if !upcoming.episodes.length}
-        <p class="hint">Nothing announced in the next {days === 365 ? 'year' : `${days} days`}. TMDB adds air dates as networks announce them.</p>
+      {:else}<div class="held ahead" class:dim={ahead.dim} aria-busy={ahead.busy}>
+      {#if !upcoming.episodes.length}
+        <p class="hint">Nothing announced in the next {upcoming.days === 365 ? 'year' : `${upcoming.days} days`}. TMDB adds air dates as networks announce them.</p>
       {:else}
-        <Columns items={weeks} height={70} every={days > 90 ? 8 : days > 30 ? 2 : 1} label="Episodes airing per week, next {days} days" />
+        <Columns items={weeks} height={70} every={upcoming.days > 90 ? 8 : upcoming.days > 30 ? 2 : 1} label="Episodes airing per week, next {upcoming.days} days" />
         {#if view.value === 'grid'}
           <div class="tiles">
             {#each nextPerShow as e (e.tmdb_id)}
@@ -367,12 +358,14 @@
         {/if}
         {#if upcoming.truncated}<p class="hint">Showing the first {upcoming.episodes.length} episodes; pick a shorter window to see them all.</p>{/if}
       {/if}
+      </div>{/if}
     </section>
   {/if}
 </div>
 
 <style>
-  .page { padding: 20px var(--gutter) 48px; display: grid; gap: 22px; }
+  /* A flex column, so a section that opens or closes takes its gap with it (motion.js, fold). */
+  .page { padding: 20px var(--gutter) 48px; display: flex; flex-direction: column; gap: 22px; }
   .head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
   h1 { margin: 0; font: 700 32px/1.1 var(--font-display); letter-spacing: -0.02em; }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-subtle); }
@@ -420,6 +413,7 @@
   .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--bg-elevated); overflow: hidden; }
   /* A tick moves the bar along rather than snapping it (the first paint doesn't animate). */
   .bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent-yours); transition: width var(--dur-slow) var(--ease-out); }
+  .sm.on { background: var(--accent-yours); color: var(--bg-canvas); }
   .sm { height: 32px; padding: 0 14px; font-size: 13.5px; gap: 6px; }
 
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; }
@@ -437,7 +431,8 @@
   .rows .prog .bar { height: 4px; }
   .racts { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 
-  .upcoming { gap: 14px; }
+  .upcoming, .ahead { gap: 14px; }
+  .ahead { display: grid; min-width: 0; }
   .uh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
   .uh .seg { margin-left: auto; }
   .timeline { display: grid; margin: 0; padding: 0; list-style: none; }

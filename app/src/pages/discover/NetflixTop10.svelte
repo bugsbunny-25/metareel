@@ -5,9 +5,10 @@
      title it's mapped to; unmapped titles get a placeholder. -->
 <script>
   import Poster from '../../components/Poster.svelte'
+  import Bookmark from '../../components/Bookmark.svelte'
   import Icon from '../../components/Icon.svelte'
   import { api } from '../../lib/api.js'
-  import { cached } from '../../lib/cache.js'
+  import { Held } from '../../lib/held.svelte.js'
   import { library } from '../../lib/library.svelte.js'
   import { canList, titleState } from '../../lib/title-state.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
@@ -15,32 +16,27 @@
   import { compact } from '../../lib/viz.js'
   import { addDays, dayLabel } from '../../lib/dates.js'
   import { tmdbKind } from '../../lib/rows.js'
-  import { toast } from '../../lib/toast.svelte.js'
 
   let { country } = $props()
 
   const nf = $derived(['country', 'alltime'].includes(route.query.nf) ? route.query.nf : 'global')
   const week = $derived(/^\d{4}-\d{2}-\d{2}$/.test(route.query.week ?? '') ? route.query.week : '')
 
-  let data = $state(null)
-  let error = $state('')
+  // The lists on screen and which view they are.
+  const held = new Held()
+  const data = $derived(held.value?.data ?? null)
+  const view = $derived(held.value?.view ?? nf)
   let latest = $state({}) // view → latest week, to stop "next" there
   $effect(() => {
-    const view = nf, w = week, cc = country
-    data = null
-    error = ''
-    const fetch = (signal) => (view === 'alltime' ? api.netflixMostPopular(signal) : api.netflixWeek(view === 'country' ? cc : '', w || undefined, signal))
-    return cached(`pub:netflix:${view}:${view === 'country' ? cc : ''}:${w}`, fetch, {
-      show: (d) => {
-        data = d
-        if (view !== 'alltime' && !w && d.week) latest = { ...latest, [`${view}:${cc}`]: d.week }
-      },
-      fail: (err, { cached }) => {
-        if (cached) return
-        error = err.status === 404
-          ? view === 'country' ? `Netflix publishes no Top 10 for ${inCountry(cc)} that metareel has${w ? ' for that week' : ''}.` : 'Netflix has no Top 10 for that week.'
-          : err.message
-      },
+    const v = nf, w = week, cc = country
+    const fetch = (signal) => (v === 'alltime' ? api.netflixMostPopular(signal) : api.netflixWeek(v === 'country' ? cc : '', w || undefined, signal))
+    return held.load(`pub:netflix:${v}:${v === 'country' ? cc : ''}:${w}`, fetch, (data) => {
+      if (v !== 'alltime' && !w && data.week) latest = { ...latest, [`${v}:${cc}`]: data.week }
+      return { data, view: v }
+    }, {
+      explain: (err) => (err.status === 404
+        ? v === 'country' ? `Netflix publishes no Top 10 for ${inCountry(cc)} that metareel has${w ? ' for that week' : ''}.` : 'Netflix has no Top 10 for that week.'
+        : err.message),
     })
   })
 
@@ -65,17 +61,10 @@
   const onList = $derived(items.filter((it) => it.tmdb_id && library.get(kindOf(it), it.tmdb_id)?.status === 'watchlist').length)
 
   const latestWeek = $derived(latest[`${nf}:${country}`] ?? '')
-  const shownWeek = $derived(data?.week ?? week)
+  // The week you picked, as soon as you pick it.
+  const shownWeek = $derived(held.busy ? week || latestWeek || data?.week : data?.week ?? week)
   const weekRange = (w) => `${dayLabel(addDays(w, -6))} – ${dayLabel(w)}`
 
-  async function toggle(it) {
-    try {
-      const on = await library.toggleWatchlist(kindOf(it), it.tmdb_id, { title: it.show_title ?? it.title ?? it.name, poster_path: it.poster_path })
-      toast(on ? `Added ${it.show_title} to your watchlist.` : `Removed ${it.show_title} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
-  }
   const pick = (patch) => setQuery(patch, { replace: true })
 </script>
 
@@ -95,20 +84,21 @@
   {/if}
 </div>
 
-{#if error}
-  <section class="d-empty"><h2>Nothing to show</h2><p>{error}</p>{#if week}<p><button class="d-link" onclick={() => pick({ week: '' })}>Back to the latest week</button></p>{/if}</section>
+{#if held.error}
+  <section class="d-empty"><h2>Nothing to show</h2><p>{held.error}</p>{#if week}<p><button class="d-link" onclick={() => pick({ week: '' })}>Back to the latest week</button></p>{/if}</section>
 {:else if !data}
   <div class="skeleton" style="height:520px" aria-busy="true" aria-label="Loading"></div>
 {:else}
+<div class="d-held held" class:dim={held.dim} aria-busy={held.busy}>
   <section class="d-kpis" aria-label="Netflix Top 10 at a glance">
-    {#if nf === 'alltime'}
+    {#if view === 'alltime'}
       <div class="d-kpi"><span class="k-label">Most watched ever</span><b class="small" title={biggest ? name(biggest) : ''}>{biggest ? name(biggest) : '–'}</b><span class="k-sub">{biggest ? `${compact(views(biggest))} views in its first 91 days` : ''}</span></div>
       <div class="d-kpi"><span class="k-label">Lists</span><b class="num">{cats.length}</b><span class="k-sub">{items.length} titles in all</span></div>
       <div class="d-kpi"><span class="k-label">Hours viewed</span><b class="num">{compact(hours)}</b><span class="k-sub">by these titles in their first 91 days</span></div>
     {:else}
       <div class="d-kpi"><span class="k-label">New this week</span><b class="num">{fresh}</b><span class="k-sub">of {items.length} entries</span></div>
       <div class="d-kpi"><span class="k-label">Longest run</span><b class="small" title={longest ? name(longest) : ''}>{longest ? name(longest) : '–'}</b><span class="k-sub">{longest ? `${longest.cumulative_weeks} weeks in the Top 10` : ''}</span></div>
-      {#if nf === 'global'}
+      {#if view === 'global'}
         <div class="d-kpi"><span class="k-label">Biggest this week</span><b class="small" title={biggest ? name(biggest) : ''}>{biggest ? name(biggest) : '–'}</b><span class="k-sub">{biggest ? `${compact(views(biggest))} views` : ''}</span></div>
       {:else}
         <div class="d-kpi"><span class="k-label">Lists</span><b class="num">{cats.length}</b><span class="k-sub">Netflix publishes ranks only per country</span></div>
@@ -138,9 +128,7 @@
                 </span>
               </div>
               {#if it.tmdb_id}
-                {#if canList(k, t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.show_title}" onclick={() => toggle(it)}>
-                  <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={14} />
-                </button>{:else}<span></span>{/if}
+                {#if canList(k, t)}<Bookmark kind={k} id={it.tmdb_id} title={it.show_title ?? it.title ?? it.name} poster={it.poster_path} size={28} icon={14} />{:else}<span></span>{/if}
               {/if}
             </li>
           {/each}
@@ -149,6 +137,7 @@
     {/each}
   </div>
   <p class="d-source">Netflix Top 10 (netflix.com/tudum/top10), imported weekly by metareel. Weeks run Monday to Sunday; views are hours viewed divided by runtime.</p>
+</div>
 {/if}
 
 <style>
@@ -170,9 +159,6 @@
   .tag { padding: 1px 6px; border-radius: 7px; background: var(--bg-elevated); font-size: 11px; font-weight: 700; }
   .tag.new { color: var(--delta-debut); }
   .you { display: inline-flex; align-items: center; gap: 3px; color: var(--accent-yours); font-weight: 600; }
-  .mark { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--bg-elevated); color: var(--text-muted); cursor: pointer; }
-  .mark:hover { color: var(--text-primary); }
-  .mark[aria-pressed='true'] { background: color-mix(in srgb, var(--accent-yours) 20%, transparent); color: var(--accent-yours); }
   @media (max-width: 900px) {
     .lists { grid-template-columns: 1fr; }
   }

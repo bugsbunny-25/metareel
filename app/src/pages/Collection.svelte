@@ -3,12 +3,15 @@
      details). The whole collection is loaded once; filters and sorting are instant.
      URL: ?format=uhd_bluray|bluray|...&sort=added|title|purchased|price&view=cases|shelf|list&q= -->
 <script>
-  import { flip } from 'svelte/animate'
-  import { flipOpts } from '../lib/motion.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
+  import { listMotion } from '../lib/list-motion.svelte.js'
+  import { cached } from '../lib/cache.js'
   import DiscCase from '../components/DiscCase.svelte'
   import DiscSpine from '../components/DiscSpine.svelte'
   import DiscEditor from '../components/DiscEditor.svelte'
   import Icon from '../components/Icon.svelte'
+  import Roll from '../components/Roll.svelte'
+  import RollCounts from '../components/RollCounts.svelte'
   import { api } from '../lib/api.js'
   import { route, setQuery, navigate } from '../lib/router.svelte.js'
   import { formatMoney } from '../lib/money.js'
@@ -19,15 +22,18 @@
   let err = $state('')
   let editor = $state(null)
 
-  async function load() {
-    try {
-      data = await api.discs({ sort: 'added' })
-      err = ''
-    } catch (ex) {
-      err = ex.message
-    }
-  }
-  load()
+  // Coming back from a disc you just added, the shelf shows as you left it, then the case arrives.
+  let nonce = $state(0)
+  const load = () => { nonce++ }
+  $effect(() => {
+    void nonce
+    err = ''
+    return cached('me:discs', (signal) => api.discs({ sort: 'added' }, signal), {
+      show: (d) => { data = d; err = '' },
+      fail: (ex, { cached }) => { if (!cached) err = ex.message },
+      last: true,
+    })
+  })
 
   const SORTS = [['added', 'Recently added'], ['title', 'Title'], ['purchased', 'Recently bought'], ['price', 'Price']]
   const format = $derived(MEDIA_FORMATS.some(([v]) => v === route.query.format) ? route.query.format : '')
@@ -55,18 +61,17 @@
   )
   const formatCounts = $derived(MEDIA_FORMATS.map(([f, l]) => [f, l, totals?.by_format[f] ?? 0]).filter(([, , n]) => n))
   const topSpend = $derived(totals?.spend[0])
+  const motion = listMotion(() => rows.map((c) => c.id), () => `${format}:${q}:${sort}:${view}`)
   const price = (c) => (c.price_minor != null ? formatMoney(c.price_minor, c.currency) : '')
 
-  function saved(copy) {
-    load()
-    navigate(`/collection/${copy.id}`)
-  }
+  // No reload here: it could finish before the page is left, and the case would arrive unseen.
+  const saved = (copy) => navigate(`/collection/${copy.id}`)
 </script>
 
 <div class="page">
   <header class="head">
     <h1>Collection</h1>
-    {#if totals}<span class="count num">{totals.copies} release{totals.copies === 1 ? '' : 's'} · {totals.discs} disc{totals.discs === 1 ? '' : 's'}</span>{/if}
+    {#if totals}<span class="count num"><RollCounts text={`${totals.copies} release${totals.copies === 1 ? '' : 's'} · ${totals.discs} disc${totals.discs === 1 ? '' : 's'}`} /></span>{/if}
     <button class="btn-primary add" onclick={() => (editor = { mode: 'add' })}><Icon name="plus" size={15} />Add a disc</button>
   </header>
 
@@ -83,22 +88,22 @@
   {:else}
     <section class="kpis" aria-label="Your collection at a glance">
       <div class="kpi">
-        <span class="k-label">Releases</span><b class="num">{totals.copies}</b>
-        <span class="k-sub">{totals.titles} film{totals.titles === 1 ? '' : 's'} and shows · {totals.box_sets} box set{totals.box_sets === 1 ? '' : 's'}</span>
+        <span class="k-label">Releases</span><b class="num"><Roll text={totals.copies} /></b>
+        <span class="k-sub"><RollCounts text={`${totals.titles} film${totals.titles === 1 ? '' : 's'} and shows · ${totals.box_sets} box set${totals.box_sets === 1 ? '' : 's'}`} /></span>
       </div>
       <div class="kpi wide">
         <span class="k-label">Formats</span>
         <span class="stack" role="img" aria-label={formatCounts.map(([, l, n]) => `${l}: ${n}`).join(', ')}>
-          {#each formatCounts as [f, , n]}<i style:flex-grow={n} style:background={CASE[f].chart}></i>{/each}
+          {#each formatCounts as [f, , n] (f)}<i style:flex-grow={n} style:background={CASE[f].chart}></i>{/each}
         </span>
         <span class="legend">
-          {#each formatCounts as [f, l, n]}<button class="lg" aria-pressed={format === f} onclick={() => setQuery({ format: format === f ? '' : f })}><i style:background={CASE[f].chart}></i>{l} <b class="num">{n}</b></button>{/each}
+          {#each formatCounts as [f, l, n] (f)}<button class="lg" aria-pressed={format === f} onclick={() => setQuery({ format: format === f ? '' : f })}><i style:background={CASE[f].chart}></i>{l} <b class="num"><Roll text={n} /></b></button>{/each}
         </span>
       </div>
       <div class="kpi">
         <span class="k-label">Spent</span>
         {#if topSpend}
-          <b class="num">{formatMoney(topSpend.minor, topSpend.currency)}</b>
+          <b class="num"><Roll text={formatMoney(topSpend.minor, topSpend.currency)} /></b>
           <span class="k-sub">{formatMoney(topSpend.avg_minor, topSpend.currency)} a release · {topSpend.copies} priced{#each totals.spend.slice(1) as s}{' · '}{formatMoney(s.minor, s.currency)}{/each}</span>
         {:else}
           <b class="num muted">–</b><span class="k-sub">Add prices to see what your shelf cost</span>
@@ -117,8 +122,8 @@
 
     <div class="bar">
       <nav class="chips" aria-label="Format">
-        <button aria-pressed={format === ''} onclick={() => setQuery({ format: '' })}>Everything<span class="n num">{totals.copies}</span></button>
-        {#each formatCounts as [f, l, n]}<button aria-pressed={format === f} onclick={() => setQuery({ format: f })}>{l}<span class="n num">{n}</span></button>{/each}
+        <button aria-pressed={format === ''} onclick={() => setQuery({ format: '' })}>Everything<span class="n num"><Roll text={totals.copies} /></span></button>
+        {#each formatCounts as [f, l, n] (f)}<button aria-pressed={format === f} onclick={() => setQuery({ format: f })}>{l}<span class="n num"><Roll text={n} /></span></button>{/each}
       </nav>
       <input class="filter" type="search" placeholder="Filter" bind:value={q} onchange={() => setQuery({ q: q.trim() }, { replace: true })} aria-label="Filter your collection" />
       <label class="sort">Sort
@@ -136,9 +141,9 @@
     {#if !rows.length}
       <p class="none">Nothing here matches. <button class="link" onclick={() => { q = ''; setQuery({ format: '', q: '' }) }}>Show everything</button></p>
     {:else if view === 'cases'}
-      <ul class="grid" aria-label="{rows.length} releases">
+      <ul class="grid" use:easeHeight={motion.size} aria-label="{rows.length} releases">
         {#each rows as c (c.id)}
-          <li animate:flip={flipOpts(rows.length)}>
+          <li in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
             <a class="card" href="#/collection/{c.id}">
               <span class="lift"><DiscCase release={c.release} width={176} /></span>
               <span class="name">{c.release.title}</span>
@@ -160,7 +165,7 @@
             <h2 class="shelf-h">{l} <span class="num">{cs.length}</span></h2>
             <div class="spines">
               {#each cs as c (c.id)}
-                <a class="spine-link" href="#/collection/{c.id}" title="{c.release.title}{c.release.edition ? ` · ${c.release.edition}` : ''}" aria-label={c.release.title} animate:flip={flipOpts(cs.length)}>
+                <a class="spine-link" href="#/collection/{c.id}" title="{c.release.title}{c.release.edition ? ` · ${c.release.edition}` : ''}" aria-label={c.release.title} in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
                   <DiscSpine release={c.release} height={210} />
                 </a>
               {/each}
@@ -176,7 +181,7 @@
           <thead><tr><th scope="col">Release</th><th scope="col">Format</th><th scope="col" class="right">Discs</th><th scope="col">Picture &amp; sound</th><th scope="col">Bought</th><th scope="col">Retailer</th><th scope="col" class="right">Price</th></tr></thead>
           <tbody>
             {#each rows as c (c.id)}
-              <tr animate:flip={flipOpts(rows.length)}>
+              <tr in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
                 <td class="t"><a class="cell" href="#/collection/{c.id}"><DiscCase release={c.release} width={34} /><span class="text"><span class="nm">{c.release.title}</span><span class="meta">{[c.release.edition, label('packaging', c.release.packaging)].filter((x) => x && x !== '—').join(' · ')}</span></span></a></td>
                 <td>{label('format', c.release.media_format)}</td>
                 <td class="right num">{c.release.disc_count || '–'}</td>
@@ -210,7 +215,7 @@
   .retailer { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 24px/1.2 var(--font-display); }
   .k-sub { color: var(--text-muted); font-size: 12.5px; }
   .stack { display: flex; gap: 2px; height: 14px; margin: 6px 0 4px; overflow: hidden; border-radius: 7px; }
-  .stack i { min-width: 4px; box-shadow: inset 0 0 0 1px var(--poster-hairline); }
+  .stack i { min-width: 4px; box-shadow: inset 0 0 0 1px var(--poster-hairline); transition: flex-grow var(--dur-slow) var(--ease-out); }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .lg { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--text-muted); font: 500 13px/1.2 var(--font-sans); cursor: pointer; }
   .lg b { color: var(--text-primary); }

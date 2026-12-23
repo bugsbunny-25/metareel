@@ -7,21 +7,30 @@
   import { prefs, updatePrefs } from '../../lib/prefs.svelte.js'
   import { setQuery } from '../../lib/router.svelte.js'
   import { inCountry, scope } from '../../lib/scope.svelte.js'
+  import Roll from '../../components/Roll.svelte'
   import { toast } from '../../lib/toast.svelte.js'
   import { dayLabel } from '../../lib/dates.js'
 
-  let { rotation, error, slots, days } = $props()
+  /** advice: a Held of { rotation, country, days } (what it was worked out for). */
+  let { advice, slots, days } = $props()
+  const rotation = $derived(advice.value?.rotation ?? null)
+  const country = $derived(advice.value?.country ?? scope.country)
 
-  const mine = $derived(new Set(prefs.values.services ?? []))
+  // The services you pay for; one you just pressed shows at once, and goes back if it isn't saved.
+  let guess = $state(null)
+  const mine = $derived(new Set(guess ?? prefs.values.services ?? []))
+  const saved = $derived(new Set(prefs.values.services ?? []))
   let saving = $state(false)
   async function toggleMine(s) {
     const next = mine.has(s.provider_id) ? [...mine].filter((id) => id !== s.provider_id) : [...mine, s.provider_id]
+    guess = next
     saving = true
     try {
       await updatePrefs({ services: next })
     } catch (err) {
-      toast(err.message, 'error')
+      toast(`${s.provider_name} wasn’t saved. ${err.message}`, 'error', { actions: [{ label: 'Retry', run: () => toggleMine(s) }] })
     } finally {
+      guess = null
       saving = false
     }
   }
@@ -38,6 +47,8 @@
   const payFor = $derived(services.filter((s) => ['subscribe', 'keep', 'add'].includes(s.recommendation)))
   const pause = $derived(services.filter((s) => s.recommendation === 'pause'))
   const n = (v) => v.toLocaleString()
+  // The advice in one sentence; when it changes, it rolls: it is the answer.
+  const verdict = $derived(!rotation ? '' : JSON.stringify([payFor.map((s) => s.provider_name), pause.map((s) => s.provider_name), rotation.upcoming_to]))
   const pick = (patch) => setQuery(patch, { replace: true })
 </script>
 
@@ -50,33 +61,35 @@
   </div>
 </div>
 
-{#if error}
-  <p class="alert" role="alert">Couldn’t rank the services: {error}</p>
+{#if advice.error}
+  <p class="alert" role="alert">Couldn’t rank the services: {advice.error}</p>
 {:else if !rotation}
   <div class="skeleton" style="height:480px" aria-busy="true" aria-label="Loading"></div>
-{:else if !services.length}
+{:else}
+<div class="d-held held" class:dim={advice.dim} aria-busy={advice.busy}>
+{#if !services.length}
   <section class="empty">
-    <h2>No services to rank in {inCountry(scope.country)}</h2>
+    <h2>No services to rank in {inCountry(country)}</h2>
     <p>Ranking needs availability data for the country; metareel collects it as it maps the charts.</p>
   </section>
 {:else}
   <section class="verdict panel pad" aria-label="Recommendation">
-    <p class="big">
+    <p class="big"><Roll text={verdict} line wrap>
       {#if payFor.length}
         Pay for <b>{payFor.map((s) => s.provider_name).join(' and ')}</b> until {dayLabel(rotation.upcoming_to)}.
       {:else}
-        Nothing stands out for the next {days} days.
+        Nothing stands out for the next {advice.value.days} days.
       {/if}
       {#if pause.length}{' '}Pause <b class="stale">{pause.map((s) => s.provider_name).join(' and ')}</b>.{/if}
-    </p>
+    </Roll></p>
     <p class="hint">
-      Based on charts from {dayLabel(rotation.past_from)} to {dayLabel(rotation.past_to)}{rotation.chart_basis === 'all_countries' ? ' in every country (there are none here)' : ` in ${inCountry(scope.country)}`},
+      Based on charts from {dayLabel(rotation.past_from)} to {dayLabel(rotation.past_to)}{rotation.chart_basis === 'all_countries' ? ' in every country (there are none here)' : ` in ${inCountry(country)}`},
       what arrived and left, and episodes airing until {dayLabel(rotation.upcoming_to)}.
     </p>
     <div class="mine">
       <span class="lbl">You pay for</span>
       {#each services as s (s.provider_id)}
-        <button class="chip" aria-pressed={mine.has(s.provider_id)} disabled={saving} onclick={() => toggleMine(s)}>{s.provider_name}</button>
+        <button class="chip" class:pending-write={saving && guess && mine.has(s.provider_id) !== saved.has(s.provider_id)} aria-pressed={mine.has(s.provider_id)} disabled={saving} onclick={() => toggleMine(s)}>{s.provider_name}</button>
       {/each}
       <span class="hint">{mine.size ? 'Saved to your account; the advice becomes keep, pause or add.' : 'Pick yours to get keep, pause or add instead.'}</span>
     </div>
@@ -119,6 +132,8 @@
       </li>
     {/each}
   </ol>
+{/if}
+</div>
 {/if}
 
 <style>

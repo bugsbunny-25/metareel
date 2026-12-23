@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { toasts, toast, holdToasts, releaseToasts } from './toast.svelte.js'
+import { toasts, toast, holdToasts, releaseToasts, dismissToast } from './toast.svelte.js'
 import { resetUserState } from './user-state.js'
 
 const texts = () => toasts.items.map((t) => t.text)
@@ -62,6 +62,15 @@ describe('toasts', () => {
     vi.advanceTimersByTime(1199)
     expect(texts()).toEqual(['Saved'])
     vi.advanceTimersByTime(1)
+    expect(texts()).toEqual([])
+  })
+
+  test('a sticky one waits until it is dismissed, and carries its actions', () => {
+    const run = vi.fn()
+    const id = toast('Didn’t log Heat.', 'error', { sticky: true, actions: [{ label: 'Retry', run }] })
+    vi.advanceTimersByTime(60_000)
+    expect(toasts.items[0].actions[0].label).toBe('Retry')
+    dismissToast(id)
     expect(texts()).toEqual([])
   })
 })

@@ -4,6 +4,8 @@
      the page keeps what metareel knows: the titles it has credits for. -->
 <script>
   import Poster from '../components/Poster.svelte'
+  import Roll from '../components/Roll.svelte'
+  import Bookmark from '../components/Bookmark.svelte'
   import RatingLogo from '../components/RatingLogo.svelte'
   import tmdbWordmark from '../assets/ratings/tmdb-wordmark.svg'
   import Icon from '../components/Icon.svelte'
@@ -11,7 +13,6 @@
   import { cached } from '../lib/cache.js'
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
-  import { toast } from '../lib/toast.svelte.js'
   import { compact } from '../lib/viz.js'
   import { canList, progressById, titleState } from '../lib/title-state.js'
   import { currentDay } from '../lib/today.svelte.js'
@@ -111,14 +112,6 @@
   }
 
   const pick = (patch) => setQuery(patch, { replace: true })
-  async function toggle(f) {
-    try {
-      const on = await library.toggleWatchlist(f.kind, f.tmdb_id, { title: f.title ?? f.name, poster_path: f.poster_path })
-      toast(on ? `Added ${f.title} to your watchlist.` : `Removed ${f.title} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
-  }
 </script>
 
 {#if error}
@@ -174,12 +167,12 @@
       </div>
       <div class="kpi yours">
         <span class="k-label">You’ve seen</span>
-        <b class="num">{watched.length}</b>
+        <b class="num"><Roll text={watched.length} /></b>
         <span class="k-sub">{#if avg}Your average {stars(Math.round(avg))}{:else}{released ? `of ${released} released` : 'Nothing out yet'}{/if}</span>
       </div>
       <div class="kpi yours">
         <span class="k-label">On your watchlist</span>
-        <b class="num">{onList}</b>
+        <b class="num"><Roll text={onList} /></b>
         <span class="k-sub">{onList ? 'Waiting for you' : 'Bookmark one below'}</span>
       </div>
     </section>
@@ -242,9 +235,7 @@
                 <span class="when num">{f.date ? shortDate(f.date) : 'Date TBA'}</span>
                 <a class="name" href="#/title/{f.kind}/{f.tmdb_id}">{f.title}</a>
                 <span class="muted s-role">{f.kind === 'tv' ? 'Series' : 'Film'}{#if roleLine(f)}{' · '}{roleLine(f)}{/if}</span>
-                {#if canList(f.kind, t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {f.title}" title={t?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'} onclick={() => toggle(f)}>
-                  <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={15} />
-                </button>{:else}<span></span>{/if}
+                {#if canList(f.kind, t)}<Bookmark kind={f.kind} id={f.tmdb_id} title={f.title ?? f.name} poster={f.poster_path} size={28} />{:else}<span></span>{/if}
               </li>
             {/each}
           </ol>
@@ -265,9 +256,7 @@
               </a>
               <div class="tt">
                 <a class="name" href="#/title/{f.kind}/{f.tmdb_id}">{f.title}</a>
-                {#if canList(f.kind, t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {f.title}" title={t?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'} onclick={() => toggle(f)}>
-                  <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={15} />
-                </button>{:else}<span></span>{/if}
+                {#if canList(f.kind, t)}<Bookmark kind={f.kind} id={f.tmdb_id} title={f.title ?? f.name} poster={f.poster_path} size={28} />{:else}<span></span>{/if}
               </div>
               <p class="meta">{f.year ?? 'TBA'} · {f.kind === 'tv' ? 'Series' : 'Film'}{#if rated(f)}{' · '}<span title="TMDB {f.vote_average.toFixed(1)} from {f.vote_count.toLocaleString()} votes" class="tmdb"><RatingLogo source="tmdb" height={12} />{f.vote_average.toFixed(1)}</span>{/if}</p>
               {#if roleLine(f)}<p class="role">{roleLine(f)}</p>{/if}
@@ -347,9 +336,6 @@
   .tt { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; margin-top: 4px; }
   .name { font: 700 15.5px/1.25 var(--font-display); color: inherit; text-decoration: none; }
   .name:hover { text-decoration: underline; text-underline-offset: 3px; }
-  .mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--bg-elevated); color: var(--text-muted); cursor: pointer; }
-  .mark:hover { color: var(--text-primary); }
-  .mark[aria-pressed='true'] { background: color-mix(in srgb, var(--accent-yours) 20%, transparent); color: var(--accent-yours); }
   .tile .meta { font-size: 12.5px; }
   .tile .role { margin: 0; max-width: none; font-size: 12.5px; line-height: 1.35; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .seen { display: inline-flex; align-items: center; gap: 4px; margin: 0; color: var(--accent-yours); font-size: 12px; font-weight: 600; }

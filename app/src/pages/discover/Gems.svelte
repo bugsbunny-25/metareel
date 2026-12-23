@@ -4,6 +4,7 @@
 <script>
   import RatingLogo from '../../components/RatingLogo.svelte'
   import Poster from '../../components/Poster.svelte'
+  import Bookmark from '../../components/Bookmark.svelte'
   import Icon from '../../components/Icon.svelte'
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
@@ -13,7 +14,6 @@
   import { prefs } from '../../lib/prefs.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry } from '../../lib/scope.svelte.js'
-  import { toast } from '../../lib/toast.svelte.js'
   import { servicesOf, votes, regionName } from '../../lib/services.js'
   import { dayLabel } from '../../lib/dates.js'
 
@@ -60,15 +60,6 @@
   const byGenre = $derived(tally(list.map((it) => it.genres ?? [])).slice(0, 8).map(([label, value]) => ({ label, value })))
   const onYours = $derived(base.filter((it) => it.services.some((s) => yours.has(s))).length)
 
-  async function toggle(it) {
-    const was = library.get(it.kind, it.tmdb_id)?.status === 'watchlist'
-    try {
-      await library.toggleWatchlist(it.kind, it.tmdb_id, { title: it.title ?? it.name, poster_path: it.poster_path })
-      toast(was ? `Removed ${it.title} from your watchlist.` : `Added ${it.title} to your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
-  }
   const pick = (patch) => setQuery(patch, { replace: true })
 </script>
 
@@ -115,9 +106,7 @@
               </a>
               <div class="tt">
                 <a class="name" href="#/title/{it.kind}/{it.tmdb_id}">{it.title}</a>
-                {#if canList(it.kind, t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.title}" title={t?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'} onclick={() => toggle(it)}>
-                  <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={15} />
-                </button>{/if}
+                {#if canList(it.kind, t)}<Bookmark kind={it.kind} id={it.tmdb_id} title={it.title ?? it.name} poster={it.poster_path} size={28} />{/if}
               </div>
               <p class="meta">{it.year ?? ''}{it.year ? ' · ' : ''}{it.kind === 'tv' ? 'Series' : 'Film'}{#if it.genres?.length}{' · '}{it.genres.slice(0, 2).join(', ')}{/if}</p>
               <p class="svc">
@@ -192,9 +181,6 @@
   .tt { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; margin-top: 4px; }
   .name { font: 700 15.5px/1.25 var(--font-display); color: inherit; text-decoration: none; }
   .name:hover { text-decoration: underline; text-underline-offset: 3px; }
-  .mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--bg-elevated); color: var(--text-muted); cursor: pointer; }
-  .mark:hover { color: var(--text-primary); }
-  .mark[aria-pressed='true'] { background: color-mix(in srgb, var(--accent-yours) 20%, transparent); color: var(--accent-yours); }
   .meta { margin: 0; color: var(--text-muted); font-size: 12.5px; }
   .svc { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 0; }
   .chip { padding: 2px 7px; border-radius: 8px; background: var(--bg-elevated); font-size: 11.5px; font-weight: 600; white-space: nowrap; }

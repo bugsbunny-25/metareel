@@ -4,8 +4,8 @@ What happens after an action: the control answers at once, the result plays in p
 data settles without a jump. [docs/motion.md](../motion.md) holds the general rules and wins on any
 conflict, apart from the short holds it lists as an exception.
 
-Per screen: [web and admin](screens-web.md). The phone is built; a phone screen without motion today was
-left still on purpose, and gets none without the owner's approval.
+Still to build: [the admin console](screens-web.md). The phone and the web app are built; a screen without
+motion today was left still on purpose, and gets none without the owner's approval.
 
 ## Patterns
 
@@ -65,13 +65,14 @@ refuses it, a selection tick per half star. None for rolling text, closing gaps 
 - **A list with more than four changes at once just swaps.** Moving many rows is noise, not follow-through.
 - **A page under a sheet plays its changes when it is back in view** (`useWhileFocused`), and the sheet
   leaves before the app refetches, or that work holds it on screen.
+- **On the web, Home's Up next rolls only the next episode:** it has no bar and no counts to move.
 - **Settings chips dim while they save, with no spinner:** a spinner line pushed the cards below down.
 - **On larger windows** the log sheet is a panel on the right, so it slides sideways.
 - **Widgets and Now showing** update with the system's own transition. We add none.
 
 ## Building it
 
-- **Order:** phone (built); web; admin.
+- **Order:** phone and web (built); admin.
 - **Phone patterns, ready to reuse:** `Drawn.tsx`, `Roll.tsx`, `SaveLine.tsx`, `Stale.tsx`,
   `WatchlistButton.tsx`, `MoreText.tsx` and `Settle` (`Skeleton.tsx`) in `mobile/src/components/`;
   timings in `mobile/src/lib/motion.ts`. `useFollow` (`mobile/src/lib/follow.ts`) holds a list back
@@ -84,8 +85,13 @@ refuses it, a selection tick per half star. None for rolling text, closing gaps 
   `mobile/src/offline/writes.ts` and its state with `save-state.ts`.
 - **Text rolls by a shared value, not an entering animation.** Those start late on a busy screen, and
   until then both the old and the new text are invisible.
-- **Web:** single marks (`app/src/pages/TV.svelte`) and new logs (`app/src/components/LogWatch.svelte`)
-  show at once and are put back on failure, with no page reload. Bulk marks, edits and deletes wait.
+- **Web patterns, ready to reuse:** `Mark`, `Roll`, `RollCounts`, `SaveError` and `Bookmark` in
+  `app/src/components/`; `leave`, `arrive`, `settle` and `easeHeight` in `app/src/lib/motion.js`;
+  `ListMotion` (`list-motion.svelte.js`) says when a list may play them. `Held` (`held.svelte.js`) keeps the
+  old result while a filter loads, together with what it was asked for, so its labels never describe the new one.
+- **Web saving:** a mark or a new log shows at once and is put back on failure, with no page reload
+  (`bookmark.js`, `log-watch.js`, `show-queue.svelte.js`). Bulk marks, edits and deletes wait for the reply.
+- **`$effect` doesn't run in the web tests** (they compile for the server): call the load function directly.
 
 ## Done when
 

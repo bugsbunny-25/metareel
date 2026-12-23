@@ -23,7 +23,10 @@ const MAX_AGE = 30 * 60e3
 const entries = new Map() // key -> { json, at }
 let writes = 0
 
-onUserReset(() => entries.clear())
+// The last value each `last` key showed, kept across /me writes: see cached.
+const shown = new Map()
+
+onUserReset(() => { entries.clear(); shown.clear() })
 
 /** The cached value for key (a fresh copy), or undefined. */
 export function peek(key, now = Date.now()) {
@@ -74,14 +77,22 @@ const MAX_STALE_RETRIES = 3
  * called synchronously with the cached value when there is one, then with the fetched value
  * unless it is the same as the cached one. fail(err, { cached }) gets a fetch error (never
  * an abort); with cached true the page already shows the last value, which most pages keep.
+ * With last, a page whose entry a /me write dropped first gets the value it last showed, as
+ * { cached: true, stale: true }, so what changed can move from the old value to the new. That
+ * value is known to be old: don't let the user act on it, and a failed read counts as uncached.
  * Returns a function that aborts the fetch (return it from the $effect).
  */
-export function cached(key, fetch, { show, fail = () => {} }) {
+export function cached(key, fetch, { show: display, fail = () => {}, last = false }) {
   const ctrl = new AbortController()
   const hit = peek(key)
   const had = hit !== undefined
+  const show = (value, how) => {
+    if (last && !how.stale) shown.set(key, JSON.stringify(value))
+    display(value, how)
+  }
   // Called inside the page's $effect: untracked, so what show reads doesn't become a dependency.
   if (had) untrack(() => show(hit, { cached: true }))
+  else if (last && shown.has(key)) untrack(() => show(JSON.parse(shown.get(key)), { cached: true, stale: true }))
   const before = had ? JSON.stringify(hit) : undefined
   const me = key.startsWith('me:')
 
@@ -118,4 +129,5 @@ export function cached(key, fetch, { show, fail = () => {} }) {
 /** For tests. */
 export function clearCache() {
   entries.clear()
+  shown.clear()
 }

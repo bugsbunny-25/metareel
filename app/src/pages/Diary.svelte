@@ -7,15 +7,20 @@
   import Icon from '../components/Icon.svelte'
   import FormatBadge from '../components/FormatBadge.svelte'
   import YearHeatmap from '../components/YearHeatmap.svelte'
+  import Roll from '../components/Roll.svelte'
+  import RollCounts from '../components/RollCounts.svelte'
   import Columns from '../components/Columns.svelte'
   import { epCode } from '../lib/shows.js'
   import { api } from '../lib/api.js'
-  import { cached, peek, keep, generations } from '../lib/cache.js'
+  import { cached, keep, generations } from '../lib/cache.js'
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { stars, starsLabel } from '../lib/rows.js'
   import { addDays, monthLabel, weekdayLabel, dayLabel, clock } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
+  import { listMotion } from '../lib/list-motion.svelte.js'
+  import { arrive, leave, settle, fold, unfold, easeHeight, after, SKELETON_DELAY } from '../lib/motion.js'
+  import { untrack } from 'svelte'
   import { toast } from '../lib/toast.svelte.js'
 
   let { onlog, onconfirm } = $props()
@@ -28,13 +33,18 @@
   // Year overview: independent of the filters.
   const today = $derived(currentDay())
   const yearStart = $derived(`${today.slice(0, 4)}-01-01`)
+  // Goes up when a watch here changed, so the overview is read again.
+  let changed = $state(0)
   let summary = $state(null)
   let calendar = $state(null)
   $effect(() => {
+    void library.logged
+    void changed
     const from = yearStart, to = today
     // The diary still works without the overview, so a failure just leaves it out.
     return cached(`me:diary-overview:${from}:${to}`, (signal) => Promise.all([api.statsSummary(from, to, signal), api.statsCalendar(addDays(to, -370), to, signal)]), {
       show: ([s, c]) => { summary = s; calendar = c },
+      last: true,
     })
   })
 
@@ -43,11 +53,13 @@
   let recent = $state(null)
   let ratings = $state(null)
   $effect(() => {
+    void library.logged
+    void changed
     const distinct = (ws) => ws.filter((w, i) => ws.findIndex((x) => x.tmdb_id === w.tmdb_id) === i).slice(0, 4)
     const recentDone = cached('me:diary-recent', (signal) =>
       Promise.all([api.diary({ kind: 'movie', limit: 20 }, signal), api.diary({ kind: 'tv', limit: 40 }, signal)])
-        .then(([f, s]) => ({ films: distinct(f.watches ?? []), shows: distinct(s.watches ?? []) })), { show: (r) => (recent = r) })
-    const ratingsDone = cached('me:stats-ratings:all', (signal) => api.statsRatings(undefined, undefined, signal), { show: (r) => (ratings = r) })
+        .then(([f, s]) => ({ films: distinct(f.watches ?? []), shows: distinct(s.watches ?? []) })), { show: (r) => (recent = r), last: true })
+    const ratingsDone = cached('me:stats-ratings:all', (signal) => api.statsRatings(undefined, undefined, signal), { show: (r) => (ratings = r), last: true })
     return () => { recentDone(); ratingsDone() }
   })
   const dist = $derived((ratings?.distribution ?? []).map((b) => ({ label: `${Math.floor(b.stars) || ''}${b.rating % 2 ? '½' : ''}★`, value: b.watches, title: `${b.stars} ★: ${b.watches}` })))
@@ -56,7 +68,12 @@
   // Entries, cursor-paged.
   let entries = $state([])
   let cursor = $state(null)
+  // What the entries on screen were loaded with: they stay, dimmed, while another filter loads.
+  let at = $state(null)
   let loading = $state(true)
+  let dim = $state(false)
+  // They are from before a watch was logged or changed; the fresh ones are on their way.
+  let old = $state(false)
   let more = $state(false)
   let error = $state('')
 
@@ -65,20 +82,33 @@
   const entriesKey = $derived(`me:diary:${kind}:${rated}:${day}`)
   let moreCtrl = null
   $effect(() => {
+    void library.logged
     const params = { kind, rated, from: day || undefined, to: day || undefined }
     const key = entriesKey
-    const want = peek(key)?.watches.length ?? 0
+    let want = untrack(() => (at?.key === key ? entries.length : 0))
     moreCtrl?.abort()
     moreCtrl = null
     more = false
     loading = true
     error = ''
+    const undim = after(SKELETON_DELAY, () => (dim = loading && at?.key !== key))
+    const done = () => { undim(); loading = dim = false }
     const stop = cached(key, (signal) => diaryPages(params, want, signal), {
-      show: (r) => { entries = r.watches; cursor = r.next_cursor; error = ''; loading = false },
-      fail: (err, { cached }) => { if (!cached) error = err.message; loading = false },
+      show: (r, { stale = false }) => {
+        want = Math.max(want, r.watches.length)
+        entries = r.watches
+        cursor = r.next_cursor
+        at = { key, filtered: !!(params.kind || params.rated || params.from) }
+        old = stale
+        error = ''
+        if (!stale) done()
+      },
+      fail: (err, { cached }) => { if (!cached) error = err.message; done() },
+      last: true,
     })
     return () => {
       stop()
+      undim()
       moreCtrl?.abort()
       moreCtrl = null
     }
@@ -98,7 +128,7 @@
   }
 
   async function loadMore() {
-    if (more) return
+    if (more || old || at?.key !== entriesKey) return
     more = true
     const key = entriesKey
     const gens = generations()
@@ -135,6 +165,8 @@
     return months
   })
 
+  const motion = listMotion(() => entries.map((w) => w.id), () => at?.key ?? '')
+
   const totals = $derived(summary?.totals ?? null)
   const streaks = $derived(calendar?.streaks ?? null)
   const titleHref = (w) => `#/title/${w.tmdb_kind}/${w.tmdb_id}`
@@ -146,6 +178,7 @@
         // A changed time can move the watch to another day: re-sort locally by (day, time).
         entries = entries.map((x) => (x.id === saved.id ? { ...x, ...saved } : x))
           .sort((a, b) => b.watched_on.localeCompare(a.watched_on) || b.ended_at.localeCompare(a.ended_at) || b.id - a.id)
+        changed++
       },
     })
   }
@@ -159,6 +192,7 @@
       run: async () => {
         await api.deleteWatch(w.id)
         entries = entries.filter((x) => x.id !== w.id)
+        changed++
         await library.refresh(w.tmdb_kind, w.tmdb_id).catch(() => {})
         toast('Watch deleted.')
       },
@@ -212,10 +246,10 @@
 
   {#if totals}
     <section class="kpis" aria-label="This year">
-      <div class="kpi"><span class="k-label">Watches in {today.slice(0, 4)}</span><b class="num">{totals.watches}</b><span class="k-sub">{totals.movie_watches} films · {totals.episode_watches} episodes</span></div>
-      <div class="kpi"><span class="k-label">Hours</span><b class="num">{Math.round(totals.hours ?? 0)}</b><span class="k-sub">over {totals.days} day{totals.days === 1 ? '' : 's'} with a watch</span></div>
-      <div class="kpi"><span class="k-label">Titles</span><b class="num">{totals.distinct_titles}</b><span class="k-sub">{totals.rewatches} rewatch{totals.rewatches === 1 ? '' : 'es'} · {totals.liked} liked</span></div>
-      <div class="kpi"><span class="k-label">Current streak</span><b class="num">{streaks?.current ?? 0}<span class="of">{' '}day{streaks?.current === 1 ? '' : 's'}</span></b><span class="k-sub">Longest {streaks?.longest ?? 0} day{streaks?.longest === 1 ? '' : 's'}</span></div>
+      <div class="kpi"><span class="k-label">Watches in {today.slice(0, 4)}</span><b class="num"><Roll text={totals.watches} /></b><span class="k-sub"><RollCounts text="{totals.movie_watches} films · {totals.episode_watches} episodes" /></span></div>
+      <div class="kpi"><span class="k-label">Hours</span><b class="num"><Roll text={Math.round(totals.hours ?? 0)} /></b><span class="k-sub">over {totals.days} day{totals.days === 1 ? '' : 's'} with a watch</span></div>
+      <div class="kpi"><span class="k-label">Titles</span><b class="num"><Roll text={totals.distinct_titles} /></b><span class="k-sub">{totals.rewatches} rewatch{totals.rewatches === 1 ? '' : 'es'} · {totals.liked} liked</span></div>
+      <div class="kpi"><span class="k-label">Current streak</span><b class="num"><Roll text={streaks?.current ?? 0} /><span class="of">{' '}day{streaks?.current === 1 ? '' : 's'}</span></b><span class="k-sub">Longest {streaks?.longest ?? 0} day{streaks?.longest === 1 ? '' : 's'}</span></div>
     </section>
   {/if}
 
@@ -229,23 +263,24 @@
 
   {#if error}
     <p class="alert" role="alert">Couldn’t load your diary: {error}</p>
-  {:else if loading}
+  {:else if !at}
     <div class="skeleton" style="height:320px;margin-top:24px" aria-busy="true" aria-label="Loading"></div>
   {:else if !entries.length}
     <section class="empty">
-      <h2>{day || kind || rated ? 'Nothing matches' : 'Your diary is empty'}</h2>
-      <p>{day || kind || rated ? 'Try another filter.' : 'Log a watch from any title, chart row or the Home page, and it appears here under the day you watched it.'}</p>
+      <h2>{at.filtered ? 'Nothing matches' : 'Your diary is empty'}</h2>
+      <p>{at.filtered ? 'Try another filter.' : 'Log a watch from any title, chart row or the Home page, and it appears here under the day you watched it.'}</p>
     </section>
   {:else}
+    <div class="held" class:dim aria-busy={loading}>
     {#each groups as m (m.key)}
-      <section class="month" aria-labelledby="m-{m.key}">
+      <section class="month" aria-labelledby="m-{m.key}" in:unfold={motion.play} out:fold={motion.play}>
         <h2 id="m-{m.key}" class="month-h">{m.label}</h2>
         {#each m.days as d (d.day)}
-          <div class="day">
+          <div class="day" in:unfold={motion.play} out:fold={motion.play}>
             <div class="date" aria-hidden="true"><b class="num">{+d.day.slice(8)}</b><span>{weekdayLabel(d.day)}</span></div>
-            <ul class="watches" aria-label={dayLabel(d.day)}>
+            <ul class="watches" aria-label={dayLabel(d.day)} use:easeHeight={{ ...motion.size, n: d.watches.length }}>
               {#each d.watches as w (w.id)}
-                <li class="watch">
+                <li class="watch" in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
                   <a class="art" href={titleHref(w)} tabindex="-1" aria-hidden="true"><Poster path={w.poster_path} seed={w.tmdb_id} title={w.title ?? ''} kind={w.tmdb_kind} tmdbId={w.tmdb_id} width={44} radius={5} size="w185" /></a>
                   <div class="body">
                     <a class="name" href={titleHref(w)}>{w.title}</a>
@@ -267,8 +302,8 @@
                   <div class="right">
                     {#if w.rating}<span class="stars" aria-label={starsLabel(w.rating)}>{stars(w.rating)}</span>{/if}
                     {#if w.liked}<span class="liked" aria-label="Liked"><Icon name="heart-fill" size={15} /></span>{/if}
-                    <button class="icon" aria-label="Edit this watch of {w.title}" title="Edit" onclick={() => edit(w)}><Icon name="pencil" size={15} /></button>
-                    <button class="icon" aria-label="Delete this watch of {w.title}" title="Delete" onclick={() => remove(w)}><Icon name="trash" size={15} /></button>
+                    <button class="icon" data-act="edit" aria-label="Edit this watch of {w.title}" title="Edit" onclick={() => edit(w)}><Icon name="pencil" size={15} /></button>
+                    <button class="icon" data-act="delete" aria-label="Delete this watch of {w.title}" title="Delete" onclick={() => remove(w)}><Icon name="trash" size={15} /></button>
                   </div>
                 </li>
               {/each}
@@ -277,6 +312,7 @@
         {/each}
       </section>
     {/each}
+    </div>
     {#if cursor}
       <p class="more"><button class="btn-secondary" disabled={more} onclick={loadMore}>{more ? 'Loading…' : 'Show older watches'}</button></p>
     {/if}

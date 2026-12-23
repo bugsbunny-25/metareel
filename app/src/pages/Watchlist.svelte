@@ -9,13 +9,17 @@
   import Poster from '../components/Poster.svelte'
   import ProviderLogo from '../components/ProviderLogo.svelte'
   import Icon from '../components/Icon.svelte'
+  import Roll from '../components/Roll.svelte'
+  import RollCounts from '../components/RollCounts.svelte'
   import { api } from '../lib/api.js'
   import { cached } from '../lib/cache.js'
   import { library, libKey } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { scope, providerName, inCountry, countryName } from '../lib/scope.svelte.js'
   import { dayLabel } from '../lib/dates.js'
-  import { toast } from '../lib/toast.svelte.js'
+  import { bookmark } from '../lib/bookmark.js'
+  import { listMotion } from '../lib/list-motion.svelte.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
 
   let { onlog } = $props()
 
@@ -107,39 +111,33 @@
   const year = (d) => (d ? d.slice(0, 4) : '')
   const length = (t) => (t.tmdb_kind === 'movie' && t.runtime ? `${Math.floor(t.runtime / 60)} h ${t.runtime % 60} min` : '')
 
-  async function remove(t) {
-    try {
-      await library.toggleWatchlist(t.tmdb_kind, t.tmdb_id)
-      toast(`Removed ${t.title} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
-  }
+  const remove = (t) => bookmark(t.tmdb_kind, t.tmdb_id, t)
+  const motion = listMotion(() => rows.map((t) => libKey(t.tmdb_kind, t.tmdb_id)), () => `${show}:${kind}:${sort}:${days}:${scope.country}:${!!insights}`)
   const log = (t) => onlog({ kind: t.tmdb_kind, id: t.tmdb_id, name: t.title, poster: t.poster_path, season: 1 })
 </script>
 
 <div class="page">
   <header class="head">
     <h1>Watchlist</h1>
-    <span class="count num">{all.length} title{all.length === 1 ? '' : 's'}</span>
+    <span class="count num"><RollCounts text={`${all.length} title${all.length === 1 ? '' : 's'}`} /></span>
   </header>
 
   <section class="kpis" aria-label="Your watchlist {inCountry(scope.country)}">
     <button class="kpi" aria-pressed={show === 'all'} onclick={() => setQuery({ show: '' })}>
-      <span class="k-label">On your list</span><b class="num">{counts.all}</b><span class="k-sub">In the order you added them</span>
+      <span class="k-label">On your list</span><b class="num"><Roll text={counts.all} /></b><span class="k-sub">In the order you added them</span>
     </button>
     <button class="kpi" aria-pressed={show === 'mine'} onclick={() => setQuery({ show: 'mine' })} disabled={!insights}>
-      <span class="k-label">On my services</span><b class="num up">{insights && myServices.length ? counts.mine : '–'}</b>
+      <span class="k-label">On my services</span><b class="num up"><Roll text={insights && myServices.length ? counts.mine : '–'} /></b>
       <span class="k-sub">{!insights ? 'Streaming on the services you pay for' : myServices.length === 1 ? 'Streaming on the service you pay for' : myServices.length ? `Streaming on the ${myServices.length} services you pay for` : 'Pick the services you pay for'}</span>
     </button>
     <button class="kpi" aria-pressed={show === 'streaming'} onclick={() => setQuery({ show: 'streaming' })} disabled={!insights}>
-      <span class="k-label">Streaming now</span><b class="num up">{insights ? counts.streaming : '–'}</b><span class="k-sub">On any subscription in {countryName(scope.country)}</span>
+      <span class="k-label">Streaming now</span><b class="num up"><Roll text={insights ? counts.streaming : '–'} /></b><span class="k-sub">On any subscription in {countryName(scope.country)}</span>
     </button>
     <button class="kpi" aria-pressed={show === 'charting'} onclick={() => setQuery({ show: 'charting' })} disabled={!insights}>
-      <span class="k-label">Charted lately</span><b class="num yours">{insights ? counts.charting : '–'}</b><span class="k-sub">In a Top 10 in the last {windowLabel}</span>
+      <span class="k-label">Charted lately</span><b class="num yours"><Roll text={insights ? counts.charting : '–'} /></b><span class="k-sub">In a Top 10 in the last {windowLabel}</span>
     </button>
     <button class="kpi" aria-pressed={show === 'left'} onclick={() => setQuery({ show: 'left' })} disabled={!insights}>
-      <span class="k-label">Left a service</span><b class="num" class:bad={counts.left > 0}>{insights ? counts.left : '–'}</b><span class="k-sub">And not streaming elsewhere</span>
+      <span class="k-label">Left a service</span><b class="num" class:bad={counts.left > 0}><Roll text={insights ? counts.left : '–'} /></b><span class="k-sub">And not streaming elsewhere</span>
     </button>
   </section>
   {#if insightsError}<p class="note">Chart and streaming details didn’t load ({insightsError}); your list is still here.</p>{/if}
@@ -185,7 +183,7 @@
   {:else if !rows.length}
     <p class="empty-note">No titles on your list match. <button class="link" onclick={() => setQuery({ show: '', kind: '' })}>Show everything</button></p>
   {:else}
-    <div class="table-wrap">
+    <div class="table-wrap" use:easeHeight={motion.size}>
       <table class="list">
         <caption class="sr">Your watchlist, {rows.length} titles</caption>
         <thead>
@@ -193,7 +191,7 @@
         </thead>
         <tbody>
           {#each rows as t (t.tmdb_kind + t.tmdb_id)}
-            <tr>
+            <tr in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
               <td class="title">
                 <a class="cell" href="#/title/{t.tmdb_kind}/{t.tmdb_id}">
                   <Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind={t.tmdb_kind} tmdbId={t.tmdb_id} width={44} radius={5} size="w185" />
@@ -232,7 +230,7 @@
               <td class="me">
                 <span class="actions">
                   <button class="round" title="Log a watch" aria-label="Log a watch of {t.title}" onclick={() => log(t)}><Icon name="plus" size={15} /></button>
-                  <button class="round on" title="Remove from watchlist" aria-label="Remove {t.title} from watchlist" onclick={() => remove(t)}><Icon name="bookmark-fill" size={15} /></button>
+                  <button class="round on" data-act="remove" title="Remove from watchlist" aria-label="Remove {t.title} from watchlist" onclick={() => remove(t)}><Icon name="bookmark-fill" size={15} /></button>
                 </span>
               </td>
             </tr>
@@ -270,7 +268,7 @@
   .sort { display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 13.5px; font-weight: 600; }
   .sort select { height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--bg-elevated); color: var(--text-primary); font: 600 13.5px/1 var(--font-sans); }
 
-  .table-wrap { overflow-x: auto; }
+  .table-wrap { overflow: auto hidden; }
   .list { width: 100%; border-collapse: separate; border-spacing: 0; }
   .list th { height: 34px; padding: 0 12px; color: var(--text-muted); font: 600 12.5px/1 var(--font-sans); text-align: left; white-space: nowrap; }
   .list td { height: 76px; padding: 8px 12px; vertical-align: middle; }

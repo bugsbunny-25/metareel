@@ -24,7 +24,10 @@
   import TitleMenu from '../components/TitleMenu.svelte'
   import { addDays, localDay } from '../lib/dates.js'
   import { statusLabel } from '../lib/status.js'
-  import { toast } from '../lib/toast.svelte.js'
+  import { bookmark } from '../lib/bookmark.js'
+  import { stars } from '../lib/rows.js'
+  import Mark from '../components/Mark.svelte'
+  import Roll from '../components/Roll.svelte'
   import { fade } from 'svelte/transition'
   import { duration } from '../lib/motion.js'
 
@@ -186,15 +189,19 @@
   })
   let castAll = $state(false)
 
-  async function toggleWatchlist() {
-    try {
-      const on = await library.toggleWatchlist(kind, id, { title: m.title, poster_path: m.poster_path })
-      toast(on ? `Added ${m.title} to your watchlist.` : `Removed ${m.title} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
-  }
-  const log = () => onlog({ kind, id, name: m.title, poster: m.poster_path, season: m.number_of_seasons || 1 })
+  const toggleWatchlist = () => bookmark(kind, id, { title: m.title, poster_path: m.poster_path })
+  // A film's watch on its way: it says "Watched" with your stars at once. (One episode of a show
+  // doesn't make the show watched, so a show waits for the reply.)
+  let sent = $state(null) // { rating }
+  let refused = $state(false)
+  const watched = $derived(yours.watched || !!sent)
+  const stateText = $derived(sent ? ['Watched', stars(sent.rating)].filter(Boolean).join(' · ') : yours.text)
+  const log = () => onlog({
+    kind, id, name: m.title, poster: m.poster_path, season: m.number_of_seasons || 1,
+    onsent: (w) => { refused = false; if (kind === 'movie') sent = { rating: w.rating } },
+    onsaved: () => (sent = null),
+    onfailed: () => { refused = true; sent = null },
+  })
 </script>
 
 {#if error}
@@ -216,10 +223,10 @@
         </p>
         {#if m.overview}<p class="overview">{m.overview}</p>{/if}
         <div class="actions">
-          <button class="btn-primary" type="button" onclick={log}><Icon name="plus" size={17} />{yours.watched ? 'Log again' : 'Log a watch'}</button>
-          {#if offersWatchlist(yours) && !yours.watched}
+          <button class="btn-primary" type="button" onclick={log}><Icon name="plus" size={17} /><Roll text={watched ? 'Log again' : 'Log a watch'} back={refused} /></button>
+          {#if offersWatchlist(yours) && !watched}
             <button class="btn-secondary" class:pending-write={watchlistPending} type="button" aria-pressed={yours.onWatchlist} aria-busy={watchlistPending} title={watchlistPending ? 'Saving…' : undefined} onclick={toggleWatchlist}>
-              <Icon name={yours.onWatchlist ? 'bookmark-fill' : 'bookmark'} size={16} />{yours.onWatchlist ? 'On your Watchlist' : 'Add to Watchlist'}
+              <Mark name="bookmark" on={yours.onWatchlist} live={watchlistPending} /><Roll text={yours.onWatchlist ? 'On watchlist' : 'Add to watchlist'} back={!yours.onWatchlist} />
             </button>
           {/if}
           {#if kind === 'tv'}<a class="btn-secondary" href="#/show/{id}"><Icon name="list" size={16} />Episodes</a>{/if}
@@ -227,7 +234,7 @@
             <a class="yours shelf" href="#/collection/{c.id}" title="On your shelf"><span class="fmt" style:background={caseOf(c.release.media_format).band} style:color={caseOf(c.release.media_format).text}>{label('format', c.release.media_format)}</span>{c.release.edition || (isBoxSet(c.release) ? c.release.title : 'On your shelf')}</a>
           {/each}
           {#if yours.watched && lib}<TitleMenu t={lib} {onlog} {progress} align="left" />{/if}
-          {#if yours.text}<span class="yours state">{#if yours.watched}<Icon name="check" size={15} />{/if}{yours.text}</span>{/if}
+          <span class="yours state" class:none={!stateText} class:pending-write={!!sent}>{#if watched}<Mark name="check" size={15} on live={!!sent} />{/if}<Roll text={stateText} back={refused} /></span>
         </div>
       </div>
     </header>
@@ -416,7 +423,8 @@
   .shelf { text-decoration: none; font-size: 14px; }
   .shelf:hover { color: var(--text-primary); }
   .fmt { padding: 3px 6px; border-radius: 4px; font: 800 10.5px/1 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; box-shadow: inset 0 0 0 1px var(--poster-hairline); }
-  .state { color: var(--accent-yours); font-weight: 600; }
+  .state { color: var(--accent-yours); font-weight: 600; border-radius: 6px; }
+  .state.none { margin-left: -14px; }
 
   .grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; margin-top: 16px; }
   .col { display: grid; gap: 16px; align-content: start; min-width: 0; }

@@ -40,17 +40,16 @@
     {#each [['Mon', 0], ['Wed', 2], ['Fri', 4]] as [l, r]}<text x="0" y={TOP + r * (CELL + GAP) + 10} class="lab">{l}</text>{/each}
     {#each grid as c (c.day)}
       {@const label = `${dayLabel(c.day)}: ${c.n === 0 ? 'nothing logged' : `${c.n} watch${c.n === 1 ? '' : 'es'}${c.minutes ? `, ${Math.round(c.minutes / 6) / 10} h` : ''}`}`}
-      {#if onpick && c.n > 0}
-        <!-- Days with watches are buttons: they filter the diary to that day. -->
-        <rect
-          x={LEFT + c.col * (CELL + GAP)} y={TOP + c.row * (CELL + GAP)} width={CELL} height={CELL} rx="3"
-          class="l{level(c.n)} pick" role="button" tabindex="0" aria-label="{label}. Show this day"
-          onclick={() => onpick(c.day)}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onpick(c.day) } }}
-        ><title>{label}</title></rect>
-      {:else}
-        <rect x={LEFT + c.col * (CELL + GAP)} y={TOP + c.row * (CELL + GAP)} width={CELL} height={CELL} rx="3" class="l{level(c.n)}"><title>{label}</title></rect>
-      {/if}
+      {@const pick = onpick && c.n > 0}
+      <!-- Days with watches are buttons: they filter the diary to that day. The colour changes
+           over 320 ms when a watch is logged on it or deleted. -->
+      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
+      <rect
+        x={LEFT + c.col * (CELL + GAP)} y={TOP + c.row * (CELL + GAP)} width={CELL} height={CELL} rx="3"
+        class="l{level(c.n)}" class:pick role={pick ? 'button' : undefined} tabindex={pick ? 0 : undefined} aria-label={pick ? `${label}. Show this day` : undefined}
+        onclick={pick ? () => onpick(c.day) : undefined}
+        onkeydown={pick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onpick(c.day) } } : undefined}
+      ><title>{label}</title></rect>
     {/each}
   </svg>
   <p class="legend" aria-hidden="true">Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</p>
@@ -65,6 +64,7 @@
   rect.l2, i.l2 { fill: color-mix(in srgb, var(--accent-yours) 60%, var(--bg-elevated)); background: color-mix(in srgb, var(--accent-yours) 60%, var(--bg-elevated)); }
   rect.l3, i.l3 { fill: color-mix(in srgb, var(--accent-yours) 82%, var(--bg-elevated)); background: color-mix(in srgb, var(--accent-yours) 82%, var(--bg-elevated)); }
   rect.l4, i.l4 { fill: var(--accent-yours); background: var(--accent-yours); }
+  rect { transition: fill var(--dur-slow) var(--ease-out); }
   rect.pick { cursor: pointer; }
   rect:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
   .legend { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin: 6px 0 0; color: var(--text-muted); font-size: 11.5px; }

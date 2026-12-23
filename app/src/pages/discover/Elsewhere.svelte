@@ -4,14 +4,13 @@
 <script>
   import RatingLogo from '../../components/RatingLogo.svelte'
   import Poster from '../../components/Poster.svelte'
-  import Icon from '../../components/Icon.svelte'
+  import Bookmark from '../../components/Bookmark.svelte'
   import { api } from '../../lib/api.js'
-  import { cached } from '../../lib/cache.js'
+  import { Held } from '../../lib/held.svelte.js'
   import { library } from '../../lib/library.svelte.js'
   import { canList } from '../../lib/title-state.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
-  import { toast } from '../../lib/toast.svelte.js'
   import { servicesOf, regionName } from '../../lib/services.js'
 
   let { country, families } = $props()
@@ -20,17 +19,13 @@
   const days = $derived(WINDOWS.some(([d]) => d === +route.query.window) ? +route.query.window : 7)
   const kind = $derived(['movie', 'tv'].includes(route.query.kind) ? route.query.kind : '')
 
-  let data = $state(null)
-  let error = $state('')
+  const held = new Held()
+  const data = $derived(held.value?.data ?? null)
+  const place = $derived(held.value?.country ?? country)
   $effect(() => {
     const params = { days, kind: kind || undefined, limit: 100 }
     const cc = country
-    data = null
-    error = ''
-    return cached(`pub:elsewhere:${cc}:${JSON.stringify(params)}`, (signal) => api.elsewhere(cc, params, signal), {
-      show: (d) => (data = d),
-      fail: (err, { cached }) => { if (!cached) error = err.message },
-    })
+    return held.load(`pub:elsewhere:${cc}:${JSON.stringify(params)}`, (signal) => api.elsewhere(cc, params, signal), (data) => ({ data, country: cc }))
   })
 
   const items = $derived(data?.items ?? [])
@@ -44,15 +39,6 @@
   const here = (it) => servicesOf(it.rent_buy_here, families)
   const modes = (it) => [...new Set((it.rent_buy_here ?? []).map((o) => (o.monetization === 'buy' ? 'buy' : 'rent')))]
 
-  async function toggle(it) {
-    const was = library.get(it.kind, it.tmdb_id)?.status === 'watchlist'
-    try {
-      await library.toggleWatchlist(it.kind, it.tmdb_id, { title: it.title ?? it.name, poster_path: it.poster_path })
-      toast(was ? `Removed ${it.title} from your watchlist.` : `Added ${it.title} to your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
-  }
   const pick = (patch) => setQuery(patch, { replace: true })
 </script>
 
@@ -65,13 +51,14 @@
   </div>
 </div>
 
-{#if error}
-  <p class="alert" role="alert">Couldn’t load what’s popular elsewhere: {error}</p>
+{#if held.error}
+  <p class="alert" role="alert">Couldn’t load what’s popular elsewhere: {held.error}</p>
 {:else if !data}
   <div class="skeleton" style="height:420px" aria-busy="true" aria-label="Loading"></div>
 {:else}
+<div class="d-held held" class:dim={held.dim} aria-busy={held.busy}>
   <section class="kpis" aria-label="Popular elsewhere at a glance">
-    <div class="kpi"><span class="k-label">Not streaming here</span><b class="num">{data.total}</b><span class="k-sub">charting abroad, no subscription in {inCountry(country)}</span></div>
+    <div class="kpi"><span class="k-label">Not streaming here</span><b class="num">{data.total}</b><span class="k-sub">charting abroad, no subscription in {inCountry(place)}</span></div>
     <div class="kpi"><span class="k-label">Rent or buy here</span><b class="num">{rentable}</b><span class="k-sub">of these {items.length}</span></div>
     <div class="kpi"><span class="k-label">Countries compared</span><b class="num">{data.countries_checked.length}</b><span class="k-sub">{data.countries_checked.map(regionName).join(', ') || 'none with charts'}</span></div>
     <div class="kpi"><span class="k-label">Left out</span><b class="num">{(data.skipped?.available_here ?? 0) + (data.skipped?.charting_here ?? 0)}</b><span class="k-sub">{data.skipped?.available_here ?? 0} stream here · {data.skipped?.charting_here ?? 0} chart here</span></div>
@@ -79,7 +66,7 @@
 
   {#if !items.length}
     <section class="empty">
-      <h2>Nothing popular elsewhere that you can’t watch in {inCountry(country)}</h2>
+      <h2>Nothing popular elsewhere that you can’t watch in {inCountry(place)}</h2>
       <p>{data.countries_checked.length ? 'Everything charting in the other countries is streaming here too. Try a longer window.' : 'metareel has no other countries’ charts for this window yet.'}</p>
     </section>
   {:else}
@@ -112,16 +99,15 @@
               <span class="lbl">{modes(it).includes('rent') ? (modes(it).includes('buy') ? 'Rent or buy' : 'Rent') : 'Buy'} here</span>
               <span class="hint">{here(it).slice(0, 3).join(', ')}{here(it).length > 3 ? ` +${here(it).length - 3}` : ''}</span>
             {:else}
-              <span class="hint">Not available in {inCountry(country)}</span>
+              <span class="hint">Not available in {inCountry(place)}</span>
             {/if}
           </div>
-          {#if canList(it.kind, t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.title}" title={t?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'} onclick={() => toggle(it)}>
-            <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={15} />
-          </button>{:else}<span></span>{/if}
+          {#if canList(it.kind, t)}<Bookmark kind={it.kind} id={it.tmdb_id} title={it.title ?? it.name} poster={it.poster_path} />{:else}<span></span>{/if}
         </li>
       {/each}
     </ol>
   {/if}
+</div>
 {/if}
 
 <style>
@@ -151,8 +137,6 @@
   .here { display: grid; gap: 2px; min-width: 0; }
   .here .lbl { font-size: 13.5px; font-weight: 600; }
   .here .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mark { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--bg-elevated); color: var(--text-muted); cursor: pointer; }
-  .mark[aria-pressed='true'] { background: color-mix(in srgb, var(--accent-yours) 20%, transparent); color: var(--accent-yours); }
   .empty { padding: 30px 0; }
   .empty h2 { margin: 0 0 6px; font: 700 22px/1.2 var(--font-display); }
   .empty p { color: var(--text-muted); max-width: 60ch; }

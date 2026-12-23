@@ -7,6 +7,7 @@
   import { library, libKey } from '../lib/library.svelte.js'
   import Poster from './Poster.svelte'
   import Icon from './Icon.svelte'
+  import Mark from './Mark.svelte'
   import Spark from './Spark.svelte'
   import Numeral from './Numeral.svelte'
 
@@ -64,7 +65,7 @@
       {#if r.href && offersWatchlist(yours)}
         <button class="round" class:on={onList} class:pending-write={saving} aria-pressed={onList} aria-busy={saving} title={saving ? 'Saving…' : onList ? 'On your watchlist' : 'Add to watchlist'}
           aria-label="{onList ? 'Remove' : 'Add'} {r.name} {onList ? 'from' : 'to'} watchlist" onclick={() => onwatchlist(entry)}>
-          <Icon name={onList ? 'bookmark-fill' : 'bookmark'} size={15} />
+          <Mark name="bookmark" on={onList} live={saving} size={15} />
         </button>
       {/if}
       {#if r.href}
@@ -76,6 +77,8 @@
 
 <style>
   /* Your titles: an orange wash across the row with an orange leading edge; it stays on hover. */
+  /* The wash fades in when a title becomes yours. */
+  td { transition: background-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
   tr.mine td { background: var(--wash-yours); }
   tr.mine td:first-child { border-radius: 12px 0 0 12px; box-shadow: inset 3px 0 0 var(--accent-yours); }
   tr.mine td:last-child { border-radius: 0 12px 12px 0; }

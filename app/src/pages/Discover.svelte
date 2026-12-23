@@ -17,7 +17,7 @@
   import ScopePicker from '../components/ScopePicker.svelte'
   import '../discover.css'
   import { api } from '../lib/api.js'
-  import { cached } from '../lib/cache.js'
+  import { Held } from '../lib/held.svelte.js'
   import { scope, inCountry, providerName } from '../lib/scope.svelte.js'
   import { prefs } from '../lib/prefs.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
@@ -49,25 +49,15 @@
 
   const ROTATION_TABS = new Set(['calendar', 'gems', 'elsewhere', 'services'])
   const needsRotation = $derived(ROTATION_TABS.has(tab))
-  let rotation = $state(null)
-  let rotationError = $state('')
-  // What the loaded rotation was for, so going back to one of its tabs doesn't fetch it again.
-  let rotationKey = ''
+  // The rotation on screen and what it was for. Going back to one of its tabs doesn't fetch it again.
+  const advice = new Held()
+  const rotation = $derived(advice.value?.rotation ?? null)
   $effect(() => {
     if (!needsRotation) return
-    const cc = scope.country
+    const cc = scope.country, n = days
     const subscribed = (prefs.values.services ?? []).join(',')
     const params = { slots, days, subscribed: subscribed || undefined }
-    const key = JSON.stringify([cc, params])
-    // Cleared first: back on the loaded key after another one failed, its error no longer applies.
-    rotationError = ''
-    if (key === rotationKey) return
-    // Paints the last result first (lib/cache.js). A request superseded (or the tab left) may
-    // still settle after the abort: cached() drops it, so it can't overwrite the newer one.
-    return cached(`pub:rotation:${key}`, (signal) => api.rotation(cc, params, signal), {
-      show: (r) => { rotation = r; rotationKey = key },
-      fail: (err, { cached }) => { if (!cached) rotationError = err.message },
-    })
+    return advice.load(`pub:rotation:${JSON.stringify([cc, params])}`, (signal) => api.rotation(cc, params, signal), (rotation) => ({ rotation, country: cc, days: n }), { once: true })
   })
   const families = $derived(familyMap(rotation?.services))
 </script>
@@ -107,7 +97,7 @@
   {:else if tab === 'trends'}
     <Trends country={scope.country} provider={scope.provider} />
   {:else}
-    <Services {rotation} error={rotationError} {slots} {days} />
+    <Services {advice} {slots} {days} />
   {/if}
 </div>
 

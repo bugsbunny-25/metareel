@@ -6,7 +6,7 @@
   import TitleTile from '../../components/TitleTile.svelte'
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
-  import { cached } from '../../lib/cache.js'
+  import { Held } from '../../lib/held.svelte.js'
   import { library } from '../../lib/library.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
@@ -22,18 +22,16 @@
   const days = $derived(DAYS.includes(+route.query.days) ? +route.query.days : 7)
   const showSeen = $derived(route.query.seen === '1')
 
-  let data = $state(null)
-  let error = $state('')
+  // The list on screen and what it was loaded with.
+  const held = new Held()
+  const data = $derived(held.value?.data ?? null)
+  const at = $derived(held.value?.at ?? { country, provider, when, days })
   $effect(() => {
     const cc = country, svc = provider, w = when, n = days
-    data = null
-    error = ''
     const today = currentDay(), from = addDays(today, -(n - 1))
     const fetch = (signal) => (w === 'new' ? api.newOnService(cc, svc, { from, to: today }, signal) : api.upcomingOnService(cc, svc, {}, signal))
-    return cached(w === 'new' ? `pub:new:${cc}:${svc}:${from}:${today}` : `pub:upcoming:${cc}:${svc}`, fetch, {
-      show: (d) => (data = d),
-      fail: (err, { cached }) => { if (!cached) error = err.message },
-    })
+    return held.load(w === 'new' ? `pub:new:${cc}:${svc}:${from}:${today}` : `pub:upcoming:${cc}:${svc}`, fetch,
+      (data) => ({ data, at: { country: cc, provider: svc, when: w, days: n } }))
   })
 
   const seen = (it) => {
@@ -55,7 +53,7 @@
     return [...m]
   })
   let shownDays = $state(6)
-  $effect(() => { when; kind; days; showSeen; provider; country; shownDays = 6 })
+  $effect(() => { held.key; kind; showSeen; shownDays = 6 })
 
   const today = $derived(currentDay())
   const dayHead = (d) => {
@@ -75,14 +73,14 @@
     for (const it of list) for (const g of it.genres ?? []) m.set(g, (m.get(g) ?? 0) + 1)
     return [...m].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([label, value]) => ({ label, value }))
   })
-  const perDay = $derived(when === 'new' && groups.length ? Math.round((list.length / days) * 10) / 10 : 0)
+  const perDay = $derived(at.when === 'new' && groups.length ? Math.round((list.length / at.days) * 10) / 10 : 0)
 
   const label = (it) => it.kind === 'tv' && it.season_title && it.season_title !== it.title ? `${it.title}: ${it.season_title}` : it.title
   const meta = (it) => [it.kind === 'tv' ? 'Series' : 'Film', it.year, (it.genres ?? []).slice(0, 2).join(', ')].filter(Boolean).join(' · ')
   const badge = (it) => (it.imdb_rating ? it.imdb_rating.toFixed(1) : it.tomatometer != null ? `${it.tomatometer}%` : '')
   const badgeLogo = (it) => (it.imdb_rating ? 'imdb' : it.tomatometer != null ? 'rt' : '')
   const pick = (patch) => setQuery(patch, { replace: true })
-  const svc = $derived(data?.service?.name ?? providerName(provider))
+  const svc = $derived(data?.service?.name ?? providerName(at.provider))
 </script>
 
 <div class="d-filters">
@@ -101,14 +99,15 @@
   <label class="d-check"><input type="checkbox" checked={showSeen} onchange={(e) => pick({ seen: e.currentTarget.checked ? '1' : '' })} /> Show what I’ve seen{#if seenCount}{' '}<span class="hint num">{seenCount}</span>{/if}</label>
 </div>
 
-{#if error}
-  <p class="alert" role="alert">Couldn’t load {when === 'new' ? 'what’s new' : 'what’s coming'} on {providerName(provider)}: {error}</p>
+{#if held.error}
+  <p class="alert" role="alert">Couldn’t load {when === 'new' ? 'what’s new' : 'what’s coming'} on {providerName(provider)}: {held.error}</p>
 {:else if !data}
   <div class="skeleton" style="height:520px" aria-busy="true" aria-label="Loading"></div>
 {:else}
-  <section class="d-kpis" aria-label="{when === 'new' ? 'New' : 'Coming'} on {svc} at a glance">
-    {#if when === 'new'}
-      <div class="d-kpi"><span class="k-label">Added in {days} days</span><b class="num">{list.length}</b><span class="k-sub">{perDay} a day on {svc} in {inCountry(country)}</span></div>
+<div class="d-held held" class:dim={held.dim} aria-busy={held.busy}>
+  <section class="d-kpis" aria-label="{at.when === 'new' ? 'New' : 'Coming'} on {svc} at a glance">
+    {#if at.when === 'new'}
+      <div class="d-kpi"><span class="k-label">Added in {at.days} days</span><b class="num">{list.length}</b><span class="k-sub">{perDay} a day on {svc} in {inCountry(at.country)}</span></div>
       <div class="d-kpi"><span class="k-label">Films · Shows</span><b class="num">{films} · {list.length - films}</b><span class="k-sub">seasons count under their show</span></div>
     {:else}
       <div class="d-kpi"><span class="k-label">Announced</span><b class="num">{list.length}</b><span class="k-sub">{dated} with a date on {svc}</span></div>
@@ -122,8 +121,8 @@
 
   {#if !list.length}
     <section class="d-empty">
-      <h2>{all.length ? 'Nothing left after the filters' : when === 'new' ? `Nothing new on ${svc} lately` : `Nothing announced on ${svc}`}</h2>
-      <p>{all.length ? 'Show what you’ve seen, or pick All.' : `JustWatch lists nothing for ${svc} in ${inCountry(country)} here. Try another service in the pickers at the top of Discover.`}</p>
+      <h2>{all.length ? 'Nothing left after the filters' : at.when === 'new' ? `Nothing new on ${svc} lately` : `Nothing announced on ${svc}`}</h2>
+      <p>{all.length ? 'Show what you’ve seen, or pick All.' : `JustWatch lists nothing for ${svc} in ${inCountry(at.country)} here. Try another service in the pickers at the top of Discover.`}</p>
     </section>
   {:else}
     <div class="d-layout">
@@ -145,11 +144,12 @@
       <aside class="d-side">
         <section class="panel pad">
           <h2>Genres</h2>
-          <p class="hint">{when === 'new' ? 'Of what was added' : 'Of what’s announced'}, with the filters above.</p>
+          <p class="hint">{at.when === 'new' ? 'Of what was added' : 'Of what’s announced'}, with the filters above.</p>
           {#if genres.length}<BarList items={genres} />{:else}<p class="hint">No genres listed.</p>{/if}
         </section>
-        <p class="d-source">Live from JustWatch for {svc} in {inCountry(country)}. Dates are the release on the service.</p>
+        <p class="d-source">Live from JustWatch for {svc} in {inCountry(at.country)}. Dates are the release on the service.</p>
       </aside>
     </div>
   {/if}
+</div>
 {/if}

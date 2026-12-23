@@ -3,6 +3,10 @@
      (/me/account sessions). -->
 <script>
   import { api } from '../lib/api.js'
+  import Roll from '../components/Roll.svelte'
+  import RollCounts from '../components/RollCounts.svelte'
+  import { listMotion } from '../lib/list-motion.svelte.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
   import { session, signOut } from '../lib/session.svelte.js'
   import { scope, reference, setScope, hasOwnScope, providerName } from '../lib/scope.svelte.js'
   import { prefs, updatePrefs } from '../lib/prefs.svelte.js'
@@ -49,6 +53,9 @@
   const CURRENCIES = ['USD', 'GBP', 'EUR', 'INR', 'CAD', 'AUD', 'JPY', 'KRW', 'BRL', 'MXN', 'CHF', 'SEK', 'SGD', 'AED']
   let draft = $state(null)
   let saving = $state(false)
+  // The button says so for 2 s.
+  let savedNow = $state(false)
+  let savedTimer
   let prefsError = $state('')
   $effect(() => {
     if (prefs.loaded && !draft) draft = fromPrefs(prefs.values)
@@ -97,7 +104,9 @@
       // Saving the default also switches the current view to it. It stays an account
       // preference: only a browser that already picked its own scope stores it locally.
       setScope({ country: v.country, provider: v.provider }, { own: hasOwnScope() })
-      toast('Preferences saved.')
+      savedNow = true
+      clearTimeout(savedTimer)
+      savedTimer = setTimeout(() => (savedNow = false), 2000)
     } catch (err) {
       prefsError = sentence(err.message)
     } finally {
@@ -129,6 +138,7 @@
   }
 
   // Sessions
+  const motion = listMotion(() => (account?.sessions ?? []).map((s) => s.id))
   const others = $derived((account?.sessions ?? []).filter((s) => !s.current))
   async function endSession(s) {
     try {
@@ -259,7 +269,8 @@
           {#if prefsError}<p class="err" role="alert">{prefsError}</p>{/if}
           {#if prefs.updatedAt && !dirty}<span class="hint">Saved {sinceDay(prefs.updatedAt)}</span>{/if}
           <button type="button" class="btn-secondary sm" disabled={!dirty || saving} onclick={() => (draft = fromPrefs(prefs.values))}>Reset</button>
-          <button type="submit" class="btn-primary sm" disabled={!dirty || saving}>{saving ? 'Saving…' : 'Save'}</button>
+          <button type="submit" class="btn-primary sm" disabled={!dirty || saving}><Roll text={saving ? 'Saving…' : savedNow && !dirty ? 'Saved' : 'Save'} back={!saving && !savedNow} /></button>
+          <span class="sr" role="status">{savedNow ? 'Preferences saved.' : ''}</span>
         </div>
       </form>
     {/if}
@@ -317,16 +328,16 @@
   <section class="panel pad" aria-labelledby="s-sessions">
     <div class="sh">
       <h2 id="s-sessions">Where you’re signed in</h2>
-      {#if account}<span class="hint">{account.sessions.length} active {account.sessions.length === 1 ? 'session' : 'sessions'}</span>{/if}
+      {#if account}<span class="hint"><RollCounts text={`${account.sessions.length} active ${account.sessions.length === 1 ? 'session' : 'sessions'}`} /></span>{/if}
       {#if others.length}<button type="button" class="quiet sm" onclick={endOthers}>Sign out everywhere else</button>{/if}
     </div>
     {#if !account}
       <div class="skeleton" style="height:120px" aria-busy="true" aria-label="Loading"></div>
     {:else}
-      <ul class="sessions">
+      <ul class="sessions" use:easeHeight={motion.size}>
         {#each account.sessions as s (s.id)}
           {@const d = device(s)}
-          <li class:current={s.current}>
+          <li class:current={s.current} in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
             <span class="dev" aria-hidden="true">{d.kind === 'phone' ? '▯' : d.kind === 'app' ? '◇' : '▭'}</span>
             <div class="sbody">
               <b>{d.name}{#if s.current}{' '}<span class="pill here">This device</span>{/if}</b>
@@ -337,7 +348,7 @@
             {#if s.current}
               <button type="button" class="btn-secondary sm" onclick={signOut}>Sign out</button>
             {:else}
-              <button type="button" class="btn-secondary sm" onclick={() => endSession(s)}>Sign out</button>
+              <button type="button" class="btn-secondary sm" data-act="end" onclick={() => endSession(s)}>Sign out</button>
             {/if}
           </li>
         {/each}

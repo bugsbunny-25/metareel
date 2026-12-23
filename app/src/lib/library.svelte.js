@@ -40,6 +40,8 @@ const undone = (err, what) => Object.assign(new Error(`${(err.message || 'Someth
 class Library {
   byKey = new SvelteMap()
   loaded = $state(false)
+  /** Goes up when a watch has been logged in this tab, so a page that lists watches can read them again. */
+  logged = $state(0)
   /** Keys with a write on its way, for a pending cue on the control. */
   pending = new SvelteSet()
   // Per key while writes are in flight: the latest write's number, the state the server

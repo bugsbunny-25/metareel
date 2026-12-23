@@ -8,35 +8,29 @@
   import ChartDatePicker from '../components/ChartDatePicker.svelte'
   import { loadCharts, offersFor, tmdbKind, chartDateParam } from '../lib/charts.js'
   import { api } from '../lib/api.js'
-  import { cached } from '../lib/cache.js'
+  import { Held } from '../lib/held.svelte.js'
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { scope, providerName, inCountry } from '../lib/scope.svelte.js'
   import { dayMonth } from '../lib/viz.js'
-  import { toast } from '../lib/toast.svelte.js'
+  import { bookmark } from '../lib/bookmark.js'
 
   let { onlog } = $props()
 
   const cat = $derived(route.query.cat === 'movies' ? 'movies' : 'tv')
   const date = $derived(chartDateParam(route.query.date))
-  let loading = $state(true)
-  let error = $state('')
-  let data = $state(null)
-  let events = $state([])
+  // The chart on screen, with the country and service it is for: it stays, dimmed, until the next is in.
+  const charts = new Held()
+  const data = $derived(charts.value?.data ?? null)
+  const events = $derived(charts.value?.events ?? [])
 
   $effect(() => {
     const { country, provider } = scope
     const day = date
-    loading = true
-    error = ''
-    // Paints the last result first (lib/cache.js), then refreshes it.
     const fetch = (signal) =>
       Promise.all([loadCharts(country, provider, signal, day), api.availabilityChanges(country, signal).catch(() => ({ events: [] }))])
         .then(([d, ch]) => ({ data: { ...d, country, provider }, events: ch.events ?? [] }))
-    return cached(`pub:charts:${country}:${provider}:${day}`, fetch, {
-      show: (r) => { data = r.data; events = r.events; error = ''; loading = false },
-      fail: (err, { cached }) => { if (!cached) error = err.message; loading = false },
-    })
+    return charts.load(`pub:charts:${country}:${provider}:${day}`, fetch)
   })
 
   const chart = $derived(data ? (cat === 'tv' ? data.tv : data.movies) : null)
@@ -46,15 +40,7 @@
     return { ...e, state, offers: state?.status === 'watchlist' ? offersFor(events, kind, e.item.tmdb_id) : [] }
   }) ?? [])
 
-  async function onwatchlist(entry) {
-    const kind = tmdbKind(entry.item.kind)
-    try {
-      const on = await library.toggleWatchlist(kind, entry.item.tmdb_id, { title: entry.item.name, poster_path: entry.poster_path })
-      toast(on ? `Added ${entry.item.name} to your watchlist.` : `Removed ${entry.item.name} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
-  }
+  const onwatchlist = (e) => bookmark(tmdbKind(e.item.kind), e.item.tmdb_id, { title: e.item.name, poster_path: e.poster_path })
   const log = (entry) => onlog({ kind: tmdbKind(entry.item.kind), id: entry.item.tmdb_id, name: entry.item.name, poster: entry.poster_path, season: entry.item.season_number })
 </script>
 
@@ -67,19 +53,19 @@
     </div>
     <ScopePicker label="Top 10" />
     <ChartDatePicker country={scope.country} provider={scope.provider} value={date} shown={data?.date} onchange={(d) => setQuery({ date: d })} />
-    {#if chart}<span class="scope">{providerName(scope.provider)} · {inCountry(scope.country)} · {dayMonth(chart.date)}</span>{/if}
+    {#if chart}<span class="scope held" class:dim={charts.dim}>{providerName(data.provider)} · {inCountry(data.country)} · {dayMonth(chart.date)}</span>{/if}
   </header>
 
-  {#if error}
-    <p class="alert" role="alert">Couldn’t load this chart: {error}</p>
-  {:else if loading && !data}
+  {#if charts.error}
+    <p class="alert" role="alert">Couldn’t load this chart: {charts.error}</p>
+  {:else if !data}
     <div class="skeleton" style="height:640px" aria-busy="true" aria-label="Loading"></div>
   {:else if !chart}
-    <p class="empty">No {cat === 'tv' ? 'shows' : 'films'} chart for {providerName(scope.provider)} in {inCountry(scope.country)}{date ? ` on ${dayMonth(date)}` : ''}.</p>
+    <p class="empty">No {cat === 'tv' ? 'shows' : 'films'} chart for {providerName(data.provider)} in {inCountry(data.country)}{date && !charts.busy ? ` on ${dayMonth(date)}` : ''}.</p>
   {:else}
-    <div class="t10-wrap" aria-busy={loading}>
+    <div class="t10-wrap held" class:dim={charts.dim} aria-busy={charts.busy}>
       <table class="t10">
-        <caption class="sr">{cat === 'tv' ? 'Shows' : 'Films'}: {providerName(scope.provider)} Top 10 in {inCountry(scope.country)} on {chart.date}</caption>
+        <caption class="sr">{cat === 'tv' ? 'Shows' : 'Films'}: {providerName(data.provider)} Top 10 in {inCountry(data.country)} on {chart.date}</caption>
         <thead>
           <tr>
             <th scope="col"><span class="sr">Change</span></th>

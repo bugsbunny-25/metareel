@@ -8,6 +8,8 @@
   import { scope } from '../lib/scope.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import { toMinor, fromMinor, currencyFor, fractionDigits } from '../lib/money.js'
+  import { listMotion } from '../lib/list-motion.svelte.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
   import { currentDay } from '../lib/today.svelte.js'
 
   let { onconfirm } = $props()
@@ -30,6 +32,8 @@
     }
   }
   load()
+
+  const motion = listMotion(() => (subs ?? []).map((s) => s.id))
 
   const today = $derived(currentDay())
   const fmt = (minor, cur) => {
@@ -155,12 +159,12 @@
     <div class="skeleton" style="height:60px" aria-busy="true" aria-label="Loading"></div>
   {:else}
     {#if subs.length}
-      <ul class="plans">
+      <ul class="plans" use:easeHeight={motion.size}>
         {#each subs as s (s.id)}
           {@const active = !s.ended_on || s.ended_on >= today}
           {@const runs = runsOf(s)}
           {@const before = was(s)}
-          <li>
+          <li in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
             <div class="pl">
               <b>{s.plan}</b>
               <span class="hint">{fmt(s.price_minor, s.currency)} a {s.period}{#if before}{' '}(was {fmt(before.price_minor, s.currency)}){/if}{#if s.chain}{' · '}{s.chain}{/if} · since {s.started_on}{#if s.ended_on}{' · '}{active ? 'ends' : 'ended'} {s.ended_on}{/if}</span>

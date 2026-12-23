@@ -7,7 +7,7 @@
 <script>
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
-  import { cached } from '../../lib/cache.js'
+  import { Held } from '../../lib/held.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
   import { seriesPath } from '../../lib/viz.js'
@@ -19,23 +19,24 @@
   const range = $derived(+route.query.range === 90 ? 90 : 30)
   const svc = $derived(route.query.svc === '1')
 
-  let genres = $state(null), decay = $state(null), lag = $state(null), origins = $state(null)
+  // Each panel keeps its last result, and what that was loaded for, until its own next one is in.
+  const panels = { genres: new Held(), decay: new Held(), lag: new Held(), origins: new Held() }
   $effect(() => {
+    const at = { country, provider, svc }
     const cc = country, from = addDays(currentDay(), -range), p = svc ? provider : undefined
-    genres = decay = lag = origins = null
-    // Each paints its last result first (lib/cache.js).
-    const load = (name, params, set) => cached(`pub:analytics:${name}:${JSON.stringify(params)}`, (signal) => api.analytics(name, params, signal), {
-      show: set,
-      fail: (err, { cached }) => { if (!cached) set({ failed: err.message }) },
-    })
+    const load = (panel, name, params) => panels[panel].load(`pub:analytics:${name}:${JSON.stringify(params)}`, (signal) => api.analytics(name, params, signal), (data) => ({ data, at }))
     const stops = [
-      load('genres', { country: cc, provider: p, from }, (d) => (genres = d)),
-      load('decay', { country: cc, provider: p, from }, (d) => (decay = d)),
-      load('release-lag', { country: cc, from }, (d) => (lag = d)),
-      load('origins', { country: cc, from }, (d) => (origins = d)),
+      load('genres', 'genres', { country: cc, provider: p, from }),
+      load('decay', 'decay', { country: cc, provider: p, from }),
+      load('lag', 'release-lag', { country: cc, from }),
+      load('origins', 'origins', { country: cc, from }),
     ]
     return () => stops.forEach((stop) => stop())
   })
+  const result = (h) => (h.error ? { failed: h.error } : h.value?.data ?? null)
+  const atOf = (h) => h.value?.at ?? { country, provider, svc }
+  const onService = (h) => { const at = atOf(h); return at.svc ? ` on ${providerName(at.provider)}` : '' }
+  const genres = $derived(result(panels.genres)), decay = $derived(result(panels.decay)), lag = $derived(result(panels.lag)), origins = $derived(result(panels.origins))
 
   const genreBars = $derived((genres?.items ?? []).slice(0, 10).map((g) => ({ label: g.genre, value: Math.round(g.share * 100), note: `${g.titles} titles` })))
   const curve = $derived(decay?.curve ?? [])
@@ -66,25 +67,25 @@
 </div>
 
 <section class="d-kpis" aria-label="Trends at a glance">
-  <div class="d-kpi"><span class="k-label">Top genre</span><b class="small">{genres?.items?.[0]?.genre ?? '–'}</b><span class="k-sub">{genres?.items?.[0] ? `${pct(genres.items[0].share)} of Top 10 points` : genres ? 'no data' : 'loading…'}</span></div>
-  <div class="d-kpi"><span class="k-label">Half gone by</span><b class="num">{halfDay != null ? `day ${halfDay}` : '–'}</b><span class="k-sub">{decay?.debuts ? `of ${decay.debuts} debuts` : decay ? 'no debuts' : 'loading…'}</span></div>
-  <div class="d-kpi"><span class="k-label">Release to the charts</span><b class="num">{lag?.summary?.titles ? `${Math.round(lag.summary.median_days)} days` : '–'}</b><span class="k-sub">{lag?.summary?.titles ? `median over ${lag.summary.titles} titles` : lag ? 'no data' : 'loading…'}</span></div>
-  <div class="d-kpi yours"><span class="k-label">{providerName(provider)} originals</span><b class="num">{mine ? pct(mine.origins?.original?.share) : '–'}</b><span class="k-sub">{mine ? 'of its Top 10 points' : origins ? `no ${providerName(provider)} chart here` : 'loading…'}</span></div>
+  <div class="d-kpi held" class:dim={panels.genres.dim}><span class="k-label">Top genre</span><b class="small">{genres?.items?.[0]?.genre ?? '–'}</b><span class="k-sub">{genres?.items?.[0] ? `${pct(genres.items[0].share)} of Top 10 points` : genres ? 'no data' : 'loading…'}</span></div>
+  <div class="d-kpi held" class:dim={panels.decay.dim}><span class="k-label">Half gone by</span><b class="num">{halfDay != null ? `day ${halfDay}` : '–'}</b><span class="k-sub">{decay?.debuts ? `of ${decay.debuts} debuts` : decay ? 'no debuts' : 'loading…'}</span></div>
+  <div class="d-kpi held" class:dim={panels.lag.dim}><span class="k-label">Release to the charts</span><b class="num">{lag?.summary?.titles ? `${Math.round(lag.summary.median_days)} days` : '–'}</b><span class="k-sub">{lag?.summary?.titles ? `median over ${lag.summary.titles} titles` : lag ? 'no data' : 'loading…'}</span></div>
+  <div class="d-kpi yours held" class:dim={panels.origins.dim}><span class="k-label">{providerName(provider)} originals</span><b class="num">{mine ? pct(mine.origins?.original?.share) : '–'}</b><span class="k-sub">{mine ? 'of its Top 10 points' : origins ? `no ${providerName(provider)} chart here` : 'loading…'}</span></div>
 </section>
 
 <div class="grid">
-  <section class="panel pad">
+  <section class="panel pad held" class:dim={panels.genres.dim} aria-busy={panels.genres.busy}>
     <h2>Genres in the Top 10</h2>
-    <p class="hint">Share of Top 10 points in {inCountry(country)}{svc ? ` on ${providerName(provider)}` : ''}{genres?.from ? `, ${dayLabel(genres.from)} – ${dayLabel(genres.to)}` : ''}. A title counts for each of its genres.</p>
+    <p class="hint">Share of Top 10 points in {inCountry(atOf(panels.genres).country)}{onService(panels.genres)}{genres?.from ? `, ${dayLabel(genres.from)} – ${dayLabel(genres.to)}` : ''}. A title counts for each of its genres.</p>
     {#if failed(genres)}<p class="hint bad">Didn’t load: {genres.failed}</p>
     {:else if !genres}<div class="skeleton" style="height:220px"></div>
     {:else if genreBars.length}<BarList items={genreBars} unit="%" />
     {:else}<p class="hint">No chart points in this range.</p>{/if}
   </section>
 
-  <section class="panel pad">
+  <section class="panel pad held" class:dim={panels.decay.dim} aria-busy={panels.decay.busy}>
     <h2>How long hits last</h2>
-    <p class="hint">Share of titles that debuted{svc ? ` on ${providerName(provider)}` : ''} still in a Top 10, by days since their debut.</p>
+    <p class="hint">Share of titles that debuted{onService(panels.decay)} still in a Top 10, by days since their debut.</p>
     {#if failed(decay)}<p class="hint bad">Didn’t load: {decay.failed}</p>
     {:else if !decay}<div class="skeleton" style="height:180px"></div>
     {:else if path}
@@ -101,18 +102,18 @@
     {:else}<p class="hint">No debuts in this range.</p>{/if}
   </section>
 
-  <section class="panel pad">
+  <section class="panel pad held" class:dim={panels.lag.dim} aria-busy={panels.lag.busy}>
     <h2>From release to the charts</h2>
-    <p class="hint">Median days from a title’s release to its first day in a Top 10 in {inCountry(country)}, per service. Fewer is faster.</p>
+    <p class="hint">Median days from a title’s release to its first day in a Top 10 in {inCountry(atOf(panels.lag).country)}, per service. Fewer is faster.</p>
     {#if failed(lag)}<p class="hint bad">Didn’t load: {lag.failed}</p>
     {:else if !lag}<div class="skeleton" style="height:200px"></div>
     {:else if lagBars.length}<BarList items={lagBars} unit=" d" />
     {:else}<p class="hint">Too few titles in this range.</p>{/if}
   </section>
 
-  <section class="panel pad">
+  <section class="panel pad held" class:dim={panels.origins.dim} aria-busy={panels.origins.busy}>
     <h2>Originals or licensed</h2>
-    <p class="hint">What each service’s Top 10 points in {inCountry(country)} came from.</p>
+    <p class="hint">What each service’s Top 10 points in {inCountry(atOf(panels.origins).country)} came from.</p>
     {#if failed(origins)}<p class="hint bad">Didn’t load: {origins.failed}</p>
     {:else if !origins}<div class="skeleton" style="height:200px"></div>
     {:else if originRows.length}

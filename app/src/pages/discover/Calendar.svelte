@@ -3,6 +3,7 @@
      per show, season and day, so a binge drop is one row. Filters run in the browser. -->
 <script>
   import Poster from '../../components/Poster.svelte'
+  import Bookmark from '../../components/Bookmark.svelte'
   import Icon from '../../components/Icon.svelte'
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
@@ -15,7 +16,6 @@
   import { servicesOf } from '../../lib/services.js'
   import { addDays, dayLabel, weekdayLabel } from '../../lib/dates.js'
   import { currentDay } from '../../lib/today.svelte.js'
-  import { toast } from '../../lib/toast.svelte.js'
 
   let { country, families } = $props()
 
@@ -74,14 +74,6 @@
   const epName = (it) => (it.episodes?.length === 1 && it.episodes[0].name && !/^Episode \d+$/.test(it.episodes[0].name) ? it.episodes[0].name : '')
   const status = (it) => titleState('tv', library.get('tv', it.tmdb_id)).text
 
-  async function toggle(it) {
-    try {
-      const on = await library.toggleWatchlist('tv', it.tmdb_id, { title: it.title ?? it.name, poster_path: it.poster_path })
-      toast(on ? `Added ${it.title} to your watchlist.` : `Removed ${it.title} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
-  }
   const pick = (patch) => setQuery(patch, { replace: true })
 </script>
 
@@ -141,9 +133,7 @@
                   </div>
                   <div class="acts">
                     {#if t}<a class="btn-secondary sm" href="#/show/{it.tmdb_id}">Episodes</a>{/if}
-                    {#if canList('tv', t)}<button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.title}" onclick={() => toggle(it)}>
-                      <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={15} />
-                    </button>{/if}
+                    {#if canList('tv', t)}<Bookmark kind="tv" id={it.tmdb_id} title={it.title ?? it.name} poster={it.poster_path} />{/if}
                   </div>
                 </li>
               {/each}
@@ -167,6 +157,7 @@
   .rows { display: grid; margin: 0; padding: 0; list-style: none; }
   .rows li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 6px; box-shadow: inset 0 -1px 0 var(--border-subtle); }
   .rows li.mine { background: color-mix(in srgb, var(--accent-yours) 6%, transparent); border-radius: 10px; }
+  .rows li { transition: background-color var(--dur-base) var(--ease-out); }
   .pic { display: block; }
   .txt { display: grid; gap: 4px; min-width: 0; }
   .name { font: 700 16px/1.25 var(--font-display); color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -180,9 +171,6 @@
   .st { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-yours); font-size: 12px; font-weight: 600; }
   .acts { display: flex; align-items: center; gap: 8px; }
   .sm { height: 30px; padding: 0 12px; font-size: 13px; }
-  .mark { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--bg-elevated); color: var(--text-muted); cursor: pointer; }
-  .mark:hover { color: var(--text-primary); }
-  .mark[aria-pressed='true'] { background: color-mix(in srgb, var(--accent-yours) 20%, transparent); color: var(--accent-yours); }
   @media (max-width: 640px) {
     .acts .sm { display: none; }
   }

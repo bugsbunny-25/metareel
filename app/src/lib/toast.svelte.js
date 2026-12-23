@@ -1,6 +1,7 @@
 // One-line confirmations ("Added to your watchlist"), announced to screen readers.
 // Each one leaves after its time on screen; while the pointer or focus is on the stack, the
 // clocks stop (holdToasts) and restart with the time that was left (releaseToasts).
+// One with `actions` has buttons; pressing any of them takes it away. A `sticky` one waits for that.
 import { onUserReset } from './user-state.js'
 
 export const toasts = $state({ items: [] })
@@ -32,11 +33,20 @@ onUserReset(() => {
 })
 
 let next = 1
-export function toast(text, kind = 'ok') {
+/** actions: [{ label, run }]. ms: how long it shows. Returns its id, for dismissToast. */
+export function toast(text, kind = 'ok', { actions = [], sticky = false, ms } = {}) {
   const id = next++
-  toasts.items.push({ id, text, kind })
-  clocks.set(id, { left: SHOWN_MS[kind] ?? SHOWN_MS.ok, since: 0, timer: null })
+  toasts.items.push({ id, text, kind, actions })
+  if (sticky) return id
+  clocks.set(id, { left: ms ?? SHOWN_MS[kind] ?? SHOWN_MS.ok, since: 0, timer: null })
   if (!holds.size) start(id)
+  return id
+}
+
+/** Takes a toast away before its time. */
+export function dismissToast(id) {
+  clearTimeout(clocks.get(id)?.timer)
+  dismiss(id)
 }
 
 /** Stops every toast's clock (pointer or focus on the stack). */

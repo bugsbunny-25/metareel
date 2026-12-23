@@ -6,6 +6,9 @@
   import Icon from './Icon.svelte'
   import { library, libKey } from '../lib/library.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
+  import { bookmark } from '../lib/bookmark.js'
+  import { duration, wait } from '../lib/motion.js'
+  import { tick } from 'svelte'
   import { STATUSES } from '../lib/status.js'
   import { titleState } from '../lib/title-state.js'
 
@@ -32,24 +35,40 @@
     return () => document.removeEventListener('click', away, true)
   })
 
-  async function setStatus(status) {
+  // The status you just picked, while its dot slides over. The write waits for that, because the
+  // change can take this title, and the menu with it, out of the list it is in.
+  let picked = $state(null)
+  async function pickStatus(status) {
+    if (picked !== null) return
+    const row = t
+    const dot = () => details?.querySelector('.dot.on')
+    const from = dot()?.getBoundingClientRect().top
+    picked = status
+    await tick()
+    const el = dot()
+    const ms = duration('base')
+    if (el && ms && status !== row.status) {
+      const dy = from === undefined ? 0 : from - el.getBoundingClientRect().top
+      el.animate(from === undefined ? [{ opacity: 0, transform: 'scale(0.6)' }, {}] : [{ transform: `translateY(${dy}px)` }, {}], { duration: ms, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+      await wait(ms)
+    }
+    const inside = details?.querySelector('.pop')?.contains(document.activeElement)
     shut()
+    if (inside) details?.querySelector('summary')?.focus({ preventScroll: true })
+    picked = null
+    void setStatus(row, status)
+  }
+  async function setStatus({ tmdb_kind, tmdb_id, title }, status) {
     try {
-      await library.setState(t.tmdb_kind, t.tmdb_id, { status })
-      toast(`${t.title}: ${STATUSES.find(([v]) => v === status)?.[1] ?? 'No status'}.`)
+      await library.setState(tmdb_kind, tmdb_id, { status })
+      toast(`${title}: ${STATUSES.find(([v]) => v === status)?.[1] ?? 'No status'}.`)
     } catch (err) {
-      toast(err.message, 'error')
+      toast(err.message, 'error', { actions: [{ label: 'Retry', run: () => setStatus({ tmdb_kind, tmdb_id, title }, status) }] })
     }
   }
-  async function again() {
+  function again() {
     shut()
-    const { title } = t
-    try {
-      const on = await library.toggleWatchlist(t.tmdb_kind, t.tmdb_id, { title, poster_path: t.poster_path })
-      toast(on ? `Added ${title} to your watchlist, to see again.` : `Removed ${title} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
+    void bookmark(t.tmdb_kind, t.tmdb_id, t, { again: true })
   }
   async function favourite() {
     shut()
@@ -82,14 +101,15 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <details class="menu" bind:this={details} {onkeydown} ontoggle={(e) => (open = e.currentTarget.open)}>
-  <summary class:pending-write={saving} aria-busy={saving} aria-label="Options for {t.title}" title={saving ? 'Saving…' : 'Options'}><Icon name="more" size={16} /></summary>
+  <summary data-act="menu" class:pending-write={saving} aria-busy={saving} aria-label="Options for {t.title}" title={saving ? 'Saving…' : 'Options'}><Icon name="more" size={16} /></summary>
   <div class="scrim" aria-hidden="true"></div>
   <div class="pop" class:left={align === 'left'}>
     <p class="sheet-title">{t.title}</p>
     <p class="h">Status</p>
     {#each statuses as [v, label]}
-      <button type="button" aria-pressed={t.status === v} onclick={() => setStatus(v)}>
-        <span class="dot" class:on={t.status === v} aria-hidden="true"></span>{label}
+      {@const on = (picked ?? t.status) === v}
+      <button type="button" aria-pressed={on} onclick={() => pickStatus(v)}>
+        <span class="dot" class:on aria-hidden="true"></span>{label}
       </button>
     {/each}
     <hr />

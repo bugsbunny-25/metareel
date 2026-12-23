@@ -7,8 +7,10 @@
 <script>
   import Poster from './Poster.svelte'
   import Icon from './Icon.svelte'
+  import Mark from './Mark.svelte'
   import { api, ApiError } from '../lib/api.js'
-  import { library } from '../lib/library.svelte.js'
+  import { library, libKey } from '../lib/library.svelte.js'
+  import { bookmark } from '../lib/bookmark.js'
   import { navigate } from '../lib/router.svelte.js'
   import { dayLabel } from '../lib/dates.js'
   import { toast } from '../lib/toast.svelte.js'
@@ -180,19 +182,14 @@
     close()
     onlog({ kind: it.kind, id: it.id, name: it.title, poster: it.poster })
   }
-  async function watchlist(it) {
+  function watchlist(it) {
     if (it.person) return
     const s = stateOf(it)
     if (!offersWatchlist(s)) {
       toast(s.watched ? `You’ve watched ${it.title}. To see it again, add it from its page.` : `You’re already watching ${it.title}.`)
       return
     }
-    try {
-      const on = await library.toggleWatchlist(it.kind, it.id, { title: it.title, poster_path: it.poster })
-      toast(on ? `Added ${it.title} to your watchlist.` : `Removed ${it.title} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
+    void bookmark(it.kind, it.id, { title: it.title, poster_path: it.poster })
   }
 
   function onkeydown(e) {
@@ -280,7 +277,7 @@
                     {/if}
                     {#if !it.person}<span class="acts">
                       <button type="button" tabindex="-1" aria-label="Log a watch of {it.title}" title="Log a watch ({MOD} ↵)" onclick={(e) => { e.stopPropagation(); log(it) }}><Icon name="plus" size={14} /></button>
-                      {#if offersWatchlist(yours)}<button type="button" tabindex="-1" aria-label="{yours.onWatchlist ? 'Remove' : 'Add'} {it.title} {yours.onWatchlist ? 'from' : 'to'} watchlist" title="Watchlist (⇧ ↵)" onclick={(e) => { e.stopPropagation(); watchlist(it) }}><Icon name={yours.onWatchlist ? 'bookmark-fill' : 'bookmark'} size={14} /></button>{/if}
+                      {#if offersWatchlist(yours)}<button type="button" tabindex="-1" aria-label="{yours.onWatchlist ? 'Remove' : 'Add'} {it.title} {yours.onWatchlist ? 'from' : 'to'} watchlist" title="Watchlist (⇧ ↵)" onclick={(e) => { e.stopPropagation(); watchlist(it) }}><Mark name="bookmark" on={yours.onWatchlist} live={library.pending.has(libKey(it.kind, it.id))} size={14} /></button>{/if}
                     </span>{/if}
                   </li>
                 {/each}

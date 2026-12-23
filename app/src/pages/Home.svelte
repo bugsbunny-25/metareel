@@ -20,13 +20,16 @@
   import { scope, providerName, countryName, inCountry } from '../lib/scope.svelte.js'
   import { sampleColor, seriesPath, debutsPerDay, dayMonth } from '../lib/viz.js'
   import { shortDate, UP, DOWN, isYours } from '../lib/rows.js'
-  import { toast } from '../lib/toast.svelte.js'
-  import { markWatched, epCode } from '../lib/shows.js'
+  import { epCode } from '../lib/shows.js'
+  import { bookmark } from '../lib/bookmark.js'
+  import { ShowQueue } from '../lib/show-queue.svelte.js'
+  import { listMotion } from '../lib/list-motion.svelte.js'
+  import { SKELETON_DELAY, after, arrive, easeHeight, fold, leave, settle, unfold } from '../lib/motion.js'
+  import Mark from '../components/Mark.svelte'
+  import Roll from '../components/Roll.svelte'
+  import SaveError from '../components/SaveError.svelte'
   import TitleRail from '../components/TitleRail.svelte'
   import Numeral from '../components/Numeral.svelte'
-  import { SvelteSet } from 'svelte/reactivity'
-  import { flip } from 'svelte/animate'
-  import { flipOpts } from '../lib/motion.js'
 
   let { onlog } = $props()
 
@@ -42,46 +45,25 @@
   )
   $effect(() => {
     const country = scope.country
-    cinemas = null
     return cached(`pub:in-cinemas:${country}`, (signal) => api.inCinemas(country, signal), {
       show: (r) => (cinemas = r.items ?? []),
-      fail: (_, { cached }) => { if (!cached) cinemas = [] },
+      fail: (_, { cached }) => { if (!cached) cinemas = [] }, // not the last country's
     })
   })
 
   // Up next: the next episode of each show you're watching (including returning shows with
   // new seasons), keeping the queue's stage order so new seasons stay ahead of older watches.
-  let queue = $state(null)
-  let queueNonce = $state(0)
-  // Shows whose next episode is being marked: only that row's button waits.
-  const marking = new SvelteSet()
-  $effect(() => {
-    queueNonce
-    // A failed queue still lets the page show (without Up next).
-    return cached('me:show-queue', (signal) => api.showQueue(undefined, signal), {
-      show: (q) => (queue = q),
-      fail: () => { if (!queue) queue = { shows: [] } },
-    })
-  })
+  // A tick shows at once and is put back if it's refused (lib/show-queue.svelte.js).
+  const shows = new ShowQueue()
+  // A failed queue still lets the page show (without Up next).
+  const queued = $derived(shows.queue !== null || !!shows.error)
+  $effect(() => shows.load())
   const upNext = $derived(
-    (queue?.shows ?? [])
+    shows.shows
       .filter((s) => (s.stage === 'watching' || (s.stage === 'new_episodes' && s.watched_episodes)) && s.next_episode)
       .slice(0, 6),
   )
-  async function tick(s) {
-    const ep = s.next_episode
-    if (marking.has(s.tmdb_id)) return
-    marking.add(s.tmdb_id)
-    try {
-      await markWatched(s.tmdb_id, { season: ep.season_number, episode: ep.episode_number, precision: 'minute' })
-      toast(`${s.title}: ${epCode(ep.season_number, ep.episode_number)} watched.`)
-      queueNonce++
-    } catch (err) {
-      toast(err.message, 'error')
-    } finally {
-      marking.delete(s.tmdb_id)
-    }
-  }
+  const nextMotion = listMotion(() => upNext.map((s) => s.tmdb_id))
 
   let loading = $state(true)
   let error = $state('')
@@ -90,7 +72,7 @@
   let tint = $state(null)
   // The top of the page shows once the chart (or its error) and the show queue are in, so the
   // hero, Up next and KPIs land together instead of pushing each other down as they arrive.
-  const ready = $derived((!!data || !!error) && queue !== null)
+  const ready = $derived((!!data || !!error) && queued)
   // '' is the latest chart; a past day comes from the query so it survives reloads.
   const date = $derived(chartDateParam(route.query.date))
 
@@ -207,15 +189,15 @@
   const when = $derived(past ? `on ${dayMonth(data.charts.date)}` : 'today')
   const titleHref = (kind, id) => (id ? `#/title/${tmdbKind(kind)}/${id}` : undefined)
 
-  async function toggleHero() {
-    const h = data.hero
-    try {
-      const on = await library.toggleWatchlist(h.kind, h.id, { title: h.name, poster_path: h.poster })
-      toast(on ? `Added ${h.name} to your watchlist.` : `Removed ${h.name} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
-  }
+  const heroOn = $derived(heroState?.status === 'watchlist')
+  const toggleHero = () => bookmark(data.hero.kind, data.hero.id, { title: data.hero.name, poster_path: data.hero.poster })
+
+  // Another scope or day: the last one stays, dimmed once the next takes more than 250 ms.
+  let dim = $state(false)
+  $effect(() => {
+    if (!loading) return void (dim = false)
+    return after(SKELETON_DELAY, () => (dim = true))
+  })
 </script>
 
 <div class="home" aria-busy={loading || !ready}>
@@ -230,7 +212,7 @@
     </div>
   {:else}
   {#if hasChart && data.hero}
-    <section class="hero" style:--tint={tint ? `rgb(${tint.join(' ')} / 0.42)` : 'transparent'}>
+    <section class="hero held" class:dim style:--tint={tint ? `rgb(${tint.join(' ')} / 0.42)` : 'transparent'}>
       <a class="hero-art" href={titleHref(data.hero.kind, data.hero.id)} aria-hidden="true" tabindex="-1"><Poster path={data.hero.poster} seed={data.hero.id} title={data.hero.name} kind={data.hero.kind} tmdbId={data.hero.id} width={128} radius={10} /></a>
       <div class="hero-copy">
         <p class="eyebrow">{heroBreak ? 'Breaking out' : `No. ${heroEntry?.item.rank ?? 1} in ${inCountry(data.country)} ${when}`}</p>
@@ -240,8 +222,8 @@
         </p>
         <div class="hero-actions">
           {#if canList(data.hero.kind, heroState)}
-            <button class="btn-primary" class:pending-write={heroPending} type="button" aria-pressed={heroState?.status === 'watchlist'} aria-busy={heroPending} title={heroPending ? 'Saving…' : undefined} onclick={toggleHero}>
-              <Icon name={heroState?.status === 'watchlist' ? 'check' : 'plus'} size={17} />{heroState?.status === 'watchlist' ? 'On your Watchlist' : 'Add to Watchlist'}
+            <button class="btn-primary" class:pending-write={heroPending} type="button" aria-pressed={heroOn} aria-busy={heroPending} title={heroPending ? 'Saving…' : undefined} onclick={toggleHero}>
+              <Mark name="bookmark" on={heroOn} live={heroPending} size={17} /><Roll text={heroOn ? 'On watchlist' : 'Add to watchlist'} back={!heroOn} />
             </button>
           {/if}
           <button class={canList(data.hero.kind, heroState) ? 'btn-secondary' : 'btn-primary'} type="button" onclick={() => onlog({ kind: data.hero.kind, id: data.hero.id, name: data.hero.name, poster: data.hero.poster, season: heroEntry?.item.season_number })}>
@@ -264,18 +246,21 @@
   {/if}
 
   {#if upNext.length}
-    <section class="upnext" aria-labelledby="un-h">
+    <section class="upnext" aria-labelledby="un-h" in:unfold={nextMotion.play} out:fold={nextMotion.play}>
       <div class="block-head"><h2 id="un-h">Up next</h2><a class="more" href="#/tv">All your shows</a></div>
-      <ul>
+      <ul use:easeHeight={nextMotion.size}>
         {#each upNext as s (s.tmdb_id)}
           {@const ep = s.next_episode}
-          <li animate:flip={flipOpts(upNext.length)}>
+          {@const mark = shows.mark(s)}
+          {@const ticked = shows.ticked(s)}
+          {@const done = mark?.state === 'finished'}
+          <li in:arrive={nextMotion.play} out:leave={nextMotion.play} animate:settle={nextMotion.play}>
             <a class="un-art" href="#/episode/{s.tmdb_id}/{ep.season_number}/{ep.episode_number}" tabindex="-1" aria-hidden="true"><Poster path={s.poster_path} seed={s.tmdb_id} title={s.title} kind="tv" tmdbId={s.tmdb_id} width={52} radius={6} size="w185" /></a>
-            <a class="un-body" href="#/episode/{s.tmdb_id}/{ep.season_number}/{ep.episode_number}">
+            <div class="un-text"><a class="un-body" href="#/episode/{s.tmdb_id}/{ep.season_number}/{ep.episode_number}">
               <b>{s.title}</b>
-              <span><span class="code num">{epCode(ep.season_number, ep.episode_number)}</span>{' '}{ep.name || 'Untitled episode'}</span>
-            </a>
-            <button class="tick" disabled={marking.has(s.tmdb_id)} aria-busy={marking.has(s.tmdb_id)} aria-label="Mark {s.title} {epCode(ep.season_number, ep.episode_number)} watched" title="Watched, just now" onclick={() => tick(s)}><Icon name="check" size={16} /></button>
+              <Roll line text={done ? 'All caught up' : epCode(ep.season_number, ep.episode_number)}>{#if done}All caught up{:else}<span class="code num">{epCode(ep.season_number, ep.episode_number)}</span>{' '}{ep.name || 'Untitled episode'}{/if}</Roll>
+            </a>{#if mark?.state === 'failed'}<SaveError why={mark.error} onretry={() => shows.tick(s)} />{/if}</div>
+            <button class="tick" class:on={ticked} class:pending-write={shows.saving(s)} data-act="watched" aria-busy={shows.saving(s)} aria-disabled={ticked || shows.stale} aria-label="Mark {s.title} {epCode(ep.season_number, ep.episode_number)} watched" title="Watched, just now" onclick={() => shows.tick(s)}><Mark name="check" on={ticked} live={ticked} /></button>
           </li>
         {/each}
       </ul>
@@ -283,7 +268,7 @@
   {/if}
 
   {#if hasChart}
-  <section class="kpis" aria-label="{past ? dayMonth(data.charts.date) : 'Today'} at a glance">
+  <section class="kpis held" class:dim aria-label="{past ? dayMonth(data.charts.date) : 'Today'} at a glance">
     <div class="kpi">
       <span class="k-label">New entries {when}</span>
       <span class="k-row"><b class="num">{today}</b>
@@ -304,7 +289,7 @@
     </div>
     <div class="kpi">
       <span class="k-label">Your list on a chart</span>
-      <span class="k-row"><b class="num">{charting}<span class="of">{' '}of {library.active.length}</span></b></span>
+      <span class="k-row"><b class="num"><Roll text={charting} /><span class="of">{' '}of {library.active.length}</span></b></span>
       <span class="k-sub">Watchlist and watching</span>
     </div>
     <div class="kpi">
@@ -360,7 +345,7 @@
       <span class="hint">{providerName(data.provider)} · {dayMonth(data.charts.date)}</span>
       <a class="more" href="#/charts?cat={tab}{date ? `&date=${date}` : ''}">Full chart and trends</a>
     </div>
-    <ol class="top-rail">
+    <ol class="top-rail held" class:dim>
       {#each rail as e (e.item.rank)}
         <li>
           <Numeral value={e.item.rank} class="big" />
@@ -378,7 +363,7 @@
   {/if}
 
   {#if data}
-  <div class="two" class:solo={!hasChart}>
+  <div class="two held" class:dim class:solo={!hasChart}>
     {#if hasChart}
     <section class="panel">
       <div class="panel-h"><h2>Movement</h2><span class="hint">Shows and films{prevDate ? ` · vs ${dayMonth(prevDate)}` : ''}</span></div>
@@ -427,7 +412,7 @@
   {/if}
 
   {#if hasChart && data.breakouts.length}
-    <section class="panel wide">
+    <section class="panel wide held" class:dim>
       <div class="panel-h"><h2>Rising in several countries</h2><span class="hint">Entered or climbed 3+ places in 2+ countries over 3 days</span></div>
       <table class="tbl">
         <thead><tr><th scope="col">Title</th><th scope="col" class="opt">Service</th><th scope="col" class="right opt">Countries</th><th scope="col" class="right opt">Score</th><th scope="col">Where</th></tr></thead>
@@ -454,14 +439,14 @@
   .upnext ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
   .upnext li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px; border-radius: 14px; background: var(--bg-surface); }
   .un-art { display: block; }
+  .un-text { min-width: 0; }
   .un-body { display: grid; gap: 2px; min-width: 0; color: inherit; text-decoration: none; }
   .un-body b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 16px/1.25 var(--font-display); }
-  .un-body > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 13.5px; }
+  .un-body > :global(.roll) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 13.5px; }
   .un-body:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .upnext .code { color: var(--accent-yours); font-weight: 700; }
   .tick { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--bg-elevated); color: var(--text-primary); cursor: pointer; }
-  .tick:hover { background: var(--accent-yours); color: #1a0d05; }
-  .tick:disabled { opacity: 0.5; cursor: default; }
+  .tick.on, .tick:hover { background: var(--accent-yours); color: #1a0d05; }
   .home { padding-bottom: 40px; }
   .loading { display: grid; gap: 16px; margin: 6px var(--gutter) 0; }
   .sk-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }

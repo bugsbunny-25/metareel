@@ -6,7 +6,7 @@ look is in [docs/apps.md](../apps.md), the motion rules in [docs/motion.md](../m
 | Order | Work | Status | Read |
 | --- | --- | --- | --- |
 | 1 | Watched titles say so everywhere | Built; phone seen on the Android emulator with order 2 | [watched-state.md](watched-state.md) |
-| 2 | Follow-through motion, with accessibility (N10) | Phone built. Web and admin not started | [follow-through.md](follow-through.md), then your screen in [screens-web.md](screens-web.md) |
+| 2 | Follow-through motion, with accessibility (N10) | Phone and web built. Admin not started | [follow-through.md](follow-through.md), then the admin console in [screens-web.md](screens-web.md) |
 | 3 | Undo | Approved, not started | [undo.md](undo.md) |
 | 4 | Nine design changes, N1 to N9 | Approved, not started | One section of [proposals.md](proposals.md) |
 

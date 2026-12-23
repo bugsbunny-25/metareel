@@ -6,10 +6,14 @@
 <script>
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
+  import Roll from '../components/Roll.svelte'
+  import RollCounts from '../components/RollCounts.svelte'
   import TitleMenu from '../components/TitleMenu.svelte'
   import { library } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { STATUSES, statusLabel } from '../lib/status.js'
+  import { listMotion } from '../lib/list-motion.svelte.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
   import { stars, starsLabel } from '../lib/rows.js'
   import { fromUTC, localDay, dayLabel } from '../lib/dates.js'
 
@@ -55,6 +59,8 @@
   const favourites = $derived(all.filter((t) => t.favorite).length)
   const rewatched = $derived(all.filter((t) => t.watch_count > 1).length)
 
+  const motion = listMotion(() => rows.map((t) => t.tmdb_kind + t.tmdb_id), () => `${status}:${kind}:${fav}:${sort}:${view}`)
+
   const year = (d) => (d ? d.slice(0, 4) : '')
   const lastLabel = (t) => {
     const d = fromUTC(t.last_watched_at)
@@ -65,7 +71,7 @@
 <div class="page">
   <header class="head">
     <h1>Library</h1>
-    <span class="count num">{all.length} title{all.length === 1 ? '' : 's'}</span>
+    <span class="count num"><RollCounts text={`${all.length} title${all.length === 1 ? '' : 's'}`} /></span>
   </header>
 
   {#if !library.loaded}
@@ -78,11 +84,11 @@
     </section>
   {:else}
     <section class="kpis" aria-label="Your library at a glance">
-      <div class="kpi"><span class="k-label">Titles</span><b class="num">{all.length}</b><span class="k-sub">{films} film{films === 1 ? '' : 's'} · {all.length - films} show{all.length - films === 1 ? '' : 's'}</span></div>
+      <div class="kpi"><span class="k-label">Titles</span><b class="num"><Roll text={all.length} /></b><span class="k-sub"><RollCounts text={`${films} film${films === 1 ? '' : 's'} · ${all.length - films} show${all.length - films === 1 ? '' : 's'}`} /></span></div>
       <div class="kpi rating">
         <span class="k-label">Your ratings</span>
         <span class="k-row">
-          <b class="num">{avg ? avg.toFixed(1) : '–'}<span class="of">{avg ? ' ★ average' : ''}</span></b>
+          <b class="num"><Roll text={avg ? avg.toFixed(1) : '–'} /><span class="of">{avg ? ' ★ average' : ''}</span></b>
           <span class="hist" role="img" aria-label="Rating spread: {hist.map((n, i) => `${(i + 1) / 2} stars: ${n}`).join(', ')}">
             {#each hist as n, i}<i style:height="{Math.max(2, (n / histMax) * 34)}px" class:half={i % 2 === 0} title="{(i + 1) / 2} ★: {n}"></i>{/each}
           </span>
@@ -90,14 +96,14 @@
         <span class="k-sub">{rated.length} rated · from your latest watch of each</span>
       </div>
       <button class="kpi" aria-pressed={fav} onclick={() => setQuery({ fav: fav ? '' : '1' })}>
-        <span class="k-label">Favourites</span><b class="num yours">{favourites}</b><span class="k-sub">{fav ? 'Showing favourites only' : 'Show only favourites'}</span>
+        <span class="k-label">Favourites</span><b class="num yours"><Roll text={favourites} /></b><span class="k-sub">{fav ? 'Showing favourites only' : 'Show only favourites'}</span>
       </button>
-      <div class="kpi"><span class="k-label">Rewatched</span><b class="num">{rewatched}</b><span class="k-sub">Titles watched more than once</span></div>
+      <div class="kpi"><span class="k-label">Rewatched</span><b class="num"><Roll text={rewatched} /></b><span class="k-sub">Titles watched more than once</span></div>
     </section>
 
     <nav class="chips" aria-label="Status">
-      {#each chips as [v, label, n]}
-        <button aria-pressed={status === v} onclick={() => setQuery({ status: v })}>{label}<span class="n num">{n}</span></button>
+      {#each chips as [v, label, n] (v)}
+        <button aria-pressed={status === v} onclick={() => setQuery({ status: v })}>{label}<span class="n num"><Roll text={n} /></span></button>
       {/each}
     </nav>
 
@@ -121,9 +127,9 @@
     {#if !rows.length}
       <p class="none">Nothing here matches. <button class="link" onclick={() => setQuery({ status: '', kind: '', fav: '' })}>Show everything</button></p>
     {:else if view === 'grid'}
-      <ul class="grid" aria-label="{rows.length} titles">
+      <ul class="grid" use:easeHeight={motion.size} aria-label="{rows.length} titles">
         {#each rows as t (t.tmdb_kind + t.tmdb_id)}
-          <li class="card">
+          <li class="card" in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
             <a class="art" href="#/title/{t.tmdb_kind}/{t.tmdb_id}" aria-label={t.title}>
               <Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind={t.tmdb_kind} tmdbId={t.tmdb_id} width={168} radius={10} size="w342" />
               {#if t.favorite}<span class="fav" aria-hidden="true"><Icon name="heart-fill" size={13} /></span>{/if}
@@ -132,7 +138,7 @@
               <a class="name" href="#/title/{t.tmdb_kind}/{t.tmdb_id}" tabindex="-1">{t.title}</a>
               <span class="meta">{t.tmdb_kind === 'tv' ? 'Series' : 'Film'}{#if year(t.release_date)}{' · '}{year(t.release_date)}{/if}</span>
               <span class="line">
-                <span class="st st-{t.status || 'none'}">{statusLabel(t)}</span>
+                <span class="st st-{t.status || 'none'}"><Roll text={statusLabel(t)} by={14} /></span>
                 {#if t.rating}<span class="stars" aria-label={starsLabel(t.rating)}>{stars(t.rating)}</span>{/if}
               </span>
             </div>
@@ -141,13 +147,13 @@
         {/each}
       </ul>
     {:else}
-      <div class="table-wrap">
+      <div class="table-wrap" use:easeHeight={motion.size}>
         <table class="list">
           <caption class="sr">Your library, {rows.length} titles</caption>
           <thead><tr><th scope="col">Title</th><th scope="col">Status</th><th scope="col">Your rating</th><th scope="col" class="right">Watches</th><th scope="col">Last watched</th><th scope="col"><span class="sr">Options</span></th></tr></thead>
           <tbody>
             {#each rows as t (t.tmdb_kind + t.tmdb_id)}
-              <tr>
+              <tr in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
                 <td class="t">
                   <a class="cell" href="#/title/{t.tmdb_kind}/{t.tmdb_id}">
                     <Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind={t.tmdb_kind} tmdbId={t.tmdb_id} width={34} radius={4} size="w92" />
@@ -155,7 +161,7 @@
                       <span class="meta">{t.tmdb_kind === 'tv' ? 'Series' : 'Film'}{#if year(t.release_date)}{' · '}{year(t.release_date)}{/if}{#if t.tmdb_kind === 'tv' && t.episodes_watched}{' · '}{t.episodes_watched} episode{t.episodes_watched === 1 ? '' : 's'} seen{/if}</span></span>
                   </a>
                 </td>
-                <td><span class="st st-{t.status || 'none'}">{statusLabel(t)}</span></td>
+                <td><span class="st st-{t.status || 'none'}"><Roll text={statusLabel(t)} by={14} /></span></td>
                 <td>{#if t.rating}<span class="stars" aria-label={starsLabel(t.rating)}>{stars(t.rating)}</span>{:else}<span class="muted">–</span>{/if}</td>
                 <td class="right num">{t.watch_count || '–'}</td>
                 <td class="muted">{lastLabel(t) || '–'}</td>
@@ -188,7 +194,7 @@
   .k-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
   .k-row b { white-space: nowrap; }
   .hist { display: flex; align-items: flex-end; gap: 3px; height: 36px; }
-  .hist i { width: 9px; border-radius: 2px 2px 0 0; background: var(--accent-yours); }
+  .hist i { width: 9px; border-radius: 2px 2px 0 0; background: var(--accent-yours); transition: height var(--dur-slow) var(--ease-out); }
   .hist i.half { opacity: 0.6; }
 
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 0; }
@@ -227,7 +233,7 @@
   .st-dropped, .st-not_interested { color: var(--delta-down); }
   .stars { color: var(--accent-yours); font-size: 13.5px; letter-spacing: 0.04em; white-space: nowrap; }
 
-  .table-wrap { overflow-x: auto; }
+  .table-wrap { overflow: auto hidden; }
   .list { width: 100%; border-collapse: separate; border-spacing: 0; }
   .list th { height: 34px; padding: 0 12px; color: var(--text-muted); font: 600 12.5px/1 var(--font-sans); text-align: left; white-space: nowrap; }
   .list td { height: 60px; padding: 4px 12px; vertical-align: middle; white-space: nowrap; }

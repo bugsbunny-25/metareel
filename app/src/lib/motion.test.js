@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { duration, after, toMs, flipOpts, FLIP_LIMIT, SKELETON_DELAY } from './motion.js'
+import { duration, after, toMs, rollIn, rollOut, leave, arrive, settle, drawn, closeDelay, handOffFocus, LEAVE, SKELETON_DELAY } from './motion.js'
 
 // The browser's setting, as Svelte reports it: here, reduce.
 const media = vi.hoisted(() => ({ current: true }))
@@ -57,15 +57,46 @@ describe('delayed placeholders', () => {
   })
 })
 
-describe('flipOpts', () => {
-  test('uses slow duration up to the item limit when motion is allowed', () => {
-    expect(flipOpts(10, FLIP_LIMIT, false).duration).toBe(320)
-    expect(flipOpts(FLIP_LIMIT, FLIP_LIMIT, false).duration).toBe(320)
-    expect(typeof flipOpts(10, FLIP_LIMIT, false).easing).toBe('function')
+describe('follow-through', () => {
+  // As much of an element as these need.
+  const el = (over = {}) => ({ tagName: 'LI', parentElement: {}, closest: () => null, contains: () => false, ...over })
+  const doc = { activeElement: null }
+
+  test('reduced motion fades and never moves', () => {
+    vi.stubGlobal('document', doc)
+    for (const t of [rollIn(null, { reduced: true }), rollOut(null, { reduced: true }), leave(el(), { reduced: true }), arrive(null, { reduced: true }), drawn(null, { reduced: true })]) {
+      expect(t.duration).toBeGreaterThan(0)
+      expect(t.css(0.5, 0.5)).toMatch(/^opacity:0\.5;?$/)
+    }
+    expect(settle(el(), {}, { reduced: true }).duration).toBe(0)
+    vi.unstubAllGlobals()
   })
 
-  test('disables FLIP on large lists and under reduced motion', () => {
-    expect(flipOpts(FLIP_LIMIT + 1, FLIP_LIMIT, false).duration).toBe(0)
-    expect(flipOpts(5, FLIP_LIMIT, true).duration).toBe(0)
+  test('a smaller number rolls the other way', () => {
+    expect(rollIn(null, { up: 1, by: 9, reduced: false }).css(0, 1)).toContain('translateY(9px)')
+    expect(rollIn(null, { up: -1, by: 9, reduced: false }).css(0, 1)).toContain('translateY(-9px)')
+    expect(rollOut(null, { up: 1, by: 9, reduced: false }).css(0, 1)).toContain('translateY(-9px)')
+  })
+
+  test('nothing plays when a list just swaps', () => {
+    for (const t of [leave(el(), { play: false }), arrive(null, { play: false }), settle(el(), {}, { play: false }), drawn(null, { play: false })]) expect(t.duration).toBe(0)
+  })
+
+  test('the rows below wait for the leaving one to go', () => {
+    vi.stubGlobal('document', doc)
+    const list = {}
+    expect(closeDelay(list)).toBe(0)
+    leave(el({ parentElement: list }), { reduced: false })
+    expect(closeDelay(list)).toBe(LEAVE)
+    vi.unstubAllGlobals()
+  })
+
+  test('focus in a leaving row goes to the same control in the next one', () => {
+    const at = { dataset: { act: 'log' } }
+    const same = { focus: vi.fn() }, first = { focus: vi.fn() }
+    const next = { querySelector: (q) => (q.startsWith('[data-act="log"]') ? same : first) }
+    handOffFocus({ contains: (n) => n === at, nextElementSibling: next }, { activeElement: at })
+    expect(same.focus).toHaveBeenCalled()
+    expect(first.focus).not.toHaveBeenCalled()
   })
 })

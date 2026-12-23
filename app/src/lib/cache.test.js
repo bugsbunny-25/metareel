@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cached, peek, keep, generations, clearCache } from './cache.js'
+import { cached, peek, keep, generations, clearCache, noteWrite } from './cache.js'
 import { api } from './api.js'
 import { setSession } from './session-request.js'
 import { resetUserState } from './user-state.js'
@@ -173,5 +173,35 @@ describe('invalidation after /me writes', () => {
     await flush()
     expect(shown).toEqual([{ watched: true }])
     expect(peek('me:show:1:false')).toEqual({ watched: true })
+  })
+})
+
+describe('cached with last', () => {
+  test('after a /me write, shows what was last on screen as stale, then the fresh value', async () => {
+    reads['/api/v1/me/x'] = { n: 1 }
+    const read = () => fetch('/api/v1/me/x', { method: 'GET' }).then((r) => r.json())
+    cached('me:x', read, { show: () => {}, last: true })
+    await flush()
+    noteWrite()
+    reads['/api/v1/me/x'] = { n: 2 }
+    const seen = []
+    cached('me:x', read, { show: (v, how) => seen.push([v.n, !!how.stale]), last: true })
+    expect(seen).toEqual([[1, true]])
+    await flush()
+    expect(seen).toEqual([[1, true], [2, false]])
+  })
+
+  test('a failed read after that counts as uncached, and another user never sees it', async () => {
+    cached('me:x', async () => ({ n: 1 }), { show: () => {}, last: true })
+    await flush()
+    noteWrite()
+    const fail = vi.fn()
+    cached('me:x', async () => { throw new Error('down') }, { show: () => {}, fail, last: true })
+    await flush()
+    expect(fail).toHaveBeenCalledWith(expect.any(Error), { cached: false })
+    resetUserState()
+    const show = vi.fn()
+    cached('me:x', () => new Promise(() => {}), { show, last: true })
+    expect(show).not.toHaveBeenCalled()
   })
 })

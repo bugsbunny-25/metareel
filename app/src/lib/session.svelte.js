@@ -5,6 +5,7 @@ import { ensureSession, onSessionEnded, setSession } from './session-request.js'
 import { toast } from './toast.svelte.js'
 import { resetUserState } from './user-state.js'
 import { navigate } from './router.svelte.js'
+import { crossFade } from './view-transition.js'
 
 export const session = $state({ ready: false, user: null, error: '', notice: '' })
 
@@ -30,8 +31,9 @@ export async function signIn(username, password) {
   const res = await api.login(username, password)
   session.notice = ''
   setSession(res)
-  session.user = res.user ?? null
-  return session.user
+  // Home fades in over the sign-in form.
+  crossFade(() => { session.user = res.user ?? null })
+  return res.user ?? null
 }
 
 export async function signOut() {

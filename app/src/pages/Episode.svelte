@@ -17,6 +17,11 @@
   import { currentDay } from '../lib/today.svelte.js'
   import { markWatched, epCode, EPISODE_TYPE } from '../lib/shows.js'
   import { toast } from '../lib/toast.svelte.js'
+  import { arrive, easeHeight, settle, wait, TICK_HOLD } from '../lib/motion.js'
+  import { listMotion } from '../lib/list-motion.svelte.js'
+  import Mark from '../components/Mark.svelte'
+  import Roll from '../components/Roll.svelte'
+  import SaveError from '../components/SaveError.svelte'
 
   let { show, season, episode, onlog } = $props()
   // The show's best place in a Top 10 in your country today, said once in the meta.
@@ -25,14 +30,16 @@
   let data = $state(null)
   let list = $state(null)
   let error = $state('')
-  let busy = $state(false)
+  // Mark watched, on its way: '' | saving | saved (until the page is read again) | failed.
+  let mark = $state('')
+  let why = $state('')
   let nonce = $state(0)
 
   $effect(() => {
     nonce
     const sh = show, se = season, ep = episode
     return cached(`me:episode:${sh}:${se}:${ep}`, (signal) => api.episode(sh, se, ep, signal), {
-      show: (d) => { data = d; error = '' },
+      show: (d) => { data = d; error = ''; if (mark === 'saved') mark = '' },
       fail: (err, { cached }) => { if (!cached) error = err.status === 404 ? 'TMDB doesn’t know this episode.' : err.message },
     })
   })
@@ -61,16 +68,22 @@
   const next = $derived(at >= 0 && at < flat.length - 1 ? flat[at + 1] : null)
   const epHref = (x) => `#/episode/${show}/${x.season_number}/${x.episode_number}`
 
-  async function mark() {
-    busy = true
+  const marked = $derived(mark === 'saving' || mark === 'saved')
+  const times = $derived(watches.length || (marked ? 1 : 0))
+  const lines = listMotion(() => watches.map((w) => w.id))
+  async function markIt() {
+    if (times) return
+    const at = Date.now()
+    mark = 'saving'
     try {
       await markWatched(show, { season, episode, precision: 'minute' })
       toast(`${title}: ${epCode(season, episode)} watched.`)
+      await wait(Math.max(0, at + TICK_HOLD - Date.now()))
+      mark = 'saved'
       reload()
     } catch (err) {
-      toast(err.message, 'error')
-    } finally {
-      busy = false
+      why = err.message
+      mark = 'failed'
     }
   }
   const log = () => onlog({ kind: 'tv', id: show, name: title, poster: data?.show?.poster_path, season, episode, onsaved: reload })
@@ -106,9 +119,10 @@
         <div class="actions">
           {#if aired}
             <button class="btn-primary" onclick={log}><Icon name="plus" size={16} />Log</button>
-            <button class="btn-secondary" disabled={busy || watches.length > 0} onclick={mark}>
-              <Icon name="check" size={16} />{watches.length ? `Watched ${watches.length}×` : 'Mark watched'}
+            <button class="btn-secondary" class:seen={watches.length > 0} class:pending-write={mark === 'saving'} aria-disabled={times > 0} aria-busy={mark === 'saving'} onclick={markIt}>
+              <Mark name="check" on={times > 0} live={mark === 'saving'} /><Roll text={times ? `Watched ${times}×` : 'Mark watched'} back={mark === 'failed'} />
             </button>
+            {#if mark === 'failed'}<SaveError {why} onretry={markIt} />{/if}
           {/if}
           <a class="btn-secondary" href="#/show/{show}?season={season}">View whole series</a>
           <a class="btn-secondary" href="#/title/tv/{show}">Title page</a>
@@ -144,17 +158,16 @@
       <aside class="side">
         <section class="panel pad">
           <h2>Your watches</h2>
-          {#if watches.length}
-            <ul class="watches">
+            <ul class="watches" use:easeHeight={lines.size}>
               {#each watches as w (w.id)}
-                <li>
+                <li in:arrive={lines.play} animate:settle={lines.play}>
                   <a href="#/watch/{w.id}">{watchedText(w)}</a>
                   {#if w.rating}<span class="stars" aria-label={starsLabel(w.rating)}>{stars(w.rating)}</span>{/if}
                   {#if w.liked}<span class="liked" aria-label="Liked"><Icon name="heart-fill" size={14} /></span>{/if}
                 </li>
               {/each}
             </ul>
-          {:else}
+          {#if !watches.length}
             <p class="hint">{aired ? 'Not watched yet.' : `Airs ${e.air_date ? dayLabel(e.air_date) : 'on a date not announced yet'}.`}</p>
           {/if}
         </section>
@@ -207,6 +220,7 @@
   .cast .hint { font-size: 12.5px; }
 
   .side { display: grid; gap: 12px; }
+  .actions .seen { opacity: 0.55; cursor: default; }
   .watches { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
   .watches li { display: flex; align-items: center; gap: 10px; min-height: 30px; }
   .watches a { flex: 1; color: inherit; }
