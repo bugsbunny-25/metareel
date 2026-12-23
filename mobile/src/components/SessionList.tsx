@@ -4,12 +4,22 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-nat
 import { unwrap } from '@/api/client';
 import { api } from '@/auth/session';
 import { Button } from '@/components/Button';
+import { FoldRow } from '@/components/FoldRow';
 import { LoadError } from '@/components/LoadError';
+import { RollCounts } from '@/components/Roll';
 import { Text } from '@/components/Text';
 import { useAccount } from '@/data/queries';
+import { announce } from '@/lib/announce';
+import { errorHaptic } from '@/lib/haptics';
+import { useListChanges } from '@/lib/list-changes';
 import { deviceLabel } from '@/lib/device-label';
+import { bounded } from '@/offline/settle';
 import { queryClient } from '@/query/client';
 import { useTheme } from '@/theme';
+
+type Session = NonNullable<NonNullable<ReturnType<typeof useAccount>['data']>['sessions']>[number];
+const NO_SESSIONS: Session[] = [];
+const SESSIONS = { key: (s: Session) => String(s.id), fold: true };
 
 const plural = (n: number) => `${n} ${n === 1 ? 'session' : 'sessions'}`;
 /** Signs one other session out, or (others) every session but this one. */
@@ -31,16 +41,20 @@ export function SessionList() {
   const account = useAccount();
   // The session being signed out ('others' for all of them), so its button spins.
   const [ending, setEnding] = useState<number | 'others' | null>(null);
-  const sessions = account.data?.sessions ?? [];
+  const sessions = account.data?.sessions ?? NO_SESSIONS;
   const others = sessions.filter((s) => !s.current);
+  const { shown, motion } = useListChanges(sessions, SESSIONS);
 
   async function run(which: number | 'others', done: (r?: { ended?: number }) => string) {
     setEnding(which);
     try {
       const r = await endSessions(which);
-      await queryClient.invalidateQueries({ queryKey: ['account'] });
-      Alert.alert(done(r));
+      // The row leaving says it; a dialog would only cover it.
+      announce(done(r));
+      // Until the list has dropped it, or its button would come back for a moment.
+      await bounded(queryClient.invalidateQueries({ queryKey: ['account'] }));
     } catch (e) {
+      errorHaptic();
       Alert.alert("Couldn't sign it out", errorText(e));
     }
     // After the try, not in a finally: the React Compiler skips a function with one.
@@ -71,12 +85,13 @@ export function SessionList() {
   }
   return (
     <View style={{ gap: 4 }}>
-      <Text variant="muted">{`${plural(sessions.length)} active`}</Text>
-      {sessions.map((s) => {
+      <RollCounts variant="muted" num text={`${plural(sessions.length)} active`} />
+      {shown.map((s) => {
         const name = deviceLabel(s);
         const detail = [s.current ? 'Active now' : `Last active ${day(s.last_seen_at)}`, `signed in ${day(s.created_at)}`].join(' · ');
         return (
-          <View key={s.id} style={styles.row}>
+          <FoldRow key={s.id} id={String(s.id)} motion={motion} gap={4}>
+          <View style={styles.row}>
             <View style={{ flex: 1, gap: 2 }}>
               <Text numberOfLines={1}>
                 {name}
@@ -101,6 +116,7 @@ export function SessionList() {
               </Pressable>
             )}
           </View>
+          </FoldRow>
         );
       })}
       {others.length > 1 ? (

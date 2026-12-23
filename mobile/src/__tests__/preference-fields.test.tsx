@@ -92,12 +92,18 @@ describe('DefaultCharts', () => {
     expect(screen.queryByRole('button', { name: 'Hulu' })).not.toBeOnTheScreen();
   });
 
-  it('says when a save fails', async () => {
+  it('moves the choice at once, then back with the reason when the save fails', async () => {
     mockPrefs = { country: 'US', provider: 'netflix' };
-    mockUpdate.mockRejectedValue(new Error('offline'));
+    let refuse = (_: Error) => {};
+    mockUpdate.mockReturnValue(new Promise((_, r) => (refuse = r)));
     await render(<DefaultCharts />);
     await press('India');
-    expect(screen.getByText("Couldn't save: offline")).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'India', disabled: true })).toBeSelected();
+    expect(screen.getByRole('button', { name: 'United States', disabled: true })).not.toBeSelected();
+    await act(async () => refuse(new Error('offline')));
+    expect(screen.getByRole('button', { name: 'India' })).not.toBeSelected();
+    expect(screen.getByRole('button', { name: 'United States' })).toBeSelected();
+    expect(screen.getByText("! Couldn't save: offline")).toBeOnTheScreen();
   });
 });
 
@@ -154,7 +160,10 @@ describe('ScreenUnitPicker', () => {
     const user = userEvent.setup();
     await user.press(screen.getByRole('button', { name: 'Feet' }));
     expect(screen.getByRole('button', { name: 'Metres' })).toBeDisabled();
-    await act(async () => finish({}));
+    await act(async () => {
+      finish({});
+      await jest.runAllTimersAsync();
+    });
     expect(screen.getByRole('button', { name: 'Metres' })).toBeEnabled();
   });
 

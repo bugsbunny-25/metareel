@@ -1,12 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { selectionHaptic } from '@/lib/haptics';
-import { ActivityIndicator, FlatList, type FlatListProps, Pressable, StyleSheet } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, FlatList, type FlatListProps, Pressable, StyleSheet, View } from 'react-native';
 
 import { unwrap } from '@/api/client';
 import type { components } from '@/api/schema';
 import { api } from '@/auth/session';
-import { Icon } from '@/components/Icon';
+import { DrawnBookmark } from '@/components/Drawn';
 import { LoadError } from '@/components/LoadError';
+import { PillFill } from '@/components/PillFill';
+import { SaveLine } from '@/components/SaveLine';
 import { Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
 import { TitleStateLine } from '@/components/TitleStateLine';
@@ -18,6 +21,9 @@ import { usePosterTag } from '@/layout/PosterTransition';
 import { setWatchlist } from '@/lib/actions';
 import { year } from '@/lib/format';
 import { lookupQuery, parseShared } from '@/lib/share';
+import { SKELETON_DELAY, useDelayed } from '@/lib/motion';
+import { useOutbox } from '@/offline';
+import { titleWrite } from '@/offline/writes';
 import { useTheme } from '@/theme';
 
 type Result = components['schemas']['TitleSearchResult'] & {
@@ -65,28 +71,43 @@ export function SearchResults({
   const busy = search.isFetching || lookup.isFetching;
   // Offline with nothing to show the query pauses rather than failing: say so too.
   const active = ref ? lookup : search;
-  const failed = ref?.type !== 'tmdb' && !active.data && (active.isError || active.fetchStatus === 'paused');
+  const answered = ref?.type === 'tmdb' || (!!active.data && !active.isPlaceholderData);
+  const failed = ref?.type !== 'tmdb' && !answered && (active.isError || active.fetchStatus === 'paused');
+  // Typing never leaves a blank page: the rails stay until the first results are in.
+  const [rails, setRails] = useState(true);
+  const showRails = !q.trim() || (rails && !answered && !failed);
+  if (rails !== showRails) setRails(showRails);
+  const slow = useDelayed(busy && !answered, SKELETON_DELAY);
   const stateOf = useTitleStates();
+  const items = useOutbox();
 
   return (
     <FlatList
-      data={results}
+      data={failed || showRails ? [] : results}
       keyExtractor={(r) => `${r.tmdb_kind}-${r.tmdb_id}`}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
       contentContainerStyle={{ paddingLeft: gutter.compact + insetLeft, paddingRight: gutter.compact + insetRight, paddingBottom: 32 }}
       ListHeaderComponent={
-        busy ? (
-          <ActivityIndicator color={colors.textMuted} style={{ marginVertical: 8 }} />
-        ) : failed ? (
-          <LoadError
-            message={ref ? "Couldn't look up this link. It needs a connection." : 'Search needs a connection.'}
-            onRetry={() => (ref ? lookup.refetch() : search.refetch())}
-          />
-        ) : !q.trim() ? (
-          <DiscoverRails onPick={onPick} />
-        ) : undefined
+        <>
+          {/* Over the list, not in it: it never pushes the results down. */}
+          {slow ? (
+            <View style={styles.spinner}>
+              <ActivityIndicator accessibilityLabel="Searching" color={colors.textPrimary} />
+            </View>
+          ) : null}
+          {failed ? (
+            <LoadError
+              message={ref ? "Couldn't look up this link. It needs a connection." : 'Search needs a connection.'}
+              onRetry={() => (ref ? lookup.refetch() : search.refetch())}
+            />
+          ) : showRails ? (
+            <View style={{ opacity: slow ? DIM : 1 }}>
+              <DiscoverRails onPick={onPick} />
+            </View>
+          ) : null}
+        </>
       }
       ListEmptyComponent={
         // Only once a search has answered: not while it runs, fails or waits for typing.
@@ -100,8 +121,10 @@ export function SearchResults({
         const kind = r.tmdb_kind ?? 'movie';
         const id = r.tmdb_id ?? '';
         const state = stateOf(kind, id);
+        const write = titleWrite(items, 'watchlist', kind, id);
         const row = (shown: Result) => (
           <TitleRow
+            write={write}
             poster={shown.poster_path}
             title={shown.title ?? ''}
             kind={kind}
@@ -111,13 +134,14 @@ export function SearchResults({
               <>
                 <Text variant="muted">{[kind === 'tv' ? 'Series' : 'Film', year(shown.release_date)].filter(Boolean).join(' · ')}</Text>
                 <TitleStateLine state={state} />
+                <SaveLine item={write} />
               </>
             }
             onPress={() => onPick(kind, id, shown.title, shown.poster_path, tag('result', `${kind}-${id}`))}
-            right={id && offersWatchlist(state) ? <WatchlistButton kind={kind} id={id} title={shown.title ?? ''} on={state.onWatchlist} /> : null}
+            right={id && offersWatchlist(state) ? <WatchlistButton kind={kind} id={id} title={shown.title ?? ''} on={state.onWatchlist} saving={write?.status === 'pending'} /> : null}
           />
         );
-        return r.linked ? <LinkedRow result={r} render={row} /> : row(r);
+        return <View style={{ opacity: slow ? DIM : 1 }}>{r.linked ? <LinkedRow result={r} render={row} /> : row(r)}</View>;
       }}
     />
   );
@@ -133,8 +157,8 @@ function LinkedRow({ result, render }: { result: Result; render: (shown: Result)
   return render(t?.title ? { ...result, title: t.title, poster_path: t.poster_path, release_date: t.release_date } : result);
 }
 
-/** Puts a result on the watchlist or takes it off; filled when it's on. */
-function WatchlistButton({ kind, id, title, on }: { kind: 'movie' | 'tv'; id: string; title: string; on: boolean }) {
+/** Puts a result on the watchlist or takes it off: it fills at once, with a dashed edge until it's saved. */
+function WatchlistButton({ kind, id, title, on, saving }: { kind: 'movie' | 'tv'; id: string; title: string; on: boolean; saving: boolean }) {
   const { colors } = useTheme();
   return (
     <Pressable
@@ -145,14 +169,21 @@ function WatchlistButton({ kind, id, title, on }: { kind: 'movie' | 'tv'; id: st
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={on ? `Remove ${title} from your watchlist` : `Add ${title} to your watchlist`}
-      accessibilityState={{ selected: on }}
-      style={({ pressed }) => [styles.quick, { backgroundColor: on ? colors.accentYours : colors.bgElevated, opacity: pressed ? 0.7 : 1 }]}
+      accessibilityState={{ selected: on, busy: saving }}
+      style={({ pressed }) => [styles.quick, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.7 : 1 }]}
     >
-      <Icon name={on ? 'bookmark-fill' : 'bookmark'} size={18} color={on ? colors.accentOn : colors.textPrimary} />
+      <PillFill on={on} color={colors.accentYours} radius={20} />
+      <DrawnBookmark on={on} size={18} color={colors.textPrimary} onColor={colors.accentOn} />
+      {saving ? <View style={[StyleSheet.absoluteFill, styles.saving, { borderColor: on ? colors.accentOn : colors.accentYours }]} /> : null}
     </Pressable>
   );
 }
 
+/** P10: old results while new ones are on their way, once that takes a while. */
+const DIM = 0.45;
+
 const styles = StyleSheet.create({
   quick: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  saving: { borderRadius: 20, borderWidth: 1.6, borderStyle: 'dashed', pointerEvents: 'none' },
+  spinner: { position: 'absolute', top: 8, left: 0, right: 0, zIndex: 1, alignItems: 'center', pointerEvents: 'none' },
 });

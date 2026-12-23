@@ -1,11 +1,10 @@
 import { type Href, Link } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 
 import { pressPrefetch } from '@/data/prefetch';
 import { useTop10Of } from '@/data/top10now';
-import { duration, easeOut, ROLL_NUMBER, useReduceMotion } from '@/lib/motion';
+import { ROLL_NUMBER } from '@/lib/motion';
 import { rowFocusRef } from '@/lib/row-focus';
 import type { OutboxItem } from '@/offline';
 import { onArtwork, useTheme } from '@/theme';
@@ -13,6 +12,7 @@ import { onArtwork, useTheme } from '@/theme';
 import { TickMark, type TickState } from './Drawn';
 import { Icon } from './Icon';
 import { PosterImage } from './PosterImage';
+import { ProgressBar } from './ProgressBar';
 import { Roll } from './Roll';
 import { saveActions } from './SaveLine';
 import { CHROME_MAX_SCALE, Text } from './Text';
@@ -210,23 +210,6 @@ export function PosterTile({
   );
 }
 
-export function ProgressBar({ percent, height = 4 }: { percent: number; height?: number }) {
-  const { colors } = useTheme();
-  const reduced = useReduceMotion();
-  const p = Math.max(0, Math.min(100, percent));
-  return (
-    <View style={[styles.bar, { height, backgroundColor: colors.bgElevated }]} accessible accessibilityLabel={`${Math.round(p)}% watched`}>
-      <Animated.View
-        style={[
-          styles.barFill,
-          { width: `${p}%`, backgroundColor: p >= 100 ? colors.deltaUp : colors.accentYours },
-          reduced ? null : { transitionProperty: 'width', transitionDuration: duration.slow, transitionTimingFunction: easeOut },
-        ]}
-      />
-    </View>
-  );
-}
-
 /** Days to go, large, with the unit under it. */
 export function Countdown({ days }: { days: number }) {
   const { colors } = useTheme();
@@ -308,8 +291,6 @@ const styles = StyleSheet.create({
   top10: { position: 'absolute', top: 5, right: 5 },
   badge: { position: 'absolute', bottom: 6, backgroundColor: 'rgba(11,11,12,0.78)', borderRadius: 8, borderCurve: 'continuous', paddingHorizontal: 7, paddingVertical: 3 },
   badgeText: { color: onArtwork, fontSize: 12.5 },
-  bar: { borderRadius: 2, overflow: 'hidden', position: 'relative' },
-  barFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2, borderCurve: 'continuous' },
   tick: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   tickIdle: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   pill: { borderRadius: 6, borderCurve: 'continuous', paddingHorizontal: 6, paddingVertical: 2, alignSelf: 'flex-start' },

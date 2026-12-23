@@ -59,6 +59,10 @@ const openIn = new Keyframe({
 })
   .duration(240)
   .delay(90);
+/** P8: content that replaces other content (a plain fade, so also under Reduce Motion). */
+export const fadeIn = plainIn;
+export const fadeOut = plainOut;
+
 /** P5: a new item, fading in once its neighbours have started to make room. */
 export const arriving = (reduced: boolean) => (reduced ? plainIn : openIn);
 

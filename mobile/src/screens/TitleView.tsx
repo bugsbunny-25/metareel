@@ -9,6 +9,7 @@ import { Roll } from '@/components/Roll';
 import { SaveLine } from '@/components/SaveLine';
 import { Panel } from '@/components/Screen';
 import { SeeAgain } from '@/components/SeeAgain';
+import { Settle } from '@/components/Skeleton';
 import { Text } from '@/components/Text';
 import { TitleStateLine } from '@/components/TitleStateLine';
 import { WatchlistButton } from '@/components/WatchlistButton';
@@ -116,7 +117,7 @@ export function TitleView({
       </Hero>
 
       {/* With a 404 overview, what shows comes from /me/titles: wait for it too. */}
-      {overview.isLoading || (overviewMissing && mine.isLoading) ? <DetailSkeleton testID="title-loading" /> : null}
+      <Settle loading={overview.isLoading || (overviewMissing && mine.isLoading)} style={{ gap: 16 }} skeleton={<DetailSkeleton testID="title-loading" />}>
       {missing ? (
         <Text variant="muted">This title couldn&apos;t be found.</Text>
       ) : loadFailed ? (
@@ -146,6 +147,7 @@ export function TitleView({
         <Charting overview={overview.data} />
         <About metadata={m} kind={kind} />
       </Animated.View>
+      </Settle>
     </ScrollView>
   );
 }

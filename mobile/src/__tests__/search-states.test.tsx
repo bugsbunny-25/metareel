@@ -1,8 +1,8 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { act, render, screen, userEvent } from '@testing-library/react-native';
 
 import { SearchResults } from '@/screens/SearchResults';
 
-type Query = { data?: object; isFetching: boolean; isError: boolean; isSuccess: boolean; fetchStatus?: 'idle' | 'fetching' | 'paused'; refetch: () => Promise<void> };
+type Query = { data?: object; isPlaceholderData?: boolean; isFetching: boolean; isError: boolean; isSuccess: boolean; fetchStatus?: 'idle' | 'fetching' | 'paused'; refetch: () => Promise<void> };
 const idle = (): Query => ({ data: undefined, isFetching: false, isError: false, isSuccess: false, refetch: jest.fn(() => Promise.resolve()) });
 let mockSearch: Query;
 let mockLookup: Query;
@@ -20,7 +20,8 @@ jest.mock('@/data/queries', () => ({
   useMyTitle: () => ({ data: undefined }),
 }));
 jest.mock('@/data/scope', () => ({ useLibrary: () => ({ data: undefined }) }));
-jest.mock('@/offline', () => ({ useOutbox: () => [] }));
+jest.mock('@/offline', () => ({ useOutbox: () => [], retryWrite: jest.fn(), outbox: { discard: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true }));
 jest.mock('@tanstack/react-query', () => ({ useQuery: () => mockLookup }));
 jest.mock('@/components/TitleRow', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -51,6 +52,33 @@ describe('search result states', () => {
     mockSearch = { ...idle(), data: { results: [] }, isSuccess: true, isFetching: true };
     await render(<SearchResults q="zzqx" onPick={jest.fn()} />);
     expect(screen.queryByText(/No titles match/)).not.toBeOnTheScreen();
+  });
+
+  it('keeps the rails until the first results are in, then never goes back to them', async () => {
+    mockSearch = { ...idle(), isFetching: true };
+    const { rerender } = await render(<SearchResults q="alien" onPick={jest.fn()} />);
+    expect(screen.getByText('Discover')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Searching')).toBeNull();
+    await act(() => jest.advanceTimersByTimeAsync(300));
+    expect(screen.getByLabelText('Searching')).toBeOnTheScreen();
+
+    mockSearch = { ...idle(), data: { results: [{ tmdb_kind: 'movie', tmdb_id: '348', title: 'Alien' }] }, isSuccess: true };
+    await rerender(<SearchResults q="alien" onPick={jest.fn()} />);
+    expect(screen.queryByText('Discover')).toBeNull();
+    expect(screen.getByText('Alien')).toBeOnTheScreen();
+
+    // The next letter: what was found stays while its results load.
+    mockSearch = { ...mockSearch, isPlaceholderData: true, isFetching: true };
+    await rerender(<SearchResults q="aliens" onPick={jest.fn()} />);
+    expect(screen.getByText('Alien')).toBeOnTheScreen();
+    expect(screen.queryByText('Discover')).toBeNull();
+  });
+
+  it('says so instead of old results when the next search fails', async () => {
+    mockSearch = { ...idle(), data: { results: [{ tmdb_kind: 'movie', tmdb_id: '348', title: 'Alien' }] }, isPlaceholderData: true, fetchStatus: 'paused' };
+    await render(<SearchResults q="aliens" onPick={jest.fn()} />);
+    expect(screen.getByText('Search needs a connection.')).toBeOnTheScreen();
+    expect(screen.queryByText('Alien')).toBeNull();
   });
 
   it('says a failed search failed and retries it', async () => {

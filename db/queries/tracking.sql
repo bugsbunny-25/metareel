@@ -237,7 +237,7 @@ WHERE user_id = sqlc.arg(user_id) AND client_key = sqlc.arg(client_key);
 -- (watched_on, id) cursor; an empty cursor_on starts at the newest entry.
 -- name: ListWatchEntries :many
 SELECT
-    w.id, w.subject_kind, w.tmdb_kind, w.tmdb_id, w.season_number, w.episode_number,
+    w.id, w.client_key, w.subject_kind, w.tmdb_kind, w.tmdb_id, w.season_number, w.episode_number,
     w.ended_at, w.started_at, w.runtime_minutes_used, w.runtime_source, w.tz,
     w.utc_offset_minutes, w.watched_on, w.time_precision, w.rating, w.liked,
     w.is_rewatch, w.watch_number, w.notes, w.venue_kind, w.source, w.created_at,

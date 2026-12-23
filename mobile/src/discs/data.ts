@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiImageRequest, unwrap } from '@/api/client';
 import type { components } from '@/api/schema';
 import { api, apiFetch } from '@/auth/session';
+import { bounded } from '@/offline/settle';
 import { queryClient } from '@/query/client';
 
 import type { ImageKind } from './vocab';
@@ -48,19 +49,20 @@ export async function lookupDisc(barcode: string) {
 }
 
 const refresh = () =>
-  void queryClient.invalidateQueries({
+  queryClient.invalidateQueries({
     predicate: (q) => q.queryKey[0] === 'discs' || q.queryKey[0] === 'disc',
   });
 
 export async function addDisc(body: AddDiscInput) {
   const out = unwrap(await api.POST('/api/v1/me/discs', { body }));
-  refresh();
+  void refresh();
   return out;
 }
 
 export async function updateDisc(id: number, body: DiscCopyInput) {
   const out = unwrap(await api.PUT('/api/v1/me/discs/{id}', { params: { path: { id } }, body }));
-  refresh();
+  // What you typed shows until the page has it back from the server.
+  await bounded(refresh());
   return out;
 }
 
@@ -69,7 +71,8 @@ export async function deleteDisc(id: number) {
     params: { path: { id } },
   });
   if (!r.response.ok) throw new Error(`Couldn't remove it (HTTP ${r.response.status})`);
-  refresh();
+  // Only the shelf: this disc's own page is about to close, and would say it's gone.
+  void queryClient.invalidateQueries({ queryKey: ['discs'] });
 }
 
 /** Uploads a photo's bytes as a picture of a release (or one of its parts). */
@@ -84,13 +87,14 @@ export async function uploadDiscImage(releaseId: number, kind: ImageKind, bytes:
     }
     throw new Error(msg);
   }
-  refresh();
+  // The phone's own copy shows until the page has the server's.
+  await bounded(refresh());
 }
 
 export async function deleteDiscImage(releaseId: number, imageId: number) {
   const r = await api.DELETE('/api/v1/me/disc-releases/{id}/images/{image_id}', { params: { path: { id: releaseId, image_id: imageId } } });
   if (!r.response.ok) throw new Error(`Couldn't delete the picture (HTTP ${r.response.status})`);
-  refresh();
+  void refresh();
 }
 
 export async function searchTitles(q: string) {

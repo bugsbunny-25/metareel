@@ -4,7 +4,8 @@ What happens after an action: the control answers at once, the result plays in p
 data settles without a jump. [docs/motion.md](../motion.md) holds the general rules and wins on any
 conflict, apart from the short holds it lists as an exception.
 
-Per screen: [phone](screens-mobile.md), [web and admin](screens-web.md).
+Per screen: [web and admin](screens-web.md). The phone is built; a phone screen without motion today was
+left still on purpose, and gets none without the owner's approval.
 
 ## Patterns
 
@@ -59,14 +60,26 @@ refuses it, a selection tick per half star. None for rolling text, closing gaps 
 - A solid ring never says "waiting", even if the write is still leaving the queue.
 - The floating line counts every waiting change, also those whose row is on screen. For a refused one it
   appears only when less than half of its row is on screen.
+- **A log waiting to sync has its own diary row,** keyed by `client_key` before and after it is saved, and
+  filed by the server's rule: the local day the watch started, not the day it ended.
+- **A list with more than four changes at once just swaps.** Moving many rows is noise, not follow-through.
+- **A page under a sheet plays its changes when it is back in view** (`useWhileFocused`), and the sheet
+  leaves before the app refetches, or that work holds it on screen.
+- **Settings chips dim while they save, with no spinner:** a spinner line pushed the cards below down.
+- **On larger windows** the log sheet is a panel on the right, so it slides sideways.
+- **Widgets and Now showing** update with the system's own transition. We add none.
 
 ## Building it
 
-- **Order:** shared patterns, phone Tonight, TV, Movies and title pages (built); other phone screens;
-  web; admin.
-- **Phone patterns, ready to reuse:** `Drawn.tsx`, `Roll.tsx`, `SaveLine.tsx`, `Stale.tsx` and
-  `WatchlistButton.tsx` in `mobile/src/components/`; timings in `mobile/src/lib/motion.ts`. `useFollow`
-  (`mobile/src/lib/follow.ts`) holds a list back while a tick or a finished row plays.
+- **Order:** phone (built); web; admin.
+- **Phone patterns, ready to reuse:** `Drawn.tsx`, `Roll.tsx`, `SaveLine.tsx`, `Stale.tsx`,
+  `WatchlistButton.tsx`, `MoreText.tsx` and `Settle` (`Skeleton.tsx`) in `mobile/src/components/`;
+  timings in `mobile/src/lib/motion.ts`. `useFollow` (`mobile/src/lib/follow.ts`) holds a list back
+  while a tick or a finished row plays.
+- **Phone lists:** `useListChanges` (`mobile/src/lib/list-changes.ts`) says which rows leave, arrive and
+  move. Draw them with `MotionCell` in a FlatList, or `FoldRow` in a card that grows and shrinks.
+- **A box with an animated height needs `overflow: 'scroll'`.** With `'hidden'`, Yoga measures the content
+  no taller than the box, so it never opens. Tests have no layout and don't show it.
 - **Phone saving:** pending comes from the outbox, never the query cache: find a control's write with
   `mobile/src/offline/writes.ts` and its state with `save-state.ts`.
 - **Text rolls by a shared value, not an entering animation.** Those start late on a busy screen, and

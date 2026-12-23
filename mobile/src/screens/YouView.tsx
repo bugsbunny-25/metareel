@@ -3,7 +3,7 @@ import { type ComponentRef, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useSignedIn } from '@/auth/session';
-import { PosterTile, ProgressBar } from '@/components/Media';
+import { PosterTile } from '@/components/Media';
 import { PressScale } from '@/components/PressScale';
 import { Text } from '@/components/Text';
 import { recentDistinct } from '@/data/collections';
@@ -14,9 +14,10 @@ import { useTabScrollToTop } from '@/layout/tab-scroll';
 import { useWindowClass } from '@/layout/window-class';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { titleHref } from '@/lib/actions';
+import { useWhileFocused } from '@/lib/follow';
 import { formatMoney } from '@/lib/format';
 import { usePullToRefresh } from '@/lib/refresh';
-import { BarList, Card, SectionHead, shortDuration, StatTile } from '@/screens/stats-parts';
+import { BarList, BreakEven, Card, PlanBalance, SectionHead, shortDuration, StatTile } from '@/screens/stats-parts';
 import { useTheme } from '@/theme';
 
 /**
@@ -41,7 +42,8 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
     Promise.all([stats.refetch(), savings.refetch(), queue.refetch(), films.refetch(), account.refetch()]),
   );
   const [width, setWidth] = useState(0);
-  const s = stats.data;
+  // What you logged elsewhere rolls in when you're back to see it.
+  const s = useWhileFocused(stats.data);
   const name = account.data?.user?.username ?? session.user.username;
   const since = account.data?.user?.created_at ? new Date(account.data.user.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '';
 
@@ -50,7 +52,7 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
     .sort((a, b) => (b.last_watched_at ?? '').localeCompare(a.last_watched_at ?? ''))
     .slice(0, 12);
   const myFilms = recentDistinct(films.data?.watches ?? [], 12);
-  const plans = (savings.data?.subscriptions ?? []).filter((p) => p.active);
+  const plans = (useWhileFocused(savings.data)?.subscriptions ?? []).filter((p) => p.active);
   const tileW = Math.max(104, Math.min(150, Math.floor((width - 3 * 12) / 3.4)));
 
   return (
@@ -130,25 +132,8 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
                     </Text>
                   }
                 >
-                  {need ? (
-                    <View style={{ gap: 6 }}>
-                      <Text num>
-                        <Text variant="label" num>
-                          {done} of {need}
-                        </Text>{' '}
-                        films to break even this {p.period}
-                        {done >= need ? <Text style={{ color: colors.deltaUp }}> · paid off</Text> : null}
-                      </Text>
-                      <ProgressBar percent={(done / need) * 100} />
-                    </View>
-                  ) : null}
-                  <Text variant="muted" num>
-                    {saved >= 0 ? 'Saved ' : 'Down '}
-                    <Text variant="label" num style={{ color: saved >= 0 ? colors.deltaUp : colors.deltaDown }}>
-                      {formatMoney(Math.abs(saved), p.currency)}
-                    </Text>{' '}
-                    over {p.watches ?? 0} covered {p.watches === 1 ? 'film' : 'films'}
-                  </Text>
+                  {need ? <BreakEven done={done} need={need} what={`films to break even this ${p.period}`} /> : null}
+                  <PlanBalance saved={saved} currency={p.currency} films={p.watches ?? 0} lost="Down" variant="muted" />
                 </Card>
               </PressScale>
             );

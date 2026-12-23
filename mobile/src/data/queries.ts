@@ -246,6 +246,8 @@ export function useTitleSearch(q: string) {
     queryKey: ['search', q, 'mixed'],
     enabled: q.trim().length >= 2,
     staleTime: 5 * 60_000,
+    // The results so far stay while the next letter's are on their way.
+    placeholderData: keepPreviousData,
     // The server lists every film hit before the series; interleave them so a
     // show isn't pushed out by twenty films of the same name.
     queryFn: async ({ signal }) => {

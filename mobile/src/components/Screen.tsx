@@ -70,6 +70,8 @@ export function Screen({
   );
 }
 
+export const PANEL_GAP = 10;
+
 /** A rounded panel on the surface step (no hairlines between sections). */
 export function Panel({ children, title, layout, entering }: PropsWithChildren<{ title?: string } & Pick<AnimatedProps<ViewProps>, 'layout' | 'entering'>>) {
   const { colors, radius } = useTheme();
@@ -91,7 +93,7 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 4,
   },
-  panel: { padding: 16, gap: 10 },
+  panel: { padding: 16, gap: PANEL_GAP },
 });
 
 /**

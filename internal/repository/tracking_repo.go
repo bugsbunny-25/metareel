@@ -651,7 +651,7 @@ func (r *TrackingRepository) ListWatches(ctx context.Context, userID int64, f Di
 	ids := make([]int64, 0, len(rows))
 	for _, row := range rows {
 		e := WatchEntry{
-			ID: row.ID, SubjectKind: row.SubjectKind, Kind: row.TmdbKind, TmdbID: row.TmdbID,
+			ID: row.ID, ClientKey: nullStringPtr(row.ClientKey), SubjectKind: row.SubjectKind, Kind: row.TmdbKind, TmdbID: row.TmdbID,
 			SeasonNumber: nullInt64Ptr(row.SeasonNumber), EpisodeNumber: nullInt64Ptr(row.EpisodeNumber),
 			EndedAt: row.EndedAt, StartedAt: nullStringPtr(row.StartedAt),
 			RuntimeMinutesUsed: nullInt64Ptr(row.RuntimeMinutesUsed), RuntimeSource: nullStringPtr(row.RuntimeSource),

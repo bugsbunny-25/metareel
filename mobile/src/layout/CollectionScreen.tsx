@@ -1,5 +1,5 @@
-import { createContext, type ReactNode, type Ref, use, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, type ListViewToken, Pressable, RefreshControl, StyleSheet, View, type ViewProps } from 'react-native';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, type ListViewToken, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,12 +9,12 @@ import { Roll, RollCounts } from '@/components/Roll';
 import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import type { Group } from '@/data/collections';
 import { chunk } from '@/lib/chunk';
-import type { Follow } from '@/lib/follow';
-import { duration, easeOut, leaving, reflow, reflowAfterLeave, ROLL_NUMBER, useReduceMotion } from '@/lib/motion';
+import { duration, easeOut, ROLL_NUMBER, useReduceMotion } from '@/lib/motion';
 import { useTheme } from '@/theme';
 
 import { posterGrid } from './grid';
 import { ListDetail } from './ListDetail';
+import { type CellMotion, MotionCell, MotionCells, STILL } from './MotionCell';
 import { nativeRootHeader, type RootAction, RootActions, RootTitle, useRootSideInsets } from './root-header';
 import { RowOnScreen, visibleRows } from './row-visible';
 import { useTabBarSpace } from './tab-bar-space';
@@ -26,30 +26,6 @@ type Segment<S extends string> = { key: S; label: string };
 type Line<T> =
   | { type: 'head'; key: string; id: string; title: string; count: number; collapsible: boolean; open: boolean }
   | { type: 'row'; key: string; items: T[] };
-
-type Motion = Pick<Follow<unknown>, 'leaving' | 'moving'>;
-const STILL: Motion = { leaving: new Set(), moving: false };
-const CellMotion = createContext<Motion>(STILL);
-
-/**
- * A list cell. Only while a tick is being followed does it slide to a new
- * place or leave sideways (P4); sorting, filtering and scrolling a row in
- * or out of the window never animate.
- */
-function Cell({ item, children, style, onLayout }: Pick<ViewProps, 'children' | 'style' | 'onLayout'> & { item: { key: string } }) {
-  const { leaving: gone, moving } = use(CellMotion);
-  const reduced = useReduceMotion();
-  return (
-    <Animated.View
-      onLayout={onLayout}
-      style={style}
-      layout={moving ? (gone.size ? reflowAfterLeave : reflow) : undefined}
-      exiting={gone.has(item.key) ? leaving(reduced) : undefined}
-    >
-      {children}
-    </Animated.View>
-  );
-}
 
 /** A row is on screen when half of it is, not when only the gap below it still is. */
 const HALF_SEEN = { itemVisiblePercentThreshold: 50 };
@@ -106,7 +82,7 @@ export function CollectionScreen<T, S extends string>({
   detail: ReactNode | null;
   placeholder: string;
   /** From useFollow, for the list view: which rows may slide or leave now. */
-  motion?: Motion;
+  motion?: CellMotion;
 }) {
   const { colors, gutter } = useTheme();
   const barSpace = useTabBarSpace();
@@ -232,7 +208,7 @@ export function CollectionScreen<T, S extends string>({
         )}
         <Segmented segments={segments} value={segment} onChange={pickSegment} />
       </View>
-      <CellMotion value={view === 'list' ? motion : STILL}>
+      <MotionCells value={view === 'list' ? motion : STILL}>
       <FlatList
         key={segment}
         ref={listRef as Ref<FlatList<Line<T>>>}
@@ -262,7 +238,7 @@ export function CollectionScreen<T, S extends string>({
         contentContainerStyle={{ paddingLeft: padLeft, paddingRight: padRight, paddingTop: 8, paddingBottom: 32 + barSpace }}
         data={lines}
         keyExtractor={(l) => l.key}
-        CellRendererComponent={Cell}
+        CellRendererComponent={MotionCell}
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} /> : undefined}
         ListHeaderComponent={
           <View style={{ gap: 10 }}>
@@ -315,7 +291,7 @@ export function CollectionScreen<T, S extends string>({
           )
         }
       />
-      </CellMotion>
+      </MotionCells>
     </View>
   );
   return <ListDetail list={list} detail={detail} placeholder={<Placeholder text={placeholder} />} />;

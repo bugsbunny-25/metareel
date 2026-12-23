@@ -10,42 +10,54 @@ import { Text } from '@/components/Text';
 import { updatePreferences } from '@/data/preferences';
 import { usePreferences, useRotation } from '@/data/queries';
 import { hasOwnScope, providerName, setScope, useChartReference } from '@/data/scope';
+import { announce } from '@/lib/announce';
 import { currencyFor } from '@/lib/format';
+import { errorHaptic } from '@/lib/haptics';
+import { bounded } from '@/offline/settle';
 import { queryClient } from '@/query/client';
 import { useTheme } from '@/theme';
+
+type Preferences = NonNullable<ReturnType<typeof usePreferences>['data']>;
 
 // The web's Settings list; a saved code outside it is shown too.
 export const CURRENCIES = ['USD', 'GBP', 'EUR', 'INR', 'CAD', 'AUD', 'JPY', 'KRW', 'BRL', 'MXN', 'CHF', 'SEK', 'SGD', 'AED'];
 
 /**
  * Saves a preferences patch at once (like Country order), one change at a
- * time, and keeps the error of the last one that failed.
+ * time. `value` is the preferences with the change already in, so the choice
+ * moves under your finger; if the save fails it moves back and `error` says why.
  */
-function useSave() {
-  const [busy, setBusy] = useState(false);
+function useSave(prefs: Preferences | undefined) {
+  const [pending, setPending] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const save = async (patch: Record<string, unknown>) => {
-    if (busy) return null;
-    setBusy(true);
+    if (pending) return null;
+    setPending(patch);
     setError(null);
     // No finally: the React Compiler skips a function with one.
     try {
       const saved = await updatePreferences(patch);
-      setBusy(false);
+      // The screen gets the saved preferences a task later: no step back in between.
+      await bounded(Promise.resolve());
+      setPending(null);
       return saved;
     } catch (e) {
-      setBusy(false);
-      setError(e instanceof Error && e.message ? `Couldn't save: ${e.message}` : "Couldn't save. It needs a connection to your server.");
+      setPending(null);
+      const why = e instanceof Error && e.message ? `Couldn't save: ${e.message}` : "Couldn't save. It needs a connection to your server.";
+      setError(why);
+      errorHaptic();
+      announce(why);
       return null;
     }
   };
-  return { busy, error, save };
+  const value: Preferences = { ...prefs, ...(pending as Preferences | null) };
+  return { value, busy: !!pending, error, save };
 }
 
-function Status({ busy, error }: { busy: boolean; error: string | null }) {
+/** Why a save failed. While one is on its way the chips dim: a spinner line here would push the cards below. */
+function SaveError({ error }: { error: string | null }) {
   const { colors } = useTheme();
-  if (busy) return <ActivityIndicator color={colors.textMuted} style={{ alignSelf: 'flex-start' }} />;
-  return error ? <Text style={{ color: colors.deltaDown }}>{error}</Text> : null;
+  return error ? <Text style={{ color: colors.deltaDown }}>! {error}</Text> : null;
 }
 
 /**
@@ -59,7 +71,7 @@ const stuck = (q: { isError: boolean; fetchStatus: string }) => q.isError || q.f
 export function DefaultCharts() {
   const prefs = usePreferences();
   const ref = useChartReference();
-  const { busy, error, save } = useSave();
+  const { value, busy, error, save } = useSave(prefs.data);
   if (!prefs.data || !ref.data) {
     return stuck(prefs) || stuck(ref) ? (
       <LoadError message="Couldn't load your preferences." busy={prefs.isFetching || ref.isFetching} onRetry={() => void Promise.all([prefs.refetch(), ref.refetch()])} />
@@ -68,8 +80,8 @@ export function DefaultCharts() {
     );
   }
   const { providers, countries } = ref.data;
-  const country = prefs.data.country ?? '';
-  const provider = prefs.data.provider ?? '';
+  const country = value.country ?? '';
+  const provider = value.provider ?? '';
   const services = providers.filter((p) => p.slug && p.countries?.includes(country));
   const pick = async (next: { country: string; provider: string }) => {
     const saved = await save(next);
@@ -108,7 +120,7 @@ export function DefaultCharts() {
       ) : (
         <Text variant="muted">No country set yet: pick one.</Text>
       )}
-      <Status busy={busy} error={error} />
+      <SaveError error={error} />
     </View>
   );
 }
@@ -122,10 +134,10 @@ export function MyServices() {
   const prefs = usePreferences();
   const country = prefs.data?.country;
   const rotation = useRotation(country);
-  const { busy, error, save } = useSave();
+  const { value, busy, error, save } = useSave(prefs.data);
   if (!prefs.data) return stuck(prefs) ? null : <ActivityIndicator />; // DefaultCharts offers the retry
   if (!country) return <Text variant="muted">Pick your country above to choose the services you pay for.</Text>;
-  const mine = new Set(prefs.data.services ?? []);
+  const mine = new Set(value.services ?? []);
   const services = (rotation.data?.services ?? []).filter((s) => s.provider_id != null);
   const toggle = async (id: number) => {
     const next = mine.has(id) ? [...mine].filter((x) => x !== id) : [...mine, id];
@@ -154,7 +166,7 @@ export function MyServices() {
           />
         ))}
       </View>
-      <Status busy={busy} error={error} />
+      <SaveError error={error} />
     </View>
   );
 }
@@ -162,9 +174,9 @@ export function MyServices() {
 /** The currency tickets and rentals are prefilled in; Automatic follows your country. */
 export function CurrencyPicker() {
   const prefs = usePreferences();
-  const { busy, error, save } = useSave();
+  const { value, busy, error, save } = useSave(prefs.data);
   if (!prefs.data) return stuck(prefs) ? null : <ActivityIndicator />; // DefaultCharts offers the retry
-  const current = prefs.data.currency ?? '';
+  const current = value.currency ?? '';
   const list = current && !CURRENCIES.includes(current) ? [current, ...CURRENCIES] : CURRENCIES;
   return (
     <View style={{ gap: 8 }}>
@@ -179,7 +191,7 @@ export function CurrencyPicker() {
           <Chip disabled={busy} key={c} label={c} selected={c === current} onPress={() => (c === current ? undefined : void save({ currency: c }))} />
         ))}
       </View>
-      <Status busy={busy} error={error} />
+      <SaveError error={error} />
     </View>
   );
 }
@@ -187,9 +199,9 @@ export function CurrencyPicker() {
 /** The unit screen sizes are entered in when logging a watch (the web's Screen sizes). */
 export function ScreenUnitPicker() {
   const prefs = usePreferences();
-  const { busy, error, save } = useSave();
+  const { value, busy, error, save } = useSave(prefs.data);
   if (!prefs.data) return stuck(prefs) ? null : <ActivityIndicator />; // DefaultCharts offers the retry
-  const unit = prefs.data.screen_unit ?? 'm';
+  const unit = value.screen_unit ?? 'm';
   const units = [
     { value: 'm', label: 'Metres' },
     { value: 'ft', label: 'Feet' },
@@ -202,7 +214,7 @@ export function ScreenUnitPicker() {
           <Chip disabled={busy} key={u.value} label={u.label} selected={unit === u.value} onPress={() => (unit === u.value ? undefined : void save({ screen_unit: u.value }))} />
         ))}
       </View>
-      <Status busy={busy} error={error} />
+      <SaveError error={error} />
     </View>
   );
 }
@@ -235,7 +247,7 @@ export function StaleDays() {
 function StaleDaysForm({ saved }: { saved: number }) {
   const [draft, setDraft] = useState(String(saved));
   const [invalid, setInvalid] = useState(false);
-  const { busy, error, save } = useSave();
+  const { busy, error, save } = useSave(undefined);
   const { colors } = useTheme();
   const submit = async () => {
     const days = parseStaleDays(draft);
@@ -267,7 +279,7 @@ function StaleDaysForm({ saved }: { saved: number }) {
       />
       {invalid ? <Text style={{ color: colors.deltaDown }}>Pick between 7 and 365 days.</Text> : null}
       <Button kind="quiet" title="Save" onPress={() => void submit()} disabled={busy} />
-      <Status busy={busy} error={error} />
+      <SaveError error={error} />
     </View>
   );
 }

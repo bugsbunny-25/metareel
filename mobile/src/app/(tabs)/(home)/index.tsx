@@ -14,7 +14,7 @@ import { Numeral } from '@/components/Numeral';
 import { Poster } from '@/components/Poster';
 import { Roll } from '@/components/Roll';
 import { SaveLine } from '@/components/SaveLine';
-import { Skeleton, SkeletonGroup } from '@/components/Skeleton';
+import { Settle, Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { RatingLogo } from '@/components/RatingLogo';
 import { ScopePicker } from '@/components/ScopePicker';
 import { Panel, Screen } from '@/components/Screen';
@@ -182,7 +182,9 @@ function ListRail({ title, hint, items, loading }: { title: string; hint: string
         <Text variant="heading">{title}</Text>
         <Text variant="caption">{hint}</Text>
       </View>
-      {loading ? (
+      <Settle
+        loading={loading}
+        skeleton={
         <SkeletonGroup style={{ flexDirection: 'row', gap: 12, paddingBottom: 4, overflow: 'hidden' }}>
           {[0, 1, 2, 3, 4].map((i) => (
             <View key={i} style={{ width: 112, gap: 4 }}>
@@ -191,7 +193,8 @@ function ListRail({ title, hint, items, loading }: { title: string; hint: string
             </View>
           ))}
         </SkeletonGroup>
-      ) : (
+        }
+      >
         <FlatList
           horizontal
           data={items}
@@ -239,7 +242,7 @@ function ListRail({ title, hint, items, loading }: { title: string; hint: string
             </View>
           )}
         />
-      )}
+      </Settle>
     </View>
   );
 }
@@ -260,9 +263,15 @@ function ViewAll({ label, onPress }: { label: string; onPress: () => void }) {
 
 /** One Top 10 as a horizontal rail of numbered posters. */
 function ChartRail({ query, yours, empty }: { query: ReturnType<typeof useTop10>; yours?: Map<string, LibraryState>; empty: string }) {
-  if (query.isPending) return <ChartRailSkeleton />;
   const items = query.data?.items ?? [];
-  if (!items.length) return <Text variant="muted">{empty}</Text>;
+  return (
+    <Settle loading={query.isPending} skeleton={<ChartRailSkeleton />}>
+      {items.length ? <ChartTiles query={query} items={items} yours={yours} /> : <Text variant="muted">{empty}</Text>}
+    </Settle>
+  );
+}
+
+function ChartTiles({ query, items, yours }: { query: ReturnType<typeof useTop10>; items: NonNullable<NonNullable<ReturnType<typeof useTop10>['data']>['items']>; yours?: Map<string, LibraryState> }) {
   return (
     <Stale stale={query.isPlaceholderData}>
     <FlatList

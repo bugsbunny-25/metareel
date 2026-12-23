@@ -203,7 +203,7 @@ export default function Stats() {
                 value={period}
                 onChange={setPeriod}
               />
-              <BarChart key={period} resetKey={`${kind}-${measure}`} bars={bars} format={fmt} />
+              <BarChart resetKey={`${kind}-${measure}-${period}`} bars={bars} format={fmt} />
             </Card>
 
             <Card title="Day of the week">

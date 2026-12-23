@@ -231,6 +231,10 @@ func TestTrackingRoundTrip(t *testing.T) {
 	if got := diary.Watches[0]; got.Title != "Inception" || len(got.Tags) != 1 || got.Tags[0] != "imax" {
 		t.Errorf("diary entry = %+v", got)
 	}
+	// The app shows a queued log in the diary and knows the saved one by its key.
+	if got := diary.Watches[0].ClientKey; got == nil || *got != "k1" {
+		t.Errorf("diary client_key = %v, want k1", got)
+	}
 
 	// The title now carries the latest watch's rating.
 	rec = a.do(http.MethodGet, "/api/v1/me/titles/movie/27205", "", alice)

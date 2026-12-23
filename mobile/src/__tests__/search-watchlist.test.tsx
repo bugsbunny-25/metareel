@@ -38,7 +38,8 @@ jest.mock('@/data/scope', () => ({
     ]),
   }),
 }));
-jest.mock('@/offline', () => ({ useOutbox: () => mockQueued }));
+jest.mock('@/offline', () => ({ useOutbox: () => mockQueued, retryWrite: jest.fn(), outbox: { discard: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true }));
 jest.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: undefined, isFetching: false }) }));
 jest.mock('@/components/TitleRow', () => {
   const { View, Text } = jest.requireActual<typeof import('react-native')>('react-native');

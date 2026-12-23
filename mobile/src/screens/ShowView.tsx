@@ -14,7 +14,7 @@ import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
 import { Roll, RollCounts } from '@/components/Roll';
 import { SaveLine } from '@/components/SaveLine';
-import { Skeleton, SkeletonGroup } from '@/components/Skeleton';
+import { Settle, Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { Panel } from '@/components/Screen';
 import { SeeAgain } from '@/components/SeeAgain';
 import { Text } from '@/components/Text';
@@ -157,9 +157,13 @@ export function ShowView({
           ) : null}
         </Hero>
       ) : null}
-      {show.data || failed ? null : (
+      {failed ? null : (
+        <Settle
+          loading={!show.data}
+          style={{ gap: 16 }}
+          skeleton={
         <SkeletonGroup testID="show-loading" style={{ gap: 16 }}>
-          {initialTitle || initialPoster ? null : <HeroSkeleton />}
+          {show.data || initialTitle || initialPoster ? null : <HeroSkeleton />}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Skeleton width={96} height={36} radius={18} />
             <Skeleton width={96} height={36} radius={18} />
@@ -168,9 +172,8 @@ export function ShowView({
             <Skeleton key={i} width="100%" height={56} radius={12} />
           ))}
         </SkeletonGroup>
-      )}
-      {show.data ? (
-        <>
+          }
+        >
           <Scores overview={overview.data} />
           <Top10Graph kind="tv" id={id} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -209,8 +212,8 @@ export function ShowView({
           <CastAndCrew kind="tv" id={id} />
           <Charting overview={overview.data} />
           <About metadata={overview.data?.metadata} kind="tv" />
-        </>
-      ) : null}
+        </Settle>
+      )}
     </ScrollView>
   );
 }

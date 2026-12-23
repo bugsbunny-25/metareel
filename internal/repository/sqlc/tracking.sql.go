@@ -865,7 +865,7 @@ func (q *Queries) ListUserTitles(ctx context.Context, arg ListUserTitlesParams) 
 
 const listWatchEntries = `-- name: ListWatchEntries :many
 SELECT
-    w.id, w.subject_kind, w.tmdb_kind, w.tmdb_id, w.season_number, w.episode_number,
+    w.id, w.client_key, w.subject_kind, w.tmdb_kind, w.tmdb_id, w.season_number, w.episode_number,
     w.ended_at, w.started_at, w.runtime_minutes_used, w.runtime_source, w.tz,
     w.utc_offset_minutes, w.watched_on, w.time_precision, w.rating, w.liked,
     w.is_rewatch, w.watch_number, w.notes, w.venue_kind, w.source, w.created_at,
@@ -906,6 +906,7 @@ type ListWatchEntriesParams struct {
 
 type ListWatchEntriesRow struct {
 	ID                 int64          `json:"id"`
+	ClientKey          sql.NullString `json:"client_key"`
 	SubjectKind        string         `json:"subject_kind"`
 	TmdbKind           string         `json:"tmdb_kind"`
 	TmdbID             string         `json:"tmdb_id"`
@@ -965,6 +966,7 @@ func (q *Queries) ListWatchEntries(ctx context.Context, arg ListWatchEntriesPara
 		var i ListWatchEntriesRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.ClientKey,
 			&i.SubjectKind,
 			&i.TmdbKind,
 			&i.TmdbID,

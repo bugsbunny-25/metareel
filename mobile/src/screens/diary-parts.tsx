@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import type { components } from '@/api/schema';
 import { Poster } from '@/components/Poster';
+import { Roll, RollCounts } from '@/components/Roll';
 import { Text } from '@/components/Text';
 import { episodeCode, starText, year } from '@/lib/format';
 import { duration, easeOut, useReduceMotion } from '@/lib/motion';
@@ -67,9 +69,7 @@ export function RatingsChart({ buckets, rated, average }: { buckets: Bucket[]; r
         <Text variant="caption" style={styles.eyebrow}>
           Ratings
         </Text>
-        <Text variant="caption" num>
-          {rated} rated{average ? ` · average ${starText(Math.round(average))}` : ''}
-        </Text>
+        <RollCounts text={`${rated} rated${average ? ` · average ${starText(Math.round(average))}` : ''}`} variant="caption" num />
       </View>
       <View style={styles.chartRow}>
         <Text variant="caption" style={{ color: colors.accentYours }}>
@@ -106,10 +106,7 @@ export function TotalRow({ label, total, thisYear }: { label: string; total?: nu
   return (
     <View style={[styles.total, { borderTopColor: colors.borderSubtle }]}>
       <Text style={{ flexGrow: 1, fontSize: 17 }}>{label}</Text>
-      <Text variant="muted" num style={{ fontSize: 16 }}>
-        {total ?? '–'}
-        {thisYear != null ? ` / ${thisYear} this year` : ''}
-      </Text>
+      <RollCounts text={`${total ?? '–'}${thisYear != null ? ` / ${thisYear} this year` : ''}`} variant="muted" num style={{ fontSize: 16 }} />
     </View>
   );
 }
@@ -126,22 +123,35 @@ export function MonthBand({ title, inset }: { title: string; inset: number }) {
   );
 }
 
-/** One diary entry: the day in a box, the poster, the title and year, the stars. */
-export function TimelineRow({ w, selected, first, onPress }: { w: Watch; selected?: boolean; first?: boolean; onPress: () => void }) {
+/**
+ * One diary entry: the day in a box, the poster, the title and year, the
+ * stars. One still waiting to sync says so, and can't be opened yet.
+ */
+export function TimelineRow({ w, selected, first, waiting = false, onPress }: { w: Watch; selected?: boolean; first?: boolean; waiting?: boolean; onPress: () => void }) {
   const { colors } = useTheme();
+  // Only a row that was waiting changes its line, so only it pays for a roll.
+  const [waited] = useState(waiting);
   const day = Number((w.watched_on ?? '').slice(8, 10)) || '';
   const extra = [
     w.subject_kind === 'episode' ? episodeCode(w.season_number, w.episode_number) : null,
     w.venue_name_at_watch ?? w.provider_name,
     w.is_rewatch ? 'Rewatch' : null,
+    waiting ? 'Waiting to sync' : null,
   ]
     .filter(Boolean)
     .join(' · ');
+  const stars = (
+    <>
+      {w.rating ? <Text style={{ color: colors.accentYours, fontSize: 13 }}>{starText(w.rating)} </Text> : null}
+      {w.liked ? <Text style={{ color: colors.accentYours, fontSize: 13 }}>♥ </Text> : null}
+    </>
+  );
   return (
     <Pressable
       onPress={onPress}
+      disabled={waiting}
       accessibilityRole="button"
-      accessibilityState={selected ? { selected: true } : undefined}
+      accessibilityState={selected || waiting ? { selected, disabled: waiting } : undefined}
       accessibilityLabel={`${w.watched_on}, ${w.title}${extra ? `, ${extra}` : ''}${w.rating ? `, ${w.rating / 2} stars` : ''}`}
       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.75 : 1, backgroundColor: selected ? colors.bgElevated : 'transparent' }]}
     >
@@ -158,10 +168,16 @@ export function TimelineRow({ w, selected, first, onPress }: { w: Watch; selecte
             {year(w.release_date) ? `  ${year(w.release_date)}` : ''}
           </Text>
         </Text>
-        {w.rating || w.liked || extra ? (
+        {waited ? (
+          <View style={{ flexDirection: 'row' }}>
+            <Text variant="muted" style={{ fontSize: 13 }}>
+              {stars}
+            </Text>
+            <Roll text={extra} variant="muted" numberOfLines={1} style={{ fontSize: 13 }} containerStyle={{ flex: 1 }} />
+          </View>
+        ) : w.rating || w.liked || extra ? (
           <Text variant="muted" numberOfLines={1} style={{ fontSize: 13 }}>
-            {w.rating ? <Text style={{ color: colors.accentYours, fontSize: 13 }}>{starText(w.rating)} </Text> : null}
-            {w.liked ? <Text style={{ color: colors.accentYours, fontSize: 13 }}>♥ </Text> : null}
+            {stars}
             {extra}
           </Text>
         ) : null}

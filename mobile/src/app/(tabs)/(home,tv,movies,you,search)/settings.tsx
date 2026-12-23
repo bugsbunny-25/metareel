@@ -22,6 +22,8 @@ import { appVersion, useAppUpdate } from '@/data/app-update';
 import { type ArrivalsResult, setWatchlistArrivals } from '@/notifications/push';
 import { setEpisodeReminders, useEpisodeReminders, useReminderStatus } from '@/notifications/reminders';
 import { useOutbox } from '@/offline';
+import { bounded } from '@/offline/settle';
+import { errorHaptic } from '@/lib/haptics';
 import { useEndpointState } from '@/net/endpoint';
 import { useTheme } from '@/theme';
 import { setThemePreference, type ThemePreference, useThemePreference } from '@/theme/preference';
@@ -185,7 +187,8 @@ function Row({ label, value }: { label: string; value: string }) {
 function EpisodeReminders() {
   const on = useEpisodeReminders();
   const scheduled = useReminderStatus();
-  const [busy, setBusy] = useState(false);
+  // Where you put the switch, until it is known to have worked: it moves at once, and back if not.
+  const [want, setWant] = useState<boolean | null>(null);
   const [blocked, setBlocked] = useState(false);
   return (
     <>
@@ -195,13 +198,13 @@ function EpisodeReminders() {
           <Text variant="muted">At 6 pm on the day a new episode of a show you follow airs. Scheduled on this phone.</Text>
         </View>
         <Toggle
-          value={on}
-          disabled={busy}
+          value={want ?? on}
+          disabled={want !== null}
           label="New episode reminders"
           onValueChange={async (v) => {
-            setBusy(true);
+            setWant(v);
             setBlocked((await setEpisodeReminders(v)) === 'blocked');
-            setBusy(false);
+            setWant(null);
           }}
         />
       </View>
@@ -231,10 +234,11 @@ const ARRIVAL_NOTES: Partial<Record<ArrivalsResult, string>> = {
 };
 
 function WatchlistArrivals() {
+  const { colors } = useTheme();
   const prefs = usePreferences();
   const on = prefs.data?.notify_watchlist_arrivals === true;
   const country = prefs.data?.country;
-  const [busy, setBusy] = useState(false);
+  const [want, setWant] = useState<boolean | null>(null);
   // 'failed': the change didn't reach the server (or the device couldn't register).
   const [result, setResult] = useState<ArrivalsResult | 'failed' | null>(null);
   return (
@@ -247,23 +251,29 @@ function WatchlistArrivals() {
           </Text>
         </View>
         <Toggle
-          value={on}
-          disabled={busy || !prefs.data}
+          value={want ?? on}
+          disabled={want !== null || !prefs.data}
           label="Watchlist arrival notifications"
           onValueChange={async (v) => {
-            setBusy(true);
+            setWant(v);
+            setResult(null);
+            let r: ArrivalsResult | 'failed';
             try {
-              setResult(await setWatchlistArrivals(v));
+              r = await setWatchlistArrivals(v);
             } catch {
-              setResult('failed');
+              r = 'failed';
+              errorHaptic();
             }
-            setBusy(false);
+            // The saved preference reaches the screen a task later.
+            await bounded(Promise.resolve());
+            setResult(r);
+            setWant(null);
           }}
         />
       </View>
       {on && !country ? <Text variant="muted">Pick your country under Default charts so the server knows where you watch.</Text> : null}
       {result && result !== 'failed' && ARRIVAL_NOTES[result] ? <Text variant="muted">{ARRIVAL_NOTES[result]}</Text> : null}
-      {result === 'failed' ? <Text variant="muted">Couldn&apos;t change this. It needs a connection to your server.</Text> : null}
+      {result === 'failed' ? <Text style={{ color: colors.deltaDown }} accessibilityLiveRegion="polite">! Couldn&apos;t change this. It needs a connection to your server.</Text> : null}
       {!prefs.data && (prefs.isError || prefs.fetchStatus === 'paused') ? (
         <LoadError message="Couldn't load your notification settings." busy={prefs.isFetching} onRetry={() => prefs.refetch()} />
       ) : null}

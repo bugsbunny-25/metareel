@@ -117,13 +117,13 @@ describe('settleWatch', () => {
   it('refetches what says the title is watched before the log leaves the queue', async () => {
     const invalidate = jest.fn(() => Promise.resolve());
     await settleWatch(op('movie'), invalidate);
-    expect(invalidate.mock.calls).toEqual([[['my-title', 'movie', '7']], [['watchlist']], [['library']]]);
+    expect(invalidate.mock.calls).toEqual([[['my-title', 'movie', '7']], [['watchlist']], [['library']], [['diary']]]);
   });
 
   it("also refetches a show's page and the show queue", async () => {
     const invalidate = jest.fn(() => Promise.resolve());
     await settleWatch(op('tv'), invalidate);
-    expect(invalidate.mock.calls).toEqual([[['my-title', 'tv', '7']], [['show', '7']], [['episode', '7']], [['shows']], [['watchlist']], [['library']]]);
+    expect(invalidate.mock.calls).toEqual([[['my-title', 'tv', '7']], [['show', '7']], [['episode', '7']], [['shows']], [['watchlist']], [['library']], [['diary']]]);
   });
 });
 

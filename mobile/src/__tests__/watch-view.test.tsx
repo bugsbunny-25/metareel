@@ -10,7 +10,7 @@ const mockPush = jest.fn();
 const mockDelete = jest.fn();
 const mockRefetch = jest.fn(() => Promise.resolve());
 jest.mock('@/layout/tab-bar-space', () => ({ useTabBarSpace: () => 0 }));
-jest.mock('expo-router', () => ({ router: { back: () => mockBack(), push: (...a: unknown[]) => mockPush(...a) } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { back: () => mockBack(), push: (...a: unknown[]) => mockPush(...a) } }));
 jest.mock('@/auth/session', () => ({ api: { DELETE: (...a: unknown[]) => mockDelete(...a) } }));
 jest.mock('@/layout/root-header', () => ({ useDetailScroll: () => ({}) }));
 jest.mock('@/lib/actions', () => ({ openEpisode: jest.fn(), openTitle: jest.fn() }));
@@ -122,5 +122,21 @@ describe('WatchView delete', () => {
     await deleteWatch(user);
     expect(mockDelete).toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('shows an edit in place: a changed line, a new one, and a cleared one leaving', async () => {
+    mockWatch = { ...loaded(), data: { ...watch, seat: 'F7', edition: 'First cut' } };
+    const { rerender } = await renderView();
+    mockWatch = { ...loaded(), data: { ...watch, seat: 'G8', device: 'Projector' } };
+    await rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <WatchView id="7" />
+      </QueryClientProvider>,
+    );
+    await act(() => jest.advanceTimersByTimeAsync(1500));
+    expect(screen.getByText('G8')).toBeOnTheScreen();
+    expect(screen.queryByText('F7')).toBeNull();
+    expect(screen.getByText('Projector')).toBeOnTheScreen();
+    expect(screen.queryByText('First cut')).toBeNull();
   });
 });

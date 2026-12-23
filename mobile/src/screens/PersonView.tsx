@@ -6,6 +6,7 @@ import { ApiError } from '@/api/client';
 import type { components } from '@/api/schema';
 import { Chip } from '@/components/Chip';
 import { PosterTile } from '@/components/Media';
+import { MoreText } from '@/components/MoreText';
 import { Poster } from '@/components/Poster';
 import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
@@ -47,7 +48,6 @@ export function PersonView({ id }: { id: number }) {
   const stateOf = useTitleStates();
   const [tab, setTab] = useState<'movie' | 'tv'>('movie');
   const [self, setSelf] = useState(false);
-  const [bioOpen, setBioOpen] = useState(false);
   const [limit, setLimit] = useState(PAGE);
 
   const films = useMemo(() => (p?.filmography ?? []).filter((f) => f.kind === 'movie' && (self || !selfOnly(f.roles))), [p, self]);
@@ -106,12 +106,7 @@ export function PersonView({ id }: { id: number }) {
       </View>
 
       {det?.biography ? (
-        <Pressable onPress={() => setBioOpen((o) => !o)} accessibilityRole="button" accessibilityState={{ expanded: bioOpen }} accessibilityHint="Shows the whole biography">
-          <Text numberOfLines={bioOpen ? undefined : 5}>{det.biography}</Text>
-          <Text variant="caption" style={{ marginTop: 4 }}>
-            {bioOpen ? 'Less' : 'More'}
-          </Text>
-        </Pressable>
+        <MoreText text={det.biography} lines={5} hint="Shows the whole biography" />
       ) : null}
 
       {charted.length ? (

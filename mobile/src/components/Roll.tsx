@@ -87,12 +87,12 @@ export function Roll({
  * A line of words and numbers ("5 shows · 40 episodes · 20h 05m") in which
  * only what changed rolls. Read out as one line.
  */
-export function RollCounts({ text, style, ...rest }: TextLook & { text: string }) {
+export function RollCounts({ text, style, word, ...rest }: TextLook & { text: string; /** How one word looks when it isn't like the rest (a bold count). */ word?: (index: number) => TextLook | undefined }) {
   const words = text.split(' ');
   return (
     <View style={styles.line} accessible accessibilityLabel={text}>
       {words.map((w, i) => (
-        <Roll key={i} text={w} by={ROLL_NUMBER} style={style} {...rest} />
+        <Roll key={i} text={w} by={ROLL_NUMBER} style={style} {...rest} {...word?.(i)} />
       ))}
     </View>
   );
@@ -102,5 +102,5 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden', flexShrink: 1 },
   old: { position: 'absolute', left: 0, right: 0, top: 0 },
   center: { alignItems: 'center' },
-  line: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 3.5 },
+  line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 3.5 },
 });

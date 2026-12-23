@@ -50,6 +50,16 @@ export function DrawnCheck({ on, size, color }: { on: boolean; size: number; col
   );
 }
 
+/** P1: a tick for something that has just happened: it draws itself as it appears. */
+export function DoneTick({ size }: { size: number }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setOn(true), 0);
+    return () => clearTimeout(t);
+  }, []);
+  return <TickMark state={on ? 'saved' : 'idle'} size={size} idle={null} />;
+}
+
 /** P1: a bookmark whose fill comes in when `on` turns true. */
 export function DrawnBookmark({ on, size, color, onColor }: { on: boolean; size: number; color: string; onColor: string }) {
   const p = useDraw(on);

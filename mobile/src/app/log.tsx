@@ -1,9 +1,9 @@
 import * as Crypto from 'expo-crypto';
 import Storage from 'expo-sqlite/kv-store';
-import { router, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { type PropsWithChildren, type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { unwrap } from '@/api/client';
@@ -20,7 +20,7 @@ import { isBookSplit, isTabletop, useFold } from 'fold-info';
 import { announce } from '@/lib/announce';
 import { attempt } from '@/lib/attempt';
 import { errorHaptic, successHaptic, tickHaptic } from '@/lib/haptics';
-import { BUSY_DELAY, layoutTransition, useDelayed } from '@/lib/motion';
+import { BUSY_DELAY, duration, easeInWorklet, easeOutWorklet, layoutTransition, useDelayed, useReduceMotion } from '@/lib/motion';
 import { currencyFor, deviceTimeZone, episodeCode } from '@/lib/format';
 import { blankForm, buildInput, DetailsError, FORM_VERSION, formDay, formFromEntry, type LogForm, planOnDay, suggestPlan } from '@/log/form';
 import { MoreDetails, PictureSection, Section, TakeSection, WhenSection, WhereSection } from '@/log/sections';
@@ -43,6 +43,9 @@ export default function LogWatch() {
   const watchId = p.watchId ? Number(p.watchId) : null;
   return watchId ? <EditWatch watchId={watchId} /> : <NewWatch params={p} />;
 }
+
+/** P6: how fast the side panel leaves. */
+const CLOSE_PANEL_MS = 200;
 
 const DRAFT_TTL = 6 * 60 * 60_000;
 const DRAFT_DEBOUNCE_MS = 300;
@@ -117,7 +120,7 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
       path: '/api/v1/me/watches',
       body,
       label,
-      meta: { title: p.title, poster: p.poster, ended_at: body.ended_at, rating: body.rating, tmdb_kind: kind, tmdb_id: p.id, season, episode },
+      meta: { title: p.title, poster: p.poster, ended_at: body.ended_at, rating: body.rating, tmdb_kind: kind, tmdb_id: p.id, season, episode, runtime: meta.data?.title?.runtime || null },
     });
     draftSubmitted.current = true;
     pendingDraft.current = null;
@@ -283,9 +286,10 @@ function EditForm({ entry: e }: { entry: components['schemas']['WatchEntry'] }) 
       setBusy(false);
       return;
     }
-    void queryClient.invalidateQueries();
     successHaptic();
     router.back();
+    // The sheet leaves first, then what's under it changes: refetching every screen would hold it up.
+    setTimeout(() => void queryClient.invalidateQueries(), duration.slow);
   }
 
   return (
@@ -334,7 +338,7 @@ function Sheet({
   error?: string | null;
   children: ReactNode;
 }) {
-  const { colors, gutter, radius } = useTheme();
+  const { colors, gutter } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const sidePanel = useWindowClass() !== 'compact';
@@ -424,14 +428,37 @@ function Sheet({
   // (dimmed) behind it; tapping outside closes it. On a half-open book
   // foldable it takes the whole trailing panel, clear of the fold.
   const panelWidth = book ? width - (book.left + book.width) : Math.min(480, Math.round(width * 0.5));
+  return <SidePanel width={panelWidth}>{sheet}</SidePanel>;
+}
+
+/**
+ * The panel on wide windows: it slides in from the side and out again,
+ * whichever way it is closed (Log, Close, outside it, or Android's Back).
+ */
+function SidePanel({ width, children }: PropsWithChildren<{ width: number }>) {
+  const { colors, radius } = useTheme();
+  const insets = useSafeAreaInsets();
+  const reduced = useReduceMotion();
+  const p = useSharedValue(reduced ? 1 : 0);
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (!closing) p.set(withTiming(1, { duration: duration.slow, easing: easeOutWorklet }));
+  }, [closing, p]);
+  usePreventRemove(!closing && !reduced, ({ repeat }) => {
+    setClosing(true);
+    p.set(withTiming(0, { duration: CLOSE_PANEL_MS, easing: easeInWorklet }));
+    setTimeout(repeat, CLOSE_PANEL_MS);
+  });
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: width * (1 - p.get()) }] }));
   return (
     <View style={styles.overlay}>
       <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} onPress={() => router.back()} accessibilityLabel="Close" />
-      <View
+      <Animated.View
         style={[
           styles.panel,
+          slide,
           {
-            width: panelWidth,
+            width,
             paddingTop: insets.top,
             paddingRight: insets.right,
             borderTopLeftRadius: radius.hero,
@@ -440,8 +467,8 @@ function Sheet({
           },
         ]}
       >
-        {sheet}
-      </View>
+        {children}
+      </Animated.View>
     </View>
   );
 }

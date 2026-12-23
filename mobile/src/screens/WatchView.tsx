@@ -7,7 +7,9 @@ import { ApiError, unwrap } from '@/api/client';
 import type { components } from '@/api/schema';
 import { api } from '@/auth/session';
 import { Button } from '@/components/Button';
-import { Panel } from '@/components/Screen';
+import { Roll } from '@/components/Roll';
+import { FoldRow } from '@/components/FoldRow';
+import { Panel, PANEL_GAP } from '@/components/Screen';
 import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
 import { FormatLogo } from '@/components/FormatLogo';
@@ -16,11 +18,17 @@ import { useMyTitle, useSubscriptions, useWatch } from '@/data/queries';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { openEpisode, openTitle } from '@/lib/actions';
+import { useWhileFocused } from '@/lib/follow';
+import { useListChanges } from '@/lib/list-changes';
 import { episodeCode, formatMoney, starText } from '@/lib/format';
 import { queryClient } from '@/query/client';
 import { fromUTC } from '@/log/zones';
 import { DIMENSIONS, HDRS, OTHER_MEDIA, PLANS, RESOLUTIONS, SCREENINGS } from '@/log/form';
 import { useTheme } from '@/theme';
+
+type Fact = { key: string; value: string; accent?: boolean; formats?: Format[]; named?: boolean };
+const NOTES = 'notes';
+const FACTS = { key: (f: Fact) => f.key, same: (a: Fact, b: Fact) => a.value === b.value, tail: true, fold: true };
 
 type Format = NonNullable<components['schemas']['WatchEntry']['formats']>[number];
 
@@ -69,7 +77,8 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
   });
 
   const subs = useSubscriptions();
-  const e = w.data;
+  // An edit is made on the log sheet over this page: its changes play when you're back.
+  const e = useWhileFocused(w.data);
   const place = e
     ? [e.venue_name_at_watch, e.venue_city_at_watch].filter(Boolean).join(', ') ||
       (e.venue_kind === 'physical' ? 'At home' : e.venue_kind === 'other' ? 'Elsewhere' : '')
@@ -93,6 +102,42 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
     : '';
   const aspect = e ? [e.content_aspect_ratio_text, e.content_aspect_variable ? 'variable' : ''].filter(Boolean).join(', ') : '';
   const languages = e ? [e.audio_language, e.subtitle_language ? `${e.subtitle_language} subtitles` : ''].filter(Boolean).join(' · ') : '';
+  // Every line the watch has. After an edit, changed ones roll, a new one opens its own space.
+  const facts: Fact[] = [];
+  const line = (key: string, value?: string | null | false, accent = false) => value && facts.push({ key, value, accent });
+  const badges = (key: string, list: Format[], named = false) => list.length && facts.push({ key, value: list.map((f) => f.label).join(', '), formats: list, named });
+  if (e) {
+    line('Watched', watchedText(e));
+    line('Rating', starText(e.rating), true);
+    line('Liked', e.liked && '♥', true);
+    line('Rewatch', e.is_rewatch && `#${e.watch_number}`);
+    line('Where', place);
+    line('Seat', e.seat);
+    line('Screening', screening);
+    line('Q&A', e.with_qa && 'With a Q&A or introduction');
+    badges('Format', cinemaFormats);
+    line(e.venue_kind === 'broadcast' ? 'Channel' : 'Service', e.provider_name);
+    line('Plan', label(PLANS, e.monetization));
+    if (discs.length) badges('Disc', discs, true);
+    else line('Media', label(OTHER_MEDIA, e.media));
+    badges('Label', labels, true);
+    line('Edition', e.edition);
+    line('Device', e.device);
+    line('Covered by', plan, true);
+    line('Face value', money(e.face_value_minor));
+    line(plan ? 'Paid on top' : 'Paid', money(e.price_minor));
+    line('Booking fees', !!e.fees_minor && money(e.fees_minor));
+    line('Snacks', !!e.concessions_minor && money(e.concessions_minor));
+    line('Tickets', (e.tickets_count ?? 0) > 1 && String(e.tickets_count));
+    line('Booked through', e.booking_source);
+    line('Picture', picture);
+    line('Sound', e.audio_format);
+    line('Language', languages);
+    line('Aspect ratio', aspect);
+    line('Tags', e.tags?.join(', '));
+    line(NOTES, e.notes);
+  }
+  const { shown, motion } = useListChanges(facts, FACTS);
   return (
     <ScrollView
       style={{ backgroundColor: colors.bgCanvas }}
@@ -131,34 +176,17 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
             }
           />
           <Panel>
-            <Line label="Watched" value={watchedText(e)} />
-            {e.rating ? <Line label="Rating" value={starText(e.rating)} accent /> : null}
-            {e.liked ? <Line label="Liked" value="♥" accent /> : null}
-            {e.is_rewatch ? <Line label="Rewatch" value={`#${e.watch_number}`} /> : null}
-            {place ? <Line label="Where" value={place} /> : null}
-            {e.seat ? <Line label="Seat" value={e.seat} /> : null}
-            {screening ? <Line label="Screening" value={screening} /> : null}
-            {e.with_qa ? <Line label="Q&A" value="With a Q&A or introduction" /> : null}
-            {cinemaFormats.length ? <Badges label="Format" formats={cinemaFormats} /> : null}
-            {e.provider_name ? <Line label={e.venue_kind === 'broadcast' ? 'Channel' : 'Service'} value={e.provider_name} /> : null}
-            {e.monetization ? <Line label="Plan" value={label(PLANS, e.monetization)} /> : null}
-            {discs.length ? <Badges label="Disc" formats={discs} named /> : e.media ? <Line label="Media" value={label(OTHER_MEDIA, e.media)} /> : null}
-            {labels.length ? <Badges label="Label" formats={labels} named /> : null}
-            {e.edition ? <Line label="Edition" value={e.edition} /> : null}
-            {e.device ? <Line label="Device" value={e.device} /> : null}
-            {plan ? <Line label="Covered by" value={plan} accent /> : null}
-            {e.face_value_minor != null ? <Line label="Face value" value={money(e.face_value_minor)} /> : null}
-            {e.price_minor != null ? <Line label={plan ? 'Paid on top' : 'Paid'} value={money(e.price_minor)} /> : null}
-            {e.fees_minor ? <Line label="Booking fees" value={money(e.fees_minor)} /> : null}
-            {e.concessions_minor ? <Line label="Snacks" value={money(e.concessions_minor)} /> : null}
-            {e.tickets_count && e.tickets_count > 1 ? <Line label="Tickets" value={String(e.tickets_count)} /> : null}
-            {e.booking_source ? <Line label="Booked through" value={e.booking_source} /> : null}
-            {picture ? <Line label="Picture" value={picture} /> : null}
-            {e.audio_format ? <Line label="Sound" value={e.audio_format} /> : null}
-            {languages ? <Line label="Language" value={languages} /> : null}
-            {aspect ? <Line label="Aspect ratio" value={aspect} /> : null}
-            {e.tags?.length ? <Line label="Tags" value={e.tags.join(', ')} /> : null}
-            {e.notes ? <Text style={{ marginTop: 6 }}>{e.notes}</Text> : null}
+            {shown.map((f) => (
+              <FoldRow key={f.key} id={f.key} motion={motion} gap={PANEL_GAP}>
+                {f.formats ? (
+                  <Badges label={f.key} formats={f.formats} named={f.named} />
+                ) : f.key === NOTES ? (
+                  <Text style={{ marginTop: 6 }}>{f.value}</Text>
+                ) : (
+                  <Line label={f.key} value={f.value} accent={f.accent} />
+                )}
+              </FoldRow>
+            ))}
           </Panel>
           <View style={styles.buttons}>
             <Button
@@ -189,7 +217,7 @@ function Line({ label, value, accent }: { label: string; value: string; accent?:
   return (
     <View style={styles.line}>
       <Text variant="muted">{label}</Text>
-      <Text style={[{ flex: 1, textAlign: 'right' }, accent && { color: colors.accentYours }]}>{value}</Text>
+      <Roll text={value} style={[{ textAlign: 'right' }, accent && { color: colors.accentYours }]} containerStyle={{ flex: 1 }} />
     </View>
   );
 }

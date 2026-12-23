@@ -495,7 +495,8 @@ refused, so there is only ever one place a rating comes from.
 `client_key` makes logging idempotent: sending one again returns the watch
 stored the first time (with `200` rather than `201`), so a retry from a flaky
 connection cannot create a duplicate. Keys are per user, and a genuine
-rewatch uses a new one.
+rewatch uses a new one. A watch carries its key in every response, the diary
+included, so a client can match a queued log to the saved one.
 
 Logging a movie whose status is `watchlist` or `watching` moves it to
 `completed`, which takes it off the watchlist (favourite and note are kept).
