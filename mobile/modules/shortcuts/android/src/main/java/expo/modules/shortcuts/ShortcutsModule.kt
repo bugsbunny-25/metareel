@@ -6,54 +6,62 @@ import android.net.Uri
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import expo.modules.kotlin.exception.Exceptions
-import expo.modules.kotlin.modules.Module
-import expo.modules.kotlin.modules.ModuleDefinition
-import expo.modules.kotlin.records.Field
-import expo.modules.kotlin.records.Record
+import io.github.expo.modules.v2.Event
+import io.github.expo.modules.v2.ExpoModule
+import io.github.expo.modules.v2.JS
+import io.github.expo.modules.v2.Module
+import io.github.expo.modules.v2.Record
+import io.github.expo.modules.v2.react.androidContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-class Shortcut : Record {
+@Record
+data class Shortcut(
   /** next | log | watchlist | search: it also names the icon. */
-  @Field
-  val id: String = ""
+  val id: String = "",
+  val label: String = "",
+  val longLabel: String = "",
+  val url: String = "",
+)
 
-  @Field
-  val label: String = ""
-
-  @Field
-  val longLabel: String = ""
-
-  @Field
-  val url: String = ""
-}
-
+@ExpoModule("Shortcuts")
 class ShortcutsModule : Module() {
-  private val context: Context
-    get() = appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
+  private val app: Context
+    get() = androidContext.applicationContext
 
-  override fun definition() = ModuleDefinition {
-    Name("Shortcuts")
-    Events("onAction")
+  /** One write at a time, in the order JS asked: a sign-out must not be overtaken by the load before it. */
+  private val writes = Dispatchers.IO.limitedParallelism(1)
 
-    OnStartObserving { Assistant.onAction = { sendEvent("onAction") } }
-    OnStopObserving { Assistant.onAction = null }
+  @Event(name = "onAction")
+  private val onAction = event<Map<String, String>>(
+    onStartObserving = { listen() },
+    onStopObserving = { Assistant.onAction = null },
+  )
 
-    /** Replaces the shortcuts on the app's icon; one dragged to the home screen changes with it. */
-    AsyncFunction("setShortcuts") { list: List<Shortcut> ->
-      val items = list.mapIndexed { i, s -> info(s, i) }
-      ShortcutManagerCompat.setDynamicShortcuts(context, items)
-      // One on the home screen that is gone here would open another account's page.
-      val gone = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED).map { it.id } - list.map { it.id }.toSet()
-      if (gone.isNotEmpty()) ShortcutManagerCompat.disableShortcuts(context, gone, "Sign in to metareel first")
-      ShortcutManagerCompat.enableShortcuts(context, items)
-    }
-
-    AsyncFunction("publish") { json: String? -> Assistant.publish(context, json) }
-
-    Function("pending") { Assistant.pending(context) }
-
-    Function("remove") { id: String -> Assistant.remove(context, id) }
+  private fun listen() {
+    Assistant.onAction = { onAction(emptyMap()) }
   }
+
+  /** Replaces the shortcuts on the app's icon; one dragged to the home screen changes with it. */
+  @JS
+  suspend fun setShortcuts(list: List<Shortcut>) = withContext(writes) {
+    val items = list.mapIndexed { i, s -> info(s, i) }
+    ShortcutManagerCompat.setDynamicShortcuts(app, items)
+    // One on the home screen that is gone here would open another account's page.
+    val gone = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_PINNED).map { it.id } - list.map { it.id }.toSet()
+    if (gone.isNotEmpty()) ShortcutManagerCompat.disableShortcuts(app, gone, "Sign in to metareel first")
+    ShortcutManagerCompat.enableShortcuts(app, items)
+    Unit
+  }
+
+  @JS
+  suspend fun publish(json: String?) = withContext(writes) { Assistant.publish(app, json) }
+
+  @JS
+  fun pending(): String = Assistant.pending(app)
+
+  @JS
+  fun remove(id: String) = Assistant.remove(app, id)
 
   private fun info(s: Shortcut, rank: Int): ShortcutInfoCompat {
     val icon = when (s.id) {
@@ -62,11 +70,11 @@ class ShortcutsModule : Module() {
       "watchlist" -> R.drawable.shortcut_watchlist
       else -> R.drawable.shortcut_search
     }
-    return ShortcutInfoCompat.Builder(context, s.id)
+    return ShortcutInfoCompat.Builder(app, s.id)
       .setShortLabel(s.label)
       .setLongLabel(s.longLabel)
-      .setIcon(IconCompat.createWithResource(context, icon))
-      .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(s.url)).setPackage(context.packageName))
+      .setIcon(IconCompat.createWithResource(app, icon))
+      .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(s.url)).setPackage(app.packageName))
       .setRank(rank)
       .build()
   }

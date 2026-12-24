@@ -38,6 +38,7 @@ cookies. An optional home-network address is used over plain HTTP only after
 | `src/screens/` | Title, Show and Watch views, used as screens and in the detail pane |
 | `modules/widget-props/` | Reads an Android widget's contents back, so its ticks reach the app |
 | `modules/gesture-exclusion/` | Android: keeps the system's back swipe off a control near the screen's edge, such as the stars |
+| `modules/soft-mask/` | A view that fades its children in from the top: the artwork's blur (`src/components/ArtworkBlur.tsx`) |
 | `modules/fold-info/` | Local Expo module: the fold's bounds, orientation, posture (`useFold`, `isTabletop`, `isBookSplit`) from Jetpack WindowManager (Android) and UIKit reserved regions (iPhone Duo, iOS 27.1+) |
 | `plugins/with-home-http.js` | Config plugin: plain HTTP for the home address (iOS: local hosts only; Android: any host, cleartext permitted app-wide) |
 
@@ -77,6 +78,16 @@ npm ci
 npm run ios                     # dev build on a simulator, e.g. -- --device "iPhone Duo"
 JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" npm run android
 ```
+
+iOS dependencies are Swift packages, not CocoaPods (`ios.useCocoaPods: false`): there is no `Podfile.lock`
+or workspace, so open `ios/metareel.xcodeproj`, and trust Expo's macros when Xcode asks (`-skipMacroValidation` in
+a script). After adding or removing a native package, run `npx expo prebuild --platform ios` again; coming from an
+`ios/` made with CocoaPods, add `--clean`. `tools/patch-spm.mjs` runs after each install and works around prebuilt
+headers Expo hasn't published yet: with every SDK update, try a prebuild without it and delete it once that works.
+
+The local modules use Expo Modules API 2.0, except where it can't do the job yet: `fold-info` on Android has to
+know the fold before the first screen is drawn (2.0 has no create hook in Kotlin), and `gesture-exclusion` and
+`soft-mask` are views (still experimental).
 
 The SDK is a beta until Expo 59 is stable (January 2027): move to it with
 `npx expo install expo@latest --fix`. TypeScript stays on 6 and ESLint on 9

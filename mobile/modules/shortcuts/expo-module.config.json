@@ -1,6 +1,3 @@
 {
-  "platforms": ["android"],
-  "android": {
-    "modules": ["expo.modules.shortcuts.ShortcutsModule"]
-  }
+  "platforms": ["android"]
 }

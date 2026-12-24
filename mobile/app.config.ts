@@ -36,6 +36,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: 'io.github.bugsbunny25.metareel',
     buildNumber: String(build),
     supportsTablet: true,
+    // Native dependencies come through Swift Package Manager, not CocoaPods.
+    useCocoaPods: false,
     icon: './assets/metareel.icon',
     // Only standard HTTPS (exempt), so App Store Connect doesn't ask about
     // export compliance for every TestFlight build.
