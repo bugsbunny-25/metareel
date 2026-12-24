@@ -145,7 +145,7 @@
               <td><RunStatus status={r.status} /></td>
               <td class="nowrap small">
                 {#if r.targets_total}
-                  <Roll settle text="{r.targets_succeeded}|{r.targets_skipped}|{r.targets_failed}"><span title="saved / skipped (stored or not published yet) / failed">{r.targets_succeeded} saved{#if r.targets_skipped} · {r.targets_skipped} skipped{/if}{#if r.targets_failed} · <span style="color:var(--danger)">{r.targets_failed} failed</span>{/if}</span></Roll>
+                  <Roll settle text="{r.targets_succeeded}|{r.targets_skipped}|{r.targets_failed}"><span title="saved / skipped (stored or not published yet) / failed">{r.targets_succeeded} saved{#if r.targets_skipped}{' · '}{r.targets_skipped} skipped{/if}{#if r.targets_failed}{' · '}<span style="color:var(--danger)">{r.targets_failed} failed</span>{/if}</span></Roll>
                 {:else}<span class="muted">—</span>{/if}
               </td>
               <td class="nowrap muted"><Roll settle text="{r.retry_count + 1} / {r.max_retry + 1}" /></td>
