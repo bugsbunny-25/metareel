@@ -9,7 +9,7 @@ jest.mock('@/data/scope', () => ({ providerName: (p: string) => p }));
 jest.mock('@/components/Poster', () => ({ Poster: () => null }));
 
 const hero = (art: string | null | undefined) => (
-  <Hero art={art} bleed={16} above={16} tint="#224466" title="Heat" facts="1995 · 2h 50m" lines={['Crime, Drama']} status={<Text>Watched</Text>}>
+  <Hero art={art} bleed={{ left: 16, right: 16 }} above={16} tint="#224466" title="Heat" facts="1995 · 2h 50m" lines={['Crime, Drama']} status={<Text>Watched</Text>}>
     <Text>Log again</Text>
   </Hero>
 );
@@ -69,6 +69,23 @@ describe('Hero', () => {
     await rerender(hero('/b.jpg'));
     expect(screen.getByText('1995 · 2h 50m').props.numberOfLines).toBeUndefined();
     dims.mockRestore();
+  });
+
+  it('is taller by the bar it runs behind, with the poster where it was', async () => {
+    const { rerender } = await render(hero('/b.jpg'));
+    const height = () => StyleSheet.flatten(screen.getByTestId('hero-art').props.style).height as number;
+    const before = height();
+    await rerender(
+      <Hero art="/b.jpg" bleed={{ left: 16, right: 16 }} above={16 + 113} bar={113} title="Heat" facts="1995">
+        <Text>Log again</Text>
+      </Hero>,
+    );
+    expect(height()).toBe(before + 113);
+    expect(screen.getByTestId('hero-art')).toHaveStyle({ top: -129, left: -16, right: -16 });
+    // The shade behind the clock and Back comes with the picture.
+    expect(screen.queryByTestId('hero-shade')).toBeNull();
+    await fireEvent(screen.getByTestId('hero-picture'), 'load', { nativeEvent: { source: {} } });
+    expect(screen.getByTestId('hero-shade')).toBeOnTheScreen();
   });
 
   it('is the tinted card when there is no artwork', async () => {

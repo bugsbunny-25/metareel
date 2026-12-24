@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
 import { useQueries } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { Linking, Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import Animated, { FadeIn, type SharedValue, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import type { components } from '@/api/schema';
 import { ArtworkFade } from '@/components/ArtworkFade';
@@ -21,7 +21,8 @@ import { useTop10Of } from '@/data/top10now';
 import { useWindowClass } from '@/layout/window-class';
 import { runtimeText, tmdbImage } from '@/lib/format';
 import { breaksAWord } from '@/lib/line-breaks';
-import { duration } from '@/lib/motion';
+import { duration, useReduceMotion } from '@/lib/motion';
+import { useHeroSize } from '@/screens/hero-size';
 import { MiniSegment } from '@/screens/stats-parts';
 import { useTheme } from '@/theme';
 
@@ -31,6 +32,8 @@ type Overview = components['schemas']['TitleOverview'];
 type Metadata = components['schemas']['TmdbMetadata'];
 type Provider = components['schemas']['WatchProvider'];
 
+const NO_BLEED = { left: 0, right: 0 };
+
 /**
  * The top of a film's or show's page. With artwork it runs edge to edge and
  * melts into the page, the poster over its lower edge with the name beside it
@@ -39,8 +42,11 @@ type Provider = components['schemas']['WatchProvider'];
  */
 export function Hero({
   art,
-  bleed = 0,
+  bleed = NO_BLEED,
   above = 0,
+  bar = 0,
+  scroll,
+  onShown,
   status,
   poster,
   title,
@@ -57,8 +63,14 @@ export function Hero({
   /** The backdrop (TMDB path); null when there is none, undefined while that isn't known (its space is held). */
   art?: string | null;
   /** The page's padding at the sides and above, which the artwork covers. */
-  bleed?: number;
+  bleed?: { left: number; right: number };
   above?: number;
+  /** The part of `above` under the status bar and Back: the artwork is that much taller. */
+  bar?: number;
+  /** How far the page has scrolled, for the artwork to follow. */
+  scroll?: SharedValue<number>;
+  /** The artwork has loaded. */
+  onShown?: () => void;
   /** Where you stand with it, beside the poster. */
   status?: ReactNode;
   poster?: string | null;
@@ -128,12 +140,8 @@ export function Hero({
   );
   if (art !== null) {
     return (
-      <View style={{ paddingTop: size.over - above }}>
-        <View testID="hero-art" style={[styles.art, { top: -above, left: -bleed, right: -bleed, height: size.art }]}>
-          {tint ? <View style={[StyleSheet.absoluteFill, { backgroundColor: tint, opacity: 0.4 }]} /> : null}
-          <Image source={art ? { uri: tmdbImage(art, wide ? 'w1280' : 'w780')! } : null} style={StyleSheet.absoluteFill} contentFit="cover" transition={duration.slow} accessible={false} />
-          <ArtworkFade color={colors.bgCanvas} stops={ART_FADE} />
-        </View>
+      <View style={{ paddingTop: size.over + bar - above }}>
+        <HeroArt path={art} tint={tint} over={size.over + bar} height={size.art + bar} bar={bar} scroll={scroll} onShown={onShown} style={{ top: -above, left: -bleed.left, right: -bleed.right }} />
         <View style={[styles.heroRow, wide && { gap: 24 }]}>
           <Poster path={poster} title={title} width={size.poster} sharedTag={sharedTag} />
           {/* Level with the poster's lower edge; a long name grows down from its top. */}
@@ -173,24 +181,60 @@ export function Hero({
   );
 }
 
-/** Clear at the top; all but solid from where the name can start (its poster's top edge). */
-const ART_FADE = [
-  [0, 0],
-  [0.3, 0.05],
-  [0.66, 0.88],
-  [0.85, 0.97],
-  [1, 1],
+/** How much slower than the page the artwork moves. */
+const PARALLAX = 0.35;
+
+/** Dark behind the clock and Back, which are white over artwork. */
+const TOP_SHADE = [
+  [0, 0.5],
+  [0.5, 0.28],
+  [1, 0],
 ] as const;
 
-/** Heights that keep the buttons on the first screen: a short window gets less artwork. */
-function useHeroSize() {
-  const { width, height } = useWindowDimensions();
-  const wide = useWindowClass() !== 'compact';
-  const poster = wide ? 180 : 104;
-  const art = Math.round(wide ? height * 0.36 : Math.min(width * 0.62, height * 0.3));
-  // The poster starts where the fade is solid enough for words beside it.
-  // Room for both buttons beside the card's poster on the narrowest phones.
-  return { poster, card: wide ? 180 : width < 360 ? 104 : 132, art, over: Math.round(art * 0.68) };
+/** Clear at the top; all but solid from `at`, where the name can start (its poster's top edge). */
+const artFade = (at: number) =>
+  [
+    [0, 0],
+    [at * 0.4, 0],
+    [at * 0.6, 0.2],
+    [at * 0.78, 0.56],
+    [at * 0.97, 0.88],
+    [(1 + at) / 2, 0.97],
+    [1, 1],
+  ] as const;
+
+/**
+ * The artwork behind a page's top. Scrolling up, the picture moves slower than
+ * the page, while the fade stays with the words it is there for. Pulled down
+ * (iOS), it stretches from the top edge, so no gap opens above it; Android
+ * stretches the whole page itself.
+ */
+function HeroArt({ path, tint, over, height, bar, scroll, onShown, style }: { path?: string; tint?: string | null; /** Where the poster starts. */ over: number; height: number; bar: number; scroll?: SharedValue<number>; onShown?: () => void; style: ViewStyle }) {
+  const { colors } = useTheme();
+  const reduced = useReduceMotion();
+  const [loaded, setLoaded] = useState(false);
+  const still = useSharedValue(0);
+  const y = scroll ?? still;
+  const stretch = useAnimatedStyle(() => {
+    const pull = Math.max(0, -y.get());
+    return { transform: [{ translateY: -pull }, { scale: 1 + pull / height }] };
+  });
+  const drift = useAnimatedStyle(() => ({ transform: [{ translateY: reduced ? 0 : Math.min(height, Math.max(0, y.get())) * PARALLAX }] }));
+  return (
+    <Animated.View testID="hero-art" style={[styles.art, { height }, style, stretch]}>
+      {tint ? <View style={[StyleSheet.absoluteFill, { backgroundColor: tint, opacity: 0.4 }]} /> : null}
+      <Animated.View style={[StyleSheet.absoluteFill, drift]}>
+        <Image testID="hero-picture" source={path ? { uri: tmdbImage(path, 'w1280')! } : null} style={StyleSheet.absoluteFill} contentFit="cover" transition={duration.slow} accessible={false} onLoad={() => { setLoaded(true); onShown?.(); }} />
+      </Animated.View>
+      {/* It comes with the picture: over the empty page it would only be a smudge. */}
+      {bar && loaded ? (
+        <Animated.View testID="hero-shade" entering={FadeIn.duration(duration.slow)} style={{ height: bar * 1.3 }}>
+          <ArtworkFade color="#000000" stops={TOP_SHADE} />
+        </Animated.View>
+      ) : null}
+      <ArtworkFade color={colors.bgCanvas} stops={artFade(over / height)} />
+    </Animated.View>
+  );
 }
 
 /** The largest and smallest size of a hero's typeset title. */

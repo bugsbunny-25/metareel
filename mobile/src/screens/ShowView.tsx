@@ -1,4 +1,3 @@
-import { useDetailScroll } from '@/layout/root-header';
 import { useMutation } from '@tanstack/react-query';
 
 import { useState } from 'react';
@@ -26,7 +25,6 @@ import { seasonSquares } from '@/data/season-map';
 import { useMyTitle, usePreferences, useShow, useTitleOverview } from '@/data/queries';
 import { savedText } from '@/data/show-follow';
 import { offersWatchlist, titleState } from '@/data/title-state';
-import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { offerRelog, markEpisode, openEpisode, openLog } from '@/lib/actions';
 import { episodeCode, year } from '@/lib/format';
 import { heroArt } from '@/lib/hero-art';
@@ -39,6 +37,7 @@ import { useTheme } from '@/theme';
 
 import { Top10Graph } from '@/components/Top10Graph';
 
+import { ArtworkPage, useArtworkPage } from './artwork-page';
 import { CastAndCrew } from './cast-parts';
 import { About, Charting, Hero, HeroSkeleton, Scores, WhereToWatch } from './title-parts';
 
@@ -63,9 +62,7 @@ export function ShowView({
   /** The tag of the poster that opened the page. */
   sharedTag?: string;
 }) {
-  const { colors, gutter } = useTheme();
-  const barSpace = useTabBarSpace();
-  const detail = useDetailScroll(embedded);
+  const page = useArtworkPage(embedded);
   const show = useShow(id);
   const outboxItems = useOutbox();
   const yours = titleState('tv', id, show.data?.state, outboxItems, show.data?.progress);
@@ -74,6 +71,7 @@ export function ShowView({
   const current = picked ?? firstUnfinished(seasons) ?? seasons[0]?.season_number ?? 1;
   const season = seasons.find((s) => s.season_number === current);
   const failed = !show.data && (show.isError || show.fetchStatus === 'paused');
+  const hero = !!show.data || (!failed && !!(initialTitle || initialPoster));
   const title = show.data?.title?.title ?? initialTitle ?? '';
   const today = localDay(); // the device's day: tomorrow's episode isn't aired yet at 8 pm west of UTC
   const prefs = usePreferences();
@@ -125,18 +123,17 @@ export function ShowView({
     ]);
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.bgCanvas }}
-      contentInsetAdjustmentBehavior={detail.contentInsetAdjustmentBehavior}
-      contentContainerStyle={{ padding: gutter.compact, paddingTop: detail.paddingTop ?? gutter.compact, gap: 16, paddingBottom: 40 + barSpace }}
-    >
+    <ArtworkPage page={page} title={title} art={hero && art !== null}>
       {failed ? <LoadError message="Couldn't load this show. It needs a connection." busy={show.isFetching} onRetry={() => show.refetch()} /> : null}
       {/* One Hero from the first frame on: a remount when the show loads would end the poster's move. */}
-      {show.data || (!failed && (initialTitle || initialPoster)) ? (
+      {hero ? (
         <Hero
           art={art}
-          bleed={gutter.compact}
-          above={detail.paddingTop ?? gutter.compact}
+          bleed={page.bleed}
+          above={page.above}
+          bar={page.bar}
+          scroll={page.scroll}
+          onShown={page.onShown}
           kind="tv"
           tmdbId={id}
           sharedTag={sharedTag}
@@ -186,7 +183,7 @@ export function ShowView({
           style={{ gap: 16 }}
           skeleton={
         <SkeletonGroup testID="show-loading" style={{ gap: 16 }}>
-          {show.data || initialTitle || initialPoster ? null : <HeroSkeleton above={detail.paddingTop ?? gutter.compact} />}
+          {show.data || initialTitle || initialPoster ? null : <HeroSkeleton above={page.above - page.bar} />}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Skeleton width={96} height={36} radius={18} />
             <Skeleton width={96} height={36} radius={18} />
@@ -250,7 +247,7 @@ export function ShowView({
           <About metadata={overview.data?.metadata} kind="tv" />
         </Settle>
       )}
-    </ScrollView>
+    </ArtworkPage>
   );
 }
 

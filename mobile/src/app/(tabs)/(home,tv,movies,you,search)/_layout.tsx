@@ -36,6 +36,10 @@ const ROOT_TITLES: Record<string, string> = {
 // watch / Upcoming, You's You / Diary / Collection.
 const PINNED = new Set(['tv', 'movies', 'you']);
 
+// Film and show pages: their artwork runs up behind the bar, and the page
+// draws the solid bar that fades in as it scrolls (screens/artwork-page).
+const ON_ARTWORK = new Set(['title/[kind]/[id]', 'show/[id]']);
+
 export default function TabStack() {
   const { colors } = useTheme();
   const side = useSideInsets();
@@ -93,6 +97,12 @@ export default function TabStack() {
             color: colors.textPrimary,
           },
           contentStyle: { backgroundColor: colors.bgCanvas, ...side },
+          ...(ON_ARTWORK.has(route.name) && {
+            contentStyle: { backgroundColor: colors.bgCanvas }, // the page insets its own sides
+            headerTransparent: true,
+            headerStyle: { backgroundColor: 'transparent' },
+            scrollEdgeEffects: { top: 'hidden' as const },
+          }),
         };
       }}
     />

@@ -6,7 +6,8 @@ import { ShowView } from '@/screens/ShowView';
 jest.mock('@/layout/tab-bar-space', () => ({ useTabBarSpace: () => 0 }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useIsFocused: () => true, Stack: { Screen: () => null } }));
 jest.mock('@/auth/session', () => ({ api: { DELETE: jest.fn() } }));
-jest.mock('@/layout/root-header', () => ({ useDetailScroll: () => ({}) }));
+jest.mock('@/layout/root-header', () => ({ useDetailScroll: () => ({}), useSideInsets: () => ({}) }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }) }));
 jest.mock('@/lib/actions', () => ({ markEpisode: jest.fn(), openEpisode: jest.fn(), openLog: jest.fn(), setWatchlist: jest.fn() }));
 let mockQueue: object[] = [];
 jest.mock('@/offline', () => ({

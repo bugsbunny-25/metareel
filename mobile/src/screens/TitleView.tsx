@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { ApiError } from '@/api/client';
@@ -15,8 +15,6 @@ import { TitleStateLine } from '@/components/TitleStateLine';
 import { WatchlistButton } from '@/components/WatchlistButton';
 import { useMyTitle, usePreferences, useTitleOverview } from '@/data/queries';
 import { titleState, watchedDay } from '@/data/title-state';
-import { useDetailScroll } from '@/layout/root-header';
-import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { openLog } from '@/lib/actions';
 import { runtimeText, starText, year } from '@/lib/format';
 import { heroArt } from '@/lib/hero-art';
@@ -26,6 +24,7 @@ import { useTheme } from '@/theme';
 
 import { Top10Graph } from '@/components/Top10Graph';
 
+import { ArtworkPage, useArtworkPage } from './artwork-page';
 import { CastAndCrew } from './cast-parts';
 import { About, Charting, DetailSkeleton, Hero, Scores, WhereToWatch } from './title-parts';
 
@@ -50,9 +49,8 @@ export function TitleView({
   sharedTag?: string;
 }) {
   const kind = k === 'tv' ? 'tv' : 'movie';
-  const { colors, gutter } = useTheme();
-  const barSpace = useTabBarSpace();
-  const detail = useDetailScroll(embedded);
+  const { colors } = useTheme();
+  const page = useArtworkPage(embedded);
   const prefs = usePreferences();
   const country = prefs.data?.country;
   const overview = useTitleOverview(kind, id, country);
@@ -82,15 +80,14 @@ export function TitleView({
   const loadFailed = failed(overview) || (overviewMissing && failed(mine));
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.bgCanvas }}
-      contentInsetAdjustmentBehavior={detail.contentInsetAdjustmentBehavior}
-      contentContainerStyle={{ padding: gutter.compact, paddingTop: detail.paddingTop ?? gutter.compact, gap: 16, paddingBottom: 40 + barSpace }}
-    >
+    <ArtworkPage page={page} title={title} art={art !== null}>
       <Hero
         art={art}
-        bleed={gutter.compact}
-        above={detail.paddingTop ?? gutter.compact}
+        bleed={page.bleed}
+        above={page.above}
+        bar={page.bar}
+        scroll={page.scroll}
+        onShown={page.onShown}
         status={missing ? null : <TitleStateLine state={yours} />}
         kind={kind}
         tmdbId={id}
@@ -153,7 +150,7 @@ export function TitleView({
         <About metadata={m} kind={kind} />
       </Animated.View>
       </Settle>
-    </ScrollView>
+    </ArtworkPage>
   );
 }
 
