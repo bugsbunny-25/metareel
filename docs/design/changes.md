@@ -40,3 +40,14 @@ Web only. The groups are in `app/src/lib/discover-pages.js`, the tabs in `app/sr
 - **The old page stays as a picture until the new one has something to show** (`HeldPage`,
   `app/src/lib/hold-page.svelte.js`). A live old page would react to the new address. After 3 seconds the new page
   shows anyway, with its own loading blocks.
+
+## N4 A map of the seasons on the phone
+
+Built in `mobile/src/data/season-map.ts` and `mobile/src/components/SeasonMap.tsx`, above the season chips.
+
+- **Four looks, not only colours:** filled is watched, a bold outline is the next one, a plain outline has
+  aired, a dashed one hasn't. A ticked square fills at the tap, like the bar; "up to here" fills when the
+  reply is in.
+- **A season is a few SVG paths,** not a view per square: some shows have a thousand episodes.
+- **Lines are lower than a full-size target (44 pt)** so the map reads as one picture. The season chips right
+  under it open the same seasons at full size.

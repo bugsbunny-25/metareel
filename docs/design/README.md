@@ -8,7 +8,7 @@ look is in [docs/apps.md](../apps.md), the motion rules in [docs/motion.md](../m
 | 1 | Watched titles say so everywhere | Built; phone seen on the Android emulator with order 2 | [watched-state.md](watched-state.md) |
 | 2 | Follow-through motion, with accessibility (N10) | Built; iPhone and assistive tech not checked on a device | [follow-through.md](follow-through.md) |
 | 3 | Undo | Built; iPhone and screen readers not checked on a device | [undo.md](undo.md) |
-| 4 | N1 Tonight's lead card, N2 Discover's groups | Built; N1 not checked on an iPhone | [changes.md](changes.md) |
+| 4 | N1 Tonight's lead card, N2 Discover's groups, N4 season map | Built; phone parts not checked on an iPhone | [changes.md](changes.md) |
 | 5 | The other design changes, N3 to N9 | Approved, not started | One section of [proposals.md](proposals.md) |
 
 ## The visual spec

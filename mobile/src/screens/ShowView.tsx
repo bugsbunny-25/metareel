@@ -14,6 +14,7 @@ import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
 import { Roll, RollCounts } from '@/components/Roll';
 import { SaveLine } from '@/components/SaveLine';
+import { SeasonMap } from '@/components/SeasonMap';
 import { Settle, Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { Panel } from '@/components/Screen';
 import { SeeAgain } from '@/components/SeeAgain';
@@ -21,6 +22,7 @@ import { Text } from '@/components/Text';
 import { TitleStateLine } from '@/components/TitleStateLine';
 import { WatchlistButton } from '@/components/WatchlistButton';
 import { localDay } from '@/data/collections';
+import { seasonSquares } from '@/data/season-map';
 import { useMyTitle, usePreferences, useShow, useTitleOverview } from '@/data/queries';
 import { savedText } from '@/data/show-follow';
 import { offersWatchlist, titleState } from '@/data/title-state';
@@ -185,6 +187,19 @@ export function ShowView({
         >
           <Scores overview={overview.data} />
           <Top10Graph kind="tv" id={id} />
+          <SeasonMap
+            current={current}
+            onPick={setPicked}
+            seasons={seasons.map((s) => ({
+              season: s.season_number ?? 0,
+              // Like the bar: a tick counts at once, "up to here" when the reply is in.
+              squares: seasonSquares(s.episodes ?? [], {
+                today,
+                next,
+                ticked: (e) => outboxItems.some((i) => i.meta?.scope !== 'up_to' && episodeQueued([i], id, e.season_number, e.episode_number)),
+              }),
+            }))}
+          />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {seasons.map((s) => (
               <Chip

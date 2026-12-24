@@ -1,16 +1,8 @@
 # Approved design changes
 
-Each is approved and separate. Build them in this order, after Follow-through and Undo: N4, N3, N8, N6, N5, N7, N9.
+Each is approved and separate. Build them in this order, after Follow-through and Undo: N3, N8, N6, N5, N7, N9.
 N10 (accessibility) is part of Follow-through, not a later extra. Read only the one you're building,
 and remove it when it ships. The look stays Screening Room.
-
-## N4 A map of the seasons on the phone
-
-- One square per episode, one line per season; long seasons wrap
-- Tap a season's line to open that season
-- VoiceOver reads "Season 1, 3 of 15 watched", not 15 squares
-- Motion: A tick fills its square at the same moment as the bar (P2). Mark up to here fills them
-  together.
 
 ## N3 A watch looks like a ticket
 
