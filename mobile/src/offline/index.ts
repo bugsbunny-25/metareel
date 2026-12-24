@@ -1,18 +1,21 @@
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import { apiRequest } from '@/api/client';
 import { apiFetch, currentSession, subscribeSession, waitForSession } from '@/auth/session';
 import { announce } from '@/lib/announce';
 import { errorHaptic } from '@/lib/haptics';
 import { queryClient } from '@/query/client';
-import { refreshWidgets } from '@/widgets/sync';
+import { deviceTimeZone } from '@/lib/format';
+import { connectWidgetTicks, refreshWidgets } from '@/widgets/sync';
 
 import { classify, type FlushResult, Outbox, type OutboxItem, type OutboxKind, type OutboxOp } from './outbox';
 import { episodeQueued, settleEpisodes, settleWatch, settleWatchlist } from './settle';
 import { SessionTracker } from './session-tracker';
 import { SQLiteStore } from './sqlite-store';
 import { putBack, readReply, undo } from './undo';
+import { episodeOp } from './writes';
 
 export type { OutboxItem, OutboxKind, OutboxOp };
 export { episodeQueued } from './settle';
@@ -21,6 +24,15 @@ export { episodeWrite, titleWrite } from './writes';
 
 const titleOf = (i: OutboxOp) => `${(i.meta?.tmdb_kind ?? i.meta?.kind) as string}:${(i.meta?.tmdb_id ?? i.meta?.id) as string}`;
 const sameTitle = (a: OutboxOp, b: OutboxOp) => titleOf(a) === titleOf(b);
+
+async function settle(op: OutboxItem) {
+  const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey });
+  if (op.kind === 'watchlist') await settleWatchlist(op, invalidate);
+  if (op.kind === 'watch') await settleWatch(op, invalidate);
+  // Only the last of an Undo's writes: until then the title isn't back to what it was.
+  if (op.kind === 'undo' && !outbox.items().some((i) => i.id > op.id && i.status === 'pending' && sameTitle(i, op))) await settleWatch(op, invalidate);
+  if (op.kind === 'episodes') await settleEpisodes(op, outbox.items(), invalidate);
+}
 
 async function send(op: OutboxItem) {
   let res: Response;
@@ -46,13 +58,9 @@ async function send(op: OutboxItem) {
     if (op.meta?.relog && reply?.before?.status === 'watchlist') {
       enqueue(putBack({ kind: op.meta.tmdb_kind as 'movie' | 'tv', id: op.meta.tmdb_id as string, title: op.meta.title as string }, reply.before));
     }
-    // Before the item leaves the queue: see settle.ts.
-    const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey });
-    if (op.kind === 'watchlist') await settleWatchlist(op, invalidate);
-    if (op.kind === 'watch') await settleWatch(op, invalidate);
-    // Only the last of an Undo's writes: until then the title isn't back to what it was.
-    if (op.kind === 'undo' && !outbox.items().some((i) => i.id > op.id && i.status === 'pending' && sameTitle(i, op))) await settleWatch(op, invalidate);
-    if (op.kind === 'episodes') await settleEpisodes(op, outbox.items(), invalidate);
+    // Before the item leaves the queue: see settle.ts. Not in the background: no screen is
+    // waiting, and React Native stops timers there, so this would hold the queue until the app is back.
+    if (AppState.currentState !== 'background') await settle(op);
   } else undo.notSent(op.id, classify(res.status) === 'reject');
   let error: string | undefined;
   if (!res.ok) {
@@ -99,8 +107,8 @@ function finished(r: FlushResult) {
     errorHaptic();
     announce("Didn't save. Retry is available.");
   }
-  // A log or a tick changes what the widgets show.
-  if (r.sent && currentSession()) void refreshWidgets({ force: true });
+  // A log or a tick changes what the widgets show; a refused one no longer waits.
+  if ((r.sent || r.failed) && currentSession()) void refreshWidgets({ force: true });
 }
 
 /** Sends a refused write again (Retry on its row or on the floating line). */
@@ -114,6 +122,13 @@ export function enqueue(op: OutboxOp): number {
   void flushOutbox();
   return id;
 }
+connectWidgetTicks({
+  waiting: (r) => episodeQueued(outbox.items(), r.show, r.season, r.episode),
+  add: (t) => {
+    if (episodeQueued(outbox.items(), t.show, t.season, t.episode)) return;
+    enqueue(episodeOp({ ...t, scope: 'episode', endedAt: t.tickedAt, tz: deviceTimeZone() }));
+  },
+});
 undo.connect({ sending: outbox.sending, discard: (id) => outbox.discard(id), enqueue });
 
 // Queued writes belong to the account that made them: when a different

@@ -5,6 +5,7 @@ import type { components } from '@/api/schema';
 import { deviceTimeZone, episodeCode } from '@/lib/format';
 import { tickHaptic } from '@/lib/haptics';
 import { enqueue, episodeQueued, outbox, retryWrite } from '@/offline';
+import { episodeOp } from '@/offline/writes';
 import { relogInput } from '@/log/relog';
 import { type Before, undo, unlist, unwatch } from '@/offline/undo';
 import { queryClient } from '@/query/client';
@@ -58,7 +59,7 @@ export function openEpisode(show: string, season: number, episode: number) {
  * server refused tries that mark again.
  */
 export function markEpisode(showId: string, title: string, season: number, episode: number, scope: 'episode' | 'up_to' = 'episode') {
-  const label = `${title} ${scope === 'up_to' ? 'up to ' : ''}${episodeCode(season, episode)}`;
+  const label = `${title} ${episodeCode(season, episode)}`;
   // Only the one episode: an "up to" says how many it marks before it does.
   const offer = (item: number) => (scope === 'episode' ? undo.offer(`${label} watched`, item, unwatch({ kind: 'tv', id: showId, title }, label)) : undo.dismiss());
   if (scope === 'episode') {
@@ -72,22 +73,7 @@ export function markEpisode(showId: string, title: string, season: number, episo
       return;
     }
   }
-  const item = enqueue({
-    kind: 'episodes',
-    method: 'POST',
-    path: `/api/v1/me/shows/${showId}/watched`,
-    body: {
-      scope,
-      season_number: season,
-      episode_number: episode,
-      include_specials: false,
-      ended_at: new Date().toISOString(),
-      tz: deviceTimeZone(),
-      time_precision: 'minute',
-    },
-    label,
-    meta: { show: showId, season, episode, scope },
-  });
+  const item = enqueue(episodeOp({ show: showId, title, season, episode, scope, endedAt: new Date().toISOString(), tz: deviceTimeZone() }));
   offer(item);
   // Same moment as the control turning pending.
   tickHaptic();

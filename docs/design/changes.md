@@ -117,3 +117,20 @@ Phone only: `mobile/src/screens/StatsView.tsx`, with the lines in `mobile/src/co
   under "Time left to watch". A line with nothing behind it isn't shown.
 - **While the other tab loads, the old numbers stay and the words describe them,** not the tab (P10).
 - **A panel is built only while it's open,** and opens once its height is known.
+
+## N9 Tick from the Up next widget
+
+`mobile/src/widgets/`: a file per platform draws it, `sync.ts` moves the ticks.
+
+- **A press doesn't reach a closed app** (expo-widgets 59): it runs the widget's own code, which can only change what
+  the widget holds. So a tick is kept there, and the app queues it when it next runs: on opening, in its background
+  task (every 30 minutes at best), or at once if it is still running (Android only).
+- **Until it is saved the row says "Watched · waiting to sync"** with a dashed ring. There is no "saved" look: a saved
+  episode makes way for the next one, a refused one gets its plain tick back and shows as refused in the app.
+- **The watch has the time of the press,** not of the sync.
+- **The app takes the ticks before it redraws the widget, and before a sign-out blanks it,** or they would be lost.
+- **Each tick is named after its episode,** so a press on a row that has just changed does nothing.
+- Ticks need a wide widget: iOS's medium size, or three cells on Android. Smaller ones look as before.
+- **In widget code never import a component under another name:** the widget's process knows only the real ones, and
+  draws an error instead. No test shows it; look at the widget.
+- Android can only read a widget back through `mobile/modules/widget-props`, so it needs a new build of the app.

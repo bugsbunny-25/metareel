@@ -10,6 +10,9 @@
       "@/assets/*": [
         "./assets/*"
       ],
+      "widget-props": [
+        "./modules/widget-props/src"
+      ],
       "fold-info": [
         "./modules/fold-info/src"
       ],
