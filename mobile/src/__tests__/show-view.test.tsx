@@ -19,9 +19,10 @@ jest.mock('@/components/Top10Graph', () => ({ Top10Graph: () => null }));
 jest.mock('@/screens/cast-parts', () => ({ CastAndCrew: () => null }));
 jest.mock('@/screens/title-parts', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
-  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, Hero: ({ title, status, children }: { title: string; status?: React.ReactNode; children?: React.ReactNode }) => (
+  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, Hero: ({ title, facts, status, children }: { title: string; facts?: string; status?: React.ReactNode; children?: React.ReactNode }) => (
       <>
         <Text>{title}</Text>
+        <Text>{facts}</Text>
         {status}
         {children}
       </>
@@ -30,11 +31,12 @@ jest.mock('@/screens/title-parts', () => {
 
 type ShowQuery = { data?: object; isError: boolean; fetchStatus: 'idle' | 'fetching' | 'paused'; isFetching: boolean; refetch: () => Promise<void> };
 let mockShow: ShowQuery;
+let mockOverview: { data?: object } = {};
 const mockRefetch = jest.fn(() => Promise.resolve());
 jest.mock('@/data/queries', () => ({
   useShow: () => mockShow,
   usePreferences: () => ({ data: undefined }),
-  useTitleOverview: () => ({ data: undefined }),
+  useTitleOverview: () => mockOverview,
   useMyTitle: () => ({ data: undefined }),
 }));
 
@@ -63,8 +65,22 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockRefetch.mockClear();
   mockQueue = [];
+  mockOverview = {};
 });
 afterEach(() => jest.useRealTimers());
+
+describe('ShowView years', () => {
+  it.each([
+    ['2024-01-05', '2024-12-01', 'Ended', '2024'],
+    ['2019-01-05', '2024-12-01', 'Canceled', '2019–2024'],
+    ['2019-01-05', '2026-12-01', 'Returning Series', '2019–'],
+  ])('from %s to %s, %s: %s', async (release_date, last_air_date, status, years) => {
+    mockShow = show([]);
+    mockOverview = { data: { metadata: { release_date, last_air_date, status } } };
+    await renderShow();
+    expect(screen.getByText(years)).toBeOnTheScreen();
+  });
+});
 
 describe('ShowView states', () => {
   it('says a failed load failed and retries it', async () => {

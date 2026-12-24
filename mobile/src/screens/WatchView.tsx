@@ -81,9 +81,10 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
     mutationFn: async () => unwrap(await api.DELETE('/api/v1/me/watches/{id}', { params: { path: { id: Number(id) } } })),
     onSuccess: () => {
       if (w.data) offerRelog('Watch deleted', w.data, w.data.title || t.data?.title?.title, w.data.poster_path || t.data?.title?.poster_path);
-      void queryClient.invalidateQueries();
       if (onDeleted) onDeleted();
       else if (!embedded) router.back();
+      // Not the deleted watch: this page would show "not found" as it leaves.
+      void queryClient.invalidateQueries({ predicate: (q) => !(q.queryKey[0] === 'watch' && q.queryKey[1] === Number(id)) });
     },
     onError: () => Alert.alert("Couldn't delete", 'Deleting needs a connection. Try again when you are online.'),
   });

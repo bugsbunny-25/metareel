@@ -60,6 +60,8 @@ export default function Charts() {
   const chart = useTop10(country, provider, cat, date);
   // While another day loads, the last chart stays (dimmed) under the day picked.
   const stale = chart.isPlaceholderData;
+  // Offline it waits (paused) rather than fails; the last chart isn't this day's either.
+  const failed = (stale || !chart.data) && (chart.fetchStatus === 'paused' || (chart.isError && !(chart.error instanceof ApiError && chart.error.status === 404)));
   const shown = (stale ? undefined : chart.data?.date) ?? date ?? days[0];
   const at = shown ? days.indexOf(shown) : -1;
   const older = at >= 0 && at < days.length - 1 ? days[at + 1] : null;
@@ -69,7 +71,7 @@ export default function Charts() {
     const hit = days.find((x) => x <= d) ?? days[days.length - 1];
     setDate(hit === days[0] ? undefined : hit);
   };
-  const items = chart.data?.items ?? [];
+  const items = failed ? [] : (chart.data?.items ?? []);
   const dayText = shown ? new Date(`${shown}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
   return (
@@ -119,10 +121,10 @@ export default function Charts() {
           </View>
         }
         ListEmptyComponent={
-          chart.isPending ? (
+          failed ? (
+            <LoadError message="Couldn't load this chart. It needs a connection." busy={chart.isFetching} onRetry={chart.refetch} />
+          ) : chart.isPending ? (
             <ActivityIndicator color={colors.textMuted} />
-          ) : chart.isError && !(chart.error instanceof ApiError && chart.error.status === 404) ? (
-            <LoadError message="Couldn't load this chart." onRetry={chart.refetch} />
           ) : date ? (
             <EmptyPage heading="No chart that day" text={`There is no ${providerName(provider)} Top 10 in ${country} for it.`} action={{ title: 'Show the latest chart', onPress: () => setDate(undefined) }} />
           ) : (

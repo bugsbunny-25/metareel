@@ -84,7 +84,8 @@ export function ShowView({
   const art = heroArt(overview, show.data?.title?.backdrop_path || mine.data?.title?.backdrop_path, mine);
   const poster = m?.poster_path ?? show.data?.title?.poster_path ?? initialPoster;
   const first = year(m?.release_date ?? show.data?.title?.release_date);
-  const years = first ? (m?.status === 'Ended' || m?.status === 'Canceled' ? `${first}–${year(m.last_air_date) || ''}` : `${first}–`) : '';
+  const last = m?.status === 'Ended' || m?.status === 'Canceled' ? year(m.last_air_date) : '';
+  const years = !first || first === last ? first : `${first}–${last}`;
   const heroFacts = [years, m?.number_of_seasons ? `${m.number_of_seasons} ${m.number_of_seasons === 1 ? 'season' : 'seasons'}` : '']
     .filter(Boolean)
     .join(' · ');

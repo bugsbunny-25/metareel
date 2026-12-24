@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Alert, type AlertButton } from 'react-native';
 
 import { ApiError } from '@/api/client';
+import { queryClient } from '@/query/client';
 import { WatchView } from '@/screens/WatchView';
 
 const mockBack = jest.fn();
@@ -103,6 +104,19 @@ describe('WatchView delete', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
     // Undo has the whole watch to log again.
     expect(mockOffer).toHaveBeenCalledWith('Watch deleted', expect.objectContaining({ id: 7 }), expect.anything(), undefined);
+  });
+
+  it('goes back before anything reloads, and never reloads the deleted watch', async () => {
+    mockWatch = loaded();
+    const reload = jest.spyOn(queryClient, 'invalidateQueries');
+    const user = userEvent.setup();
+    await renderView();
+    await deleteWatch(user);
+    expect(mockBack.mock.invocationCallOrder[0]).toBeLessThan(reload.mock.invocationCallOrder[0]);
+    const { predicate } = reload.mock.calls[0][0]!;
+    const reloads = (...queryKey: unknown[]) => predicate!({ queryKey } as never);
+    expect([reloads('watch', 7), reloads('watch', 8), reloads('diary')]).toEqual([false, true, true]);
+    reload.mockRestore();
   });
 
   it('clears the Diary selection beside the list instead of navigating away', async () => {
