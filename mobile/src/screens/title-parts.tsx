@@ -197,10 +197,14 @@ const TITLE_MIN = 18;
  * mid-way ("Resurrectio" / "n"); while a laid-out line ends inside a word,
  * the size steps down (to TITLE_MIN at most) until every word fits on a line.
  * Over artwork (`short`) it also steps down to take three lines at most, so
- * the buttons under it stay on the first screen.
+ * the buttons under it stay on the first screen. With the phone's text enlarged,
+ * a word that still doesn't fit goes on down until it does, never drawn smaller
+ * than TITLE_MIN is at the normal text size.
  */
 function HeroTitle({ title, short }: { title: string; short: boolean }) {
   const [size, setSize] = useState(TITLE_MAX);
+  const { fontScale } = useWindowDimensions();
+  const wordMin = Math.min(TITLE_MIN, Math.ceil(TITLE_MIN / fontScale));
   return (
     <Text
       variant="display"
@@ -208,7 +212,8 @@ function HeroTitle({ title, short }: { title: string; short: boolean }) {
       style={size === TITLE_MAX ? undefined : { fontSize: size, lineHeight: Math.round(size * 1.2) }}
       onTextLayout={(e) => {
         const lines = e.nativeEvent.lines.map((l) => l.text);
-        if (size > TITLE_MIN && (breaksAWord(lines) || (short && lines.length > 3))) setSize((n) => Math.max(TITLE_MIN, n - 2));
+        const min = breaksAWord(lines) ? wordMin : short && lines.length > 3 ? TITLE_MIN : TITLE_MAX;
+        if (size > min) setSize((n) => Math.max(min, n - 2));
       }}
     >
       {title || ' '}

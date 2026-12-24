@@ -31,6 +31,10 @@
   }
 </script>
 
+<!-- Another page, or Back: the question was about what is no longer on screen. One already
+     confirmed stays until its reply, so a failure is still shown. -->
+<svelte:window onhashchange={() => { if (!busy) request = null }} />
+
 <dialog bind:this={dialog} onclose={() => (request = null)} aria-labelledby="confirm-h" aria-describedby="confirm-b">
   {#if request}
     <div class="box">

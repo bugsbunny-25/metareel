@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { render, screen, userEvent } from '@testing-library/react-native';
 
 import { ApiError } from '@/api/client';
+import { watchedDay } from '@/data/title-state';
 import { setWatchlist } from '@/lib/actions';
 import { TitleView } from '@/screens/TitleView';
 
@@ -105,6 +106,15 @@ describe('TitleView for a film you have watched', () => {
     await user.press(more);
     await user.press(screen.getByRole('button', { name: 'Add to watchlist to see again' }));
     expect(setWatchlist).toHaveBeenLastCalledWith({ kind: 'movie', id: '1', title: 'Uncharted Film' }, true);
+  });
+
+  it('gives the day of the last watch as the line at the top does', async () => {
+    const at = '2026-12-11 20:30:00';
+    mockOverview = notFound();
+    mockMine = watched({ last_watched_at: at });
+    await render(<TitleView kind="movie" id="1" />);
+    expect(screen.getByText(`Last on ${watchedDay(at)}`)).toBeOnTheScreen();
+    expect(screen.getByText(`Watched · ★★★★ · ${watchedDay(at)}`)).toBeOnTheScreen();
   });
 
   it('says when it is on the watchlist again, and takes it off from the menu', async () => {

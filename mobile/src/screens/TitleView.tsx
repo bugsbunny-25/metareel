@@ -14,7 +14,7 @@ import { Text } from '@/components/Text';
 import { TitleStateLine } from '@/components/TitleStateLine';
 import { WatchlistButton } from '@/components/WatchlistButton';
 import { useMyTitle, usePreferences, useTitleOverview } from '@/data/queries';
-import { titleState } from '@/data/title-state';
+import { titleState, watchedDay } from '@/data/title-state';
 import { useDetailScroll } from '@/layout/root-header';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { openLog } from '@/lib/actions';
@@ -142,7 +142,7 @@ export function TitleView({
             <Text>{watches === 1 ? 'watch' : 'watches'}</Text>
             {state?.rating ? <Text style={{ color: colors.accentYours }}>{starText(state.rating)}</Text> : null}
           </View>
-          {state?.last_watched_at ? <Roll text={`Last on ${new Date(state.last_watched_at).toLocaleDateString()}`} variant="muted" /> : null}
+          {state?.last_watched_at ? <Roll text={`Last on ${watchedDay(state.last_watched_at)}`} variant="muted" /> : null}
         </Panel>
       ) : null}
 

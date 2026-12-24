@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import { Hero } from '@/screens/title-parts';
 
@@ -39,6 +39,21 @@ describe('Hero', () => {
     await rerender(hero(null));
     await fireEvent(screen.getByText('Heat'), 'textLayout', lines);
     expect(screen.getByText('Heat')).not.toHaveStyle({ fontSize: 28 });
+  });
+
+  it('makes a long word smaller until it fits, and with enlarged text goes further, but no smaller than at the normal size', async () => {
+    const dims = jest.spyOn(jest.requireActual('react-native'), 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 3 });
+    const broken = { nativeEvent: { lines: ['Hea', 't'].map((text) => ({ text })) } };
+    await render(hero('/b.jpg'));
+    const at = () => StyleSheet.flatten(screen.getByText('Heat').props.style).fontSize;
+    for (let i = 0; i < 9; i++) await fireEvent(screen.getByText('Heat'), 'textLayout', broken);
+    expect(at()).toBe(12);
+    // It fits now, so it stays.
+    await fireEvent(screen.getByText('Heat'), 'textLayout', { nativeEvent: { lines: [{ text: 'Heat' }] } });
+    expect(at()).toBe(12);
+    for (let i = 0; i < 9; i++) await fireEvent(screen.getByText('Heat'), 'textLayout', broken);
+    expect(at()).toBe(6);
+    dims.mockRestore();
   });
 
   it('is the tinted card when there is no artwork', async () => {
