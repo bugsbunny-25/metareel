@@ -14,6 +14,7 @@ import { Top10Badge } from '@/components/Top10Badge';
 import { Panel } from '@/components/Screen';
 import { Stale } from '@/components/Stale';
 import { Text } from '@/components/Text';
+import { useStackedLine } from '@/components/UndoRow';
 import { titleAvailabilityQuery, usePreferences } from '@/data/queries';
 import { providerName } from '@/data/scope';
 import { useTop10Of } from '@/data/top10now';
@@ -91,6 +92,9 @@ export function Hero({
   // Layout animations follow the system's Reduce Motion setting.
   const [tintAtMount] = useState(tint);
   const size = useHeroSize();
+  const largeText = useStackedLine();
+  // The title is fitted afresh at another text size, so it grows back too.
+  const { fontScale } = useWindowDimensions();
   const words = (
     <>
         {top ? (
@@ -105,15 +109,16 @@ export function Hero({
             <Image source={{ uri: logoUri }} style={StyleSheet.absoluteFill} contentFit="contain" contentPosition="left" transition={150} />
           </View>
         ) : (
-          <HeroTitle key={title} title={title} short={art !== null} />
+          <HeroTitle key={`${fontScale} ${title}`} title={title} short={art !== null} />
         )}
         {/* In a fixed order, one line each, so long facts never wrap under the badge:
-            rating + year and length, then (in the card; About has them too) network and genres. */}
+            rating + year and length, then (in the card; About has them too) network and genres.
+            Enlarged text doesn't fit beside the poster, so there the facts wrap instead of being cut. */}
         {facts || certification ? (
-          <View style={styles.metaRow}>
+          <View key={largeText ? 'wrapped' : 'line'} style={[styles.metaRow, largeText && styles.metaWrapped]}>
             {certification ? <CertificationBadge rating={certification} size={14} /> : null}
             {facts ? (
-              <Text variant="muted" num numberOfLines={1} style={{ flexShrink: 1 }}>
+              <Text variant="muted" num numberOfLines={largeText ? undefined : 1} style={{ flexShrink: 1 }}>
                 {facts}
               </Text>
             ) : null}
@@ -480,6 +485,7 @@ const styles = StyleSheet.create({
   heroText: { flex: 1, gap: 6 },
   logoBox: { width: '100%', height: 64 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  metaWrapped: { flexWrap: 'wrap', rowGap: 4 },
   // One row of equal boxes, however many sources there are (up to four).
   scores: { flexDirection: 'row', gap: 8 },
   score: { flex: 1, minWidth: 0, paddingVertical: 12, paddingHorizontal: 12, gap: 6, alignItems: 'flex-start' },

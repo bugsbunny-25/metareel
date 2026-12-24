@@ -5,16 +5,19 @@ import { useTheme } from '@/theme';
 
 import { Icon } from './Icon';
 import { Roll } from './Roll';
+import { useStackedLine } from './UndoRow';
 
 /** Where you stand with a title, in words: "✓ Watched · ★★★★ · 12 Nov". Nothing when there's nothing to say. */
 export function TitleStateLine({ state, short }: { state: TitleState; short?: boolean }) {
   const { colors } = useTheme();
+  // Enlarged, it wraps rather than being cut ("Watching · …").
+  const largeText = useStackedLine();
   const text = short ? state.short : state.text;
   if (!text) return null;
   return (
-    <View style={styles.line}>
+    <View key={largeText ? 'wrapped' : 'line'} style={styles.line}>
       {state.watched ? <Icon name="check" size={14} color={colors.accentYours} /> : null}
-      <Roll text={text} variant="caption" num numberOfLines={1} style={{ color: colors.accentYours }} />
+      <Roll text={text} variant="caption" num numberOfLines={largeText ? undefined : 1} style={{ color: colors.accentYours }} />
     </View>
   );
 }

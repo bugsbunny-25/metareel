@@ -53,6 +53,21 @@ describe('Hero', () => {
     expect(at()).toBe(12);
     for (let i = 0; i < 9; i++) await fireEvent(screen.getByText('Heat'), 'textLayout', broken);
     expect(at()).toBe(6);
+    // Back at the normal text size it starts from its full size again.
+    dims.mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
+    await screen.rerender(hero('/b.jpg'));
+    expect(at()).toBe(30);
+    dims.mockRestore();
+  });
+
+  it('keeps the facts on one line, and lets them wrap with enlarged text rather than cutting them', async () => {
+    const dims = jest.spyOn(jest.requireActual('react-native'), 'useWindowDimensions');
+    dims.mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
+    const { rerender } = await render(hero('/b.jpg'));
+    expect(screen.getByText('1995 · 2h 50m').props.numberOfLines).toBe(1);
+    dims.mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 3 });
+    await rerender(hero('/b.jpg'));
+    expect(screen.getByText('1995 · 2h 50m').props.numberOfLines).toBeUndefined();
     dims.mockRestore();
   });
 
