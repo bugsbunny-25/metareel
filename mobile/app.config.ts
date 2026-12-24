@@ -36,6 +36,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: 'io.github.bugsbunny25.metareel',
     buildNumber: String(build),
     supportsTablet: true,
+    // Native dependencies come through Swift Package Manager, not CocoaPods.
+    useCocoaPods: false,
     icon: './assets/metareel.icon',
     // Only standard HTTPS (exempt), so App Store Connect doesn't ask about
     // export compliance for every TestFlight build.
@@ -79,6 +81,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         image: './assets/images/splash-icon-light.png',
         imageWidth: 76,
         dark: { backgroundColor: '#0b0b0c', image: './assets/images/splash-icon.png' },
+        // Android 12 and 13 can crash in a custom exit animation when the app goes to the
+        // background during it (issuetracker.google.com/242118185), so they use the system's.
+        android: { exitAnimation: 'system-on-android-12-13' },
       },
     ],
     ['expo-secure-store', { faceIDPermission: false }],

@@ -1,11 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet, Text } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
 
 import { Hero } from '@/screens/title-parts';
 
 jest.mock('@/data/queries', () => ({ usePreferences: () => ({}), titleAvailabilityQuery: () => ({}) }));
 jest.mock('@/data/top10now', () => ({ useTop10Of: () => null }));
 jest.mock('@/data/scope', () => ({ providerName: (p: string) => p }));
+jest.mock('soft-mask', () => ({ SoftMask: jest.requireActual('react-native').View }));
 jest.mock('@/components/Poster', () => ({ Poster: () => null }));
 
 const hero = (art: string | null | undefined) => (
@@ -98,6 +99,20 @@ describe('Hero', () => {
     expect(screen.queryByTestId('hero-shade')).toBeNull();
     await fireEvent(screen.getByTestId('hero-picture'), 'load', { nativeEvent: { source: {} } });
     expect(screen.getByTestId('hero-shade')).toBeOnTheScreen();
+  });
+
+  it('goes out of focus towards the bottom once the picture is there, unless Reduce Transparency is on', async () => {
+    const load = () => fireEvent(screen.getByTestId('hero-picture'), 'load', { nativeEvent: { source: {} } });
+    await render(hero('/b.jpg'));
+    expect(screen.queryAllByTestId('artwork-blur')).toHaveLength(0);
+    await load();
+    expect(screen.getAllByTestId('artwork-blur')).toHaveLength(3);
+    await screen.unmount();
+    const setting = jest.spyOn(AccessibilityInfo, 'isReduceTransparencyEnabled').mockResolvedValue(true);
+    await render(hero('/b.jpg'));
+    await load();
+    expect(screen.queryAllByTestId('artwork-blur')).toHaveLength(0);
+    setting.mockRestore();
   });
 
   it('is the tinted card when there is no artwork', async () => {

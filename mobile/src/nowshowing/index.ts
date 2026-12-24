@@ -120,15 +120,35 @@ async function show(s: NowShowingSession) {
   else await factory.post(props, { id: NOTIFICATION_ID, ...options });
 }
 
-/** Starts (or replaces) "Now showing". */
-export async function startNowShowing(s: Omit<NowShowingSession, 'startMs'> & { startMs?: number }) {
+/** iOS only: Live Activities are off for metareel in the system settings. */
+function activitiesOff(): boolean {
+  if (process.env.EXPO_OS !== 'ios') return false;
+  try {
+    // Loaded here: the import throws where the native module is missing, and most of the app imports this file.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { areActivitiesEnabled } = require('expo-widgets') as typeof import('expo-widgets');
+    return !areActivitiesEnabled();
+  } catch {
+    return false;
+  }
+}
+
+/** Started while Live Activities were off, so there is one to show once they are on. */
+let unshown = false;
+
+/** Starts (or replaces) "Now showing". "off": Live Activities are off, so nothing shows; the film is kept as playing. */
+export async function startNowShowing(s: Omit<NowShowingSession, 'startMs'> & { startMs?: number }): Promise<'shown' | 'off'> {
   const session: NowShowingSession = { ...s, startMs: s.startMs ?? Date.now() };
   save(session);
+  unshown = activitiesOff();
+  if (unshown) return 'off';
   await show(session).catch(() => undefined);
+  return 'shown';
 }
 
 /** Ends "Now showing" (logged, stopped by hand, or long over). */
 export async function stopNowShowing() {
+  unshown = false;
   save(null);
   try {
     if (process.env.EXPO_OS === 'ios') {
@@ -145,6 +165,7 @@ export async function stopNowShowing() {
 /**
  * On foreground: ends a session that is long over, else refreshes the
  * Android notification's progress (the Live Activity counts by itself).
+ * Starts the Live Activity if they were off and have been turned on since.
  */
 export async function refreshNowShowing() {
   const s = current;
@@ -152,6 +173,10 @@ export async function refreshNowShowing() {
   if (Date.now() > endMs(s) + EXPIRE_AFTER_MS) {
     await stopNowShowing();
     return;
+  }
+  if (unshown && !activitiesOff()) {
+    unshown = false;
+    await show(s).catch(() => undefined);
   }
   if (process.env.EXPO_OS === 'android') await show(s).catch(() => undefined);
 }

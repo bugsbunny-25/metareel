@@ -1,0 +1,7 @@
+{
+  "name": "soft-mask",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A view whose content fades in from clear to solid between two heights",
+  "main": "src/index.tsx"
+}

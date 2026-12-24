@@ -21,6 +21,9 @@
       ],
       "gesture-exclusion": [
         "./modules/gesture-exclusion/src"
+      ],
+      "soft-mask": [
+        "./modules/soft-mask/src"
       ]
     },
     "types": [

@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["SoftMaskModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.softmask.SoftMaskModule"]
+  }
+}

@@ -11,6 +11,7 @@ import { useAssistant } from '@/assistant/use-assistant';
 import { endpoint, SessionProvider, useSession } from '@/auth/session';
 import { ErrorFallback } from '@/components/ErrorFallback';
 import { useEndpointRefresh } from '@/net/use-endpoint-refresh';
+import { useClockOptions } from '@/layout/light-clock';
 import { useSideInsets } from '@/layout/root-header';
 import { duration } from '@/lib/motion';
 import { useEpisodeReminderSync } from '@/notifications/use-reminders';
@@ -64,6 +65,7 @@ function Root() {
   // on unfolded foldables and tablets (drawn by the log screen itself).
   const sidePanel = useWindowClass() !== 'compact';
   const side = useSideInsets();
+  const clock = useClockOptions(scheme);
   useEndpointRefresh(endpoint);
   useOutboxSync(session.status === 'signedIn');
   useEpisodeReminderSync(session.status === 'signedIn');
@@ -83,7 +85,7 @@ function Root() {
   return (
     <>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bgCanvas } }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bgCanvas }, ...clock }}>
         <Stack.Protected guard={signedIn}>
           {/* Signing in and out cross-fades; nothing else replaces these two. */}
           <Stack.Screen name="(tabs)" options={FADE} />

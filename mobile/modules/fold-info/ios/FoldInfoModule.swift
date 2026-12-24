@@ -1,7 +1,23 @@
 import ExpoModulesCore
 import UIKit
 
-private let foldChangeEvent = "foldChange"
+/// `Fold` in src/index.ts.
+@Record
+struct Fold: Equatable {
+  var left: Double
+  var top: Double
+  var width: Double
+  var height: Double
+  var orientation: String
+  var state: String
+  var separating: Bool
+  var occludes: Bool
+}
+
+@Record
+struct FoldChange {
+  var fold: Fold?
+}
 
 /// Reports iPhone Duo's fold to JS in the same shape as the Android module:
 /// the active division region of the key window (iOS 27.1+), in points
@@ -11,40 +27,39 @@ private let foldChangeEvent = "foldChange"
 /// UIKit can move a division region without a layout pass, so the fold is
 /// re-read whenever the hinge changes (a `UIHingeInteraction` on the key
 /// window) and when the app becomes active.
-public class FoldInfoModule: Module {
+@ExpoModule("FoldInfo")
+public final class FoldInfoModule: Module {
   private let lock = NSLock()
-  private var current: [String: Any]?
+  private var current: Fold?
   private var interaction: UIInteraction?
 
-  public func definition() -> ModuleDefinition {
-    Name("FoldInfo")
+  @Event("foldChange")
+  var foldChange: (FoldChange) -> Void
 
-    Events(foldChangeEvent)
+  /// Answered from the cache: UIKit may only be read on the main thread.
+  @JS
+  func getFold() -> Fold? {
+    return lock.withLock { current }
+  }
 
-    // Answered from the cache: UIKit may only be read on the main thread.
-    Function("getFold") { () -> [String: Any]? in
-      return lock.withLock { current }
+  public override func didCreate() {
+    Task { @MainActor in
+      self.attach()
     }
+  }
 
-    OnCreate {
-      Task { @MainActor in
-        self.attach()
-      }
+  public override func appDidBecomeActive() {
+    Task { @MainActor in
+      self.attach()
     }
+  }
 
-    OnAppBecomesActive {
-      Task { @MainActor in
-        self.attach()
+  public override func willDestroy() {
+    Task { @MainActor in
+      if let interaction = self.interaction {
+        interaction.view?.removeInteraction(interaction)
       }
-    }
-
-    OnDestroy {
-      Task { @MainActor in
-        if let interaction = self.interaction {
-          interaction.view?.removeInteraction(interaction)
-        }
-        self.interaction = nil
-      }
+      self.interaction = nil
     }
   }
 
@@ -75,25 +90,19 @@ public class FoldInfoModule: Module {
   private func refresh() {
     let fold = Self.readFold()
     let changed: Bool = lock.withLock {
-      let same: Bool
-      switch (current, fold) {
-      case (nil, nil): same = true
-      case let (a?, b?): same = NSDictionary(dictionary: a).isEqual(to: b)
-      default: same = false
-      }
-      if same {
+      if current == fold {
         return false
       }
       current = fold
       return true
     }
     if changed {
-      sendEvent(foldChangeEvent, ["fold": fold as Any])
+      foldChange(FoldChange(fold: fold))
     }
   }
 
   @MainActor
-  private static func readFold() -> [String: Any]? {
+  private static func readFold() -> Fold? {
     #if canImport(UIKit, _version: 9127.0.85) // iOS 27.1 SDK
     guard #available(iOS 27.1, *), let window = Utilities.keyWindow() else {
       return nil
@@ -105,18 +114,18 @@ public class FoldInfoModule: Module {
     if f.width <= 0 && f.height <= 0 {
       return nil
     }
-    return [
-      "left": Double(f.minX),
-      "top": Double(f.minY),
-      "width": Double(f.width),
-      "height": Double(f.height),
-      "orientation": f.height >= f.width ? "vertical" : "horizontal",
+    return Fold(
+      left: Double(f.minX),
+      top: Double(f.minY),
+      width: Double(f.width),
+      height: Double(f.height),
+      orientation: f.height >= f.width ? "vertical" : "horizontal",
       // Active only while partially folded.
-      "state": "halfOpened",
-      "separating": true,
+      state: "halfOpened",
+      separating: true,
       // The frame already includes the margins to keep clear.
-      "occludes": true,
-    ]
+      occludes: true
+    )
     #else
     return nil
     #endif

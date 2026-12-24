@@ -1,5 +1,4 @@
 import { Stack, useIsFocused } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { type PropsWithChildren, useState } from 'react';
 import { type ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Extrapolation, interpolate, type SharedValue, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useScrollOffset, useSharedValue } from 'react-native-reanimated';
@@ -7,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Text } from '@/components/Text';
+import { LightClock } from '@/layout/light-clock';
 import { nativeRootHeader, useDetailScroll, useSideInsets } from '@/layout/root-header';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { onArtwork, useTheme } from '@/theme';
@@ -93,7 +93,7 @@ export function ArtworkPage({ page, title, art, children }: PropsWithChildren<{ 
         <>
           {/* iOS colours the arrow in its glass button itself. Don't force the bar dark for a white one: that draws a haze over the top of the artwork. */}
           <Stack.Screen options={{ headerTintColor: light ? onArtwork : colors.textPrimary }} />
-          {light && focused && scheme === 'light' ? <StatusBar style="light" animated /> : null}
+          {light && focused && scheme === 'light' ? <LightClock /> : null}
           {/* Under the system's Back button. The page's own heading is the one read out. */}
           <Animated.View testID="page-bar" style={[styles.bar, { height: bar + SOFT, backgroundImage: `linear-gradient(to bottom, ${colors.bgCanvas} ${(bar / (bar + SOFT)) * 100}%, ${colors.bgCanvas}00)` }, solid]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Animated.View style={[styles.name, name]}>

@@ -11,6 +11,8 @@ export type Reminder = {
   title: string;
   body: string;
   url: string;
+  /** The show's poster (TMDB path), if it has one. */
+  poster?: string;
 };
 
 /** Episode reminders go out at this local hour on the air date (TMDB has dates, not times). */
@@ -51,6 +53,7 @@ export function planReminders(episodes: UpcomingEpisode[], now: Date, hides: Hid
       title: show,
       body: describe(eps, hides),
       url: `/show/${eps[0].tmdb_id}`,
+      poster: eps[0].poster_path || undefined,
     });
   }
   out.sort((a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id));
