@@ -17,12 +17,16 @@ and never sends an API key. Its design system is **Screening Room**: dark first
 with a light mode, artwork-led, with the analytics on every screen. Tokens live
 in `app/src/tokens.css`. Colour roles are fixed: white for the primary action,
 green and red for movement, blue for new entries, orange for your own titles,
-and tan for stale data. It has Home (breakout, KPIs with 14-day trends, the
-Top 10, movement, your list, breakouts), Charts (Top 10 with trend, days,
-IMDb, RT and origin), title pages (attention, timeline, In numbers, positions,
-where to watch), Watchlist (your list joined with `/me/watchlist/insights`:
-charting in a 30-day, 90-day or one-year window, streaming on a subscription
-now, or recently gone from a service), Library (everything you track, with
+and tan for stale data. Its menu has five places, a bar
+at the bottom in a narrow window: Home (tonight's pick by the phone's rules, Up next with one-click
+Watched, one line on what your watchlist did today, Trending, In cinemas, the Top 10, movement and
+breakouts), TV, Movies, Discover and You (tabs for You, Diary, Lists, Collection, Library and
+Statistics). Addresses from before the five places still work. Then title
+pages (artwork, ratings and where to watch first; charts, timeline and attention last),
+Watchlist (your list joined with `/me/watchlist/insights`, filtered by length, genre,
+rating, on a chart, on your services, streaming or gone from one, all kept in the
+address; `lib/watchlist-filter.js`), Lists (`#/you/lists`, `#/list/:id`: a poster grid
+you put in order by dragging or with the arrow keys), Library (everything you track, with
 status chips that filter, your average rating and its half-star spread,
 favourites, a poster grid or a list, and a per-title menu that sets the
 status or favourite through `PUT /me/titles/{kind}/{id}` or clears it) and
@@ -38,16 +42,14 @@ its next episode, progress and a one-click "Watched" -- and Upcoming, from
 choice and the segment remembered per browser, each segment keeping its own
 scroll position; an episode opens its page
 first, `#/episode/:show/:season/:episode` from
-`/me/shows/{id}/episodes/{season}/{episode}`, with "View whole series"),
+`/me/shows/{id}/episodes/{season}/{episode}`, with "View whole show"),
 Movies (`#/movies`: released watchlist films To watch and Upcoming ones by
-month, list or grid), You (`#/you`: your statistics at a glance, this year,
-whether each cinema plan has broken even this period and what it saved, your
-genres, your shows and films as posters, and links to Settings, the library,
-the watchlist and the year in review; Detailed stats at `#/you/stats` from
-`/me/stats/detailed`, Shows or Movies: time spent, episodes, rewatches,
+month, list or grid), You (`#/you`: your year in a sentence, a cinema plan still to pay off, and shows
+you left behind; Detailed stats at `#/you/stats` from
+`/me/stats/detailed`, Shows or Films: time spent, episodes, rewatches,
 most-watched with hours, shows by status, time left and the catch-up date,
 upcoming watch time, trends, weekdays, ratings, genres, people and binges),
-an Up next row on Home with one-click Watched, Trending and In cinemas rows on
+Trending and In cinemas rows on
 Home (from `/titles/trending` and `/titles/in-cinemas/{country}`), a Top 10
 badge on every poster of a title in a Top 10 in your country today (one
 `/top10/{country}` per country, matched locally; not on the charts), a Top 10
@@ -57,14 +59,16 @@ added or by release date, a show page (`#/show/:id`: a map of every episode, sea
 tick to mark, untick to delete after asking, "watched up to here"), a person page (`#/person/:id`
 from `/people/:id`: photo, born/died, biography, IMDb link; credits, their charted titles and
 what you've seen and bookmarked of their work; the titles of theirs that charted; and the
-filmography by department with a Coming up list, film/series filter, newest/popular/top-rated
+filmography by department with a Coming up list, film/show filter, newest/popular/top-rated
 sort and appearances as themselves hidden by default; title pages link their cast and crew
-here, and so do Stats' people) and Year in review (`#/stats`, one year at a
+here, and so do Stats' people) a year in review told page by page (`#/year/:year`, `lib/year-story.js`), its numbers (`#/stats`, one year at a
 time from `/me/stats/year` and `/me/stats/ratings`: watches, hours, titles and
 streaks; watches per month, weekday and hour; your rating spread and how far
 you sit from TMDB, IMDb and RT, overall and per title; genres, decades,
 countries and languages; most watched; where you watched; and people and spend
-once there is data for them). Search (⌘K / Ctrl K
+once there is data for them). First-run setup (`#/setup`) opens by
+itself for an account with nothing in it. What an episode you haven't seen may show is
+decided in `lib/spoilers.js`. Search (⌘K / Ctrl K
 or `/`) keeps three result lists apart: titles with chart data (`/api/v1/search`,
 with when they last charted), all of TMDB (`/me/titles/search`, for logging
 anything) and people (`/me/people/search`, opening their person page); a pasted IMDb ID or an IMDb, TMDB or Netflix link resolves through
@@ -85,9 +89,9 @@ Kino Lorber… with logos) and edition; a TV channel. Picture and sound
 (3D, resolution, HDR, audio, languages, aspect ratios, screen size) are
 optional and folded away. A watch at a cinema is entered and filed in the
 cinema's time zone. Discover (`#/discover`, for the top bar's country) has
-ten pages in four groups. Watch next: new & upcoming on the top bar's service (`/titles/new` and
+eleven pages in four groups and opens on the Top 10. Watch next: new & upcoming on the top bar's service (`/titles/new` and
 `/titles/upcoming`, by day), the episode calendar (`/calendar/:country`,
-your shows marked), hidden gems and popular elsewhere. Charts: leaderboards (`/leaderboards` for the service, the
+your shows marked), hidden gems and popular elsewhere. Charts: the Top 10 (trend, days, IMDb, RT and origin), leaderboards (`/leaderboards` for the service, the
 country or the world) and the Netflix Top 10 (global
 and country weeks with views, and the all-time most popular). People
 (`/analytics/people`): actors, directors, writers, creators, composers or

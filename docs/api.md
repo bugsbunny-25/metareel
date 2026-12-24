@@ -34,7 +34,7 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | GET    | `/api/v1/discover/:country/elsewhere`       | Titles in other countries' Top 10s over `days` (7) with no subscription / free / ads offer in the country, with where they chart and rent / buy offers here (`kind`, `limit`) |
 | GET    | `/api/v1/discover/:country/rotation`        | Which subscription services to pay for (plans and channels grouped per service; `include_other=true` adds TV bundles and niche services): each scored on its titles' chart points, upcoming episodes, arrivals and top-rated titles over `days` (30), with `subscribe` / `skip` (or `keep` / `pause` / `add` given `subscribed=8,9`) for the best `slots` (2); each service carries `logo_path` and `chart_provider` |
 | GET    | `/api/v1/breakouts`                         | Titles rising in several countries at once: entered a chart or climbed `min_climb`+ places (default 3) over `window` days (1–14, default 3) in at least `min_countries` countries (default 2); `date`, `category`, `provider`, `kind`, `limit` |
-| GET    | `/api/v1/leaderboards`                      | Titles by chart points (`period=day\|week\|month\|custom`, filters) |
+| GET    | `/api/v1/leaderboards`                      | Titles by chart points (`period=day\|week\|month\|custom`, filters), or by days at #1 (`sort=days_at_number_1`) |
 | GET    | `/api/v1/export/rankings`                   | Chart entries as CSV / NDJSON (≤ 366 days); may take up to 10 minutes, past the server's usual 15 s write timeout |
 | GET    | `/api/v1/countries`, `/api/v1/providers`    | Supported countries; providers with stored charts, each with `kind` (`streaming`, or `store` for `itunes`: the Apple TV Store buy / rent movie chart, "Buy or Rent" in the apps), `tmdb_provider_id` (main), `tmdb_provider_ids` (every tier that counts as it) and TMDB's `logo_path`. Store charts are read by name (`provider=itunes`); reads across every provider (all-provider Top 10s, analytics without `provider`) leave them out |
 | GET    | `/api/v1/titles`, `/api/v1/titles/:id`      | Scraped titles (paged; `match_status` filter); a single mapped title carries its TMDB title's `ids` |
@@ -90,12 +90,17 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | PUT/DELETE | `/api/v1/me/watchlist/{movie\|tv}/:id` | Put a title on the watchlist or take it off (watches and favourites are kept, and a watched title goes back to completed or watching) |
 | GET/POST | `/api/v1/me/watches`                      | The watch log (diary), newest local day first (cursor paged); log a watch |
 | GET/PUT/DELETE | `/api/v1/me/watches/:id`            | One watch: read, replace, or delete it for good |
+| GET/POST | `/api/v1/me/lists`                        | The lists you made (not the watchlist), newest change first, with title and seen counts; `tmdb_kind` + `tmdb_id` add whether each `contains` that title. POST makes one: `name`, `note`, `numbered`, `titles` |
+| GET/PATCH/DELETE | `/api/v1/me/lists/:id`            | One list with its titles in order and what you've seen of each; change its name, note or numbering; delete it |
+| PUT/DELETE | `/api/v1/me/lists/:id/titles/{movie\|tv}/:tmdb_id` | Put a title on a list (at the end, or at `position`) or take it off; repeating either is safe |
+| PUT    | `/api/v1/me/lists/:id/order`                | Put the list in the order of `titles` |
+| POST   | `/api/v1/me/lists/:id/watchlist`            | Put the list's titles you haven't started on the watchlist; returns the ones it `added` |
 | GET    | `/api/v1/me/tags`                           | The user's tags with how many watches carry each |
 | DELETE | `/api/v1/me/tags/:id`                       | Delete a tag and detach it from every watch |
 | GET    | `/api/v1/me/account`                        | Your user and where you're signed in (sessions, `current` marks this one) |
 | POST   | `/api/v1/me/password`                       | Change your password (`current_password`, `new_password`); ends your other sessions |
 | DELETE | `/api/v1/me/sessions[/:id]`                 | Sign one of your other sessions out, or (no id) every session but this one |
-| GET/PUT/PATCH | `/api/v1/me/preferences`             | Preferences that follow you: default `country` + `provider`, `currency`, `screen_unit` (m/ft), `stale_days` for `/me/shows`, `services` you pay for (TMDB provider IDs, as `tmdb_provider_id` / `provider_id` elsewhere), `countries` in your order (at most 20), `notify_watchlist_arrivals`; PUT replaces them, PATCH merges the keys sent (`null` clears one). Every response has an `ETag` (the stored version); PUT and PATCH with `If-Match` get 412 when another device saved since. Clients that sync these (the apps, Tides) sign in as the user |
+| GET/PUT/PATCH | `/api/v1/me/preferences`             | Preferences that follow you: default `country` + `provider`, `currency`, `screen_unit` (m/ft), `stale_days` for `/me/shows`, `services` you pay for (TMDB provider IDs, as `tmdb_provider_id` / `provider_id` elsewhere), `countries` in your order (at most 20), `notify_watchlist_arrivals`, `hide_spoilers` (on unless false) and `hide_episode_names` (what your own screens hide of unwatched episodes; responses are the same), `setup_done`; PUT replaces them, PATCH merges the keys sent (`null` clears one). Every response has an `ETag` (the stored version); PUT and PATCH with `If-Match` get 412 when another device saved since. Clients that sync these (the apps, Tides) sign in as the user |
 | GET    | `/api/v1/me/glance`                         | Widget summary: next episodes of up to 3 shows in progress, the next one airing, the cinema plan's month, the last watch |
 | GET/PUT | `/api/v1/me/devices`                       | Phones registered for push notifications (mobile app); PUT registers this device's Expo push token for this session |
 | DELETE | `/api/v1/me/devices/:id`                    | Unregister one of your devices |
@@ -527,8 +532,10 @@ individually when the exact times matter. `DELETE` on the same path takes
 them back, deleting those watches for good.
 
 To undo one mark or log exactly, use what its answer says. `watch_ids` (the
-`id` of a logged watch) are the watches it stored: delete each with
-`DELETE /api/v1/me/watches/{id}`, which leaves earlier watches alone.
+`id` of a logged watch) are the watches it stored: delete one with
+`DELETE /api/v1/me/watches/{id}`, or a whole mark at once with
+`DELETE /api/v1/me/shows/{id}/watched?watch_ids=1,2,3` (at most 500), which
+leave earlier watches alone.
 `previous_state` is the status and watchlist place the title had before; a
 watch takes a title off the watchlist and deleting it does not put it back, so
 send that state to `PUT /api/v1/me/titles/{kind}/{id}`. The same

@@ -176,7 +176,7 @@ metadata and where to watch instead of a 404.
 | `netflix.titles.match` | `NetflixImporter.RunMatch` | Netflix title matching backlog (or `title_ids`), Netflix IDs of up to 200 more titles, then seasons |
 | `imdb.ratings.import` | `IMDbImporter` | IMDb `title.ratings.tsv.gz`; known IDs also go to `imdb_rating_history` when changed |
 | `notifications.dispatch` | `PushService.Run` | Mobile push notifications (see [Push notifications](#push-notifications-servicepush_notifygo)); hourly, does nothing unless `PUSH_ENABLED` |
-| `tracked.titles.refresh` | `TrackedTitleService.RefreshMetadata` | Genres, origin countries, original language and credits of `tracked_titles` rows that never charted and were cached without them (`genres IS NULL` or `credits_fetched_at IS NULL`), via `TitleDetails` (credits appended, one request per title, 250 ms apart); 1,000 a run; force refetches every uncharted row. Charted titles get theirs in `tmdb_titles` / `tmdb_credits` from the metadata and credits jobs |
+| `tracked.titles.refresh` | `TrackedTitleService.RefreshMetadata` | Genres, origin countries, original language, backdrop, IMDb ID and credits of `tracked_titles` rows that never charted and were cached without them (`genres`, `backdrop_path`, `imdb_id` or `credits_fetched_at` is NULL), via `TitleDetails` (credits appended, one request per title, 250 ms apart); 1,000 a run; force refetches every uncharted row. Charted titles get theirs in `tmdb_titles` / `tmdb_credits` from the metadata and credits jobs |
 | `venues.import` | `VenueImporter` | Cinemas from OpenStreetMap (see [Cinema import](#cinema-import-servicevenue_importgo)); run by hand, no schedule |
 | `tmdb.credits.refresh` | `CreditsRefresher` | `tmdb_people` + `tmdb_credits` of every TMDB title: `/movie/{id}/credits`, or `/tv/{id}?append_to_response=aggregate_credits` (with `created_by` as Creator); keeps the top 25 cast and the jobs in `creditJobs` (TV: 10 per job by episodes); never-fetched first, again after 60 days (`tmdb_titles.credits_fetched_at`), 1,000 a run, 250 ms apart; each title replaced in one transaction |
 | `tmdb.episodes.refresh` | `EpisodesRefresher` | `tmdb_episodes` of TV shows with a stored TMDB season list: seasons aired in the last 3 years, undated and the latest (`append_to_response=season/N`, 20 per request, 250 ms apart); due daily when an episode airs within -14..+60 days or a season starts within 30 days, weekly for returning statuses, else monthly (`tmdb_titles.episodes_fetched_at`); each fetched season replaced in one transaction |
@@ -1420,7 +1420,7 @@ handler builds the file in memory (personal data is small) so a failure is a
 
 - `json`: one `PersonalExport` document.
 - `csv`: a zip of `watches`, `titles`, `watchlist`, `tags`, `subscriptions`,
-  `discs` and `disc_parts` (box-set parts, by `box_release_id`) CSVs,
+  `lists`, `discs` and `disc_parts` (box-set parts, by `box_release_id`) CSVs,
   `preferences.json` and a README (units: half-stars, minor units, UTC).
   Text cells starting with a tab, CR or LF, or with `=`, `+`, `-`, `@` after
   leading spaces / a BOM / control characters, get a leading `'` (`csvSafe`)
@@ -1499,6 +1499,25 @@ stateDiagram-v2
   `import_id`.
 - **Undo** deletes the watches with that `import_id` and puts back each
   title's state from `prev_state`, saved when it was written.
+
+### Lists (`service/lists.go`)
+
+Lists users make themselves, films and shows mixed: `user_lists` (name, note,
+`numbered`) and `user_list_titles` (`position` from 1, without gaps). The
+watchlist is not one of them; it stays a status in `user_titles`.
+
+- **Nothing about progress is stored.** `seen_count` and each title's `seen`
+  come from the diary on every read, by the rule the clients use for a
+  title's state: a film watched once, a show with nothing aired left.
+- **Safe to repeat.** Adding a title twice leaves it where it is and removing
+  one that isn't there is no error, so the phone's offline queue can replay
+  both. `PUT .../order` takes the titles in their new order; any it doesn't
+  name (added on another device meanwhile) keep theirs after them.
+- Someone else's list is a 404. Adding a title caches it (`tracked_titles`),
+  so a wrong ID is a 404 before anything is stored.
+
+`tracked_titles.imdb_id` gives titles that never charted an IMDb rating on
+the watchlist and on lists; the ratings import keeps those IDs too.
 
 ### Physical media (`service/discs*.go`)
 

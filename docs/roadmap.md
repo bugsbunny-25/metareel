@@ -15,9 +15,13 @@ scrape, and `EXPLAIN QUERY PLAN` on the chart and venue queries. Candidates:
 **Letterboxd import.** Planned, not scheduled. Reuse the import service behind TV Time and Suite.
 Export in Letterboxd's format already exists.
 
+**Assistants.** Two parts rest on previews and need another look at each Expo upgrade:
+`expo-app-intents` is an alpha (Siri), and Gemini calls the Android app functions only for testers
+listed in Google's Connected Apps preview ([mobile/README.md](../mobile/README.md#gemini-testers)).
+
 **Web LCP and INP** were never measured; the targets are in [motion.md](motion.md).
 
-**Ideas, not planned.** Plex or Jellyfin sync, custom lists, and a SQLite job runner in place of
+**Ideas, not planned.** Plex or Jellyfin sync, and a SQLite job runner in place of
 Redis and Asynq.
 
 ## Decided (2026-12-09)
