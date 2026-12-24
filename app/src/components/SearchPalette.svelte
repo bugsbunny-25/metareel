@@ -271,7 +271,7 @@
                       <Poster path={it.poster} seed={it.id} title={it.title ?? ''} width={34} radius={4} size="w92" />
                       <span class="text">
                         <span class="name">{it.title}{#if it.year}{' '}<span class="yr num">{it.year}</span>{/if}</span>
-                        <span class="sub">{it.kind === 'tv' ? 'Series' : 'Film'}{#if it.sub}{' · '}{it.sub}{/if}</span>
+                        <span class="sub">{it.kind === 'tv' ? 'Show' : 'Film'}{#if it.sub}{' · '}{it.sub}{/if}</span>
                         {#if yours.text}<span class="yours">{#if yours.watched}<Icon name="check" size={12} />{/if}{yours.text}</span>{/if}
                       </span>
                     {/if}

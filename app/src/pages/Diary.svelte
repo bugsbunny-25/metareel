@@ -3,6 +3,7 @@
      totals and a year heatmap; clicking a day filters to it. A watch opens its page (#/watch/:id).
      Filters live in the URL: ?kind=movie|tv&rated=1&day=YYYY-MM-DD. -->
 <script>
+  import YouTabs from '../components/YouTabs.svelte'
   import EmptyPage from '../components/EmptyPage.svelte'
   import { search } from '../lib/search.svelte.js'
   import Poster from '../components/Poster.svelte'
@@ -205,6 +206,7 @@
   }
 </script>
 
+<YouTabs current="diary" />
 <div class="page">
   <header class="head">
     <h1>Diary</h1>

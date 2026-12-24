@@ -3,10 +3,10 @@ import { GROUPS, groupOf, pageOf, tabKey } from './discover-pages.js'
 
 it('keeps every address from before the groups', () => {
   const pages = GROUPS.flatMap((g) => g.pages.map(([id]) => id))
-  expect(pages.sort()).toEqual(['calendar', 'elsewhere', 'gems', 'leaderboard', 'netflix', 'new', 'patterns', 'people', 'services', 'trends'])
+  expect(pages.sort()).toEqual(['calendar', 'elsewhere', 'gems', 'leaderboard', 'netflix', 'new', 'patterns', 'people', 'services', 'top10', 'trends'])
   for (const p of pages) expect(pageOf(p)).toBe(p)
-  expect(pageOf(undefined)).toBe('new')
-  expect(pageOf('gone')).toBe('new')
+  expect(pageOf(undefined)).toBe('top10')
+  expect(pageOf('gone')).toBe('top10')
 })
 
 it('knows the group of a page', () => {

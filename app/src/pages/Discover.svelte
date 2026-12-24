@@ -1,10 +1,11 @@
-<!-- Discover (#/discover?tab=new|calendar|gems|elsewhere|leaderboard|people|netflix|trends|patterns|services), for
+<!-- Discover (#/discover?tab=top10|leaderboard|netflix|new|calendar|gems|elsewhere|people|trends|patterns|services), for
      the country (and, where a tab is per service, the service) picked beside the heading. The rotation
      response is loaded here and shared by the tabs that use it (Episode calendar, Hidden gems,
      Popular elsewhere: its services group offers into the service you'd pay for; Which services
      to pay for: the advice itself); the other tabs don't fetch it. The tabs sit in four groups (lib/discover-pages.js); a group
      opens on the page you last used in it. Each tab keeps its own filters in the query; switching tabs clears them. -->
 <script>
+  import Top10 from './discover/Top10.svelte'
   import Gems from './discover/Gems.svelte'
   import Elsewhere from './discover/Elsewhere.svelte'
   import Services from './discover/Services.svelte'
@@ -38,8 +39,9 @@
   let body = $state(null)
   const page = new HeldPage(() => tab, () => body)
   // Every tab's own query keys, cleared on a tab switch.
-  const TAB_KEYS = ['slots', 'days', 'kind', 'rating', 'seen', 'service', 'when', 'only', 'period', 'where', 'cat', 'nf', 'week', 'range', 'svc', 'role']
+  const TAB_KEYS = ['slots', 'days', 'kind', 'rating', 'seen', 'service', 'when', 'only', 'period', 'where', 'cat', 'nf', 'week', 'range', 'svc', 'role', 'date']
   const SUBS = {
+    top10: () => `The ${providerName(scope.provider)} Top 10 in ${inCountry(scope.country)}, day by day.`,
     new: () => `What ${providerName(scope.provider)} added in ${inCountry(scope.country)} lately, and what it has announced.`,
     calendar: () => `New episodes of the shows streaming in ${inCountry(scope.country)}, day by day.`,
     leaderboard: () => 'The titles that held the Top 10 longest and highest.',
@@ -50,7 +52,7 @@
   }
   const sub = $derived(SUBS[tab]?.() ?? `What’s worth watching in ${inCountry(scope.country)} that the charts don’t show you.`)
   function choose(t) {
-    setQuery({ tab: t === 'new' ? '' : t, ...Object.fromEntries(TAB_KEYS.map((k) => [k, ''])) })
+    setQuery({ tab: t === 'top10' ? '' : t, ...Object.fromEntries(TAB_KEYS.map((k) => [k, ''])) })
   }
   const slots = $derived([1, 2, 3, 4].includes(+route.query.slots) ? +route.query.slots : 2)
   const days = $derived([30, 60, 90].includes(+route.query.days) ? +route.query.days : 30)
@@ -87,7 +89,9 @@
 
   {#if page.held}<div class="ghost held" class:dim={page.dim} inert aria-hidden="true" {@attach page.ghost}></div>{/if}
   <div class="body" id="discover-page" role="tabpanel" aria-label={group.pages.find(([id]) => id === tab)[1]} hidden={page.held} bind:this={body}>
-  {#if tab === 'new'}
+  {#if tab === 'top10'}
+    <Top10 {onlog} />
+  {:else if tab === 'new'}
     <Releases country={scope.country} provider={scope.provider} />
   {:else if tab === 'calendar'}
     <Calendar country={scope.country} {families} />

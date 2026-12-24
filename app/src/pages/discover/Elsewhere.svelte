@@ -83,7 +83,7 @@
           <a class="art" href="#/title/{it.kind}/{it.tmdb_id}" tabindex="-1" aria-hidden="true"><Poster path={it.poster_path ?? null} seed={it.tmdb_id} title={it.title} kind={it.kind} tmdbId={it.tmdb_id} width={52} radius={6} size="w185" /></a>
           <div class="body">
             <a class="name" href="#/title/{it.kind}/{it.tmdb_id}">{it.title}</a>
-            <span class="hint">{it.year ?? ''}{it.year ? ' · ' : ''}{it.kind === 'tv' ? 'Series' : 'Film'}{#if it.imdb_rating}{' · '}<RatingLogo source="imdb" height={13} /> {it.imdb_rating.toFixed(1)}{/if}</span>
+            <span class="hint">{it.year ?? ''}{it.year ? ' · ' : ''}{it.kind === 'tv' ? 'Show' : 'Film'}{#if it.imdb_rating}{' · '}<RatingLogo source="imdb" height={13} /> {it.imdb_rating.toFixed(1)}{/if}</span>
             <div class="where">
               {#each it.countries as c (c.country)}
                 <span class="cc" title="{c.points} chart points in {regionName(c.country)}">

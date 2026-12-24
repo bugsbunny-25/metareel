@@ -106,7 +106,7 @@
                 <a class="name" href="#/title/{it.kind}/{it.tmdb_id}">{it.title}</a>
                 {#if canList(it.kind, t)}<Bookmark kind={it.kind} id={it.tmdb_id} title={it.title ?? it.name} poster={it.poster_path} size={28} />{/if}
               </div>
-              <p class="meta">{it.year ?? ''}{it.year ? ' · ' : ''}{it.kind === 'tv' ? 'Series' : 'Film'}{#if it.genres?.length}{' · '}{it.genres.slice(0, 2).join(', ')}{/if}</p>
+              <p class="meta">{it.year ?? ''}{it.year ? ' · ' : ''}{it.kind === 'tv' ? 'Show' : 'Film'}{#if it.genres?.length}{' · '}{it.genres.slice(0, 2).join(', ')}{/if}</p>
               <p class="svc">
                 {#each it.services.slice(0, 2) as s}<span class="chip" class:yours={yours.has(s)}>{s}</span>{/each}
                 {#if it.services.length > 2}<span class="more">+{it.services.length - 2}</span>{/if}

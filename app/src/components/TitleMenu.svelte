@@ -1,4 +1,4 @@
-<!-- Per-title menu: set the status, favourite, log a watch, or clear the title's state.
+<!-- Per-title menu: set the status, favourite, add to a list, log a watch, or clear the title's state.
      A disclosure (details/summary) holding real buttons: no custom focus trap needed, and
      Escape, picking an option or a tap outside closes it. On a phone it is a sheet along
      the bottom of the screen over a scrim. -->
@@ -8,12 +8,14 @@
   import { toast } from '../lib/toast.svelte.js'
   import { acted, statusLine } from '../lib/undo.js'
   import { bookmark } from '../lib/bookmark.js'
+  import { pickLists } from '../lib/list-picker.svelte.js'
   import { duration, wait } from '../lib/motion.js'
   import { tick } from 'svelte'
   import { STATUSES } from '../lib/status.js'
   import { titleState } from '../lib/title-state.js'
 
-  /** t: a library entry (tmdb_kind, tmdb_id, title, status, favorite, watch_count, poster_path) */
+  /** t: a library entry (tmdb_kind, tmdb_id, title, status, favorite, watch_count, poster_path); one
+   *  you haven't touched needs only its ids, title and poster_path. */
   let { t, onlog, align = 'right', progress = null } = $props()
 
   let details = $state(null)
@@ -81,8 +83,9 @@
     shut()
     const was = t.favorite // t updates as soon as the store does, so read it first
     try {
-      await library.setState(t.tmdb_kind, t.tmdb_id, { favorite: !was })
-      toast(was ? `Removed ${t.title} from favourites.` : `Added ${t.title} to favourites.`)
+      const { title, poster_path } = t
+      await library.setState(t.tmdb_kind, t.tmdb_id, { favorite: !was }, { title, poster_path })
+      toast(was ? `Removed ${title} from favourites.` : `Added ${title} to favourites.`)
     } catch (err) {
       toast(err.message, 'error')
     }
@@ -97,6 +100,10 @@
     } catch (err) {
       toast(err.message, 'error')
     }
+  }
+  function lists() {
+    shut()
+    pickLists({ kind: t.tmdb_kind, id: t.tmdb_id, title: t.title, poster: t.poster_path })
   }
   function log() {
     shut()
@@ -125,6 +132,7 @@
       <button type="button" onclick={again}><Icon name={yours.onWatchlist ? 'bookmark-fill' : 'bookmark'} size={14} />{yours.onWatchlist ? 'Remove from watchlist' : 'Add to watchlist to see again'}</button>
     {/if}
     <button type="button" onclick={favourite}><Icon name={t.favorite ? 'heart-fill' : 'heart'} size={14} />{t.favorite ? 'Remove from favourites' : 'Add to favourites'}</button>
+    <button type="button" onclick={lists}><Icon name="list" size={14} />Add to a list…</button>
     <button type="button" onclick={log}><Icon name="plus" size={14} />Log a watch</button>
     {#if t.status || t.favorite}
       <button type="button" class="quiet" onclick={clear}>{t.watch_count > 0 ? 'Clear status' : 'Remove from library'}</button>

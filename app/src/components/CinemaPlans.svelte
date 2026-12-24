@@ -221,7 +221,7 @@
           {/each}
           <button type="button" class="btn-secondary sm add" onclick={addPrice}>Add a price change</button>
         </fieldset>
-        <label class="wide">Note<input bind:value={form.note} maxlength="500" placeholder="e.g. 3 movies a week, IMAX included" /></label>
+        <label class="wide">Note<input bind:value={form.note} maxlength="500" placeholder="e.g. 3 films a week, IMAX included" /></label>
         <p class="hint wide" id="chain-hint">Watches at cinemas whose chain or name contains this start out covered by the plan. Prices are what you pay each period, including tax.</p>
         <div class="foot wide">
           <button type="button" class="btn-secondary sm" onclick={() => (form = null)}>Cancel</button>

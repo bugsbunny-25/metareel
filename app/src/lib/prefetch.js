@@ -17,6 +17,8 @@ const MAX = 20
 
 /** The read-cache key of a title page (Title.svelte), so a cached page isn't prefetched. */
 export const titleKey = (kind, id, country) => `me:title:${kind}:${id}:${country}`
+/** The read-cache key of a title's overview alone (artwork, ratings) on other pages. */
+export const overviewKey = (kind, id, country) => `pub:overview:${kind}:${id}:${country}`
 
 /**
  * A dwell timer: enter(key) starts it for key (entering the same key again keeps it running,

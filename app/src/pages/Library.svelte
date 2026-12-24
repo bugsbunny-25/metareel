@@ -4,6 +4,7 @@
      URL: ?status=watching|completed|watchlist|on_hold|dropped|not_interested|watched&kind=movie|tv
           &fav=1&sort=recent|rating|title|release|added&view=grid|list -->
 <script>
+  import YouTabs from '../components/YouTabs.svelte'
   import EmptyPage from '../components/EmptyPage.svelte'
   import { search } from '../lib/search.svelte.js'
   import Poster from '../components/Poster.svelte'
@@ -70,6 +71,7 @@
   }
 </script>
 
+<YouTabs current="library" />
 <div class="page">
   <header class="head">
     <h1>Library</h1>
@@ -134,7 +136,7 @@
             </a>
             <div class="info">
               <a class="name" href="#/title/{t.tmdb_kind}/{t.tmdb_id}" tabindex="-1">{t.title}</a>
-              <span class="meta">{t.tmdb_kind === 'tv' ? 'Series' : 'Film'}{#if year(t.release_date)}{' · '}{year(t.release_date)}{/if}</span>
+              <span class="meta">{t.tmdb_kind === 'tv' ? 'Show' : 'Film'}{#if year(t.release_date)}{' · '}{year(t.release_date)}{/if}</span>
               <span class="line">
                 <span class="st st-{t.status || 'none'}"><Roll text={statusLabel(t)} by={14} /></span>
                 {#if t.rating}<span class="stars" aria-label={starsLabel(t.rating)}>{stars(t.rating)}</span>{/if}
@@ -156,7 +158,7 @@
                   <a class="cell" href="#/title/{t.tmdb_kind}/{t.tmdb_id}">
                     <Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind={t.tmdb_kind} tmdbId={t.tmdb_id} width={34} radius={4} size="w92" />
                     <span class="text"><span class="nm">{t.title}{#if t.favorite}{' '}<span class="heart" aria-label="Favourite"><Icon name="heart-fill" size={12} /></span>{/if}</span>
-                      <span class="meta">{t.tmdb_kind === 'tv' ? 'Series' : 'Film'}{#if year(t.release_date)}{' · '}{year(t.release_date)}{/if}{#if t.tmdb_kind === 'tv' && t.episodes_watched}{' · '}{t.episodes_watched} episode{t.episodes_watched === 1 ? '' : 's'} seen{/if}</span></span>
+                      <span class="meta">{t.tmdb_kind === 'tv' ? 'Show' : 'Film'}{#if year(t.release_date)}{' · '}{year(t.release_date)}{/if}{#if t.tmdb_kind === 'tv' && t.episodes_watched}{' · '}{t.episodes_watched} episode{t.episodes_watched === 1 ? '' : 's'} seen{/if}</span></span>
                   </a>
                 </td>
                 <td><span class="st st-{t.status || 'none'}"><Roll text={statusLabel(t)} by={14} /></span></td>

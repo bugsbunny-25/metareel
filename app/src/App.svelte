@@ -5,7 +5,7 @@
   import { watchSession } from './lib/session-request.js'
   import { startRecording, savedPosition, record, restore } from './lib/scroll.js'
   import { focusHeading } from './lib/route-focus.js'
-  import { route, navigate, setRouteTransition } from './lib/router.svelte.js'
+  import { route, redirect, setRouteTransition } from './lib/router.svelte.js'
   import { crossFade } from './lib/view-transition.js'
   import { hoverDwell, prefetchOverview, titleKey } from './lib/prefetch.js'
   import { peek } from './lib/cache.js'
@@ -15,12 +15,14 @@
   import { session, loadSession, signOut } from './lib/session.svelte.js'
   import { loadReference } from './lib/scope.svelte.js'
   import { library } from './lib/library.svelte.js'
-  import { loadPrefs } from './lib/prefs.svelte.js'
+  import { opensItself, savedSetup } from './lib/setup.js'
+  import { loadPrefs, prefs } from './lib/prefs.svelte.js'
   import { userGeneration } from './lib/user-state.js'
   import { theme, toggleTheme } from './lib/theme.svelte.js'
   import { measurePill, isScrolled } from './lib/nav-pill.js'
   import { toasts, holdToasts, releaseToasts, dismissToast } from './lib/toast.svelte.js'
   import LogWatch from './components/LogWatch.svelte'
+  import AddToList from './components/AddToList.svelte'
   import ConfirmDialog from './components/ConfirmDialog.svelte'
   import { search } from './lib/search.svelte.js'
   import SearchPalette from './components/SearchPalette.svelte'
@@ -114,17 +116,26 @@
   const episodeMatch = $derived(route.path.match(/^\/episode\/(\d+)\/(\d+)\/(\d+)$/))
   const watchMatch = $derived(route.path.match(/^\/watch\/(\d+)$/))
   const discMatch = $derived(route.path.match(/^\/collection\/(\d+)$/))
+  const listMatch = $derived(route.path.match(/^\/list\/(\d+)$/))
+  const yearMatch = $derived(route.path.match(/^\/year\/(\d{4})$/))
   const page = $derived(pageFor(route.path))
-  // Up next became TV and Movies (as on mobile); old links still land on the right one.
+  // Pages that moved; old links still land on the right one.
   $effect(() => {
-    if (route.path === '/up-next') navigate(route.query.tab === 'movies' ? '/movies' : '/tv')
+    if (route.path === '/up-next') redirect(route.query.tab === 'movies' ? '/movies' : '/tv')
+    if (route.path === '/charts') redirect('/discover', route.query)
+  })
+  // First-run setup opens by itself on Home, for an account with nothing in it (lib/setup.js).
+  $effect(() => {
+    if (route.path !== '/' || !session.user || !prefs.loaded || !library.loaded) return
+    if (opensItself({ done: !!prefs.values.setup_done, empty: !library.byKey.size, saved: savedSetup(session.user.username) })) redirect('/setup')
   })
   // Nav groups: the pages each tab owns.
-  const TAB_OF = { show: 'tv', episode: 'tv', watch: 'diary', statsDetailed: 'you', stats: 'you', settings: 'you', library: 'you', watchlist: 'movies', disc: 'collection' }
+  const TAB_OF = { show: 'tv', episode: 'tv', watchlist: 'movies', ...Object.fromEntries(['diary', 'watch', 'lists', 'list', 'collection', 'disc', 'library', 'statsDetailed', 'stats', 'year', 'settings', 'import'].map((p) => [p, 'you'])) }
+  const PLACES = [['home', 'Home', '#/', 'home'], ['tv', 'TV', '#/tv', 'tv'], ['movies', 'Movies', '#/movies', 'film'], ['discover', 'Discover', '#/discover', 'compass'], ['you', 'You', '#/you', 'person']]
   const tab = $derived(TAB_OF[page] ?? page)
 
   $effect(() => {
-    const NAMES = { charts: 'Top 10', title: 'Title', tv: 'TV', movies: 'Movies', show: 'Episodes', episode: 'Episode', watch: 'Watch', person: 'Person', discover: 'Discover', watchlist: 'Watchlist', library: 'Library', diary: 'Diary', you: 'You', statsDetailed: 'Detailed stats', stats: 'Year in review', settings: 'Settings', import: 'Import', collection: 'Collection', disc: 'Disc', missing: 'Not found' }
+    const NAMES = { title: 'Title', tv: 'TV', movies: 'Movies', show: 'Episodes', episode: 'Episode', watch: 'Watch', person: 'Person', discover: 'Discover', watchlist: 'Watchlist', library: 'Library', diary: 'Diary', you: 'You', lists: 'Lists', list: 'List', year: 'Your year', setup: 'Set up', statsDetailed: 'Statistics', stats: 'Year in review', settings: 'Settings', import: 'Import', collection: 'Collection', disc: 'Disc', missing: 'Not found' }
     document.title = NAMES[page] ? `${NAMES[page]} · metareel` : 'metareel'
   })
   // Scroll: Back and Forward (and a reload) return to where that entry was left, waiting for
@@ -241,6 +252,9 @@
   </main>
 {:else if !session.user}
   <Login />
+{:else if page === 'setup' || page === 'year'}
+  <!-- On their own, without the menu. -->
+  <main>{#if page === 'setup'}<LazyPage name="setup" />{:else}{#key route.path}<LazyPage name="year" year={+yearMatch[1]} />{/key}{/if}</main>
 {:else}
   <header class="bar" class:scrolled>
     <a class="brand" href="#/">metareel</a>
@@ -253,15 +267,7 @@
         style:width="{pill.width}px"
         aria-hidden="true"
       ></span>
-      <a href="#/" aria-current={page === 'home' ? 'page' : undefined}>Home</a>
-      <a href="#/charts" aria-current={page === 'charts' ? 'page' : undefined}>Charts</a>
-      <a href="#/discover" aria-current={page === 'discover' ? 'page' : undefined}>Discover</a>
-      <span class="sep" aria-hidden="true"></span>
-      <a href="#/tv" aria-current={tab === 'tv' ? 'page' : undefined}>TV</a>
-      <a href="#/movies" aria-current={tab === 'movies' ? 'page' : undefined}>Movies</a>
-      <a href="#/diary" aria-current={tab === 'diary' ? 'page' : undefined}>Diary</a>
-      <a href="#/collection" aria-current={tab === 'collection' ? 'page' : undefined}>Collection</a>
-      <a href="#/you" aria-current={tab === 'you' ? 'page' : undefined}>You</a>
+      {#each PLACES as [id, label, href] (id)}<a {href} aria-current={tab === id ? 'page' : undefined}>{label}</a>{/each}
     </nav>
     <div class="tools">
       <button class="search" type="button" onclick={() => (search.open = true)} aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}>
@@ -292,8 +298,6 @@
   <main>
     {#if page === 'home'}
       <Home {onlog} />
-    {:else if page === 'charts'}
-      <LazyPage name="charts" {onlog} />
     {:else if page === 'watchlist'}
       <LazyPage name="watchlist" {onlog} />
     {:else if page === 'library'}
@@ -306,6 +310,10 @@
       <LazyPage name="import" {onconfirm} />
     {:else if page === 'collection'}
       <LazyPage name="collection" />
+    {:else if page === 'lists'}
+      <LazyPage name="lists" />
+    {:else if page === 'list'}
+      {#key route.path}<LazyPage name="list" id={listMatch[1]} {onconfirm} />{/key}
     {:else if page === 'disc'}
       {#key route.path}<LazyPage name="disc" id={discMatch[1]} {onconfirm} />{/key}
     {:else if page === 'tv'}
@@ -338,6 +346,12 @@
     {/if}
   </main>
 
+  <!-- Narrow windows: the same five places, at the bottom. -->
+  <nav class="places" aria-label="Primary">
+    {#each PLACES as [id, label, href, icon] (id)}<a {href} aria-current={tab === id ? 'page' : undefined}><Icon name={icon} size={22} /><span>{label}</span></a>{/each}
+  </nav>
+
+  <AddToList />
   <LogWatch bind:target={logTarget} />
   <ConfirmDialog bind:request={confirmRequest} />
   <SearchPalette bind:open={search.open} {onlog} />
@@ -365,7 +379,6 @@
   .nav-pill { position: absolute; left: 0; top: 50%; height: 30px; margin-top: -15px; border-radius: 99px; background: var(--bg-elevated); opacity: 0; pointer-events: none; z-index: 0; }
   .nav-pill.visible { opacity: 1; }
   .nav-pill.ready { transition: transform var(--dur-base) var(--ease-out), width var(--dur-base) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
-  .primary .sep { flex: none; width: 1px; height: 16px; margin: 0 6px; background: var(--border-subtle); }
   .primary a { position: relative; z-index: 1; display: inline-block; padding: 6px 10px; border-radius: 99px; color: var(--text-muted); text-decoration: none; white-space: nowrap; transition: color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
   /* Press feedback (app.css has the same for buttons). */
   .primary a:active, .brand:active, .search:active, .icon-btn:active, .account summary:active { transform: scale(0.97); }
@@ -410,26 +423,18 @@
   @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
   .toast.error { background: var(--delta-down); color: var(--bg-canvas); }
 
-  @media (max-width: 1180px) and (min-width: 1024px) {
-    .bar { gap: 16px; }
-    .primary { gap: 2px; }
-    .primary a { padding: 6px 8px; }
-    .search .label { display: none; }
-  }
-  @media (max-width: 1023px) {
-    /* Brand and tools share the first row; the nav gets a full row of its own. */
-    .bar { gap: 8px 14px; height: auto; min-height: 56px; flex-wrap: wrap; padding-block: 10px 6px; }
-    .tools { margin-left: auto; order: 2; }
-    .primary { order: 3; flex-basis: 100%; }
-    .search .label, .search kbd { display: none; }
-    .primary { max-width: 100%; gap: 2px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; padding-right: 20px; mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
-    .primary a { padding: 5px 9px; }
-    .nav-pill { height: 28px; margin-top: -14px; }
-    .search { width: 32px; padding: 0; justify-content: center; }
-  }
-  @media (max-width: 440px) {
-    .primary { gap: 1px; font-size: 14px; padding-right: 0; mask-image: none; }
-    .primary a { padding: 5px 7px; }
-    .primary .sep { display: none; }
+  .places { display: none; }
+  @media (max-width: 860px) { .search .label, .search kbd { display: none; } .search { width: 32px; padding: 0; justify-content: center; } }
+  @media (max-width: 720px) {
+    .bar { height: 56px; }
+    .primary { display: none; }
+    .search, .icon-btn, .avatar { width: 40px; height: 40px; border-radius: 50%; }
+    .menu { top: 48px; }
+    .places { view-transition-name: places; position: fixed; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: repeat(5, 1fr); padding-bottom: env(safe-area-inset-bottom); background: color-mix(in srgb, var(--bg-canvas) 94%, transparent); backdrop-filter: saturate(140%) blur(10px); box-shadow: 0 -1px 0 var(--border-subtle); }
+    .places a { display: grid; justify-items: center; align-content: center; gap: 4px; height: 58px; color: var(--text-muted); font: 600 11.5px/1 var(--font-sans); text-decoration: none; }
+    .places a[aria-current] { color: var(--text-primary); }
+    .places a:focus-visible { outline-offset: -3px; }
+    main { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
+    .toasts { bottom: calc(70px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100vw - 24px); }
   }
 </style>

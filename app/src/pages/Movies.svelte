@@ -212,7 +212,7 @@
                 <a class="art" href="#/title/movie/{t.tmdb_id}" tabindex="-1" aria-hidden="true"><Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind="movie" tmdbId={t.tmdb_id} width={56} radius={6} size="w185" /></a>
                 <div class="rbody">
                   <a class="name" href="#/title/movie/{t.tmdb_id}">{t.title}</a>
-                  <span class="hint">{dayLabel(t.release_date)} {year(t.release_date)}</span>
+                  <span class="hint">{dayLabel(t.release_date)}</span>
                 </div>
                 <span class="count">{countdown(t.release_date)}</span>
                 <TitleMenu {t} {onlog} />

@@ -3,7 +3,6 @@
 // comes from the $state entry passed in, not from anything in here.
 
 const TMDB_IMG = 'https://image.tmdb.org/t/p/';
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** TMDB returns paths; JustWatch poster_url (and test fixtures) are already full URLs. */
 export const posterSrc = (path, size = 'w342') =>
@@ -87,11 +86,6 @@ export function ratingList(r) {
 /** 1–10 half-stars → "★★★★½". There is no zero. */
 export const stars = (r) => (r ? '★'.repeat(Math.floor(r / 2)) + (r % 2 ? '½' : '') : '');
 export const starsLabel = (r) => (r ? `rated ${r / 2} of 5` : 'not rated');
-
-export const shortDate = (d) => {
-  const [, m, day] = d.slice(0, 10).split('-');
-  return `${+day} ${MON[+m - 1]}`;
-};
 
 /**
  * §7 joins. `offers` is this title's OfferEvents from /availability/changes, already

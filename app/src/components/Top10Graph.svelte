@@ -16,7 +16,7 @@
 
 <script>
   import { providerName, countryName } from '../lib/scope.svelte.js'
-  import { dayMonth } from '../lib/viz.js'
+  import { axisDay, dayLabel } from '../lib/dates.js'
   import { dayPoints, nearestIndex, stepIndex, tooltipSide } from '../lib/top10-graph.js'
 
   let { rankings = [] } = $props()
@@ -77,7 +77,7 @@
     if (!pts.length) return null
     const x = graph.xs[active]
     const side = tooltipSide(x, W)
-    const text = `${dayMonth(date)}: ${pts.map((p) => `${providerName(p.provider)} No. ${p.rank}`).join(', ')}`
+    const text = `${dayLabel(date)}: ${pts.map((p) => `${providerName(p.provider)} No. ${p.rank}`).join(', ')}`
     return { date, x, side, pts, text }
   })
 
@@ -162,7 +162,7 @@
           <text x={PAD.l - 8} y={graph.y(r) + 4} class="axis" text-anchor="end">{r}</text>
         {/each}
         {#each graph.ticks as d}
-          <text x={graph.x(d)} y={H - 6} class="axis" text-anchor={d === graph.ticks[0] ? 'start' : d === graph.ticks.at(-1) ? 'end' : 'middle'}>{dayMonth(d)}</text>
+          <text x={graph.x(d)} y={H - 6} class="axis" text-anchor={d === graph.ticks[0] ? 'start' : d === graph.ticks.at(-1) ? 'end' : 'middle'}>{axisDay(d)}</text>
         {/each}
         {#if inspected}
           <line x1={inspected.x} x2={inspected.x} y1={PAD.t} y2={H - PAD.b} class="guide" />
@@ -192,7 +192,7 @@
           style:left="{inspected.side === 'right' ? Math.min(W - 8, inspected.x + 10) : Math.max(8, inspected.x - 10)}px"
           aria-hidden="true"
         >
-          <span class="tip-d">{dayMonth(inspected.date)}</span>
+          <span class="tip-d">{dayLabel(inspected.date)}</span>
           {#each inspected.pts as pt (pt.provider)}
             <span class="tip-r"><i style:background={pt.color}></i>{providerName(pt.provider)} <b class="num">No. {pt.rank}</b></span>
           {/each}

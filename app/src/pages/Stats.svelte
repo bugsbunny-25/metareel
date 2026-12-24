@@ -17,6 +17,7 @@
   import { route, setQuery } from '../lib/router.svelte.js'
   import { dayLabel } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
+  import { ENOUGH } from '../lib/year-story.js'
   import { SKELETON_DELAY, after } from '../lib/motion.js'
 
   const thisYear = $derived(Number(currentDay().slice(0, 4)))
@@ -116,7 +117,7 @@
 
 <div class="page">
   <header class="head">
-    <p class="crumb"><a href="#/you">You</a> /</p>
+    <p class="crumb"><a href="#/you/stats">Statistics</a> /</p>
     <h1>Year in review</h1>
     <div class="years" role="group" aria-label="Year">
       <button aria-label="Previous year" onclick={() => setQuery({ year: year - 1 })}>‹</button>
@@ -124,6 +125,7 @@
       <button aria-label="Next year" disabled={year >= thisYear} onclick={() => setQuery({ year: year + 1 === thisYear ? '' : year + 1 })}>›</button>
     </div>
     {#if slow}<span class="hint" aria-live="polite">Updating…</span>{/if}
+    {#if totals?.watches >= ENOUGH}<a class="btn-secondary story" href="#/year/{shownYear}">See it as a story</a>{/if}
   </header>
 
   {#if error}
@@ -273,6 +275,7 @@
 </div>
 
 <style>
+  .story { margin-left: auto; }
   .page { padding: 20px var(--gutter) 48px; }
   .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 16px; }
   .crumb { margin: 0 -10px 0 0; color: var(--text-muted); font-size: 14px; }

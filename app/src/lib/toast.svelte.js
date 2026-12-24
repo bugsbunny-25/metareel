@@ -15,7 +15,10 @@ const holds = new Set()
 function start(id) {
   const c = clocks.get(id)
   c.since = Date.now()
-  c.timer = setTimeout(() => dismiss(id), c.left)
+  c.timer = setTimeout(() => {
+    dismiss(id)
+    c.onpass?.()
+  }, c.left)
 }
 
 function dismiss(id) {
@@ -33,12 +36,13 @@ onUserReset(() => {
 })
 
 let next = 1
-/** actions: [{ label, run }]. ms: how long it shows. Returns its id, for dismissToast. */
-export function toast(text, kind = 'ok', { actions = [], sticky = false, ms } = {}) {
+/** actions: [{ label, run }]. ms: how long it shows. onpass: runs if its time ran out with nothing
+ *  pressed. Returns its id, for dismissToast. */
+export function toast(text, kind = 'ok', { actions = [], sticky = false, ms, onpass } = {}) {
   const id = next++
   toasts.items.push({ id, text, kind, actions })
   if (sticky) return id
-  clocks.set(id, { left: ms ?? SHOWN_MS[kind] ?? SHOWN_MS.ok, since: 0, timer: null })
+  clocks.set(id, { left: ms ?? SHOWN_MS[kind] ?? SHOWN_MS.ok, since: 0, timer: null, onpass })
   if (!holds.size) start(id)
   return id
 }

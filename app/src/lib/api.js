@@ -184,8 +184,8 @@ export const api = {
     request('GET', `/me/watchlist/insights${qs({ country, days, services })}`, { signal }),
 
   // The diary: one row per watch, newest local day first, cursor-paged.
-  diary: ({ kind, rated, from, to, cursor, limit = 60 } = {}, signal) =>
-    request('GET', `/me/watches${qs({ tmdb_kind: kind, rated: rated ? 'true' : undefined, from, to, cursor, limit })}`, { signal }),
+  diary: ({ kind, id, rated, from, to, cursor, limit = 60 } = {}, signal) =>
+    request('GET', `/me/watches${qs({ tmdb_kind: kind, tmdb_id: id, rated: rated ? 'true' : undefined, from, to, cursor, limit })}`, { signal }),
   watch: (id, signal) => request('GET', `/me/watches/${id}`, { signal }),
   logWatch: (input) => request('POST', '/me/watches', { body: input }),
   updateWatch: (id, input) => request('PUT', `/me/watches/${id}`, { body: input }),
@@ -217,8 +217,24 @@ export const api = {
   episode: (id, season, episode, signal) => request('GET', `/me/shows/${id}/episodes/${season}/${episode}`, { signal }),
   show: (id, includeSpecials, signal) => request('GET', `/me/shows/${id}${qs({ include_specials: includeSpecials ? 'true' : undefined })}`, { signal }),
   markEpisodes: (id, body) => request('POST', `/me/shows/${id}/watched`, { body }),
-  // Deletes the watches of those episodes for good. params: { scope, season, episode, include_specials }
+  // Deletes the watches of those episodes for good. params: { scope, season, episode, include_specials },
+  // or { watch_ids } (comma-separated, at most 500) for exactly those watches.
   unmarkEpisodes: (id, params) => request('DELETE', `/me/shows/${id}/watched${qs(params)}`),
+
+  // Lists you make yourself, films and shows mixed, in your order. lists() with a title says which
+  // hold it (contains). A list comes back as { list, titles }.
+  lists: ({ kind, id } = {}, signal) => request('GET', `/me/lists${qs({ tmdb_kind: kind, tmdb_id: id })}`, { signal }),
+  list: (id, signal) => request('GET', `/me/lists/${id}`, { signal }),
+  /** body: { name, note?, numbered?, titles?: [{ tmdb_kind, tmdb_id }] } */
+  createList: (body) => request('POST', '/me/lists', { body }),
+  updateList: (id, patch) => request('PATCH', `/me/lists/${id}`, { body: patch }),
+  deleteList: (id) => request('DELETE', `/me/lists/${id}`),
+  /** position: 1-based; left out, a title goes last. */
+  addToList: (id, kind, tid, position) => request('PUT', `/me/lists/${id}/titles/${kind}/${tid}`, { body: position ? { position } : {} }),
+  removeFromList: (id, kind, tid) => request('DELETE', `/me/lists/${id}/titles/${kind}/${tid}`),
+  orderList: (id, titles) => request('PUT', `/me/lists/${id}/order`, { body: { titles } }),
+  /** Puts every title you haven't seen on the watchlist → { added: [{ tmdb_kind, tmdb_id }] } */
+  listToWatchlist: (id) => request('POST', `/me/lists/${id}/watchlist`),
 
   // Stats over local days (YYYY-MM-DD).
   statsSummary: (from, to, signal) => request('GET', `/me/stats/summary${qs({ from, to })}`, { signal }),

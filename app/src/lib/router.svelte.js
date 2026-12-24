@@ -73,6 +73,12 @@ export function navigate(path, query = {}) {
   window.location.hash = hash
 }
 
+/** Go to another address in place of this one, so Back doesn't return here (an address that has moved). */
+export function redirect(path, query = {}) {
+  history.replaceState(history.state, '', build(path, query))
+  sync()
+}
+
 /**
  * Merge changes into the current page's query. Empty values are removed.
  * replace=true updates the URL without a new history entry (use for typing).
