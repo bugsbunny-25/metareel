@@ -610,7 +610,7 @@ type Querier interface {
 	ListTop10ByProvider(ctx context.Context, arg ListTop10ByProviderParams) ([]ListTop10ByProviderRow, error)
 	// ListTrackedTitlesToRefresh lists the cached titles that are not in
 	// tmdb_titles (charted titles get their metadata and credits there), those
-	// without genres or credits first (cached before those were stored), then
+	// without genres, artwork or credits first (cached before those were stored), then
 	// the oldest.
 	ListTrackedTitlesToRefresh(ctx context.Context) ([]ListTrackedTitlesToRefreshRow, error)
 	// Report rows of Netflix originals not linked to a Netflix Top 10 title.

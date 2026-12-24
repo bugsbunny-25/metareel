@@ -19,6 +19,7 @@ import { useDetailScroll } from '@/layout/root-header';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { openLog } from '@/lib/actions';
 import { runtimeText, starText, year } from '@/lib/format';
+import { heroArt } from '@/lib/hero-art';
 import { arriving, reflow, ROLL_NUMBER, useLinger, useReduceMotion } from '@/lib/motion';
 import { titleWrite, useOutbox } from '@/offline';
 import { useTheme } from '@/theme';
@@ -62,8 +63,7 @@ export function TitleView({
   const snap = mine.data?.title;
   const state = mine.data?.state;
   const title = m?.title ?? snap?.title ?? initialTitle ?? '';
-  // Not known until the details are in; a page that can't load them has none.
-  const art = m?.backdrop_path || (overview.isPending && overview.fetchStatus !== 'paused' ? undefined : null);
+  const art = heroArt(overview, snap?.backdrop_path, mine);
   const poster = m?.poster_path ?? snap?.poster_path ?? initialPoster;
   const yours = titleState(kind, id, state, outboxItems);
   // A first watch logged from here opens its own panel, and what is below slides

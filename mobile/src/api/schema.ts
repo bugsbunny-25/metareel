@@ -3880,6 +3880,8 @@ export interface components {
             title?: string;
             release_date?: string;
             poster_path?: string;
+            /** @description TMDB path of the wide artwork; absent when there is none, or not stored yet */
+            backdrop_path?: string;
             /** @description Minutes; for a show, a typical episode */
             runtime?: number;
             number_of_seasons?: number;

@@ -173,7 +173,7 @@ func (s *TrackedTitleService) Resolve(ctx context.Context, kind, id string) (rep
 func trackedTitleFromDetails(kind, id string, d client.TMDBTitleDetails) repository.TrackedTitle {
 	t := repository.TrackedTitle{
 		Kind: kind, ID: id, Title: d.Title, OriginalTitle: d.OriginalTitle,
-		ReleaseDate: d.ReleaseDate, Year: d.Year, PosterPath: d.PosterPath,
+		ReleaseDate: d.ReleaseDate, Year: d.Year, PosterPath: d.PosterPath, BackdropPath: d.BackdropPath,
 		Runtime: d.Runtime, NumberOfSeasons: d.NumberOfSeasons, NumberOfEpisodes: d.NumberOfEpisodes,
 		Genres: d.Genres, OriginCountries: d.OriginCountries, OriginalLanguage: d.OriginalLanguage,
 	}
@@ -200,7 +200,7 @@ type TrackedTitlesReport struct {
 }
 
 // RefreshMetadata fetches the TMDB details of cached titles that never
-// charted and have no genres, countries, language or credits yet (cached
+// charted and have no genres, countries, language, backdrop or credits yet (cached
 // before those were stored), so personal stats, People included, can count
 // them. One request per title brings both (credits are appended to the
 // details). force refetches every such title. Charted titles are left to

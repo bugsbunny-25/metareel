@@ -6251,6 +6251,7 @@ components:
         title: { type: string }
         release_date: { type: string }
         poster_path: { type: string }
+        backdrop_path: { type: string, description: "TMDB path of the wide artwork; absent when there is none, or not stored yet" }
         runtime: { type: integer, description: "Minutes; for a show, a typical episode" }
         number_of_seasons: { type: integer }
         number_of_episodes: { type: integer }

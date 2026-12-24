@@ -104,6 +104,53 @@ func TestRefreshTrackedTitleMetadata(t *testing.T) {
 	}
 }
 
+// The backdrop comes with the title for a film that never charted, is left
+// out when TMDB has none, and is backfilled for rows cached before it was
+// stored; a charted title's own comes first.
+func TestTrackedTitleBackdrop(t *testing.T) {
+	s, src, alice, _, db := newTrackingEnvDB(t)
+	ctx := context.Background()
+	src.details["movie/27205"] = client.TMDBTitleDetails{Title: "Inception", BackdropPath: "/wide.jpg", Found: true}
+	src.details["movie/155"] = client.TMDBTitleDetails{Title: "The Dark Knight", Found: true}
+	backdrop := func(id string) any {
+		t.Helper()
+		out, err := s.GetTitleState(ctx, alice, "movie", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out["title"].(map[string]any)["backdrop_path"]
+	}
+	if got := backdrop("27205"); got != "/wide.jpg" {
+		t.Errorf("backdrop = %v, want /wide.jpg", got)
+	}
+	if got := backdrop("155"); got != nil {
+		t.Errorf("backdrop = %v, want none", got)
+	}
+
+	if _, err := db.Exec(`UPDATE tracked_titles SET backdrop_path = NULL WHERE tmdb_id = '27205'`); err != nil {
+		t.Fatal(err)
+	}
+	titles := NewTrackedTitleService(slog.New(slog.NewTextHandler(io.Discard, nil)), src, repository.NewTrackingRepository(db), nil)
+	titles.gap = 0
+	// Only the row without one is due: 155 has none on TMDB ('').
+	if _, err := db.Exec(`UPDATE tracked_titles SET credits_fetched_at = CURRENT_TIMESTAMP`); err != nil {
+		t.Fatal(err)
+	}
+	if rep, err := titles.RefreshMetadata(ctx, false, nil); err != nil || rep.Due != 1 || rep.Fetched != 1 {
+		t.Fatalf("refresh = %+v, %v; want the one row without a backdrop", rep, err)
+	}
+	if got := backdrop("27205"); got != "/wide.jpg" {
+		t.Errorf("backdrop after refresh = %v, want /wide.jpg", got)
+	}
+
+	if _, err := db.Exec(`INSERT INTO tmdb_titles (tmdb_kind, tmdb_id, title, backdrop_path) VALUES ('movie', '27205', 'Inception', '/charted.jpg')`); err != nil {
+		t.Fatal(err)
+	}
+	if got := backdrop("27205"); got != "/charted.jpg" {
+		t.Errorf("charted backdrop = %v, want /charted.jpg", got)
+	}
+}
+
 // A title TMDB no longer has (404) is stamped and not asked for again; a run
 // where every request fails is an error, and a run of failures stops early.
 func TestRefreshTrackedTitleMetadataFailures(t *testing.T) {

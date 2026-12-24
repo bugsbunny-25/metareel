@@ -29,6 +29,7 @@ import { offersWatchlist, titleState } from '@/data/title-state';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { offerRelog, markEpisode, openEpisode, openLog } from '@/lib/actions';
 import { episodeCode, year } from '@/lib/format';
+import { heroArt } from '@/lib/hero-art';
 import { duration, easeOut, useReduceMotion } from '@/lib/motion';
 import { episodeQueued, episodeWrite, titleWrite, useOutbox } from '@/offline';
 import { undo } from '@/offline/undo';
@@ -80,7 +81,7 @@ export function ShowView({
   const overview = useTitleOverview('tv', id, country);
   const mine = useMyTitle('tv', id);
   const m = overview.data?.metadata;
-  const art = m?.backdrop_path || (overview.isPending && overview.fetchStatus !== 'paused' ? undefined : null);
+  const art = heroArt(overview, show.data?.title?.backdrop_path || mine.data?.title?.backdrop_path, mine);
   const poster = m?.poster_path ?? show.data?.title?.poster_path ?? initialPoster;
   const first = year(m?.release_date ?? show.data?.title?.release_date);
   const years = first ? (m?.status === 'Ended' || m?.status === 'Canceled' ? `${first}–${year(m.last_air_date) || ''}` : `${first}–`) : '';

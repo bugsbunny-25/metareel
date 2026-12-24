@@ -616,6 +616,7 @@ type TrackedTitle struct {
 	OriginCountries   sql.NullString `json:"origin_countries"`
 	OriginalLanguage  sql.NullString `json:"original_language"`
 	CreditsFetchedAt  sql.NullString `json:"credits_fetched_at"`
+	BackdropPath      sql.NullString `json:"backdrop_path"`
 }
 
 type TrackedTitleCredit struct {

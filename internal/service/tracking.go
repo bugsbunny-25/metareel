@@ -804,10 +804,14 @@ func trimmedPtr(p *string) *string {
 
 // titlePayload is the title metadata returned next to a user's state.
 func titlePayload(snap repository.TitleSnapshot) map[string]any {
-	return map[string]any{
+	p := map[string]any{
 		"tmdb_kind": snap.Kind, "tmdb_id": snap.ID, "title": snap.Title,
 		"release_date": snap.ReleaseDate, "poster_path": snap.PosterPath,
 		"runtime": snap.Runtime, "number_of_seasons": snap.NumberOfSeasons,
 		"number_of_episodes": snap.NumberOfEpisodes, "charted": snap.Charted,
 	}
+	if snap.BackdropPath != "" {
+		p["backdrop_path"] = snap.BackdropPath
+	}
+	return p
 }

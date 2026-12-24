@@ -45,6 +45,7 @@ type TrackedTitle struct {
 	ReleaseDate      string // YYYY-MM-DD, "" if unknown
 	Year             int
 	PosterPath       string
+	BackdropPath     string
 	Runtime          int
 	NumberOfSeasons  int
 	NumberOfEpisodes int
@@ -66,7 +67,7 @@ type TrackedCredits struct {
 type TrackedTitleRef struct {
 	Kind            string
 	ID              string
-	MissingMetadata bool // cached before genres, countries and language were stored
+	MissingMetadata bool // cached before genres, countries, language or the backdrop were stored
 	MissingCredits  bool // cached before credits were stored
 }
 
@@ -78,6 +79,7 @@ type TitleSnapshot struct {
 	Title            string
 	ReleaseDate      string
 	PosterPath       string
+	BackdropPath     string
 	Runtime          int
 	NumberOfSeasons  int
 	NumberOfEpisodes int
@@ -123,6 +125,7 @@ func (r *TrackingRepository) SaveTrackedTitle(ctx context.Context, t TrackedTitl
 		Genres:           jsonString(nonNilList(t.Genres)),
 		OriginCountries:  jsonString(nonNilList(t.OriginCountries)),
 		OriginalLanguage: nullIfEmpty(t.OriginalLanguage),
+		BackdropPath:     sql.NullString{String: t.BackdropPath, Valid: true}, // '' when none; NULL is backfilled
 	})
 	if err != nil {
 		return fmt.Errorf("cache tracked title %s/%s: %w", t.Kind, t.ID, err)
@@ -210,6 +213,7 @@ func (r *TrackingRepository) TitleSnapshot(ctx context.Context, kind, id string)
 		Title:            row.Title,
 		ReleaseDate:      row.ReleaseDate,
 		PosterPath:       row.PosterPath,
+		BackdropPath:     row.BackdropPath,
 		Runtime:          int(row.Runtime),
 		NumberOfSeasons:  int(row.NumberOfSeasons),
 		NumberOfEpisodes: int(row.NumberOfEpisodes),
