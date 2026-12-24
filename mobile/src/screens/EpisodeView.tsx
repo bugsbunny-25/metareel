@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
+import { ArtworkBlur, useArtworkBlur } from '@/components/ArtworkBlur';
 import { ArtworkFade } from '@/components/ArtworkFade';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
@@ -84,6 +85,7 @@ export function EpisodeView({
   // Not seen yet: its picture, description and guest stars wait for a watch, or for Show, until you leave.
   const hides = useHides();
   const [shown, setShown] = useState(false);
+  const blurred = useArtworkBlur();
   const veiled = !!e && !shown && !watched && !pending && detailsHidden({ watch_count: seen }, hides);
   const hasMore = !!(e?.still_path || e?.overview || e?.guest_stars?.length);
   const mine = useMyTitle('tv', show);
@@ -126,6 +128,7 @@ export function EpisodeView({
         <>
           <View style={[styles.still, { borderRadius: radius.hero, borderCurve: 'continuous', backgroundColor: colors.bgSurface }]}>
             {still ? <Image source={{ uri: still }} style={StyleSheet.absoluteFill} contentFit="cover" transition={settle} accessible={false} /> : null}
+            {still && blurred ? <ArtworkBlur key={still} uri={still} at={0.7} /> : null}
             <ArtworkFade color={SCRIM} stops={[[0, 0.1], [0.45, 0.35], [1, 0.9]]} />
             <View style={styles.stillText}>
               <Pressable onPress={viewShow} accessibilityRole="link" hitSlop={6}>

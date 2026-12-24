@@ -9,6 +9,7 @@ import { api, currentSession, subscribeSession } from '@/auth/session';
 import { readHides } from '@/data/use-hides';
 
 import { planReminders, REMINDER_DAYS, REMINDER_PREFIX } from './plan';
+import { keepReminderPosters, reminderPoster } from './posters';
 
 // New-episode reminders (phase 6a) are local notifications: the app plans
 // the next two weeks from /me/upcoming and keeps the OS schedule in step on
@@ -138,21 +139,31 @@ export async function cancelEpisodeReminders() {
   for (const n of await scheduledReminders()) {
     await Notifications.cancelScheduledNotificationAsync(n.identifier);
   }
+  keepReminderPosters([]);
   await readStatus();
 }
 
 async function run(): Promise<number> {
+  const session = currentSession();
   const perm = await Notifications.getPermissionsAsync();
-  if (!enabled || !perm.granted || !currentSession()) {
+  if (!enabled || !perm.granted || !session) {
     await cancelEpisodeReminders();
     return 0;
   }
   await ensureChannel();
   const r = unwrap(await api.GET('/api/v1/me/upcoming', { params: { query: { days: REMINDER_DAYS + 1 } } }));
-  const want = new Map(planReminders(r.episodes ?? [], new Date(), await readHides()).map((p) => [p.id, p]));
+  const plan = await Promise.all(
+    planReminders(r.episodes ?? [], new Date(), await readHides()).map(async (p) => {
+      const image = p.poster ? await reminderPoster(p.poster) : null;
+      return { ...p, image, poster: image ? p.poster : undefined };
+    }),
+  );
+  // Signed out, or someone else signed in, while this was loading.
+  if (currentSession()?.sessionId !== session.sessionId || currentSession()?.server !== session.server) return 0;
+  const want = new Map(plan.map((p) => [p.id, p]));
   for (const n of await scheduledReminders()) {
     const p = want.get(n.identifier);
-    if (p && p.title === n.content.title && p.body === n.content.body && n.content.data?.at === p.at.toISOString()) {
+    if (p && p.title === n.content.title && p.body === n.content.body && n.content.data?.at === p.at.toISOString() && (n.content.data?.poster ?? undefined) === p.poster) {
       want.delete(n.identifier);
     } else {
       await Notifications.cancelScheduledNotificationAsync(n.identifier);
@@ -161,10 +172,11 @@ async function run(): Promise<number> {
   for (const p of want.values()) {
     await Notifications.scheduleNotificationAsync({
       identifier: p.id,
-      content: { title: p.title, body: p.body, data: { url: p.url, at: p.at.toISOString() } },
+      content: { title: p.title, body: p.body, data: { url: p.url, at: p.at.toISOString(), poster: p.poster }, ...(p.image ? { image: p.image } : null) },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: p.at, channelId: EPISODE_CHANNEL },
     });
   }
+  keepReminderPosters(plan.flatMap((p) => p.poster ?? []));
   return readStatus();
 }
 

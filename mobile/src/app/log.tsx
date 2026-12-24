@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 import Storage from 'expo-sqlite/kv-store';
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { type PropsWithChildren, type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -139,8 +139,10 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
 
   // "Now showing": watching it right now. The form is kept as a draft, and
   // "Log it" from the lock screen / notification brings it back.
-  function startShowing() {
-    void startNowShowing({
+  const [activitiesOff, setActivitiesOff] = useState(false);
+  async function startShowing() {
+    tickHaptic();
+    const started = await startNowShowing({
       kind,
       id: p.id,
       title: p.title ?? meta.data?.title?.title ?? 'Film',
@@ -148,7 +150,11 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
       venue: f.place === 'theater' ? (f.venue?.name ?? '') : '',
       runtime: meta.data?.title?.runtime || null,
     });
-    tickHaptic();
+    if (started === 'off') {
+      setActivitiesOff(true);
+      announce('Live Activities are off for metareel');
+      return;
+    }
     router.back();
   }
   const canShow = kind === 'movie' && season == null && !(showing?.kind === kind && showing.id === p.id);
@@ -167,6 +173,14 @@ function NewWatch({ params: p }: { params: { kind: string; id: string; title?: s
           <Section title="Watching it now?">
             <Text variant="muted">Keep it on your lock screen until it ends, then log it from there with this form filled in.</Text>
             <Button kind="quiet" title="Start Now showing" onPress={startShowing} />
+          </Section>
+        </Animated.View>
+      ) : null}
+      {activitiesOff ? (
+        <Animated.View layout={layoutTransition}>
+          <Section title="Watching it now?">
+            <Text variant="muted">Live Activities are off for metareel, so it can’t be on your lock screen. It’s kept as playing in the app.</Text>
+            <Button kind="quiet" title="Open Settings" onPress={() => void Linking.openSettings()} />
           </Section>
         </Animated.View>
       ) : null}

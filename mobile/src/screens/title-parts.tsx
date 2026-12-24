@@ -5,6 +5,7 @@ import { Linking, Pressable, StyleSheet, useWindowDimensions, View, type ViewSty
 import Animated, { FadeIn, type SharedValue, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import type { components } from '@/api/schema';
+import { ArtworkBlur, useArtworkBlur } from '@/components/ArtworkBlur';
 import { ArtworkFade } from '@/components/ArtworkFade';
 import { CertificationBadge } from '@/components/CertificationBadge';
 import { Poster } from '@/components/Poster';
@@ -192,13 +193,16 @@ const TOP_SHADE = [
   [1, 0],
 ] as const;
 
-/** Clear at the top; all but solid from `at`, where the name can start (its poster's top edge). */
-const artFade = (at: number) =>
+/**
+ * Clear at the top; all but solid from `at`, where the name can start (its poster's top edge).
+ * Over artwork that goes out of focus it starts lower, and is as solid under the words.
+ */
+const artFade = (at: number, blurred: boolean) =>
   [
     [0, 0],
-    [at * 0.4, 0],
-    [at * 0.6, 0.2],
-    [at * 0.78, 0.56],
+    [at * (blurred ? 0.55 : 0.4), 0],
+    [at * (blurred ? 0.71 : 0.6), 0.2],
+    [at * (blurred ? 0.85 : 0.78), 0.56],
     [at * 0.97, 0.88],
     [(1 + at) / 2, 0.97],
     [1, 1],
@@ -213,6 +217,7 @@ const artFade = (at: number) =>
 function HeroArt({ path, tint, over, height, bar, scroll, onShown, style }: { path?: string; tint?: string | null; /** Where the poster starts. */ over: number; height: number; bar: number; scroll?: SharedValue<number>; onShown?: () => void; style: ViewStyle }) {
   const { colors } = useTheme();
   const reduced = useReduceMotion();
+  const blurred = useArtworkBlur();
   const [loaded, setLoaded] = useState(false);
   const still = useSharedValue(0);
   const y = scroll ?? still;
@@ -226,6 +231,7 @@ function HeroArt({ path, tint, over, height, bar, scroll, onShown, style }: { pa
       {tint ? <View style={[StyleSheet.absoluteFill, { backgroundColor: tint, opacity: 0.4 }]} /> : null}
       <Animated.View style={[StyleSheet.absoluteFill, drift]}>
         <Image testID="hero-picture" source={path ? { uri: tmdbImage(path, 'w1280')! } : null} style={StyleSheet.absoluteFill} contentFit="cover" transition={duration.slow} accessible={false} onLoad={() => { setLoaded(true); onShown?.(); }} />
+        {blurred && loaded && path ? <ArtworkBlur uri={tmdbImage(path, 'w780')!} at={over / height} /> : null}
       </Animated.View>
       {/* It comes with the picture: over the empty page it would only be a smudge. */}
       {bar && loaded ? (
@@ -233,7 +239,7 @@ function HeroArt({ path, tint, over, height, bar, scroll, onShown, style }: { pa
           <ArtworkFade color="#000000" stops={TOP_SHADE} />
         </Animated.View>
       ) : null}
-      <ArtworkFade color={colors.bgCanvas} stops={artFade(over / height)} />
+      <ArtworkFade color={colors.bgCanvas} stops={artFade(over / height, blurred)} />
     </Animated.View>
   );
 }
