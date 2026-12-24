@@ -1,4 +1,4 @@
-import { starText } from '@/lib/format';
+import { shortDayOf, starText } from '@/lib/format';
 import type { OutboxItem } from '@/offline/outbox';
 import { watchlistShown } from '@/offline/watchlist';
 
@@ -33,9 +33,7 @@ const times = (n: number) => (n === 2 ? ' twice' : n > 2 ? ` ${n} times` : '');
 /** "12 Nov", with the year when it isn't this one. The server's times are UTC without a zone. */
 export function watchedDay(at?: string | null, now = new Date()): string {
   if (!at) return '';
-  const d = new Date(/Z|[+-]\d\d:?\d\d$/.test(at) ? at : `${at.replace(' ', 'T')}Z`);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+  return shortDayOf(at, null, now);
 }
 
 /**

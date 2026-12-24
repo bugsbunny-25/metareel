@@ -36,3 +36,8 @@ export function titleWrite(items: OutboxItem[], write: 'watch' | 'watchlist', ki
     i.kind !== write ? false : write === 'watch' ? i.meta?.tmdb_kind === kind && i.meta?.tmdb_id === id : i.meta?.kind === kind && i.meta?.id === id,
   );
 }
+
+/** The write behind a title's place in one of your lists. */
+export function listWrite(items: OutboxItem[], list: number, kind: string, id: string): OutboxItem | undefined {
+  return items.findLast((i) => i.kind === 'list' && i.meta?.list === list && i.meta?.tmdb_kind === kind && i.meta?.tmdb_id === id);
+}

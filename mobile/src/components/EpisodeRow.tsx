@@ -1,6 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 
 import type { components } from '@/api/schema';
+import { nameAfterCode } from '@/data/spoilers';
+import { useHides } from '@/data/use-hides';
 
 import { Text } from './Text';
 
@@ -12,8 +14,9 @@ export function episodeCode(e: Pick<Episode, 'season_number' | 'episode_number'>
 }
 
 export function EpisodeRow({ episode }: { episode: Episode }) {
+  const name = nameAfterCode(episode, useHides());
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${episode.show_title}, ${episodeCode(episode)}, ${episode.name ?? ''}`}>
+    <View style={styles.row} accessible accessibilityLabel={[episode.show_title, episodeCode(episode), name].filter(Boolean).join(', ')}>
       <Text variant="label" numberOfLines={1}>
         {episode.show_title}
       </Text>
@@ -21,7 +24,7 @@ export function EpisodeRow({ episode }: { episode: Episode }) {
         <Text variant="muted" num>
           {episodeCode(episode)}
         </Text>
-        {episode.name ? ` · ${episode.name}` : ''}
+        {name ? ` · ${name}` : ''}
       </Text>
     </View>
   );

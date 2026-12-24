@@ -20,8 +20,12 @@ export const NEARBY_CACHE_KEY = 'nearby.cache';
 export const DRAFT_KEY_PREFIX = 'draft:';
 /** This phone's push registration on the signed-in account (its device id there). */
 export const PUSH_DEVICE_KEY = 'push.device_id';
+/** How often "Tick them too" was let pass, per show (data/ahead.ts). */
+export const AHEAD_KEY = 'ahead.passed';
+/** Where first-run setup was left (data/setup.ts). */
+export const SETUP_KEY = 'setup.saved';
 
-const USER_KEYS = [NEARBY_CACHE_KEY, PUSH_DEVICE_KEY];
+const USER_KEYS = [NEARBY_CACHE_KEY, PUSH_DEVICE_KEY, AHEAD_KEY, SETUP_KEY];
 const USER_KEY_PREFIXES = [DRAFT_KEY_PREFIX];
 
 function removeUserKeys() {

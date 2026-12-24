@@ -12,9 +12,11 @@ const ep = (o: Partial<{ tmdb_id: string; show_title: string; air_date: string; 
 
 const now = new Date(2026, 10, 14, 9, 0, 0); // 14 Nov 2026, 09:00 local
 
+const SHOWN = { details: true, names: false };
+
 describe('planReminders', () => {
   it('schedules one reminder per show and day at the reminder hour, linking to the show', () => {
-    const r = planReminders([ep({})], now);
+    const r = planReminders([ep({})], now, SHOWN);
     expect(r).toHaveLength(1);
     expect(r[0].id).toBe('episode:100:2026-11-20');
     expect(r[0].at).toEqual(new Date(2026, 10, 20, REMINDER_HOUR, 0, 0));
@@ -34,7 +36,9 @@ describe('planReminders', () => {
 
   it('names premieres and finales', () => {
     expect(planReminders([ep({ episode_number: 1, name: '' })], now)[0].body).toBe('Premiere today: S5E1');
-    expect(planReminders([ep({ episode_type: 'finale', name: 'End' })], now)[0].body).toBe('Finale today: S5E3 · End');
+    expect(planReminders([ep({ episode_type: 'finale', name: 'End' })], now, SHOWN)[0].body).toBe('Finale today: S5E3 · End');
+    // Without word that names may show, they don't.
+    expect(planReminders([ep({ episode_type: 'finale', name: 'End' })], now)[0].body).toBe('Finale today: S5E3');
   });
 
   it('leaves out past times, undated episodes and anything beyond two weeks', () => {

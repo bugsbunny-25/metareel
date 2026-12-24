@@ -1,0 +1,29 @@
+buildscript {
+  dependencies {
+    classpath "com.google.devtools.ksp:symbol-processing-gradle-plugin:${rootProject["kspVersion"]}"
+  }
+}
+
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+apply plugin: 'com.google.devtools.ksp'
+
+group = 'io.github.bugsbunny25.metareel'
+version = '0.1.0'
+
+android {
+  namespace 'expo.modules.shortcuts'
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  implementation 'androidx.core:core-ktx:1.17.0'
+  implementation 'androidx.appfunctions:appfunctions:1.0.0'
+  ksp 'androidx.appfunctions:appfunctions-compiler:1.0.0'
+}

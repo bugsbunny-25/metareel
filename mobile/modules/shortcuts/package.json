@@ -1,0 +1,7 @@
+{
+  "name": "shortcuts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Android: the shortcuts on the app's icon, and the app functions other apps (Gemini) can call. iOS has app-intents/ instead",
+  "main": "src/index.ts"
+}

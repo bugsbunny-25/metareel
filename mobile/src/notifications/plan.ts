@@ -1,4 +1,5 @@
 import type { components } from '@/api/schema';
+import { HIDE_ALL, type Hides, nameAfterCode } from '@/data/spoilers';
 
 type UpcomingEpisode = components['schemas']['UpcomingEpisode'];
 
@@ -27,7 +28,7 @@ export const REMINDER_PREFIX = 'episode:';
  * REMINDER_HOUR local time, soonest first. Days already past that hour are
  * left out.
  */
-export function planReminders(episodes: UpcomingEpisode[], now: Date): Reminder[] {
+export function planReminders(episodes: UpcomingEpisode[], now: Date, hides: Hides = HIDE_ALL): Reminder[] {
   const until = new Date(now);
   until.setDate(until.getDate() + REMINDER_DAYS);
   const byShowDay = new Map<string, UpcomingEpisode[]>();
@@ -48,7 +49,7 @@ export function planReminders(episodes: UpcomingEpisode[], now: Date): Reminder[
       id: REMINDER_PREFIX + key,
       at,
       title: show,
-      body: describe(eps),
+      body: describe(eps, hides),
       url: `/show/${eps[0].tmdb_id}`,
     });
   }
@@ -56,12 +57,13 @@ export function planReminders(episodes: UpcomingEpisode[], now: Date): Reminder[
   return out.slice(0, MAX_REMINDERS);
 }
 
-function describe(eps: UpcomingEpisode[]): string {
+function describe(eps: UpcomingEpisode[], hides: Hides): string {
   const first = eps[0];
   const code = (e: UpcomingEpisode) => `S${e.season_number ?? 0}E${e.episode_number ?? 0}`;
   if (eps.length === 1) {
+    const name = nameAfterCode(first, hides);
     const what = first.episode_type === 'finale' ? 'Finale' : first.episode_number === 1 ? 'Premiere' : 'New episode';
-    return `${what} today: ${code(first)}${first.name ? ` · ${first.name}` : ''}`;
+    return `${what} today: ${code(first)}${name ? ` · ${name}` : ''}`;
   }
   const last = eps[eps.length - 1];
   return `${eps.length} new episodes today: ${code(first)}–${code(last)}`;

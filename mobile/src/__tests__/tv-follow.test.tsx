@@ -50,7 +50,7 @@ const show = (id: string, title: string, episode: number | null, watched: number
   next_episode: episode ? { season_number: 1, episode_number: episode, name: `Part ${episode}` } : null,
 });
 let mockQueue: { data: { shows: object[] }; isPending: boolean; isError: boolean; refetch: () => void };
-jest.mock('@/data/queries', () => ({ useShowQueue: () => mockQueue, useUpcoming: () => ({ data: undefined, refetch: () => {} }) }));
+jest.mock('@/data/queries', () => ({ useShowQueue: () => mockQueue, useUpcoming: () => ({ data: undefined, refetch: () => {} }), usePreferences: () => ({ data: { hide_episode_names: false } }) }));
 const lists = (...shows: object[]) => ({ data: { shows }, isPending: false, isError: false, refetch: () => {} });
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };

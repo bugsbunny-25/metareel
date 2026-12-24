@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { useAssistant } from '@/assistant/use-assistant';
 import { endpoint, SessionProvider, useSession } from '@/auth/session';
 import { ErrorFallback } from '@/components/ErrorFallback';
 import { useEndpointRefresh } from '@/net/use-endpoint-refresh';
@@ -66,6 +67,7 @@ function Root() {
   useEndpointRefresh(endpoint);
   useOutboxSync(session.status === 'signedIn');
   useEpisodeReminderSync(session.status === 'signedIn');
+  useAssistant(session.status === 'signedIn');
 
   useEffect(() => {
     // The window background shows while a foldable unfolds or a window
@@ -85,6 +87,7 @@ function Root() {
         <Stack.Protected guard={signedIn}>
           {/* Signing in and out cross-fades; nothing else replaces these two. */}
           <Stack.Screen name="(tabs)" options={FADE} />
+          <Stack.Screen name="setup" options={{ ...FADE, gestureEnabled: false }} />
           {['search', 'share'].map((name) => (
             <Stack.Screen
               key={name}
@@ -115,6 +118,18 @@ function Root() {
                   }
             }
           />
+          {[
+            { name: 'film-filter', detents: [0.94] },
+            { name: 'add-to-list', detents: [0.6, 1] },
+            { name: 'list-form', detents: [0.6, 1] },
+            { name: 'title-menu', detents: 'fitToContents' as const },
+          ].map((s) => (
+            <Stack.Screen
+              key={s.name}
+              name={s.name}
+              options={{ presentation: 'formSheet', sheetAllowedDetents: s.detents, sheetGrabberVisible: true, sheetCornerRadius: 20, contentStyle: { backgroundColor: colors.bgSurface } }}
+            />
+          ))}
           <Stack.Screen name="scan-disc" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: colors.bgCanvas } }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>

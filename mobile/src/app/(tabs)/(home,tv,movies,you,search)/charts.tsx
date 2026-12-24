@@ -19,7 +19,7 @@ import { changeText, movement, providerName, useScope } from '@/data/scope';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { openTitle } from '@/lib/actions';
-import { tmdbKind } from '@/lib/format';
+import { tmdbKind, weekdayDay } from '@/lib/format';
 import { usePersisted } from '@/lib/persisted';
 import { MiniSegment } from '@/screens/stats-parts';
 import { useTheme } from '@/theme';
@@ -72,7 +72,7 @@ export default function Charts() {
     setDate(hit === days[0] ? undefined : hit);
   };
   const items = failed ? [] : (chart.data?.items ?? []);
-  const dayText = shown ? new Date(`${shown}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const dayText = shown ? weekdayDay(new Date(`${shown}T12:00:00`)) : '';
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bgCanvas }}>
@@ -93,7 +93,7 @@ export default function Charts() {
             {picking ? <ScopePicker country={country} provider={provider} /> : null}
             <MiniSegment
               options={[
-                ['movies', 'Movies'],
+                ['movies', 'Films'],
                 ['tv-shows', 'Shows'],
               ]}
               value={cat}

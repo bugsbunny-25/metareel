@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { weekdayDay } from '@/lib/format';
 import { pickerToWall, wallToPicker } from '@/log/zones';
 
 import { Chip } from './Chip';
@@ -19,7 +20,7 @@ export function DateTimeField({ value, onChange, withTime = true, max }: { value
   const day = value.slice(0, 10);
   const time = withTime ? value.slice(11, 16) : '12:00';
   const local = wallToPicker(`${day}T${time}`);
-  const dayText = local.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const dayText = weekdayDay(local);
   const timeText = local.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const set = (d: Date, part: 'date' | 'time') => {
     const w = pickerToWall(d);

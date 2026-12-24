@@ -2,8 +2,11 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
+import { ArtworkFade } from '@/components/ArtworkFade';
 import { Button } from '@/components/Button';
+import { Icon } from '@/components/Icon';
 import { Badge } from '@/components/Media';
 import { RatingLogo } from '@/components/RatingLogo';
 import { Top10Badge } from '@/components/Top10Badge';
@@ -15,18 +18,27 @@ import { Panel } from '@/components/Screen';
 import { LoadError } from '@/components/LoadError';
 import { Text } from '@/components/Text';
 import { episodeBadge, localDay } from '@/data/collections';
-import { useEpisode } from '@/data/queries';
+import { useEpisode, useMyTitle, useTitleOverview } from '@/data/queries';
+import { detailsHidden, episodeName } from '@/data/spoilers';
+import { useHides } from '@/data/use-hides';
 import { useDetailScroll } from '@/layout/root-header';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { useWindowClass } from '@/layout/window-class';
 import { markEpisode, openLog, openTitle } from '@/lib/actions';
-import { episodeCode, runtimeText, starText, tmdbImage } from '@/lib/format';
-import { arriving, useReduceMotion } from '@/lib/motion';
+import { episodeCode, runtimeText, shortDay, starText, tmdbImage } from '@/lib/format';
+import { heroArt } from '@/lib/hero-art';
+import { selectionHaptic } from '@/lib/haptics';
+import { arriving, duration, useReduceMotion } from '@/lib/motion';
 import { episodeWrite, useOutbox } from '@/offline';
 import { useSaveState } from '@/offline/save-state';
-import { onArtwork, useTheme } from '@/theme';
+import { onArtwork, pictureColors, useTheme } from '@/theme';
 
 import { watchedText } from './WatchView';
+
+/** P8: what comes in where something else stood. */
+const settle = duration.base;
+/** The text on the picture is always light, so what is under it is always dark. */
+const SCRIM = pictureColors.bgCanvas;
 
 /**
  * One episode: its still, the show, name, air date, runtime and TMDB score,
@@ -69,11 +81,22 @@ export function EpisodeView({
   const [wasEmpty, setWasEmpty] = useState(false);
   if (d && !watched && !pending && !wasEmpty) setWasEmpty(true);
   const newest = d?.watches?.[0];
-  const still = tmdbImage(e?.still_path, 'w780');
+  // Not seen yet: its picture, description and guest stars wait for a watch, or for Show, until you leave.
+  const hides = useHides();
+  const [shown, setShown] = useState(false);
+  const veiled = !!e && !shown && !watched && !pending && detailsHidden({ watch_count: seen }, hides);
+  const hasMore = !!(e?.still_path || e?.overview || e?.guest_stars?.length);
+  const mine = useMyTitle('tv', show);
+  const art = heroArt(useTitleOverview('tv', show), mine.data?.title?.backdrop_path, mine);
+  const own = veiled ? null : tmdbImage(e?.still_path, 'w780');
+  const still = own ?? tmdbImage(art, 'w780') ?? tmdbImage(d?.show?.poster_path, 'w780');
+  // What was hidden fades in; what was there from the start is just there.
+  const [veiledOnce, setVeiledOnce] = useState(false);
+  if (veiled && !veiledOnce) setVeiledOnce(true);
   const badge = e ? episodeBadge(e) : null;
   const meta = e
     ? [
-        e.air_date ? new Date(`${e.air_date}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Air date TBA',
+        e.air_date ? shortDay(e.air_date) : 'Air date TBA',
         runtimeText(e.runtime),
       ]
         .filter(Boolean)
@@ -102,8 +125,8 @@ export function EpisodeView({
       {d && e ? (
         <>
           <View style={[styles.still, { borderRadius: radius.hero, borderCurve: 'continuous', backgroundColor: colors.bgSurface }]}>
-            {still ? <Image source={{ uri: still }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} accessible={false} /> : null}
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(11,11,12,0.35)' }]} />
+            {still ? <Image source={{ uri: still }} style={StyleSheet.absoluteFill} contentFit="cover" transition={settle} accessible={false} /> : null}
+            <ArtworkFade color={SCRIM} stops={[[0, 0.1], [0.45, 0.35], [1, 0.9]]} />
             <View style={styles.stillText}>
               <Pressable onPress={viewShow} accessibilityRole="link" hitSlop={6}>
                 <Text variant="caption" style={{ color: colors.accentYours, textTransform: 'uppercase', letterSpacing: 0.6 }}>
@@ -114,7 +137,7 @@ export function EpisodeView({
                 {episodeCode(season, episode)}
               </Text>
               <Text variant={wide ? 'display' : 'title'} accessibilityRole="header" style={{ color: onArtwork }}>
-                {e.name || `Episode ${episode}`}
+                {episodeName({ episode_number: episode, name: e.name, watch_count: pending ? 1 : seen }, hides)}
               </Text>
             </View>
           </View>
@@ -165,16 +188,38 @@ export function EpisodeView({
                   />
                 </>
               ) : null}
-              <Button grow kind="quiet" title="View whole series" onPress={viewShow} />
+              <Button grow kind="quiet" title="View whole show" onPress={viewShow} />
             </View>
             {save === 'waiting' ? <Text variant="caption">Waiting to sync</Text> : null}
             <SaveLine item={write} reason />
           </View>
 
-          {e.overview ? (
+          {veiled && hasMore ? (
             <Panel>
-              <Text>{e.overview}</Text>
+              <View style={styles.veil}>
+                <View style={styles.veilText}>
+                  <Text variant="label">Hidden until you’ve watched</Text>
+                  <Text variant="muted">Picture, description and guest stars</Text>
+                </View>
+                <Button
+                  kind="quiet"
+                  title="Show"
+                  icon={<Icon name="eye" size={18} color={colors.textPrimary} />}
+                  accessibilityLabel="Show the picture, description and guest stars"
+                  onPress={() => {
+                    selectionHaptic();
+                    setShown(true);
+                  }}
+                />
+              </View>
             </Panel>
+          ) : null}
+          {e.overview && !veiled ? (
+            <Animated.View entering={veiledOnce ? FadeIn.duration(settle) : undefined}>
+              <Panel>
+                <Text>{e.overview}</Text>
+              </Panel>
+            </Animated.View>
           ) : null}
 
           {e.directors?.length || e.writers?.length ? (
@@ -184,8 +229,8 @@ export function EpisodeView({
             </Panel>
           ) : null}
 
-          {e.guest_stars?.length ? (
-            <View style={{ gap: 10 }}>
+          {e.guest_stars?.length && !veiled ? (
+            <Animated.View entering={veiledOnce ? FadeIn.duration(settle) : undefined} style={{ gap: 10 }}>
               <Text variant="caption" style={styles.eyebrow}>
                 Guest stars
               </Text>
@@ -216,7 +261,7 @@ export function EpisodeView({
                   </View>
                 ))}
               </ScrollView>
-            </View>
+            </Animated.View>
           ) : null}
 
           {watched || pending ? (
@@ -269,5 +314,7 @@ const styles = StyleSheet.create({
   eyebrow: { textTransform: 'uppercase', letterSpacing: 1.2 },
   face: { width: 84, height: 112, borderRadius: 10, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   watch: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36 },
+  veil: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
+  veilText: { flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 2 },
   fact: { flexDirection: 'row', gap: 12, alignItems: 'baseline' },
 });

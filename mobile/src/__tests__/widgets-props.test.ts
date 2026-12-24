@@ -3,7 +3,15 @@ import { join } from 'node:path';
 
 import { breakEvenProps, newTicks, upNextProps } from '@/widgets/props';
 
+const SHOWN = { details: true, names: false };
+
 describe('upNextProps', () => {
+  it('keeps episode names out until it knows they may show', () => {
+    const glance = { up_next: [{ tmdb_id: '1', show_title: 'A', season_number: 1, episode_number: 1, name: 'Secret' }] };
+    expect(upNextProps(glance).items[0].line).toBe('S01 E01');
+    expect(upNextProps(glance, SHOWN).items[0].line).toBe('S01 E01 · Secret');
+  });
+
   it('lists up to three shows, links the first, and names what airs next', () => {
     const p = upNextProps({
       up_next: [
@@ -13,7 +21,7 @@ describe('upNextProps', () => {
         { tmdb_id: '4', show_title: 'D', season_number: 1, episode_number: 1 },
       ],
       next_airing: { tmdb_id: '1416', show_title: "Grey's Anatomy", season_number: 23, episode_number: 6, air_date: '2026-11-19' },
-    });
+    }, SHOWN);
     expect(p.state).toBe('ok');
     expect(p.items).toHaveLength(3);
     expect(p.items[0]).toEqual({ title: "Grey's Anatomy", line: "S01 E01 · A Hard Day's Night", show: '1416', season: 1, episode: 1 });

@@ -51,6 +51,7 @@ export function CollectionScreen<T, S extends string>({
   renderRow,
   renderTile,
   summary,
+  summaryRight,
   loading,
   error,
   empty,
@@ -75,6 +76,8 @@ export function CollectionScreen<T, S extends string>({
   renderRow: (t: T) => ReactNode;
   renderTile: (t: T, width: number) => ReactNode;
   summary?: string | null;
+  /** Beside the summary: the list's Filter button. */
+  summaryRight?: ReactNode;
   loading?: boolean;
   error?: boolean;
   /** What to say, and the next step, when there is nothing. */
@@ -182,7 +185,8 @@ export function CollectionScreen<T, S extends string>({
     const open = !isCollapsed(g);
     const rows = !open ? [] : view === 'grid' ? chunk(g.data, cols) : g.data.map((t) => [t]);
     return [
-      { type: 'head' as const, key: `head ${g.key}`, id: g.key, title: g.title, count: g.data.length, collapsible: !!g.collapsed, open },
+      // A list of one group has no heading of its own.
+      ...(g.title ? [{ type: 'head' as const, key: `head ${g.key}`, id: g.key, title: g.title, count: g.data.length, collapsible: !!g.collapsed, open }] : []),
       ...rows.map((items) => ({ type: 'row' as const, key: items.map(itemKey).join('|'), items })),
     ];
   });
@@ -197,6 +201,7 @@ export function CollectionScreen<T, S extends string>({
       : { label: 'Grid', sf: 'square.grid.2x2', icon: 'grid', onPress: () => pickView('grid') },
   ];
 
+  const line = summary && !first.waiting ? <RollCounts key={segment} text={summary} variant="muted" num /> : null;
   const list = (
     <View style={{ flex: 1, backgroundColor: colors.bgCanvas }} onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}>
       <View
@@ -251,8 +256,15 @@ export function CollectionScreen<T, S extends string>({
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} /> : undefined}
         ListHeaderComponent={
           <View style={{ gap: 10 }}>
+            {summaryRight ? (
+              <View style={styles.summary}>
+                <View style={{ flex: 1 }}>{line}</View>
+                {summaryRight}
+              </View>
+            ) : (
+              line
+            )}
             {banner}
-            {summary && !first.waiting ? <RollCounts key={segment} text={summary} variant="muted" num /> : null}
           </View>
         }
         renderItem={({ item: line }) =>
@@ -345,6 +357,7 @@ export function Segmented<S extends string>({ segments, value, onChange }: { seg
 }
 
 const styles = StyleSheet.create({
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   segments: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
   segment: { flex: 1, alignItems: 'center', paddingVertical: 10, paddingBottom: 12 },

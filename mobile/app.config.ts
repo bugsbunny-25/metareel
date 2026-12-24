@@ -162,6 +162,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         ],
       },
     ],
+    // Siri and Shortcuts: the Swift in app-intents/ is compiled into the app itself (inlineModules below).
+    'expo-app-intents',
     // Plain HTTP for the home-network address: local hosts on iOS, any host on Android.
     './plugins/with-home-http.js',
     // Fonts are embedded at build time, so text never waits on a font load.
@@ -187,5 +189,5 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...(projectId
     ? { updates: { url: `https://u.expo.dev/${projectId}` }, extra: { eas: { projectId } } }
     : {}),
-  experiments: { typedRoutes: true, reactCompiler: true },
+  experiments: { typedRoutes: true, reactCompiler: true, inlineModules: { watchedDirectories: ['app-intents'] } },
 });

@@ -13,6 +13,7 @@ import { announce } from '@/lib/announce';
 import { errorHaptic } from '@/lib/haptics';
 import { useListChanges } from '@/lib/list-changes';
 import { deviceLabel } from '@/lib/device-label';
+import { shortDayOf } from '@/lib/format';
 import { bounded } from '@/offline/settle';
 import { queryClient } from '@/query/client';
 import { useTheme } from '@/theme';
@@ -29,7 +30,7 @@ async function endSessions(which: number | 'others'): Promise<{ ended?: number }
   return undefined;
 }
 const errorText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'It needs a connection to your server.');
-const day = (ts?: string) => (ts ? new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const day = (ts?: string) => shortDayOf(ts);
 
 /**
  * Where you're signed in (the web's Settings): each session by the name its

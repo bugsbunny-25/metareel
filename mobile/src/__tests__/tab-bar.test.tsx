@@ -1,11 +1,10 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { NavBar, NavItem } from '@/layout/TabBar';
+import { NavBar, NavItem, NavSearch } from '@/layout/TabBar';
 import { subscribeTabScrollToTop } from '@/layout/tab-scroll';
 
-const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
+const mockSearch = jest.fn();
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 24, left: 0, right: 0 } };
 
@@ -15,6 +14,7 @@ function Bar({ rail, focused }: { rail: boolean; focused: string }) {
       <NavBar rail={rail}>
         <NavItem rail={rail} tabName="(home)" label="Tonight" icon="tonight" isFocused={focused === '(home)'} />
         <NavItem rail={rail} tabName="(tv)" label="TV" icon="tv" isFocused={focused === '(tv)'} />
+        <NavSearch rail={rail} isFocused={focused === '(search)'} onPress={mockSearch} />
       </NavBar>
     </SafeAreaProvider>
   );
@@ -37,11 +37,19 @@ test('the rail names every tab', async () => {
   expect(screen.getByText('TV')).toBeOnTheScreen();
 });
 
-test.each([false, true])('search opens from the tabs (rail: %s)', async (rail) => {
-  mockPush.mockClear();
-  await render(<Bar rail={rail} focused="(home)" />);
-  await userEvent.setup().press(screen.getByRole('button', { name: 'Search' }));
-  expect(mockPush).toHaveBeenCalledWith('/search');
+test.each([false, true])('search is the last tab, and goes to its field when tapped again (rail: %s)', async (rail) => {
+  mockSearch.mockClear();
+  const again = jest.fn();
+  const off = subscribeTabScrollToTop('(search)', again);
+  const view = await render(<Bar rail={rail} focused="(home)" />);
+  const user = userEvent.setup();
+  await user.press(screen.getByRole('tab', { name: 'Discover and search', selected: false }));
+  expect(mockSearch).toHaveBeenCalledTimes(1);
+  expect(again).not.toHaveBeenCalled();
+  await view.rerender(<Bar rail={rail} focused="(search)" />);
+  await user.press(screen.getByRole('tab', { name: 'Discover and search', selected: true }));
+  expect(again).toHaveBeenCalledTimes(1);
+  off();
 });
 
 test('tapping the selected tab scrolls it to the top', async () => {

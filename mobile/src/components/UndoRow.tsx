@@ -29,7 +29,7 @@ function useScreenReader() {
 }
 
 /**
- * What you just did, with Undo, for UNDO_MS. The clock stops while a keyboard
+ * What you just did, with Undo (or what the line asks), for UNDO_MS. The clock stops while a keyboard
  * is on the button. With a screen reader on it never runs: the app can't tell
  * where its cursor is, and finding the line takes longer; Dismiss puts it away.
  */
@@ -62,11 +62,11 @@ export function UndoRow({ line }: { line: UndoLine }) {
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         accessibilityRole="button"
-        accessibilityLabel={`Undo: ${line.text}`}
+        accessibilityLabel={line.action ?? `Undo: ${line.text}`}
         style={styles.action}
       >
         <Text variant="label" style={styles.link}>
-          Undo
+          {line.action ?? 'Undo'}
         </Text>
       </Pressable>
       {reader ? (

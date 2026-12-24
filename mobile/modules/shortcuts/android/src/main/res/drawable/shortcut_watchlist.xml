@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 108 dp adaptive icon layer: what matters stays in the middle 48. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:drawable="@drawable/shortcut_ground" />
+  <item android:drawable="@drawable/shortcut_watchlist_mark" android:left="36dp" android:top="36dp" android:right="36dp" android:bottom="36dp" />
+</layer-list>

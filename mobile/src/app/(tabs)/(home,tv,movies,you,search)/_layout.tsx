@@ -29,7 +29,7 @@ const ROOT_TITLES: Record<string, string> = {
   tv: 'TV',
   movies: 'Movies',
   you: 'You',
-  find: 'Search',
+  find: 'Discover',
 };
 
 // Roots with tabs pinned under a standard (opaque) bar: TV and Movies' To

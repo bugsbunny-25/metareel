@@ -2,7 +2,8 @@
  * The offline outbox (mobile/README.md, "Decisions"). Writes that are
  * safe to repeat are queued here and sent in order: a watch log carries a
  * client_key the server dedupes on, marking episodes skips ones already
- * watched, and watchlist add/remove are idempotent PUT/DELETE. Network
+ * watched, and adding to or removing from the watchlist or a list is an
+ * idempotent PUT/DELETE. Network
  * errors, 401, 408, 429 and 5xx are retried with backoff and hold back the rest
  * of the queue (order matters: you log a film, then rate the next); any
  * other 4xx stops that item and shows it as "couldn't sync".
@@ -12,7 +13,7 @@
  */
 
 /** undo: takes back something the server already has (see undo.ts). */
-export type OutboxKind = 'watch' | 'episodes' | 'watchlist' | 'undo';
+export type OutboxKind = 'watch' | 'episodes' | 'watchlist' | 'list' | 'undo';
 
 export type OutboxOp = {
   kind: OutboxKind;

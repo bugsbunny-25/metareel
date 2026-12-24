@@ -1,22 +1,28 @@
 import { type Href, Link } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { pressPrefetch } from '@/data/prefetch';
 import { useTop10Of } from '@/data/top10now';
-import { ROLL_NUMBER } from '@/lib/motion';
+import { tmdbKind } from '@/lib/format';
+import { duration, ROLL_NUMBER } from '@/lib/motion';
 import { rowFocusRef } from '@/lib/row-focus';
 import type { OutboxItem } from '@/offline';
 import { onArtwork, useTheme } from '@/theme';
 
-import { TickMark, type TickState } from './Drawn';
+import { DoneBookmark, TickMark, type TickState } from './Drawn';
 import { Icon } from './Icon';
 import { PosterImage } from './PosterImage';
 import { ProgressBar } from './ProgressBar';
+import { RatingLogo } from './RatingLogo';
 import { Roll } from './Roll';
 import { saveActions } from './SaveLine';
 import { CHROME_MAX_SCALE, Text } from './Text';
+import { openTitleMenu, useTitleActions } from './TitleActions';
 import { Top10Badge } from './Top10Badge';
+
+const arrive = FadeIn.duration(duration.fast);
 
 /** Font scale from which text counts as large (iOS XXXL is 1.35, the accessibility sizes 1.65 up). */
 const LARGE_TEXT_SCALE = 1.3;
@@ -119,6 +125,9 @@ export function PosterTile({
   badgeSide = 'left',
   percent,
   caption,
+  line,
+  imdb,
+  marked,
   onPress,
   href,
   selected,
@@ -132,6 +141,11 @@ export function PosterTile({
   /** 0-100; a bar under the poster when given. */
   percent?: number | null;
   caption?: string | null;
+  /** A muted line under the name, e.g. "Film · Today". */
+  line?: string | null;
+  imdb?: number | null;
+  /** Marks one of yours: a bookmark that draws as it goes on the watchlist, or a tick. Undefined leaves the corner alone. */
+  marked?: 'watchlist' | 'watched' | null;
   onPress?: () => void;
   /** Where the tile goes, as a link: on iOS a long press previews it. Use instead of onPress. */
   href?: Href;
@@ -144,60 +158,84 @@ export function PosterTile({
 }) {
   const { colors } = useTheme();
   const top = useTop10Of(kind, tmdbId);
+  const actionsFor = useTitleActions();
   // The tile is a fixed width: at accessibility text sizes the title gets a
   // second line, and the text stops growing at CHROME_MAX_SCALE, so a title
   // is never cut to a letter or two.
   const titleLines = useWindowDimensions().fontScale > LARGE_TEXT_SCALE ? 2 : 1;
+  const target = tmdbId && kind ? { kind: tmdbKind(kind), id: tmdbId, title, poster } : null;
+  // iOS shows the link's own menu on a long press; anything else gets the same as a sheet.
+  const sheet = target && !(href && process.env.EXPO_OS === 'ios') ? () => openTitleMenu(target) : undefined;
   const tile = (
     <Pressable
+      onLongPress={sheet}
+      accessibilityActions={sheet ? [{ name: 'menu', label: 'More' }] : undefined}
+      onAccessibilityAction={sheet}
       // A finger on the tile starts the title's overview (after a short delay; a scroll cancels it).
       {...(onPress || href ? pressPrefetch(kind, tmdbId) : null)}
       onPress={onPress}
       accessibilityRole={href ? 'link' : 'button'}
-      accessibilityLabel={[title, badge, caption].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, badge, caption, line, imdb ? `IMDb ${imdb.toFixed(1)}` : '', marked === 'watchlist' ? 'on your watchlist' : marked].filter(Boolean).join(', ')}
       accessibilityState={selected ? { selected: true } : undefined}
-      style={({ pressed }) => [{ width, gap: 6, opacity: pressed ? 0.8 : 1 }]}
+      style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
     >
-      <View
-        style={[
-          styles.tile,
-          {
-            width,
-            height: Math.round(width * 1.5),
-            backgroundColor: colors.bgElevated,
-            borderColor: selected ? colors.textPrimary : colors.posterHairline,
-            borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
-          },
-        ]}
-      >
-        {poster ? (
-          <PosterImage path={poster} width={width} radius={10} sharedTag={sharedTag} />
-        ) : (
-          <Text variant="caption" style={{ textAlign: 'center', padding: 6 }} numberOfLines={6} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
+      {/* The width is on a view of its own: a link drops a style that is a function. */}
+      <View style={{ width, gap: 6 }}>
+        <View
+          style={[
+            styles.tile,
+            {
+              width,
+              height: Math.round(width * 1.5),
+              backgroundColor: colors.bgElevated,
+              borderColor: selected ? colors.textPrimary : colors.posterHairline,
+              borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
+            },
+          ]}
+        >
+          {poster ? (
+            <PosterImage path={poster} width={width} radius={10} sharedTag={sharedTag} />
+          ) : (
+            <Text variant="caption" style={{ textAlign: 'center', padding: 6 }} numberOfLines={6} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
+              {title}
+            </Text>
+          )}
+          {top ? (
+            <View style={styles.top10}>
+              <Top10Badge size={width < 110 ? 22 : 28} />
+            </View>
+          ) : null}
+          {marked !== undefined ? <Mark marked={marked} /> : null}
+          {badge ? (
+            <View style={[styles.badge, badgeSide === 'left' ? { left: 6 } : { right: 6 }]}>
+              <Roll text={badge} by={ROLL_NUMBER} variant="label" num style={styles.badgeText} maxFontSizeMultiplier={CHROME_MAX_SCALE} />
+            </View>
+          ) : null}
+        </View>
+        {percent != null ? <ProgressBar percent={percent} /> : null}
+        <View>
+          <Text variant="label" numberOfLines={titleLines} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
             {title}
           </Text>
-        )}
-        {top ? (
-          <View style={styles.top10}>
-            <Top10Badge size={width < 110 ? 22 : 28} />
-          </View>
-        ) : null}
-        {badge ? (
-          <View style={[styles.badge, badgeSide === 'left' ? { left: 6 } : { right: 6 }]}>
-            <Roll text={badge} by={ROLL_NUMBER} variant="label" num style={styles.badgeText} maxFontSizeMultiplier={CHROME_MAX_SCALE} />
-          </View>
-        ) : null}
-      </View>
-      {percent != null ? <ProgressBar percent={percent} /> : null}
-      <View>
-        <Text variant="label" numberOfLines={titleLines} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
-          {title}
-        </Text>
-        {caption ? (
-          <Text variant="caption" numberOfLines={titleLines} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={{ color: colors.accentYours }}>
-            {caption}
-          </Text>
-        ) : null}
+          {caption ? (
+            <Text variant="caption" numberOfLines={titleLines} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={{ color: colors.accentYours }}>
+              {caption}
+            </Text>
+          ) : null}
+          {line ? (
+            <Text variant="caption" num numberOfLines={titleLines} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
+              {line}
+            </Text>
+          ) : null}
+          {imdb ? (
+            <View style={styles.imdb}>
+              <RatingLogo source="imdb" height={11} />
+              <Text variant="caption" num maxFontSizeMultiplier={CHROME_MAX_SCALE}>
+                {imdb.toFixed(1)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       </View>
     </Pressable>
   );
@@ -206,7 +244,27 @@ export function PosterTile({
     <Link href={href} asChild>
       <Link.Trigger>{tile}</Link.Trigger>
       <Link.Preview />
+      {target ? (
+        <Link.Menu>
+          {actionsFor(target).map((a) => (
+            <Link.MenuAction key={a.key} icon={a.sf} onPress={a.onPress}>
+              {a.label}
+            </Link.MenuAction>
+          ))}
+        </Link.Menu>
+      ) : null}
     </Link>
+  );
+}
+
+/** Your mark on a poster. The bookmark fades in and draws as the title goes on the watchlist. */
+function Mark({ marked }: { marked: 'watchlist' | 'watched' | null }) {
+  const { colors } = useTheme();
+  if (!marked) return null;
+  return (
+    <Animated.View entering={arrive} style={[styles.mark, { backgroundColor: colors.accentYours }]}>
+      {marked === 'watchlist' ? <DoneBookmark size={13} color={colors.bgCanvas} /> : <Icon name="check" size={13} color={colors.bgCanvas} />}
+    </Animated.View>
   );
 }
 
@@ -290,6 +348,8 @@ const styles = StyleSheet.create({
   tile: { borderRadius: 10, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   top10: { position: 'absolute', top: 5, right: 5 },
   badge: { position: 'absolute', bottom: 6, backgroundColor: 'rgba(11,11,12,0.78)', borderRadius: 8, borderCurve: 'continuous', paddingHorizontal: 7, paddingVertical: 3 },
+  mark: { position: 'absolute', top: 6, left: 6, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  imdb: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   badgeText: { color: onArtwork, fontSize: 12.5 },
   tick: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   tickIdle: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

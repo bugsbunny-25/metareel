@@ -126,3 +126,23 @@ test('a deleted watch is logged again as it was', () => {
   expect(input).not.toHaveProperty('title');
   expect(input).not.toHaveProperty('watched_on');
 });
+
+test('an answer to a question is undone together with what it was about', () => {
+  // Uses its own queue: nothing here has been sent.
+  const enqueue = jest.fn();
+  const u = new Undo();
+  u.connect({ sending: () => null, discard: jest.fn(), enqueue });
+  const op = (label: string) => () => [{ label }] as never;
+  const passed = jest.fn();
+  u.ask('Ticked E04', null, op('first'), { label: 'Tick E01–E03', passed, run: () => u.also('Ticked E01–E04', null, op('also')) });
+  expect(u.line()).toMatchObject({ action: 'Tick E01–E03' });
+  u.press();
+  expect(passed).not.toHaveBeenCalled();
+  expect(u.line()?.text).toBe('Ticked E01–E04');
+  u.press();
+  expect(enqueue.mock.calls.map(([o]) => o.label)).toEqual(['also', 'first']);
+  u.ask('Ticked E05', null, op('x'), { label: 'Tick more', passed, run: jest.fn() });
+  u.dismiss();
+  expect(passed).toHaveBeenCalledTimes(1);
+  u.clear();
+});

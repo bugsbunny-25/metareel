@@ -6,6 +6,8 @@ import { useSyncExternalStore } from 'react';
 import { unwrap } from '@/api/client';
 import { api, currentSession, subscribeSession } from '@/auth/session';
 
+import { readHides } from '@/data/use-hides';
+
 import { planReminders, REMINDER_DAYS, REMINDER_PREFIX } from './plan';
 
 // New-episode reminders (phase 6a) are local notifications: the app plans
@@ -147,7 +149,7 @@ async function run(): Promise<number> {
   }
   await ensureChannel();
   const r = unwrap(await api.GET('/api/v1/me/upcoming', { params: { query: { days: REMINDER_DAYS + 1 } } }));
-  const want = new Map(planReminders(r.episodes ?? [], new Date()).map((p) => [p.id, p]));
+  const want = new Map(planReminders(r.episodes ?? [], new Date(), await readHides()).map((p) => [p.id, p]));
   for (const n of await scheduledReminders()) {
     const p = want.get(n.identifier);
     if (p && p.title === n.content.title && p.body === n.content.body && n.content.data?.at === p.at.toISOString()) {

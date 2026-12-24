@@ -19,8 +19,13 @@ type Act = {
   /** The writes that take it back, once the server has it. */
   back: (reply: Reply | null) => OutboxOp[];
   reply?: Reply | null;
+  /** What was done just before it, and is taken back with it. */
+  first?: Act;
+  ask?: Ask;
 };
-export type UndoLine = { id: number; text: string };
+/** Something the line offers in place of Undo. `passed`: it went away unanswered. */
+export type Ask = { label: string; run: () => void; passed: () => void };
+export type UndoLine = { id: number; text: string; action?: string };
 
 type Queue = {
   /** The item on its way to the server right now. */
@@ -58,15 +63,28 @@ export class Undo {
   line = () => this.snapshot;
   isPlaying = () => this.playing;
 
-  private show(act: Act | null) {
+  private show(act: Act | null, answered = false) {
+    const ask = this.act?.ask;
     this.act = act;
-    this.snapshot = act && { id: act.id, text: act.text };
+    this.snapshot = act && { id: act.id, text: act.text, ...(act.ask ? { action: act.ask.label } : {}) };
+    if (!answered) ask?.passed();
     this.listeners.forEach((l) => l());
   }
 
   /** Offers to take back what was just done; it replaces the offer before it. */
   offer(text: string, item: number | null, back: Act['back']) {
     this.show({ id: this.next++, text, item, back });
+  }
+
+  /** Asks something in place of the offer. Its answer calls `also`, and one Undo then covers both. */
+  ask(text: string, item: number | null, back: Act['back'], ask: Ask) {
+    this.show({ id: this.next++, text, item, back, ask });
+  }
+
+  private answered: Act | null = null;
+  /** From an answer: what it did, undone together with what the line was about. */
+  also(text: string, item: number | null, back: Act['back']) {
+    this.show({ id: this.next++, text, item, back, first: this.answered ?? undefined }, true);
   }
 
   /** Takes the offer away: its time is up, or something that can't be undone came after it. */
@@ -79,18 +97,27 @@ export class Undo {
     this.wanted.clear();
     if (this.playTimer) clearTimeout(this.playTimer);
     this.playing = false;
-    this.show(null);
+    this.show(null, true);
   }
 
-  /** Undoes the line on show. */
+  /** Undoes the line on show, or answers what it asks. */
   press = () => {
     const act = this.act;
     if (!act) return;
+    if (act.ask) {
+      this.answered = act;
+      act.ask.run();
+      this.answered = null;
+      return;
+    }
     this.play();
     this.show(null);
-    if (act.item == null || act.reply !== undefined) this.takeBack(act, act.reply ?? null);
-    else if (this.queue?.sending() === act.item) this.wanted.set(act.item, act);
-    else this.queue?.discard(act.item);
+    for (const a of [act, act.first]) {
+      if (!a) continue;
+      if (a.item == null || a.reply !== undefined) this.takeBack(a, a.reply ?? null);
+      else if (this.queue?.sending() === a.item) this.wanted.set(a.item, a);
+      else this.queue?.discard(a.item);
+    }
   };
 
   private takeBack(act: Act, reply: Reply | null) {
@@ -108,7 +135,7 @@ export class Undo {
 
   /** The server has this write. */
   sent(item: number, reply: Reply | null) {
-    if (this.act?.item === item) this.act.reply = reply;
+    for (const a of [this.act, this.act?.first]) if (a?.item === item) a.reply = reply;
     const act = this.wanted.get(item);
     if (!act) return;
     this.wanted.delete(item);
@@ -163,6 +190,17 @@ export function unwatch(t: Title, label: string) {
     return ops;
   };
 }
+
+const AT_ONCE = 500;
+/** Takes back a run of ticks in one request per 500. The tick before it puts the status back. */
+export const unwatchRun = (t: Title, label: string) => (reply: Reply | null): OutboxOp[] =>
+  Array.from({ length: Math.ceil((reply?.ids.length ?? 0) / AT_ONCE) }, (_, i) => ({
+    kind: 'undo',
+    method: 'DELETE',
+    path: `/api/v1/me/shows/${t.id}/watched?watch_ids=${reply!.ids.slice(i * AT_ONCE, (i + 1) * AT_ONCE).join(',')}`,
+    label: `Undo: ${label}`,
+    meta: { tmdb_kind: t.kind, tmdb_id: t.id },
+  }));
 
 /** Takes back adding to the watchlist or taking off it. `before` is undefined when this phone doesn't know what the title was. */
 export function unlist(t: Title, on: boolean, before: Before | null | undefined): OutboxOp {

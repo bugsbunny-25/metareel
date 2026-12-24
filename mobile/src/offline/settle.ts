@@ -76,6 +76,11 @@ export function settleWatchlist(op: OutboxOp, invalidate: Invalidate, ms = SETTL
   );
 }
 
+/** A title put in or taken out of a list: refetch the list and the lists before the queued value goes. Bounded by `ms`. */
+export function settleList(op: OutboxOp, invalidate: Invalidate, ms = SETTLE_MS): Promise<void> {
+  return bounded(Promise.all([invalidate(['list', op.meta?.list]), invalidate(['lists'])]), ms);
+}
+
 /**
  * A queued log shows its title as watched (see titleState). Before the item
  * leaves the queue, refetch what says so, so "Watched" (and its row in the

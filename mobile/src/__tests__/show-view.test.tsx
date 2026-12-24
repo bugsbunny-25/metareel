@@ -123,7 +123,7 @@ describe('ShowView aired episodes follow the local day', () => {
     await renderShow();
     expect(screen.getByRole('checkbox', { name: 'S01 E01 watched' })).toBeEnabled();
     expect(screen.getByRole('checkbox', { name: 'S01 E02 watched' })).toBeDisabled();
-    expect(screen.getByText('Airs 2026-12-10')).toBeOnTheScreen();
+    expect(screen.getByText('Airs Dec 10')).toBeOnTheScreen();
   });
 
   it("lets you tick today's episode just after midnight", async () => {
@@ -198,7 +198,7 @@ describe('ShowView follow-through', () => {
     mockQueue = [write({ attempts: 1, meta: { show: '95396', season: 1, episode: 2, scope: 'up_to' } })];
     mockShow = show([1, 2].map((n) => ({ ...episode(n, `2026-12-0${n}`), watch_count: 1 })));
     await rerender(page());
-    expect(screen.getByText('2026-12-01')).toBeOnTheScreen();
+    expect(screen.getByText('Dec 1')).toBeOnTheScreen();
     expect(screen.getAllByText('Watched just now')).toHaveLength(1);
     expect(screen.queryByText('Watched · waiting to sync')).toBeNull();
   });

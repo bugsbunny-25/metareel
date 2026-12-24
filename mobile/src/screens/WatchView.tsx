@@ -15,7 +15,7 @@ import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { offerRelog, openEpisode, openTitle } from '@/lib/actions';
 import { useWhileFocused } from '@/lib/follow';
-import { episodeCode, formatMoney, starText } from '@/lib/format';
+import { episodeCode, formatMoney, shortDay, shortDayOf, starText } from '@/lib/format';
 import { queryClient } from '@/query/client';
 import { fromUTC } from '@/log/zones';
 import { DIMENSIONS, HDRS, OTHER_MEDIA, PLANS, RESOLUTIONS, SCREENINGS } from '@/log/form';
@@ -33,29 +33,27 @@ export function watchedText(e: { ended_at?: string; tz?: string | null; time_pre
   if (e.time_precision === 'year') return (e.watched_on ?? '').slice(0, 4);
   if (e.time_precision === 'month' && e.watched_on)
     return new Date(`${e.watched_on}T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-  if (e.time_precision === 'day' && e.watched_on) return new Date(`${e.watched_on}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  if (e.time_precision === 'day' && e.watched_on) return shortDay(e.watched_on);
   const d = fromUTC(e.ended_at);
   if (!d) return '';
-  const opts: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' };
-  try {
-    return d.toLocaleString(undefined, e.tz ? { ...opts, timeZone: e.tz } : opts);
-  } catch {
-    return d.toLocaleString(undefined, opts);
-  }
+  const { date, time } = dayAndTime(e.ended_at, d, e.tz);
+  return `${date}, ${time}`;
 }
 
 /** The day and the time apart, as precisely as they were logged. */
 function watchedParts(e: Parameters<typeof watchedText>[0]): { date: string; time: string } {
   const d = fromUTC(e.ended_at);
   if ((e.time_precision ?? 'minute') !== 'minute' || !d) return { date: watchedText(e), time: '' };
-  const parts = (zone: { timeZone?: string }) => ({
-    date: d.toLocaleDateString(undefined, { dateStyle: 'medium', ...zone }),
-    time: d.toLocaleTimeString(undefined, { timeStyle: 'short', ...zone }),
-  });
+  return dayAndTime(e.ended_at, d, e.tz);
+}
+
+function dayAndTime(at: string | undefined, d: Date, tz?: string | null) {
+  const parts = (zone?: string) => ({ date: shortDayOf(at, zone), time: d.toLocaleTimeString(undefined, { timeStyle: 'short', timeZone: zone }) });
   try {
-    return parts(e.tz ? { timeZone: e.tz } : {});
+    return parts(tz || undefined);
   } catch {
-    return parts({});
+    // A zone this phone doesn't know: its own.
+    return parts();
   }
 }
 

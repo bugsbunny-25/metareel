@@ -7,26 +7,33 @@ import { endpoint, setHomeURL, signOut, useSignedIn } from '@/auth/session';
 import { normalizeHomeURL, URLError } from '@/auth/urls';
 import { Button } from '@/components/Button';
 import { CountryOrder } from '@/components/CountryOrder';
+import { EpisodeReminders } from '@/components/EpisodeReminders';
 import { Field } from '@/components/Field';
 import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
 import { DetailScreen, Panel } from '@/components/Screen';
 import { PillFill } from '@/components/PillFill';
-import { CurrencyPicker, DefaultCharts, MyServices, ScreenUnitPicker, StaleDays } from '@/components/PreferenceFields';
+import { CurrencyPicker, DefaultCharts, MyServices, ScreenUnitPicker, SpoilerSwitches, StaleDays } from '@/components/PreferenceFields';
 import { SessionList } from '@/components/SessionList';
 import { Text } from '@/components/Text';
 import { tmdbLogo } from '@/components/tmdb-logo';
 import { Toggle } from '@/components/Toggle';
 import { usePreferences, useServerVersion } from '@/data/queries';
+import { saveSetup } from '@/data/setup';
 import { appVersion, useAppUpdate } from '@/data/app-update';
+import { shortDayOf } from '@/lib/format';
 import { type ArrivalsResult, setWatchlistArrivals } from '@/notifications/push';
-import { setEpisodeReminders, useEpisodeReminders, useReminderStatus } from '@/notifications/reminders';
 import { useOutbox } from '@/offline';
 import { bounded } from '@/offline/settle';
 import { errorHaptic } from '@/lib/haptics';
 import { useEndpointState } from '@/net/endpoint';
 import { useTheme } from '@/theme';
 import { setThemePreference, type ThemePreference, useThemePreference } from '@/theme/preference';
+
+function setupAgain() {
+  saveSetup({ step: 'where', picked: [], again: true });
+  router.push('/setup');
+}
 
 export default function Settings() {
   const session = useSignedIn();
@@ -61,7 +68,7 @@ export default function Settings() {
       <Panel title="Account">
         <Row label="Signed in as" value={session.user.username} />
         <Row label="Server" value={session.server} />
-        <Row label="Session ends" value={new Date(session.expiresAt).toLocaleDateString()} />
+        <Row label="Session ends" value={shortDayOf(session.expiresAt)} />
       </Panel>
 
       <Panel title="Home network">
@@ -112,6 +119,11 @@ export default function Settings() {
         <ThemePicker />
       </Panel>
 
+      <Panel title="Spoilers">
+        <Text variant="muted">For episodes you haven’t watched</Text>
+        <SpoilerSwitches />
+      </Panel>
+
       <Panel title="Notifications">
         <EpisodeReminders />
         <WatchlistArrivals />
@@ -119,6 +131,11 @@ export default function Settings() {
 
       <Panel title="Where you're signed in">
         <SessionList />
+      </Panel>
+
+      <Panel title="Setup">
+        <Text variant="muted">Country, services, what you’re watching and how far you are. Nothing you have is taken away.</Text>
+        <Button kind="quiet" title="Run setup again" onPress={setupAgain} />
       </Panel>
 
       <Panel title="About">
@@ -181,49 +198,6 @@ function Row({ label, value }: { label: string; value: string }) {
         {value}
       </Text>
     </View>
-  );
-}
-
-function EpisodeReminders() {
-  const on = useEpisodeReminders();
-  const scheduled = useReminderStatus();
-  // Where you put the switch, until it is known to have worked: it moves at once, and back if not.
-  const [want, setWant] = useState<boolean | null>(null);
-  const [blocked, setBlocked] = useState(false);
-  return (
-    <>
-      <View style={styles.row}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text>New episodes</Text>
-          <Text variant="muted">At 6 pm on the day a new episode of a show you follow airs. Scheduled on this phone.</Text>
-        </View>
-        <Toggle
-          value={want ?? on}
-          disabled={want !== null}
-          label="New episode reminders"
-          onValueChange={async (v) => {
-            setWant(v);
-            setBlocked((await setEpisodeReminders(v)) === 'blocked');
-            setWant(null);
-          }}
-        />
-      </View>
-      {on ? (
-        <Text variant="muted">
-          {scheduled.next
-            ? `Next: ${scheduled.next.title}, ${scheduled.next.at.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}${scheduled.count > 1 ? ` · ${scheduled.count} scheduled` : ''}`
-            : scheduled.count
-              ? `${scheduled.count} scheduled`
-              : 'Nothing airing in the next two weeks.'}
-        </Text>
-      ) : null}
-      {blocked ? (
-        <>
-          <Text variant="muted">Notifications are off for metareel. Allow them in the system settings, then turn this on.</Text>
-          <Button kind="quiet" title="Open settings" onPress={() => void Linking.openSettings()} />
-        </>
-      ) : null}
-    </>
   );
 }
 

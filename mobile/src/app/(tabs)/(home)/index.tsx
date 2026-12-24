@@ -23,7 +23,11 @@ import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { TitleRow } from '@/components/TitleRow';
 import { useDiary, useInCinemas, usePreferences, useShowQueue, useTop10, useTrending, useWatchlist, useWatchlistInsights } from '@/data/queries';
 import { changeText, type LibraryState, libraryMark, movement, providerName, useLibrary, useScope } from '@/data/scope';
+import { useSetupFinished } from '@/data/setup';
 import { savedText, showRules, tickOf } from '@/data/show-follow';
+import { nameAfterCode } from '@/data/spoilers';
+import { useFirstSetup } from '@/data/use-first-setup';
+import { useHides } from '@/data/use-hides';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { useWindowClass } from '@/layout/window-class';
 import { markEpisode, openEpisode, openTitle, titleHref } from '@/lib/actions';
@@ -44,6 +48,8 @@ const RULES = showRules('tonight ');
 /** Tonight: one thing to watch, what to watch next, today's Top 10, your last logs. */
 export default function Tonight() {
   const { colors } = useTheme();
+  useFirstSetup();
+  const setupFinished = useSetupFinished();
   const prefs = usePreferences();
   const { country, provider } = useScope({ country: prefs.data?.country, provider: prefs.data?.provider });
   const top10 = useTop10(country, provider);
@@ -82,6 +88,7 @@ export default function Tonight() {
     >
       <ConnectionNote />
       <LeadCard country={country} />
+      {setupFinished ? <Text variant="muted">Your home is ready. It gets better with everything you log.</Text> : null}
 
       {watching.length ? (
         <Panel title="Up next" layout={slide}>
@@ -225,7 +232,7 @@ function ListRail({ title, hint, items, loading }: { title: string; hint: string
                 <Text variant="caption" num maxFontSizeMultiplier={CHROME_MAX_SCALE}>
                   {/* Shows say how many seasons; In cinemas adds the rating there (badge), when metareel knows the title. */}
                   {[
-                    item.tmdb_kind === 'tv' ? (item.season_count ? `${item.season_count} ${item.season_count === 1 ? 'season' : 'seasons'}` : 'Series') : 'Film',
+                    item.tmdb_kind === 'tv' ? (item.season_count ? `${item.season_count} ${item.season_count === 1 ? 'season' : 'seasons'}` : 'Show') : 'Film',
                     (item.release_date ?? '').slice(0, 4),
                   ]
                     .filter(Boolean)
@@ -356,6 +363,7 @@ const styles = StyleSheet.create({
  */
 function UpNextRow({ show: s, phase }: { show: Show; phase?: Phase }) {
   const { colors } = useTheme();
+  const name = nameAfterCode(s.next_episode!, useHides());
   const id = s.tmdb_id ?? '';
   const ep = s.next_episode!;
   const season = ep.season_number ?? 0;
@@ -365,7 +373,7 @@ function UpNextRow({ show: s, phase }: { show: Show; phase?: Phase }) {
   const save = useSaveState(write);
   const tick = tickOf(save, phase);
   const off = tick !== 'idle';
-  const line = phase === 'done' ? 'All caught up' : off ? savedText(save, tick, `Watched ${code}`) : `${code}${ep.name ? ` · ${ep.name}` : ''}`;
+  const line = phase === 'done' ? 'All caught up' : off ? savedText(save, tick, `Watched ${code}`) : `${code}${name ? ` · ${name}` : ''}`;
   return (
     <TitleRow
       poster={s.poster_path}

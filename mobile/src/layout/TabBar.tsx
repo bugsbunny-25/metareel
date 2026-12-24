@@ -1,6 +1,5 @@
-import { router } from 'expo-router';
 import type { TabTriggerSlotProps } from 'expo-router/ui';
-import type { PropsWithChildren } from 'react';
+import { Children, type PropsWithChildren } from 'react';
 import { Pressable, StyleSheet, View, type ViewProps } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +24,7 @@ export function NavBar({ rail, children, style, ...rest }: PropsWithChildren<Vie
   const insets = useSafeAreaInsets();
   const bottom = useTabBarBottom();
   const floating = useFloatingSurface();
+  const tabs = Children.toArray(children);
   return (
     <View
       {...rest}
@@ -40,10 +40,10 @@ export function NavBar({ rail, children, style, ...rest }: PropsWithChildren<Vie
         layout={rail ? undefined : layoutTransition}
         style={rail ? styles.railTabs : [styles.bar, floating]}
       >
-        {children}
+        {tabs.slice(0, -1)}
       </Animated.View>
-      {/* Search sits with the tabs, as iOS's search tab does. */}
-      {rail ? <RailSearch /> : <BarSearch />}
+      {/* The last tab, search, stands beside the others, as iOS's does. */}
+      {tabs.at(-1)}
     </View>
   );
 }
@@ -106,34 +106,34 @@ export function NavItem({
   );
 }
 
-const openSearch = () => router.push('/search');
-
-function BarSearch() {
+/** The search tab (Discover): the round button beside the bar, or the last thing in the rail. Tapped again, it goes to the field. */
+export function NavSearch({ rail, isFocused, onPress, ref: _ref, style, ...rest }: TabTriggerSlotProps & { rail: boolean }) {
   const { colors } = useTheme();
   const floating = useFloatingSurface();
+  const on = !!isFocused;
+  const press: typeof onPress = (e) => {
+    if (on) emitTabScrollToTop('(search)');
+    onPress?.(e);
+  };
+  const tab = { accessibilityRole: 'tab' as const, accessibilityState: { selected: on }, accessibilityLabel: 'Discover and search' };
+  if (rail) {
+    return (
+      <Pressable {...tab} {...rest} onPress={press} style={({ pressed }) => [styles.railItem, styles.railSearch, { opacity: pressed ? 0.7 : 1 }]}>
+        <View style={[styles.railPill, { backgroundColor: on ? undefined : colors.bgElevated }]}>
+          <PillFill on={on} color={colors.bgElevated} radius={16} />
+          <Icon name="search" size={24} color={on ? colors.textPrimary : colors.textMuted} />
+        </View>
+        <RailLabel color={on ? colors.textPrimary : colors.textMuted}>Discover</RailLabel>
+      </Pressable>
+    );
+  }
   return (
     <Animated.View layout={layoutTransition}>
-      <PressScale onPress={openSearch} accessibilityRole="button" accessibilityLabel="Search" style={() => [styles.search, floating]}>
-        <Icon name="search" size={24} color={colors.textPrimary} />
+      <PressScale {...tab} {...rest} onPress={press} style={() => [styles.search, floating]}>
+        <PillFill on={on} color={colors.accentPrimary} radius={TAB_BAR_HEIGHT / 2} />
+        <Icon name="search" size={24} color={on ? colors.accentOn : colors.textPrimary} />
       </PressScale>
     </Animated.View>
-  );
-}
-
-function RailSearch() {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      onPress={openSearch}
-      accessibilityRole="button"
-      accessibilityLabel="Search"
-      style={({ pressed }) => [styles.railItem, styles.railSearch, { opacity: pressed ? 0.7 : 1 }]}
-    >
-      <View style={[styles.railPill, { backgroundColor: colors.bgElevated }]}>
-        <Icon name="search" size={24} color={colors.textPrimary} />
-      </View>
-      <RailLabel color={colors.textMuted}>Search</RailLabel>
-    </Pressable>
   );
 }
 
