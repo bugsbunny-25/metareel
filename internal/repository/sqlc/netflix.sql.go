@@ -23,7 +23,7 @@ SET tmdb_kind     = ?1,
                          OR CAST(?4 AS TEXT) = 'pending' THEN NULL ELSE next_match_at END,
     updated_at    = CURRENT_TIMESTAMP
 WHERE id = ?6
-RETURNING id, show_title, kind, tmdb_id, legacy_imdb_id, title_id, match_status, match_source, match_attempts, next_match_at, created_at, updated_at, tmdb_kind, netflix_id, netflix_id_checked_at
+RETURNING id, show_title, kind, tmdb_id, title_id, match_status, match_source, match_attempts, next_match_at, created_at, updated_at, tmdb_kind, netflix_id, netflix_id_checked_at
 `
 
 type ApplyNetflixMappingParams struct {
@@ -52,7 +52,6 @@ func (q *Queries) ApplyNetflixMapping(ctx context.Context, arg ApplyNetflixMappi
 		&i.ShowTitle,
 		&i.Kind,
 		&i.TmdbID,
-		&i.LegacyImdbID,
 		&i.TitleID,
 		&i.MatchStatus,
 		&i.MatchSource,
@@ -178,7 +177,7 @@ func (q *Queries) GetNetflixSeason(ctx context.Context, id int64) (NetflixSeason
 
 const getNetflixTitle = `-- name: GetNetflixTitle :one
 SELECT
-    n.id, n.show_title, n.kind, n.tmdb_id, n.legacy_imdb_id, n.title_id, n.match_status, n.match_source, n.match_attempts, n.next_match_at, n.created_at, n.updated_at, n.tmdb_kind, n.netflix_id, n.netflix_id_checked_at,
+    n.id, n.show_title, n.kind, n.tmdb_id, n.title_id, n.match_status, n.match_source, n.match_attempts, n.next_match_at, n.created_at, n.updated_at, n.tmdb_kind, n.netflix_id, n.netflix_id_checked_at,
     CAST(COALESCE(NULLIF(max(
         COALESCE((SELECT MAX(g.week) FROM netflix_top10_global g WHERE g.netflix_title_id = n.id), ''),
         COALESCE((SELECT MAX(c.week) FROM netflix_top10_countries c WHERE c.netflix_title_id = n.id), '')), ''), '') AS TEXT) AS last_week,
@@ -222,7 +221,6 @@ func (q *Queries) GetNetflixTitle(ctx context.Context, id int64) (GetNetflixTitl
 		&i.NetflixTitle.ShowTitle,
 		&i.NetflixTitle.Kind,
 		&i.NetflixTitle.TmdbID,
-		&i.NetflixTitle.LegacyImdbID,
 		&i.NetflixTitle.TitleID,
 		&i.NetflixTitle.MatchStatus,
 		&i.NetflixTitle.MatchSource,
@@ -249,7 +247,7 @@ func (q *Queries) GetNetflixTitle(ctx context.Context, id int64) (GetNetflixTitl
 }
 
 const getNetflixTitleRow = `-- name: GetNetflixTitleRow :one
-SELECT id, show_title, kind, tmdb_id, legacy_imdb_id, title_id, match_status, match_source, match_attempts, next_match_at, created_at, updated_at, tmdb_kind, netflix_id, netflix_id_checked_at FROM netflix_titles WHERE id = ?
+SELECT id, show_title, kind, tmdb_id, title_id, match_status, match_source, match_attempts, next_match_at, created_at, updated_at, tmdb_kind, netflix_id, netflix_id_checked_at FROM netflix_titles WHERE id = ?
 `
 
 func (q *Queries) GetNetflixTitleRow(ctx context.Context, id int64) (NetflixTitle, error) {
@@ -260,7 +258,6 @@ func (q *Queries) GetNetflixTitleRow(ctx context.Context, id int64) (NetflixTitl
 		&i.ShowTitle,
 		&i.Kind,
 		&i.TmdbID,
-		&i.LegacyImdbID,
 		&i.TitleID,
 		&i.MatchStatus,
 		&i.MatchSource,
@@ -716,7 +713,7 @@ func (q *Queries) ListNetflixTitleIDsOnRef(ctx context.Context, arg ListNetflixT
 }
 
 const listNetflixTitleRowsByIDs = `-- name: ListNetflixTitleRowsByIDs :many
-SELECT id, show_title, kind, tmdb_id, legacy_imdb_id, title_id, match_status, match_source, match_attempts, next_match_at, created_at, updated_at, tmdb_kind, netflix_id, netflix_id_checked_at FROM netflix_titles WHERE id IN (/*SLICE:ids*/?) ORDER BY id
+SELECT id, show_title, kind, tmdb_id, title_id, match_status, match_source, match_attempts, next_match_at, created_at, updated_at, tmdb_kind, netflix_id, netflix_id_checked_at FROM netflix_titles WHERE id IN (/*SLICE:ids*/?) ORDER BY id
 `
 
 func (q *Queries) ListNetflixTitleRowsByIDs(ctx context.Context, ids []int64) ([]NetflixTitle, error) {
@@ -743,7 +740,6 @@ func (q *Queries) ListNetflixTitleRowsByIDs(ctx context.Context, ids []int64) ([
 			&i.ShowTitle,
 			&i.Kind,
 			&i.TmdbID,
-			&i.LegacyImdbID,
 			&i.TitleID,
 			&i.MatchStatus,
 			&i.MatchSource,
@@ -801,7 +797,7 @@ func (q *Queries) ListNetflixTitleWeeks(ctx context.Context, id int64) ([]string
 const listNetflixTitles = `-- name: ListNetflixTitles :many
 
 SELECT
-    n.id, n.show_title, n.kind, n.tmdb_id, n.legacy_imdb_id, n.title_id, n.match_status, n.match_source, n.match_attempts, n.next_match_at, n.created_at, n.updated_at, n.tmdb_kind, n.netflix_id, n.netflix_id_checked_at,
+    n.id, n.show_title, n.kind, n.tmdb_id, n.title_id, n.match_status, n.match_source, n.match_attempts, n.next_match_at, n.created_at, n.updated_at, n.tmdb_kind, n.netflix_id, n.netflix_id_checked_at,
     CAST(COALESCE(NULLIF(max(
         COALESCE((SELECT MAX(g.week) FROM netflix_top10_global g WHERE g.netflix_title_id = n.id), ''),
         COALESCE((SELECT MAX(c.week) FROM netflix_top10_countries c WHERE c.netflix_title_id = n.id), '')), ''), '') AS TEXT) AS last_week,
@@ -898,7 +894,6 @@ func (q *Queries) ListNetflixTitles(ctx context.Context, arg ListNetflixTitlesPa
 			&i.NetflixTitle.ShowTitle,
 			&i.NetflixTitle.Kind,
 			&i.NetflixTitle.TmdbID,
-			&i.NetflixTitle.LegacyImdbID,
 			&i.NetflixTitle.TitleID,
 			&i.NetflixTitle.MatchStatus,
 			&i.NetflixTitle.MatchSource,
@@ -935,7 +930,7 @@ func (q *Queries) ListNetflixTitles(ctx context.Context, arg ListNetflixTitlesPa
 }
 
 const listNetflixTitlesForMatch = `-- name: ListNetflixTitlesForMatch :many
-SELECT n.id, n.show_title, n.kind, n.tmdb_id, n.legacy_imdb_id, n.title_id, n.match_status, n.match_source, n.match_attempts, n.next_match_at, n.created_at, n.updated_at, n.tmdb_kind, n.netflix_id, n.netflix_id_checked_at,
+SELECT n.id, n.show_title, n.kind, n.tmdb_id, n.title_id, n.match_status, n.match_source, n.match_attempts, n.next_match_at, n.created_at, n.updated_at, n.tmdb_kind, n.netflix_id, n.netflix_id_checked_at,
        CAST(COALESCE(
            (SELECT MIN(g.week) FROM netflix_top10_global g WHERE g.netflix_title_id = n.id),
            (SELECT MIN(c.week) FROM netflix_top10_countries c WHERE c.netflix_title_id = n.id),
@@ -975,7 +970,6 @@ func (q *Queries) ListNetflixTitlesForMatch(ctx context.Context, ids []int64) ([
 			&i.NetflixTitle.ShowTitle,
 			&i.NetflixTitle.Kind,
 			&i.NetflixTitle.TmdbID,
-			&i.NetflixTitle.LegacyImdbID,
 			&i.NetflixTitle.TitleID,
 			&i.NetflixTitle.MatchStatus,
 			&i.NetflixTitle.MatchSource,

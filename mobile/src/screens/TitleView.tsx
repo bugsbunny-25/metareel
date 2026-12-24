@@ -1,25 +1,35 @@
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { ApiError } from '@/api/client';
 import { Button } from '@/components/Button';
 import { LoadError } from '@/components/LoadError';
+import { Roll } from '@/components/Roll';
+import { SaveLine } from '@/components/SaveLine';
 import { Panel } from '@/components/Screen';
+import { SeeAgain } from '@/components/SeeAgain';
+import { Settle } from '@/components/Skeleton';
 import { Text } from '@/components/Text';
+import { TitleStateLine } from '@/components/TitleStateLine';
+import { WatchlistButton } from '@/components/WatchlistButton';
 import { useMyTitle, usePreferences, useTitleOverview } from '@/data/queries';
-import { useDetailScroll } from '@/layout/root-header';
-import { useTabBarSpace } from '@/layout/tab-bar-space';
-import { openLog, setWatchlist } from '@/lib/actions';
+import { titleState, watchedDay } from '@/data/title-state';
+import { openLog } from '@/lib/actions';
 import { runtimeText, starText, year } from '@/lib/format';
-import { useOutbox, watchlistShown } from '@/offline';
+import { heroArt } from '@/lib/hero-art';
+import { arriving, reflow, ROLL_NUMBER, useLinger, useReduceMotion } from '@/lib/motion';
+import { titleWrite, useOutbox } from '@/offline';
 import { useTheme } from '@/theme';
 
 import { Top10Graph } from '@/components/Top10Graph';
 
+import { ArtworkPage, useArtworkPage } from './artwork-page';
 import { CastAndCrew } from './cast-parts';
 import { About, Charting, DetailSkeleton, Hero, Scores, WhereToWatch } from './title-parts';
 
 /**
- * A film: an artwork-tinted hero, scores, your watches, where to watch here,
+ * A film: its artwork, name and buttons, scores, your watches, where to watch here,
  * its charts and the facts. Shows use ShowView, which adds the episodes.
  */
 export function TitleView({
@@ -39,9 +49,8 @@ export function TitleView({
   sharedTag?: string;
 }) {
   const kind = k === 'tv' ? 'tv' : 'movie';
-  const { colors, gutter } = useTheme();
-  const barSpace = useTabBarSpace();
-  const detail = useDetailScroll(embedded);
+  const { colors } = useTheme();
+  const page = useArtworkPage(embedded);
   const prefs = usePreferences();
   const country = prefs.data?.country;
   const overview = useTitleOverview(kind, id, country);
@@ -52,8 +61,16 @@ export function TitleView({
   const snap = mine.data?.title;
   const state = mine.data?.state;
   const title = m?.title ?? snap?.title ?? initialTitle ?? '';
+  const art = heroArt(overview, snap?.backdrop_path, mine);
   const poster = m?.poster_path ?? snap?.poster_path ?? initialPoster;
-  const onWatchlist = watchlistShown(outboxItems, kind, id, state?.status === 'watchlist');
+  const yours = titleState(kind, id, state, outboxItems);
+  // A first watch logged from here opens its own panel, and what is below slides
+  // down; a page that loads with watches doesn't move.
+  const reduced = useReduceMotion();
+  const logging = useLinger(titleWrite(outboxItems, 'watch', kind, id)?.status === 'pending', 1000);
+  const watches = state?.watch_count ?? 0;
+  const [first, setFirst] = useState(false);
+  if (logging && mine.data && !watches && !first) setFirst(true);
   // A 404 overview is expected (metareel has no catalogue entry; what /me/titles
   // knows is shown instead), so only other failures, or a pause offline, need a
   // connection. When /me/titles 404s too, there's no such title.
@@ -63,12 +80,15 @@ export function TitleView({
   const loadFailed = failed(overview) || (overviewMissing && failed(mine));
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.bgCanvas }}
-      contentInsetAdjustmentBehavior={detail.contentInsetAdjustmentBehavior}
-      contentContainerStyle={{ padding: gutter.compact, paddingTop: detail.paddingTop ?? gutter.compact, gap: 16, paddingBottom: 40 + barSpace }}
-    >
+    <ArtworkPage page={page} title={title} art={art !== null}>
       <Hero
+        art={art}
+        bleed={page.bleed}
+        above={page.above}
+        bar={page.bar}
+        scroll={page.scroll}
+        onShown={page.onShown}
+        status={missing ? null : <TitleStateLine state={yours} />}
         kind={kind}
         tmdbId={id}
         sharedTag={sharedTag}
@@ -81,15 +101,25 @@ export function TitleView({
         lines={[(m?.genres ?? []).slice(0, 3).join(', ')]}
       >
         {missing ? null : (
-          <View style={styles.actions}>
-            {kind === 'movie' ? <Button grow title="Log" onPress={() => openLog({ kind, id, title, poster })} /> : null}
-            <Button grow kind="quiet" title={onWatchlist ? 'On watchlist' : 'Watchlist'} onPress={() => setWatchlist({ kind, id, title }, !onWatchlist)} />
-          </View>
+          <>
+            {yours.watched ? (
+              <SeeAgain target={{ kind, id, title }} state={yours}>
+                {kind === 'movie' ? <Button grow={art === null} title="Log again" onPress={() => openLog({ kind, id, title, poster })} /> : null}
+              </SeeAgain>
+            ) : (
+              <View style={styles.actions}>
+                {kind === 'movie' ? <Button grow title="Log" onPress={() => openLog({ kind, id, title, poster })} /> : null}
+                <WatchlistButton target={{ kind, id, title }} on={yours.onWatchlist} />
+              </View>
+            )}
+            <SaveLine item={titleWrite(outboxItems, 'watch', kind, id)} reason />
+            <SaveLine item={titleWrite(outboxItems, 'watchlist', kind, id)} reason />
+          </>
         )}
       </Hero>
 
       {/* With a 404 overview, what shows comes from /me/titles: wait for it too. */}
-      {overview.isLoading || (overviewMissing && mine.isLoading) ? <DetailSkeleton testID="title-loading" /> : null}
+      <Settle loading={overview.isLoading || (overviewMissing && mine.isLoading)} style={{ gap: 16 }} skeleton={<DetailSkeleton testID="title-loading" />}>
       {missing ? (
         <Text variant="muted">This title couldn&apos;t be found.</Text>
       ) : loadFailed ? (
@@ -102,26 +132,31 @@ export function TitleView({
       <Scores overview={overview.data} />
       <Top10Graph kind={kind} id={id} />
 
-      {state?.watch_count ? (
-        <Panel title="Your watches">
-          <Text>
-            <Text num>{state.watch_count}</Text> {state.watch_count === 1 ? 'watch' : 'watches'}
-            {state.rating ? <Text style={{ color: colors.accentYours }}>{`  ${starText(state.rating)}`}</Text> : null}
-          </Text>
-          {state.last_watched_at ? <Text variant="muted">Last on {new Date(state.last_watched_at).toLocaleDateString()}</Text> : null}
+      {watches ? (
+        <Panel title="Your watches" entering={first ? arriving(reduced) : undefined}>
+          <View style={styles.watches} accessible>
+            <Roll text={String(watches)} by={ROLL_NUMBER} num />
+            <Text>{watches === 1 ? 'watch' : 'watches'}</Text>
+            {state?.rating ? <Text style={{ color: colors.accentYours }}>{starText(state.rating)}</Text> : null}
+          </View>
+          {state?.last_watched_at ? <Roll text={`Last on ${watchedDay(state.last_watched_at)}`} variant="muted" /> : null}
         </Panel>
       ) : null}
 
-      <WhereToWatch overview={overview.data} country={country} kind={kind} id={id} />
-      <CastAndCrew kind={kind} id={id} />
-      <Charting overview={overview.data} />
-      <About metadata={m} kind={kind} />
-    </ScrollView>
+      <Animated.View layout={logging ? reflow : undefined} style={{ gap: 16 }}>
+        <WhereToWatch overview={overview.data} country={country} kind={kind} id={id} />
+        <CastAndCrew kind={kind} id={id} />
+        <Charting overview={overview.data} />
+        <About metadata={m} kind={kind} />
+      </Animated.View>
+      </Settle>
+    </ArtworkPage>
   );
 }
 
 const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 404;
 
 const styles = StyleSheet.create({
+  watches: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
 });

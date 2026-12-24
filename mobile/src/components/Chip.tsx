@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 
+import { BUSY_DELAY, useDelayed } from '@/lib/motion';
 import { useTheme } from '@/theme';
 
 import { PressScale } from './PressScale';
@@ -22,6 +23,8 @@ export function Chip({
   disabled?: boolean;
 }) {
   const { colors } = useTheme();
+  // A quick save doesn't flash every chip.
+  const dim = useDelayed(!!disabled, BUSY_DELAY);
   return (
     <PressScale
       accessibilityRole={onPress ? 'button' : undefined}
@@ -31,7 +34,7 @@ export function Chip({
       style={({ pressed }) => [
         styles.chip,
         leading ? styles.withLeading : null,
-        { backgroundColor: selected ? colors.accentPrimary : colors.bgElevated, opacity: disabled ? 0.6 : pressed && onPress ? 0.8 : 1 },
+        { backgroundColor: selected ? colors.accentPrimary : colors.bgElevated, opacity: dim ? 0.6 : pressed && onPress ? 0.8 : 1 },
       ]}
     >
       {leading}

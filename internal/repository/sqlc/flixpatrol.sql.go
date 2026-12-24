@@ -23,7 +23,7 @@ SET kind          = CASE WHEN CAST(?1 AS TEXT) = '' THEN kind ELSE ?1 END,
     matched_year  = CASE WHEN CAST(?5 AS INTEGER) = 1 THEN matched_year END,
     updated_at    = CURRENT_TIMESTAMP
 WHERE id = ?6
-RETURNING id, slug, name, kind, tmdb_id, legacy_imdb_id, legacy_rt_url, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, legacy_rt_attempts, legacy_next_rt_at, legacy_justwatch_id, legacy_wikidata_id, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at
+RETURNING id, slug, name, kind, tmdb_id, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at
 `
 
 type ApplyTitleMappingParams struct {
@@ -54,8 +54,6 @@ func (q *Queries) ApplyTitleMapping(ctx context.Context, arg ApplyTitleMappingPa
 		&i.Name,
 		&i.Kind,
 		&i.TmdbID,
-		&i.LegacyImdbID,
-		&i.LegacyRtUrl,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MatchStatus,
@@ -65,10 +63,6 @@ func (q *Queries) ApplyTitleMapping(ctx context.Context, arg ApplyTitleMappingPa
 		&i.MatchAttempts,
 		&i.MatchAttemptedAt,
 		&i.NextMatchAt,
-		&i.LegacyRtAttempts,
-		&i.LegacyNextRtAt,
-		&i.LegacyJustwatchID,
-		&i.LegacyWikidataID,
 		&i.FpName,
 		&i.FpKind,
 		&i.FpPremiereDate,
@@ -174,7 +168,7 @@ VALUES (?, ?, ?)
 ON CONFLICT(slug) DO UPDATE SET
     name       = excluded.name,
     updated_at = CASE WHEN titles.name = excluded.name THEN titles.updated_at ELSE CURRENT_TIMESTAMP END
-RETURNING id, slug, name, kind, tmdb_id, legacy_imdb_id, legacy_rt_url, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, legacy_rt_attempts, legacy_next_rt_at, legacy_justwatch_id, legacy_wikidata_id, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at
+RETURNING id, slug, name, kind, tmdb_id, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at
 `
 
 type EnsureTitleParams struct {
@@ -195,8 +189,6 @@ func (q *Queries) EnsureTitle(ctx context.Context, arg EnsureTitleParams) (Title
 		&i.Name,
 		&i.Kind,
 		&i.TmdbID,
-		&i.LegacyImdbID,
-		&i.LegacyRtUrl,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MatchStatus,
@@ -206,10 +198,6 @@ func (q *Queries) EnsureTitle(ctx context.Context, arg EnsureTitleParams) (Title
 		&i.MatchAttempts,
 		&i.MatchAttemptedAt,
 		&i.NextMatchAt,
-		&i.LegacyRtAttempts,
-		&i.LegacyNextRtAt,
-		&i.LegacyJustwatchID,
-		&i.LegacyWikidataID,
 		&i.FpName,
 		&i.FpKind,
 		&i.FpPremiereDate,
@@ -285,7 +273,7 @@ func (q *Queries) GetPreviousChartSnapshot(ctx context.Context, arg GetPreviousC
 }
 
 const getTitleByID = `-- name: GetTitleByID :one
-SELECT id, slug, name, kind, tmdb_id, legacy_imdb_id, legacy_rt_url, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, legacy_rt_attempts, legacy_next_rt_at, legacy_justwatch_id, legacy_wikidata_id, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at FROM titles WHERE id = ?
+SELECT id, slug, name, kind, tmdb_id, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at FROM titles WHERE id = ?
 `
 
 func (q *Queries) GetTitleByID(ctx context.Context, id int64) (Title, error) {
@@ -297,8 +285,6 @@ func (q *Queries) GetTitleByID(ctx context.Context, id int64) (Title, error) {
 		&i.Name,
 		&i.Kind,
 		&i.TmdbID,
-		&i.LegacyImdbID,
-		&i.LegacyRtUrl,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MatchStatus,
@@ -308,10 +294,6 @@ func (q *Queries) GetTitleByID(ctx context.Context, id int64) (Title, error) {
 		&i.MatchAttempts,
 		&i.MatchAttemptedAt,
 		&i.NextMatchAt,
-		&i.LegacyRtAttempts,
-		&i.LegacyNextRtAt,
-		&i.LegacyJustwatchID,
-		&i.LegacyWikidataID,
 		&i.FpName,
 		&i.FpKind,
 		&i.FpPremiereDate,
@@ -322,7 +304,7 @@ func (q *Queries) GetTitleByID(ctx context.Context, id int64) (Title, error) {
 }
 
 const getTitleBySlug = `-- name: GetTitleBySlug :one
-SELECT id, slug, name, kind, tmdb_id, legacy_imdb_id, legacy_rt_url, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, legacy_rt_attempts, legacy_next_rt_at, legacy_justwatch_id, legacy_wikidata_id, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at FROM titles WHERE slug = ?
+SELECT id, slug, name, kind, tmdb_id, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at FROM titles WHERE slug = ?
 `
 
 func (q *Queries) GetTitleBySlug(ctx context.Context, slug string) (Title, error) {
@@ -334,8 +316,6 @@ func (q *Queries) GetTitleBySlug(ctx context.Context, slug string) (Title, error
 		&i.Name,
 		&i.Kind,
 		&i.TmdbID,
-		&i.LegacyImdbID,
-		&i.LegacyRtUrl,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MatchStatus,
@@ -345,10 +325,6 @@ func (q *Queries) GetTitleBySlug(ctx context.Context, slug string) (Title, error
 		&i.MatchAttempts,
 		&i.MatchAttemptedAt,
 		&i.NextMatchAt,
-		&i.LegacyRtAttempts,
-		&i.LegacyNextRtAt,
-		&i.LegacyJustwatchID,
-		&i.LegacyWikidataID,
 		&i.FpName,
 		&i.FpKind,
 		&i.FpPremiereDate,
@@ -526,7 +502,7 @@ func (q *Queries) ListTitleIDsOnRef(ctx context.Context, arg ListTitleIDsOnRefPa
 
 const listTitles = `-- name: ListTitles :many
 SELECT
-    t.id, t.slug, t.name, t.kind, t.tmdb_id, t.legacy_imdb_id, t.legacy_rt_url, t.created_at, t.updated_at, t.match_status, t.match_source, t.matched_name, t.matched_year, t.match_attempts, t.match_attempted_at, t.next_match_at, t.legacy_rt_attempts, t.legacy_next_rt_at, t.legacy_justwatch_id, t.legacy_wikidata_id, t.fp_name, t.fp_kind, t.fp_premiere_date, t.fp_country, t.fp_fetched_at,
+    t.id, t.slug, t.name, t.kind, t.tmdb_id, t.created_at, t.updated_at, t.match_status, t.match_source, t.matched_name, t.matched_year, t.match_attempts, t.match_attempted_at, t.next_match_at, t.fp_name, t.fp_kind, t.fp_premiere_date, t.fp_country, t.fp_fetched_at,
     CAST(COALESCE((SELECT MAX(r.ranked_on) FROM rankings r WHERE r.title_id = t.id), '') AS TEXT) AS last_ranked_on,
     (SELECT COUNT(*) FROM rankings r WHERE r.title_id = t.id) AS rankings_count,
     m.imdb_id AS ref_imdb_id, m.rt_id AS ref_rt_id, m.wikidata_id AS ref_wikidata_id, m.justwatch_id AS ref_justwatch_id
@@ -602,8 +578,6 @@ func (q *Queries) ListTitles(ctx context.Context, arg ListTitlesParams) ([]ListT
 			&i.Title.Name,
 			&i.Title.Kind,
 			&i.Title.TmdbID,
-			&i.Title.LegacyImdbID,
-			&i.Title.LegacyRtUrl,
 			&i.Title.CreatedAt,
 			&i.Title.UpdatedAt,
 			&i.Title.MatchStatus,
@@ -613,10 +587,6 @@ func (q *Queries) ListTitles(ctx context.Context, arg ListTitlesParams) ([]ListT
 			&i.Title.MatchAttempts,
 			&i.Title.MatchAttemptedAt,
 			&i.Title.NextMatchAt,
-			&i.Title.LegacyRtAttempts,
-			&i.Title.LegacyNextRtAt,
-			&i.Title.LegacyJustwatchID,
-			&i.Title.LegacyWikidataID,
 			&i.Title.FpName,
 			&i.Title.FpKind,
 			&i.Title.FpPremiereDate,
@@ -643,7 +613,7 @@ func (q *Queries) ListTitles(ctx context.Context, arg ListTitlesParams) ([]ListT
 }
 
 const listTitlesByIDs = `-- name: ListTitlesByIDs :many
-SELECT id, slug, name, kind, tmdb_id, legacy_imdb_id, legacy_rt_url, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, legacy_rt_attempts, legacy_next_rt_at, legacy_justwatch_id, legacy_wikidata_id, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at FROM titles WHERE id IN (/*SLICE:ids*/?) ORDER BY id
+SELECT id, slug, name, kind, tmdb_id, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at FROM titles WHERE id IN (/*SLICE:ids*/?) ORDER BY id
 `
 
 func (q *Queries) ListTitlesByIDs(ctx context.Context, ids []int64) ([]Title, error) {
@@ -671,8 +641,6 @@ func (q *Queries) ListTitlesByIDs(ctx context.Context, ids []int64) ([]Title, er
 			&i.Name,
 			&i.Kind,
 			&i.TmdbID,
-			&i.LegacyImdbID,
-			&i.LegacyRtUrl,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.MatchStatus,
@@ -682,10 +650,6 @@ func (q *Queries) ListTitlesByIDs(ctx context.Context, ids []int64) ([]Title, er
 			&i.MatchAttempts,
 			&i.MatchAttemptedAt,
 			&i.NextMatchAt,
-			&i.LegacyRtAttempts,
-			&i.LegacyNextRtAt,
-			&i.LegacyJustwatchID,
-			&i.LegacyWikidataID,
 			&i.FpName,
 			&i.FpKind,
 			&i.FpPremiereDate,
@@ -706,7 +670,7 @@ func (q *Queries) ListTitlesByIDs(ctx context.Context, ids []int64) ([]Title, er
 }
 
 const listTitlesDueForMatch = `-- name: ListTitlesDueForMatch :many
-SELECT t.id, t.slug, t.name, t.kind, t.tmdb_id, t.legacy_imdb_id, t.legacy_rt_url, t.created_at, t.updated_at, t.match_status, t.match_source, t.matched_name, t.matched_year, t.match_attempts, t.match_attempted_at, t.next_match_at, t.legacy_rt_attempts, t.legacy_next_rt_at, t.legacy_justwatch_id, t.legacy_wikidata_id, t.fp_name, t.fp_kind, t.fp_premiere_date, t.fp_country, t.fp_fetched_at
+SELECT t.id, t.slug, t.name, t.kind, t.tmdb_id, t.created_at, t.updated_at, t.match_status, t.match_source, t.matched_name, t.matched_year, t.match_attempts, t.match_attempted_at, t.next_match_at, t.fp_name, t.fp_kind, t.fp_premiere_date, t.fp_country, t.fp_fetched_at
 FROM titles t
 WHERE t.match_status IN ('pending', 'unmatched')
   AND (t.next_match_at IS NULL OR t.next_match_at <= CURRENT_TIMESTAMP)
@@ -733,8 +697,6 @@ func (q *Queries) ListTitlesDueForMatch(ctx context.Context, limit int64) ([]Tit
 			&i.Name,
 			&i.Kind,
 			&i.TmdbID,
-			&i.LegacyImdbID,
-			&i.LegacyRtUrl,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.MatchStatus,
@@ -744,10 +706,6 @@ func (q *Queries) ListTitlesDueForMatch(ctx context.Context, limit int64) ([]Tit
 			&i.MatchAttempts,
 			&i.MatchAttemptedAt,
 			&i.NextMatchAt,
-			&i.LegacyRtAttempts,
-			&i.LegacyNextRtAt,
-			&i.LegacyJustwatchID,
-			&i.LegacyWikidataID,
 			&i.FpName,
 			&i.FpKind,
 			&i.FpPremiereDate,
@@ -843,7 +801,7 @@ SET match_status       = CASE WHEN CAST(?1 AS INTEGER) = 1 THEN match_status ELS
                               ELSE datetime('now', CAST(?4 AS TEXT)) END,
     updated_at         = CURRENT_TIMESTAMP
 WHERE id = ?5 AND match_status <> 'manual'
-RETURNING id, slug, name, kind, tmdb_id, legacy_imdb_id, legacy_rt_url, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, legacy_rt_attempts, legacy_next_rt_at, legacy_justwatch_id, legacy_wikidata_id, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at
+RETURNING id, slug, name, kind, tmdb_id, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at
 `
 
 type RecordTitleMatchAttemptParams struct {
@@ -872,8 +830,6 @@ func (q *Queries) RecordTitleMatchAttempt(ctx context.Context, arg RecordTitleMa
 		&i.Name,
 		&i.Kind,
 		&i.TmdbID,
-		&i.LegacyImdbID,
-		&i.LegacyRtUrl,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MatchStatus,
@@ -883,10 +839,6 @@ func (q *Queries) RecordTitleMatchAttempt(ctx context.Context, arg RecordTitleMa
 		&i.MatchAttempts,
 		&i.MatchAttemptedAt,
 		&i.NextMatchAt,
-		&i.LegacyRtAttempts,
-		&i.LegacyNextRtAt,
-		&i.LegacyJustwatchID,
-		&i.LegacyWikidataID,
 		&i.FpName,
 		&i.FpKind,
 		&i.FpPremiereDate,

@@ -8,7 +8,7 @@
 <script>
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
-  import { cached } from '../../lib/cache.js'
+  import { Held } from '../../lib/held.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, countryName, providerName } from '../../lib/scope.svelte.js'
   import { addDays } from '../../lib/dates.js'
@@ -20,27 +20,28 @@
   const range = $derived(+route.query.range === 90 ? 90 : 30)
   const svc = $derived(route.query.svc === '1')
 
-  let rvp = $state(null), patterns = $state(null), windows = $state(null), spread = $state(null), similar = $state(null)
+  // Each panel keeps its last result, and what that was loaded for, until its own next one is in.
+  const panels = { rvp: new Held(), patterns: new Held(), windows: new Held(), spread: new Held(), similar: new Held() }
   $effect(() => {
+    const at = { country, provider, svc }
     const cc = country, today = currentDay(), from = addDays(today, -(range - 1)), p = svc ? provider : undefined
-    rvp = patterns = windows = spread = similar = null
-    // Each paints its last result first (lib/cache.js); a response or error that lands after
-    // the filters changed belongs to the old ones, and cached() drops it.
-    const load = (name, params, set) => cached(`pub:analytics:${name}:${JSON.stringify(params)}`, (signal) => api.analytics(name, params, signal), {
-      show: set,
-      fail: (err, { cached }) => { if (!cached) set({ failed: err.message }) },
-    })
+    const load = (panel, name, params) => panels[panel].load(`pub:analytics:${name}:${JSON.stringify(params)}`, (signal) => api.analytics(name, params, signal), (data) => ({ data, at }))
     // Premieres need a finished window and films take weeks to reach digital, so a year of both.
     const year = addDays(today, -364)
     const stops = [
-      load('ratings-vs-popularity', { country: cc, provider: p, from, to: today }, (d) => (rvp = d)),
-      load('release-patterns', { country: cc, provider: p, from: year, to: today }, (d) => (patterns = d)),
-      load('release-windows', { country: cc, from: year, to: today }, (d) => (windows = d)),
-      load('spread-lag', { provider: p, from, to: today }, (d) => (spread = d)),
-      load('country-similarity', { provider: p, from, to: today }, (d) => (similar = d)),
+      load('rvp', 'ratings-vs-popularity', { country: cc, provider: p, from, to: today }),
+      load('patterns', 'release-patterns', { country: cc, provider: p, from: year, to: today }),
+      load('windows', 'release-windows', { country: cc, from: year, to: today }),
+      load('spread', 'spread-lag', { provider: p, from, to: today }),
+      load('similar', 'country-similarity', { provider: p, from, to: today }),
     ]
     return () => stops.forEach((stop) => stop())
   })
+  const result = (h) => (h.error ? { failed: h.error } : h.value?.data ?? null)
+  const atOf = (h) => h.value?.at ?? { country, provider, svc }
+  const onService = (h) => { const at = atOf(h); return at.svc ? ` on ${providerName(at.provider)}` : '' }
+  const rvp = $derived(result(panels.rvp)), patterns = $derived(result(panels.patterns)), windows = $derived(result(panels.windows))
+  const spread = $derived(result(panels.spread)), similar = $derived(result(panels.similar))
 
   const PATTERN = { binge: 'All at once', batch: 'In batches', weekly: 'Weekly', daily: 'Daily', irregular: 'Irregular' }
   const pct = (v) => (v == null ? '–' : `${Math.round(v * 100)}%`)
@@ -81,16 +82,16 @@
 </div>
 
 <section class="d-kpis" aria-label="Patterns at a glance">
-  <div class="d-kpi"><span class="k-label">Critics and charts</span><b class="num">{rvp?.correlation_points_imdb != null ? `r = ${rvp.correlation_points_imdb.toFixed(2)}` : '–'}</b><span class="k-sub">{sub(rvp, () => (rvp.with_imdb ? `IMDb rating vs points, ${rvp.with_imdb} titles` : 'too few rated titles'))}</span></div>
-  <div class="d-kpi"><span class="k-label">Weekly seasons last</span><b class="num">{weekly ? `${weekly.median_days_in_top10} d` : '–'}</b><span class="k-sub">{sub(patterns, () => (weekly && binge ? `in a Top 10; all at once ${binge.median_days_in_top10} d` : weekly ? 'in a Top 10; no all-at-once seasons to compare' : 'no finished weekly seasons'))}</span></div>
-  <div class="d-kpi"><span class="k-label">Theaters to digital</span><b class="num">{days(windows?.theatrical_to_digital?.median_days)}</b><span class="k-sub">{sub(windows, () => (windows.movies ? `median, ${windows.movies} films in ${inCountry(windows.country)}` : 'no theatrical releases'))}</span></div>
-  <div class="d-kpi yours"><span class="k-label">Reaching {countryName(country)}</span><b class="num">{days(here?.arrival_lag?.median_days)}</b><span class="k-sub">{sub(spread, () => (here ? `after the first country, ${here.arrived} titles` : 'no arrivals here'))}</span></div>
+  <div class="d-kpi held" class:dim={panels.rvp.dim}><span class="k-label">Critics and charts</span><b class="num">{rvp?.correlation_points_imdb != null ? `r = ${rvp.correlation_points_imdb.toFixed(2)}` : '–'}</b><span class="k-sub">{sub(rvp, () => (rvp.with_imdb ? `IMDb rating vs points, ${rvp.with_imdb} titles` : 'too few rated titles'))}</span></div>
+  <div class="d-kpi held" class:dim={panels.patterns.dim}><span class="k-label">Weekly seasons last</span><b class="num">{weekly ? `${weekly.median_days_in_top10} d` : '–'}</b><span class="k-sub">{sub(patterns, () => (weekly && binge ? `in a Top 10; all at once ${binge.median_days_in_top10} d` : weekly ? 'in a Top 10; no all-at-once seasons to compare' : 'no finished weekly seasons'))}</span></div>
+  <div class="d-kpi held" class:dim={panels.windows.dim}><span class="k-label">Theaters to digital</span><b class="num">{days(windows?.theatrical_to_digital?.median_days)}</b><span class="k-sub">{sub(windows, () => (windows.movies ? `median, ${windows.movies} films in ${inCountry(windows.country)}` : 'no theatrical releases'))}</span></div>
+  <div class="d-kpi yours held" class:dim={panels.spread.dim}><span class="k-label">Reaching {countryName(country)}</span><b class="num">{days(here?.arrival_lag?.median_days)}</b><span class="k-sub">{sub(spread, () => (here ? `after the first country, ${here.arrived} titles` : 'no arrivals here'))}</span></div>
 </section>
 
 <div class="grid">
-  <section class="panel pad">
+  <section class="panel pad held" class:dim={panels.rvp.dim} aria-busy={panels.rvp.busy}>
     <h2>Do critics and charts agree?</h2>
-    <p class="hint">Titles in a Top 10 in {inCountry(country)}{svc ? ` on ${providerName(provider)}` : ''}: well rated on IMDb but little watched, and the reverse.</p>
+    <p class="hint">Titles in a Top 10 in {inCountry(atOf(panels.rvp).country)}{onService(panels.rvp)}: well rated on IMDb but little watched, and the reverse.</p>
     {#if failed(rvp)}<p class="hint bad">Didn’t load: {rvp.failed}</p>
     {:else if !rvp}<div class="skeleton" style="height:220px"></div>
     {:else}
@@ -117,9 +118,9 @@
     {/if}
   </section>
 
-  <section class="panel pad">
+  <section class="panel pad held" class:dim={panels.patterns.dim} aria-busy={panels.patterns.busy}>
     <h2>Weekly or all at once</h2>
-    <p class="hint">TV seasons that premiered in the last year{svc ? ` on ${providerName(provider)}` : ''}, by how their episodes came out, and how they did in the {patterns?.window_days ?? 28} days after.</p>
+    <p class="hint">TV seasons that premiered in the last year{onService(panels.patterns)}, by how their episodes came out, and how they did in the {patterns?.window_days ?? 28} days after.</p>
     {#if failed(patterns)}<p class="hint bad">Didn’t load: {patterns.failed}</p>
     {:else if !patterns}<div class="skeleton" style="height:200px"></div>
     {:else if patterns.patterns.length}
@@ -137,9 +138,9 @@
     {:else}<p class="hint">No season has a finished window yet.</p>{/if}
   </section>
 
-  <section class="panel pad">
+  <section class="panel pad held" class:dim={panels.windows.dim} aria-busy={panels.windows.busy}>
     <h2>Theaters to home</h2>
-    <p class="hint">Films released in theaters in {inCountry(windows?.country ?? country)} in the last year: days until their digital release, and until they were seen streaming.</p>
+    <p class="hint">Films released in theaters in {inCountry(windows?.country ?? atOf(panels.windows).country)} in the last year: days until their digital release, and until they were seen streaming.</p>
     {#if failed(windows)}<p class="hint bad">Didn’t load: {windows.failed}</p>
     {:else if !windows}<div class="skeleton" style="height:200px"></div>
     {:else if WINDOWS.length}
@@ -160,9 +161,9 @@
     {:else}<p class="hint">No theatrical releases with dates here in the last year.</p>{/if}
   </section>
 
-  <section class="panel pad">
+  <section class="panel pad held" class:dim={panels.spread.dim} aria-busy={panels.spread.busy}>
     <h2>How titles spread</h2>
-    <p class="hint">Days after a title first charts in one country until it charts in another{svc ? `, on ${providerName(provider)}` : ''}.</p>
+    <p class="hint">Days after a title first charts in one country until it charts in another{onService(panels.spread).replace(' on', ', on')}.</p>
     {#if failed(spread)}<p class="hint bad">Didn’t load: {spread.failed}</p>
     {:else if !spread}<div class="skeleton" style="height:200px"></div>
     {:else if spread.countries.length}
@@ -180,9 +181,9 @@
     {:else}<p class="hint">Needs charts from two or more countries with 30 days of history.</p>{/if}
   </section>
 
-  <section class="panel pad">
+  <section class="panel pad held" class:dim={panels.similar.dim} aria-busy={panels.similar.busy}>
     <h2>Countries that watch alike</h2>
-    <p class="hint">Share of Top 10 titles two countries have in common{svc ? ` on ${providerName(provider)}` : ''}, of the titles in either.</p>
+    <p class="hint">Share of Top 10 titles two countries have in common{onService(panels.similar)}, of the titles in either.</p>
     {#if failed(similar)}<p class="hint bad">Didn’t load: {similar.failed}</p>
     {:else if !similar}<div class="skeleton" style="height:200px"></div>
     {:else if pairs.length}<BarList items={pairs} unit="%" />

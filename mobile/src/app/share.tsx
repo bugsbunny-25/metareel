@@ -1,18 +1,25 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { clearSharedPayloads, useIncomingShare } from 'expo-sharing';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { unwrap } from '@/api/client';
 import { api } from '@/auth/session';
 import { Button } from '@/components/Button';
+import { DrawnBookmark } from '@/components/Drawn';
 import { Poster } from '@/components/Poster';
 import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
+import { TitleStateLine } from '@/components/TitleStateLine';
 import { useMyTitle } from '@/data/queries';
+import { offersWatchlist } from '@/data/title-state';
+import { useTitleStates } from '@/data/use-title-state';
 import { openLog, openTitle, setWatchlist } from '@/lib/actions';
+import { announce } from '@/lib/announce';
 import { year } from '@/lib/format';
+import { successHaptic } from '@/lib/haptics';
+import { duration } from '@/lib/motion';
 import { lookupQuery, parseShared } from '@/lib/share';
 import { useTheme } from '@/theme';
 
@@ -39,11 +46,19 @@ export default function Share() {
   const id = found?.tmdb_id ?? '';
   const title = useMyTitle(kind, id, !!found);
   const t = title.data?.title;
+  const yours = useTitleStates()(kind, id);
 
   // The payload is cleared once this screen goes away, not before
   // navigating: clearing first re-renders the screen as empty and the
   // navigation that follows can be lost.
   useEffect(() => () => clearSharedPayloads(), []);
+  // Added: the button says so for a moment, then the sheet closes.
+  const [added, setAdded] = useState(false);
+  useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => router.back(), duration.slow + 400);
+    return () => clearTimeout(t);
+  }, [added]);
   const searchFor = (q: string) => router.replace({ pathname: '/search', params: { q } });
 
   let body;
@@ -76,29 +91,38 @@ export default function Share() {
           <View style={{ flex: 1, gap: 4 }}>
             <Text variant="title">{t?.title ?? `TMDB ${kind} ${id}`}</Text>
             <Text variant="muted">{[kind === 'tv' ? 'Series' : 'Film', year(t?.release_date)].filter(Boolean).join(' · ')}</Text>
+            <TitleStateLine state={yours} />
           </View>
         </View>
         {kind === 'movie' ? (
           <Button
-            title="Log it"
+            title={yours.watched ? 'Log again' : 'Log it'}
+            disabled={added}
             onPress={() => {
               router.back();
               openLog({ kind, id, title: t?.title, poster: t?.poster_path });
             }}
           />
         ) : null}
-        <Button
-          kind="quiet"
-          title={title.data?.state?.status === 'watchlist' ? 'On your watchlist' : 'Add to watchlist'}
-          disabled={title.data?.state?.status === 'watchlist'}
-          onPress={() => {
-            setWatchlist({ kind, id, title: t?.title }, true);
-            router.back();
-          }}
-        />
+        {offersWatchlist(yours) ? (
+          <Button
+            kind="quiet"
+            title={yours.onWatchlist ? 'On your watchlist' : 'Add to watchlist'}
+            icon={<DrawnBookmark on={yours.onWatchlist} size={18} color={colors.textPrimary} onColor={colors.accentYours} />}
+            disabled={yours.onWatchlist}
+            saving={added}
+            onPress={() => {
+              setWatchlist({ kind, id, title: t?.title }, true);
+              successHaptic();
+              announce(`${t?.title ?? 'It'} is on your watchlist`);
+              setAdded(true);
+            }}
+          />
+        ) : null}
         <Button
           kind="quiet"
           title="Open"
+          disabled={added}
           onPress={() => {
             router.back();
             openTitle({ kind, id, title: t?.title });

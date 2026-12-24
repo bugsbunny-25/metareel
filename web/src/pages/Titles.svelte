@@ -1,11 +1,12 @@
 <script>
-  import { flip } from 'svelte/animate'
   import { listTitles } from '../lib/api.js'
   import { route, setQuery, intParam } from '../lib/router.svelte.js'
   import { relativeTime, dateOnly, dateTime, links, downloadCSV } from '../lib/format.js'
-  import { flipOpts, pageDirection, rowEnter, chipTransition } from '../lib/motion.js'
+  import { arrive, leave, settle, easeHeight, chipTransition } from '../lib/motion.js'
+  import { PagedList, listMotion } from '../lib/list.svelte.js'
   import Icon from '../components/Icon.svelte'
   import Delayed from '../components/Delayed.svelte'
+  import Roll from '../components/Roll.svelte'
   import Pagination from '../components/Pagination.svelte'
   import SortTh from '../components/SortTh.svelte'
   import KindBadge from '../components/KindBadge.svelte'
@@ -32,27 +33,17 @@
   const size = $derived(intParam(route.query.size, 50))
   const openId = $derived(route.query.open ? Number(route.query.open) : null)
 
-  let data = $state({ items: [], total: 0 })
-  let loading = $state(false)
-  let error = $state('')
-  let reloadTick = $state(0)
+  const list = new PagedList()
+  const data = $derived(list.data)
+  const loading = $derived(list.loading)
+  const error = $derived(list.error)
+  // Rows move only when they came or went by themselves, never for a filter, sort or page.
+  const motion = listMotion(() => data.items.map((t) => t.id), () => list.key)
   let searchInput = $state()
-  let hasLoaded = $state(false)
-  let pageDir = $state(0)
-  let prevPage = 1
 
   $effect(() => {
     const params = { q, kind, missing, match_status: matchStatus, sort: SERVER_SORT[sort] ?? '', limit: size, offset: (page - 1) * size }
-    pageDir = pageDirection(prevPage, page)
-    prevPage = page
-    reloadTick
-    loading = true
-    let cancelled = false
-    listTitles(params)
-      .then((d) => { if (!cancelled) { data = d; error = ''; queueMicrotask(() => (hasLoaded = true)) } })
-      .catch((e) => { if (!cancelled) error = e.message })
-      .finally(() => { if (!cancelled) loading = false })
-    return () => { cancelled = true }
+    return list.load(JSON.stringify(params), () => listTitles(params))
   })
 
   let debounce
@@ -83,7 +74,7 @@
   }
 
   function onSaved(updated) {
-    data.items = data.items.map((t) => (t.id === updated.id ? { ...t, ...updated } : t))
+    list.data.items = data.items.map((t) => (t.id === updated.id ? { ...t, ...updated } : t))
   }
 </script>
 
@@ -136,7 +127,7 @@
   {#if error}<div class="alert alert-error"><Icon name="alert" />{error}</div>{/if}
 
   <div class="card">
-    <div class="table-wrap">
+    <div class="table-wrap held" class:stale={list.stale} use:easeHeight={motion.size}>
       <table class="table">
         <thead>
           <tr>
@@ -156,17 +147,18 @@
             <tr
               class="clickable"
               class:selected={openId === t.id}
-              animate:flip={flipOpts(data.items.length)}
-              in:rowEnter={{ count: data.items.length, dir: pageDir, animate: hasLoaded }}
+              animate:settle={motion.play}
+              in:arrive={motion.play}
+              out:leave={motion.play}
               onclick={() => setQuery({ open: t.id })}
             >
               <td>
                 <div class="cell-title">{t.name}</div>
                 <div class="cell-sub mono">{t.slug}</div>
               </td>
-              <td><KindBadge kind={t.kind} /></td>
+              <td><Roll settle text={t.kind}><KindBadge kind={t.kind} /></Roll></td>
               <td class="nowrap" title={t.next_match_at ? `Next attempt ${dateTime(t.next_match_at)}` : (t.match_source ?? '')}>
-                <span class="badge {MATCH_BADGE[t.match_status] ?? ''}">{t.match_status}</span>
+                <Roll settle text={t.match_status}><span class="badge {MATCH_BADGE[t.match_status] ?? ''}">{t.match_status}</span></Roll>
                 {#if t.match_status === 'unmatched'}<span class="muted small"> ×{t.match_attempts}</span>{/if}
               </td>
               <td><IdCell value={t.tmdb_id} url={links.tmdb(t.kind, t.tmdb_id)} /></td>

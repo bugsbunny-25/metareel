@@ -12,7 +12,7 @@ private const val FOLD_CHANGE = "foldChange"
 
 /**
  * Where the fold is, for layouts that put a split on the hinge or use the
- * tabletop posture (docs/mobile-app-plan.md, section 2), from Jetpack
+ * tabletop posture (mobile/README.md, "Decisions"), from Jetpack
  * WindowManager: the FoldingFeature's bounds (in dp, relative to the app's
  * window), orientation, state (flat or half-opened), whether it separates
  * the window into two areas, and whether it occludes content. Null while the

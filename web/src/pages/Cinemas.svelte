@@ -1,9 +1,13 @@
 <script>
-  import { flip } from 'svelte/animate'
+  import { untrack } from 'svelte'
   import PageHeader from '../components/PageHeader.svelte'
   import Drawer from '../components/Drawer.svelte'
   import Icon from '../components/Icon.svelte'
-  import { flipOpts, rowEnter } from '../lib/motion.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
+  import { listMotion } from '../lib/list.svelte.js'
+  import { after, SKELETON_DELAY } from '../lib/delay.js'
+  import JobIcon from '../components/JobIcon.svelte'
+  import Roll from '../components/Roll.svelte'
   import {
     listVenues, getVenue, createVenue, updateVenue, deleteVenue, mergeVenue,
     addVenueAlias, deleteVenueAlias, createScreen, updateScreen, deleteScreen, runJob,
@@ -27,26 +31,35 @@
 
   let venues = $state([])
   let loading = $state(true)
-  let hasLoaded = $state(false)
+  let shown = $state('') // the filter the list on screen belongs to
+  let slow = $state(false) // another filter's list takes its time: dim this one
+  const motion = listMotion(() => venues.map((v) => v.id), () => shown)
   let error = $state('')
   let search = $state(route.query.q ?? '')
 
+  let latest = 0
   async function load() {
+    const mine = ++latest
+    const key = `${q}|${country}|${showClosed}`
+    const undim = venues.length && key !== shown ? after(SKELETON_DELAY, () => (slow = mine === latest)) : () => {}
     loading = true
     try {
       const data = await listVenues({ q, country, include_closed: showClosed ? 'true' : '' })
+      if (mine !== latest) return
       venues = data.venues ?? []
+      shown = key
+      slow = false
       error = ''
-      queueMicrotask(() => (hasLoaded = true))
     } catch (e) {
-      error = e.message
+      if (mine === latest) error = e.message
     } finally {
-      loading = false
+      undim()
+      if (mine === latest) loading = false
     }
   }
   $effect(() => {
     q; country; showClosed
-    load()
+    untrack(load)
   })
   // Debounced search into the URL.
   $effect(() => {
@@ -62,6 +75,8 @@
   })
   let detail = $state(null) // { venue, screens, aliases, watch_count }
   let form = $state(null)
+  const screenMotion = listMotion(() => (detail?.screens ?? []).map((s) => s.id), () => String(detail?.venue?.id))
+  const aliasMotion = listMotion(() => (detail?.aliases ?? []).map((a) => a.id), () => String(detail?.venue?.id))
   let saving = $state(false)
 
   $effect(() => {
@@ -269,7 +284,7 @@
   >
     {#snippet actions()}
       <a class="btn" href={href('/runs', { type: 'venues.import' })}><Icon name="list" /> Import runs</a>
-      <button class="btn" onclick={importOSM} disabled={importing} title="Every cinema OpenStreetMap has in {country || 'the configured countries'}">Import from OpenStreetMap{country ? ` (${country})` : ''}</button>
+      <button class="btn" onclick={importOSM} disabled={importing} aria-busy={importing} title="Every cinema OpenStreetMap has in {country || 'the configured countries'}"><JobIcon busy={importing} name="download" />Import from OpenStreetMap{country ? ` (${country})` : ''}</button>
       <button class="btn btn-primary" onclick={() => setQuery({ open: 'new' })}><Icon name="plus" /> Add cinema</button>
     {/snippet}
   </PageHeader>
@@ -286,7 +301,7 @@
 
   {#if error}<div class="alert-error">{error}</div>{/if}
 
-  <div class="card">
+  <div class="card held" class:stale={slow}>
     {#if loading && !venues.length}
       <p class="muted">Loading cinemas…</p>
     {:else if !venues.length}
@@ -299,17 +314,18 @@
             <tr
               class="clickable"
               class:dim={v.status === 'closed'}
-              animate:flip={flipOpts(venues.length)}
-              in:rowEnter={{ count: venues.length, animate: hasLoaded }}
+              animate:settle={motion.play}
+              in:arrive={motion.play}
+              out:leave={motion.play}
               onclick={() => setQuery({ open: v.id })}
             >
-              <td><a href="#/cinemas?open={v.id}" onclick={(e) => { e.preventDefault(); setQuery({ open: v.id }) }}>{v.name}</a>{#if v.chain}<div class="muted">{v.chain}</div>{/if}</td>
-              <td>{v.city ?? '—'}{#if v.region}<span class="muted">, {v.region}</span>{/if}</td>
+              <td><a href="#/cinemas?open={v.id}" onclick={(e) => { e.preventDefault(); setQuery({ open: v.id }) }}><Roll settle text={v.name} /></a>{#if v.chain}<div class="muted">{v.chain}</div>{/if}</td>
+              <td><Roll settle text={v.city ?? '—'} />{#if v.region}<span class="muted">, {v.region}</span>{/if}</td>
               <td class="muted">{v.postcode ?? '—'}</td>
               <td>{v.country ?? '—'}</td>
               <td class="muted">{v.timezone ?? '—'}</td>
-              <td class="num">{v.screen_count}</td>
-              <td><span class="badge {statusBadge[v.status] ?? ''}">{v.status}</span></td>
+              <td class="num"><Roll settle text={v.screen_count} /></td>
+              <td><Roll settle text={v.status}><span class="badge {statusBadge[v.status] ?? ''}">{v.status}</span></Roll></td>
             </tr>
           {/each}
         </tbody>
@@ -322,7 +338,7 @@
   {#if form && detail}
     <Drawer onclose={() => { screen = null; setQuery({ open: '' }) }}>
       {#snippet header()}
-        <div class="dh" data-dialog-title>{detail.venue ? detail.venue.name : 'Add a cinema'}</div>
+        <div class="dh" data-dialog-title>{#key detail.venue?.id}<Roll text={detail.venue ? detail.venue.name : 'Add a cinema'} />{/key}</div>
         {#if detail.venue}<div class="muted">{detail.watch_count} {detail.watch_count === 1 ? 'watch' : 'watches'} logged here · id {detail.venue.id}</div>{/if}
       {/snippet}
 
@@ -359,14 +375,14 @@
               <thead><tr><th>Screen</th><th class="num">Seats</th><th>Size</th><th class="num">Ratio</th><th></th></tr></thead>
               <tbody>
                 {#each detail.screens as s (s.id)}
-                  <tr>
-                    <td>{s.name}{#if s.number}<span class="muted"> · no. {s.number}</span>{/if}{#if s.note}<div class="muted">{s.note}</div>{/if}</td>
-                    <td class="num">{s.seats ?? '—'}</td>
-                    <td>{size(s) || '—'}</td>
+                  <tr animate:settle={screenMotion.play} in:arrive={screenMotion.play} out:leave={{ ...screenMotion.play, act: 'delete' }}>
+                    <td><Roll text={s.name} />{#if s.number}<span class="muted"> · no. {s.number}</span>{/if}{#if s.note}<div class="muted">{s.note}</div>{/if}</td>
+                    <td class="num"><Roll text={s.seats ?? '—'} /></td>
+                    <td><Roll text={size(s) || '—'} /></td>
                     <td class="num">{s.aspect_ratio ? `${s.aspect_ratio.toFixed(2)}:1` : '—'}</td>
                     <td class="right">
                       <button class="btn btn-sm" onclick={() => editScreen(s)}>Edit</button>
-                      <button class="btn btn-sm" onclick={() => removeScreen(s)} title="Delete screen"><Icon name="trash" /></button>
+                      <button class="btn btn-sm" data-act="delete" onclick={() => removeScreen(s)} title="Delete screen"><Icon name="trash" /></button>
                     </td>
                   </tr>
                 {/each}
@@ -402,10 +418,10 @@
           {#if detail.aliases?.length}
             <ul class="aliases">
               {#each detail.aliases as a (a.id)}
-                <li>
+                <li animate:settle={aliasMotion.play} in:arrive={aliasMotion.play} out:leave={{ ...aliasMotion.play, act: 'delete' }}>
                   <span>{a.name}</span>
                   <span class="muted">{a.from_date ?? '…'} – {a.to_date ?? '…'}</span>
-                  <button class="btn btn-sm btn-ghost" onclick={() => removeAlias(a)} title="Remove"><Icon name="x" /></button>
+                  <button class="btn btn-sm btn-ghost" data-act="delete" onclick={() => removeAlias(a)} title="Remove"><Icon name="x" /></button>
                 </li>
               {/each}
             </ul>

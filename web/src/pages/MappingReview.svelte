@@ -5,9 +5,12 @@
   import { providerLabel } from '../lib/constants.js'
   import { route, setQuery, href, intParam } from '../lib/router.svelte.js'
   import { dateOnly, links, number } from '../lib/format.js'
-  import { pageDirection, rowEnter } from '../lib/motion.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
+  import { PagedList, listMotion } from '../lib/list.svelte.js'
   import { define } from '../lib/glossary.js'
   import Icon from '../components/Icon.svelte'
+  import JobIcon from '../components/JobIcon.svelte'
+  import Delayed from '../components/Delayed.svelte'
   import InfoTip from '../components/InfoTip.svelte'
   import Pagination from '../components/Pagination.svelte'
   import KindBadge from '../components/KindBadge.svelte'
@@ -34,26 +37,19 @@
   const page = $derived(intParam(route.query.page, 1))
   const size = $derived(intParam(route.query.size, 50))
 
-  let data = $state({ items: [], total: 0, checked: 0, reasons: {} })
-  let loading = $state(false)
-  let error = $state('')
+  const rowKey = (it) => `${it.subject}:${it.id}`
+  const list = new PagedList()
+  const data = $derived(list.data)
+  const loading = $derived(list.loading)
+  const error = $derived(list.error)
+  // Rows move only when they came or went by themselves, never for a filter, sort or page.
+  const motion = listMotion(() => data.items.map(rowKey), () => list.key)
   let reload = $state(0)
-  let hasLoaded = $state(false)
-  let pageDir = $state(0)
-  let prevPage = 1
 
   $effect(() => {
     const params = { subject, reason, min_risk: minRisk, limit: size, offset: (page - 1) * size }
-    pageDir = pageDirection(prevPage, page)
-    prevPage = page
     void reload
-    loading = true
-    let cancelled = false
-    reviewMappings(params)
-      .then((d) => { if (!cancelled) { data = d; error = ''; queueMicrotask(() => (hasLoaded = true)) } })
-      .catch((e) => { if (!cancelled) error = e.message })
-      .finally(() => { if (!cancelled) loading = false })
-    return () => { cancelled = true }
+    return list.load(JSON.stringify(params), () => reviewMappings(params))
   })
 
   const set = (patch) => setQuery({ ...patch, page: '' })
@@ -63,7 +59,6 @@
 
   // One-click fixes: keep the mapping ("Looks right") or take a suggested
   // TMDB title. Both are manual fixes, so the title leaves the queue.
-  const rowKey = (it) => `${it.subject}:${it.id}`
   const services = (it) => it.providers.map(providerLabel).join(' / ')
   let expanded = $state('') // row whose suggestions are shown
   let suggestions = $state({}) // rowKey -> { loading, data, error }
@@ -133,14 +128,14 @@
       {/each}
     </select>
     <span class="spacer"></span>
-    {#if loading}<span class="spinner"></span>{/if}
-    <span class="muted small">{number(data.total)} of {number(data.checked)} automatic mappings</span>
+    {#if loading}<Delayed><span class="spinner" aria-label="Loading"></span></Delayed>{/if}
+    <span class="muted small">{number(data.total)} of {number(data.checked ?? 0)} automatic mappings</span>
   </div>
 
   {#if error}<div class="alert alert-error"><Icon name="alert" />{error}</div>{/if}
 
   <div class="card">
-    <div class="table-wrap">
+    <div class="table-wrap held" class:stale={list.stale} use:easeHeight={motion.size}>
       <table class="table">
         <thead>
           <tr>
@@ -154,9 +149,9 @@
             <th aria-label="Actions"></th>
           </tr>
         </thead>
-        <tbody>
-          {#each data.items as it (it.subject + it.id)}
-            <tr in:rowEnter={{ count: data.items.length, dir: pageDir, animate: hasLoaded }}>
+        {#each data.items as it (rowKey(it))}
+          <tbody animate:settle={motion.play} in:arrive={motion.play} out:leave={{ ...motion.play, act: 'keep' }}>
+            <tr>
               <td><span class="badge {riskClass(it.risk)} num">{it.risk}</span></td>
               <td>
                 <div class="cell-title"><a href={titleHref(it)}>{it.name}</a></div>
@@ -173,7 +168,7 @@
               <td class="small nowrap">{it.first_charted ? dateOnly(it.first_charted) : '—'}</td>
               <td class="right" title={it.subject === 'netflix' ? 'Weeks in the global Top 10' : 'Chart points'}>{number(it.points)}</td>
               <td class="nowrap">
-                <button class="btn btn-sm" onclick={() => confirmMapping(it)} disabled={busy === rowKey(it)} title="The mapping is right: keep it as a manual fix (it leaves the queue)"><Icon name="check" size={13} />Looks right</button>
+                <button class="btn btn-sm" onclick={() => confirmMapping(it)} data-act="keep" disabled={busy === rowKey(it)} aria-busy={busy === rowKey(it)} title="The mapping is right: keep it as a manual fix (it leaves the queue)"><JobIcon busy={busy === rowKey(it)} name="check" size={13} />Looks right</button>
                 <button class="btn btn-sm" class:btn-primary={expanded === rowKey(it)} onclick={() => toggleSuggestions(it)} aria-expanded={expanded === rowKey(it)} title="Search JustWatch and TMDB for other titles it could be"><Icon name="search" size={13} />Find fix</button>
               </td>
             </tr>
@@ -208,14 +203,16 @@
                 </td>
               </tr>
             {/if}
-          {:else}
+          </tbody>
+        {:else}
+          <tbody>
             <tr><td colspan="8">
               <div class="empty">
-                {#if loading}Loading…{:else}<div class="empty-title">Nothing to review</div>No automatic mapping reaches this risk. Lower the threshold to see more.{/if}
+                {#if loading}<Delayed>Loading…</Delayed>{:else}<div class="empty-title">Nothing to review</div>No automatic mapping reaches this risk. Lower the threshold to see more.{/if}
               </div>
             </td></tr>
-          {/each}
-        </tbody>
+          </tbody>
+        {/each}
       </table>
     </div>
     <Pagination {page} {size} total={data.total} onchange={(p, s) => setQuery({ page: p === 1 ? '' : p, size: s === 50 ? '' : s })} />

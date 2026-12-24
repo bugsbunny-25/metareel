@@ -610,7 +610,7 @@ type Querier interface {
 	ListTop10ByProvider(ctx context.Context, arg ListTop10ByProviderParams) ([]ListTop10ByProviderRow, error)
 	// ListTrackedTitlesToRefresh lists the cached titles that are not in
 	// tmdb_titles (charted titles get their metadata and credits there), those
-	// without genres or credits first (cached before those were stored), then
+	// without genres, artwork or credits first (cached before those were stored), then
 	// the oldest.
 	ListTrackedTitlesToRefresh(ctx context.Context) ([]ListTrackedTitlesToRefreshRow, error)
 	// Report rows of Netflix originals not linked to a Netflix Top 10 title.
@@ -738,6 +738,9 @@ type Querier interface {
 	RequeueTitleMatch(ctx context.Context, arg RequeueTitleMatchParams) error
 	// Hands a season back to automatic mapping.
 	ResetNetflixSeason(ctx context.Context, id int64) (NetflixSeason, error)
+	// RestoreWatchEntryID gives a watch just stored the id a deleted one had, when
+	// that id is free. It must be lower than the new id, so ids never jump ahead.
+	RestoreWatchEntryID(ctx context.Context, arg RestoreWatchEntryIDParams) (int64, error)
 	RetryWebhookDelivery(ctx context.Context, id int64) (int64, error)
 	// RollupUserTitle recomputes the watch roll-up of one title from the log:
 	// watch count, distinct episodes seen, first and last watch, and the rating

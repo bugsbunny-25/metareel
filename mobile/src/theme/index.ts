@@ -36,6 +36,12 @@ export const onArtwork = tokens.dark.textPrimary;
 /** The white behind retail product photos, which come shot on white. */
 export const photoMatte = tokens.light.bgSurface;
 
+/** The year picture you share (YearPicture): dark in either theme, as other people see it. */
+export const pictureColors = tokens.dark;
+
+/** The cinema ticket on a watch's page (WatchTicket): the app's one light surface, the same in either theme. */
+export const ticketPaper = { paper: '#f3ead9', ink: '#1c1712', muted: '#6b5d4b', cut: '#b9a98f', yours: tokens.light.accentYours } as const;
+
 /**
  * Dark first: "system" means light only when the OS asks for light, so a
  * device with no preference gets the Screening Room's dark canvas.

@@ -45,6 +45,7 @@ type TrackedTitle struct {
 	ReleaseDate      string // YYYY-MM-DD, "" if unknown
 	Year             int
 	PosterPath       string
+	BackdropPath     string
 	Runtime          int
 	NumberOfSeasons  int
 	NumberOfEpisodes int
@@ -66,7 +67,7 @@ type TrackedCredits struct {
 type TrackedTitleRef struct {
 	Kind            string
 	ID              string
-	MissingMetadata bool // cached before genres, countries and language were stored
+	MissingMetadata bool // cached before genres, countries, language or the backdrop were stored
 	MissingCredits  bool // cached before credits were stored
 }
 
@@ -78,6 +79,7 @@ type TitleSnapshot struct {
 	Title            string
 	ReleaseDate      string
 	PosterPath       string
+	BackdropPath     string
 	Runtime          int
 	NumberOfSeasons  int
 	NumberOfEpisodes int
@@ -123,6 +125,7 @@ func (r *TrackingRepository) SaveTrackedTitle(ctx context.Context, t TrackedTitl
 		Genres:           jsonString(nonNilList(t.Genres)),
 		OriginCountries:  jsonString(nonNilList(t.OriginCountries)),
 		OriginalLanguage: nullIfEmpty(t.OriginalLanguage),
+		BackdropPath:     sql.NullString{String: t.BackdropPath, Valid: true}, // '' when none; NULL is backfilled
 	})
 	if err != nil {
 		return fmt.Errorf("cache tracked title %s/%s: %w", t.Kind, t.ID, err)
@@ -210,6 +213,7 @@ func (r *TrackingRepository) TitleSnapshot(ctx context.Context, kind, id string)
 		Title:            row.Title,
 		ReleaseDate:      row.ReleaseDate,
 		PosterPath:       row.PosterPath,
+		BackdropPath:     row.BackdropPath,
 		Runtime:          int(row.Runtime),
 		NumberOfSeasons:  int(row.NumberOfSeasons),
 		NumberOfEpisodes: int(row.NumberOfEpisodes),
@@ -366,9 +370,20 @@ func (r *TrackingRepository) ListUserTitles(ctx context.Context, userID int64, f
 	return out, total, nil
 }
 
+// PreviousTitleState is where a title stood just before a watch moved its
+// status. Deleting the watch does not put a film back on the watchlist, so a
+// client that undoes a watch sends this back.
+type PreviousTitleState struct {
+	Status            string `json:"status"`
+	WatchlistPosition *int64 `json:"watchlist_position,omitempty"`
+}
+
 // WatchEntry is one watch. A rewatch is another entry, with its own rating
 // and tags.
 type WatchEntry struct {
+	// PreviousState is set only in the answer to logging the watch.
+	PreviousState *PreviousTitleState `json:"previous_state,omitempty"`
+
 	ID            int64   `json:"id"`
 	ClientKey     *string `json:"client_key,omitempty"`
 	SubjectKind   string  `json:"subject_kind"`
@@ -434,6 +449,9 @@ type NewWatch struct {
 	Tags               []string
 	Context            *WatchContext
 	FormatIDs          []int64
+	// RestoreID is the id a deleted watch had, taken again when it is free:
+	// the diary orders a day by id, so the watch returns to its place.
+	RestoreID *int64
 	// ImportID is the import that wrote this watch (nil when logged by hand).
 	ImportID *int64
 }
@@ -467,6 +485,15 @@ func (r *TrackingRepository) CreateWatch(ctx context.Context, userID int64, w Ne
 	})
 	if err != nil {
 		return 0, fmt.Errorf("insert watch: %w", err)
+	}
+	if w.RestoreID != nil {
+		n, err := q.RestoreWatchEntryID(ctx, sqlc.RestoreWatchEntryIDParams{OldID: *w.RestoreID, ID: id})
+		if err != nil {
+			return 0, fmt.Errorf("restore watch id: %w", err)
+		}
+		if n > 0 {
+			id = *w.RestoreID
+		}
 	}
 	if err := setTags(ctx, q, userID, id, w.Tags); err != nil {
 		return 0, err
@@ -651,7 +678,7 @@ func (r *TrackingRepository) ListWatches(ctx context.Context, userID int64, f Di
 	ids := make([]int64, 0, len(rows))
 	for _, row := range rows {
 		e := WatchEntry{
-			ID: row.ID, SubjectKind: row.SubjectKind, Kind: row.TmdbKind, TmdbID: row.TmdbID,
+			ID: row.ID, ClientKey: nullStringPtr(row.ClientKey), SubjectKind: row.SubjectKind, Kind: row.TmdbKind, TmdbID: row.TmdbID,
 			SeasonNumber: nullInt64Ptr(row.SeasonNumber), EpisodeNumber: nullInt64Ptr(row.EpisodeNumber),
 			EndedAt: row.EndedAt, StartedAt: nullStringPtr(row.StartedAt),
 			RuntimeMinutesUsed: nullInt64Ptr(row.RuntimeMinutesUsed), RuntimeSource: nullStringPtr(row.RuntimeSource),

@@ -1,4 +1,6 @@
 <script>
+  import Roll from './Roll.svelte'
+
   let { status } = $props()
 
   const cls = $derived(
@@ -7,4 +9,4 @@
   const label = $derived(status === 'started' ? 'running' : status ?? 'never run')
 </script>
 
-<span class="badge {cls}"><span class="dot"></span>{label}</span>
+<Roll text={label} settle><span class="badge {cls}"><span class="dot"></span>{label}</span></Roll>

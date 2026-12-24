@@ -1,5 +1,8 @@
 <script>
   import PageHeader from '../components/PageHeader.svelte'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
+  import { listMotion } from '../lib/list.svelte.js'
+  import Roll from '../components/Roll.svelte'
   import Icon from '../components/Icon.svelte'
   import Modal from '../components/Modal.svelte'
   import { listUsers, createUser, updateUser, deleteUser, logoutUser, listSessions, revokeSession } from '../lib/api.js'
@@ -11,6 +14,8 @@
   let users = $state(null)
   let sessions = $state([])
   let error = $state('')
+  const userMotion = listMotion(() => (users ?? []).map((u) => u.id), () => String(users !== null))
+  const sessionMotion = listMotion(() => sessions.map((s) => s.id), () => String(users !== null))
   let busy = $state('') // key of the action in progress
   let adding = $state(null) // { username, role, password, repeat }
   let resetting = $state(null) // { username, password, repeat }
@@ -173,7 +178,7 @@
 
   <div class="card">
     <div class="card-header"><div class="card-title">Users</div></div>
-    <div class="table-wrap">
+    <div class="table-wrap" use:easeHeight={userMotion.size}>
       <table class="table">
         <thead><tr><th>Username</th><th>Role</th><th>Status</th><th class="right">Sessions</th><th>Last sign-in</th><th>Created</th><th></th></tr></thead>
         <tbody>
@@ -182,7 +187,7 @@
           {:else if users}
             {#each users as u (u.id)}
               {@const me = isMe(u.username)}
-              <tr>
+              <tr animate:settle={userMotion.play} in:arrive={userMotion.play} out:leave={{ ...userMotion.play, act: 'delete' }}>
                 <td class="nowrap"><span class="cell-title">{u.username}</span>{#if me} <span class="badge badge-accent">you</span>{/if}</td>
                 <td>
                   <select class="select" value={u.role} aria-label="Role of {u.username}" disabled={me || busy !== ''} title={me ? "You can't change your own role" : ''}
@@ -191,8 +196,8 @@
                     <option value="reader">Reader</option>
                   </select>
                 </td>
-                <td>{#if u.disabled}<span class="badge badge-danger">Disabled</span>{:else}<span class="badge badge-success">Active</span>{/if}</td>
-                <td class="right">{sessionCount(u.username)}</td>
+                <td><Roll text={u.disabled}>{#if u.disabled}<span class="badge badge-danger">Disabled</span>{:else}<span class="badge badge-success">Active</span>{/if}</Roll></td>
+                <td class="right"><Roll text={sessionCount(u.username)} /></td>
                 <td class="nowrap" title={u.last_login_at ? dateTime(u.last_login_at) : ''}>{u.last_login_at ? relativeTime(u.last_login_at) : 'Never'}</td>
                 <td class="nowrap" title={dateTime(u.created_at)}>{relativeTime(u.created_at)}</td>
                 <td class="right nowrap">
@@ -200,7 +205,7 @@
                   <button class="btn btn-sm" disabled={busy !== '' || sessionCount(u.username) <= (me ? 1 : 0)} title={me ? 'End your other sessions' : `End every session of ${u.username}`} onclick={() => signOutUser(u)}><Icon name="logOut" size={12} />Sign out</button>
                   {#if !me}
                     <button class="btn btn-sm" disabled={busy !== ''} onclick={() => toggleDisabled(u)}>{u.disabled ? 'Enable' : 'Disable'}</button>
-                    <button class="btn btn-sm btn-danger btn-icon" disabled={busy !== ''} onclick={() => remove(u)} aria-label="Delete {u.username}" title="Delete {u.username}"><Icon name="trash" size={12} /></button>
+                    <button class="btn btn-sm btn-danger btn-icon" disabled={busy !== ''} data-act="delete" onclick={() => remove(u)} aria-label="Delete {u.username}" title="Delete {u.username}"><Icon name="trash" size={12} /></button>
                   {/if}
                 </td>
               </tr>
@@ -215,19 +220,19 @@
 
   <div class="card">
     <div class="card-header"><div class="card-title">Active sessions</div></div>
-    <div class="table-wrap">
+    <div class="table-wrap" use:easeHeight={sessionMotion.size}>
       <table class="table">
         <thead><tr><th>User</th><th>Client</th><th>IP</th><th>Signed in</th><th>Last active</th><th>Expires</th><th></th></tr></thead>
         <tbody>
           {#each sessions as s (s.id)}
-            <tr>
+            <tr animate:settle={sessionMotion.play} in:arrive={sessionMotion.play} out:leave={{ ...sessionMotion.play, act: 'delete' }}>
               <td class="nowrap"><span class="cell-title">{s.username}</span>{#if s.current} <span class="badge badge-accent">this session</span>{/if}</td>
               <td title={s.user_agent}>{device(s.user_agent)}</td>
               <td class="mono">{s.ip || '—'}</td>
               <td class="nowrap" title={dateTime(s.created_at)}>{relativeTime(s.created_at)}</td>
               <td class="nowrap" title={dateTime(s.last_seen_at)}>{relativeTime(s.last_seen_at)}</td>
               <td class="nowrap" title={dateTime(s.expires_at)}>{relativeTime(s.expires_at)}</td>
-              <td class="right"><button class="btn btn-sm btn-danger" disabled={busy !== ''} onclick={() => revoke(s)} aria-label="End session {s.id} of {s.username}">End</button></td>
+              <td class="right"><button class="btn btn-sm btn-danger" disabled={busy !== ''} data-act="delete" onclick={() => revoke(s)} aria-label="End session {s.id} of {s.username}">End</button></td>
             </tr>
           {:else}
             <tr><td colspan="7"><div class="empty"><div class="empty-title">No active sessions</div>Sessions appear here when someone signs in to the console or the API.</div></td></tr>

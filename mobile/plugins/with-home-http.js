@@ -1,5 +1,5 @@
 // Lets the app talk plain HTTP to the home-network metareel URL
-// (docs/mobile-app-plan.md, section 7).
+// (mobile/README.md, "Decisions").
 //
 // iOS: NSAllowsLocalNetworking allows HTTP to local hosts (.local names,
 // private IPs) while App Transport Security keeps requiring HTTPS everywhere

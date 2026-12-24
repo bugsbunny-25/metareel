@@ -17,7 +17,10 @@
   import Delayed from '../components/Delayed.svelte'
   import Updated from '../components/Updated.svelte'
   import RefreshError from '../components/RefreshError.svelte'
-  import { createPollTracker, changedClass } from '../lib/poll-diff.js'
+  import JobIcon from '../components/JobIcon.svelte'
+  import Roll from '../components/Roll.svelte'
+  import { listMotion } from '../lib/list.svelte.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
 
   let stats = $state(null)
   let quality = $state(null)
@@ -28,23 +31,14 @@
   let error = $state('')
   let loading = $state(false)
   let running = $state({})
-  let changedSchedules = $state({})
-  let changedFailures = $state({})
-
-  const schedTracker = createPollTracker({ onChange: (m) => (changedSchedules = m) })
-  const failTracker = createPollTracker({ onChange: (m) => (changedFailures = m) })
-  const schedKey = (h) => h.schedule_id
-  const schedFp = (h) => `${h.enabled}|${h.last_run?.id ?? ''}|${h.last_run?.status ?? ''}|${h.last_success_at ?? ''}|${h.next_run_at ?? ''}`
-  const failKey = (r) => r.id
-  const failFp = (r) => `${r.status}|${r.retry_count}|${r.error_message ?? ''}`
-  $effect(() => () => { schedTracker.destroy(); failTracker.destroy() })
+  let soon
+  $effect(() => () => clearTimeout(soon))
+  const failMotion = listMotion(() => failures.map((r) => r.id), () => String(!!stats))
 
   async function load() {
     loading = true
     try {
       const [s, f] = await Promise.all([getStats(), listRuns({ status: 'failed', limit: 6 })])
-      schedTracker.update('dashboard', s?.schedule_health ?? [], schedKey, schedFp)
-      failTracker.update('dashboard', f.items ?? [], failKey, failFp)
       stats = s
       failures = f.items
       error = ''
@@ -145,7 +139,8 @@
     try {
       await runScheduleNow(h.schedule_id)
       toast.success(`"${h.name}" queued. Follow it in Job runs.`)
-      setTimeout(load, 1500)
+      clearTimeout(soon)
+      soon = setTimeout(load, 1500)
     } catch (e) {
       toast.error(e.message)
     } finally {
@@ -346,7 +341,7 @@
           </thead>
           <tbody>
             {#each stats.schedule_health as h (h.schedule_id)}
-              <tr class={changedClass(changedSchedules, h.schedule_id)}>
+              <tr>
                 <td>
                   <a class="cell-title" href={href('/runs', { schedule: h.schedule_id })}>{h.name}</a>
                   <div class="cell-sub">{h.enabled ? `Daily at ${h.utc_runtimes.join(', ')} UTC` : 'Disabled'}</div>
@@ -362,18 +357,18 @@
                   {/if}
                 </td>
                 <td title={h.last_success_at ? `${dateTime(h.last_success_at)} · ${dateTimeUTC(h.last_success_at)}` : ''}>
-                  {#if stale(h)}
+                  <Roll settle text="{h.last_success_at}|{stale(h)}">{#if stale(h)}
                     <span class="badge badge-warning" title="No success in over a day"><Icon name="alert" size={12} />{h.last_success_at ? relativeTime(h.last_success_at) : 'never'}</span>
                   {:else}
                     {relativeTime(h.last_success_at)}
-                  {/if}
+                  {/if}</Roll>
                 </td>
                 <td title={h.next_run_at ? `${dateTime(h.next_run_at)} · ${dateTimeUTC(h.next_run_at)}` : ''}>
-                  {h.next_run_at ? relativeTime(h.next_run_at) : '—'}
+                  <Roll settle text={h.next_run_at ?? ''}>{h.next_run_at ? relativeTime(h.next_run_at) : '—'}</Roll>
                 </td>
                 <td class="right">
-                  <button class="btn btn-sm" onclick={() => runNow(h)} disabled={!h.enabled || running[h.schedule_id]}>
-                    <Icon name="play" size={12} />Run now
+                  <button class="btn btn-sm" onclick={() => runNow(h)} disabled={!h.enabled || running[h.schedule_id]} aria-busy={!!running[h.schedule_id]}>
+                    <JobIcon busy={running[h.schedule_id]} name="play" size={12} />Run now
                   </button>
                 </td>
               </tr>
@@ -396,13 +391,13 @@
       {#if failures.length === 0}
         <div class="empty"><div class="empty-title">No failed runs</div>Recent runs all succeeded.</div>
       {:else}
-        <div class="table-wrap">
+        <div class="table-wrap" use:easeHeight={failMotion.size}>
           <table class="table">
             <tbody>
               {#each failures as r (r.id)}
-                <tr class="clickable {changedClass(changedFailures, r.id)}" onclick={() => (location.hash = href('/runs', { open: r.id }))}>
+                <tr class="clickable" animate:settle={failMotion.play} in:arrive={failMotion.play} out:leave={failMotion.play} onclick={() => (location.hash = href('/runs', { open: r.id }))}>
                   <td style="width:28%"><a class="cell-title" href={href('/runs', { open: r.id })} onclick={(e) => e.stopPropagation()}>{r.schedule_id ? scheduleName(r.schedule_id) : r.task_type}</a><div class="cell-sub">attempt {r.retry_count + 1} of {r.max_retry + 1}</div></td>
-                  <td class="small" style="color:var(--danger)">{shortError(r.error_message, 160)}</td>
+                  <td class="small" style="color:var(--danger)"><Roll settle text={shortError(r.error_message, 160)} /></td>
                   <td class="right muted small nowrap" title={dateTime(r.started_at)}>{relativeTime(r.started_at)}</td>
                 </tr>
               {/each}

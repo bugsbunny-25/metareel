@@ -4,6 +4,9 @@
   import { relativeTime, dateTime, number } from '../lib/format.js'
   import { toast } from '../lib/toast.svelte.js'
   import { confirm } from '../lib/confirm.svelte.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
+  import { listMotion } from '../lib/list.svelte.js'
+  import Roll from './Roll.svelte'
   import Icon from './Icon.svelte'
   import Modal from './Modal.svelte'
   import InfoTip from './InfoTip.svelte'
@@ -17,7 +20,8 @@
     'title.breakout': 'Title rising in several countries',
   }
 
-  let hooks = $state([])
+  let hooks = $state(null)
+  const motion = listMotion(() => (hooks ?? []).map((h) => h.id), () => String(hooks !== null))
   let eventTypes = $state([])
   let error = $state('')
   let editing = $state(null) // { id?, name, url, all, events: {type: bool}, enabled }
@@ -165,31 +169,31 @@
     <button class="btn btn-primary" onclick={startCreate} disabled={!eventTypes.length}><Icon name="plus" size={14} />Add webhook</button>
   </div>
   {#if error}<div class="card-body"><div class="alert alert-error"><Icon name="alert" />{error}</div></div>{/if}
-  <div class="table-wrap">
+  <div class="table-wrap" use:easeHeight={motion.size}>
     <table class="table">
       <thead><tr><th>Name</th><th>Receiver</th><th>Events</th><th>Last delivery</th><th class="right">Pending</th><th class="right">Failed</th><th>On</th><th></th></tr></thead>
-      <tbody>
-        {#each hooks as h (h.id)}
+      {#each hooks as h (h.id)}
+        <tbody animate:settle={motion.play} in:arrive={motion.play} out:leave={{ ...motion.play, act: 'delete' }}>
           <tr class:selected={openId === h.id}>
-            <td><span class="cell-title">{h.name}</span></td>
+            <td><span class="cell-title"><Roll text={h.name} /></span></td>
             <td class="mono small truncate" style="max-width:220px" title={h.url}>{host(h.url)}</td>
             <td class="small">{h.events.includes('*') ? 'All events' : h.events.join(', ')}</td>
             <td class="nowrap small">
               {#if h.last_delivery_at}
-                <span class="badge {statusClass(h.last_status)}">{h.last_status}</span>
+                <Roll settle text={h.last_status}><span class="badge {statusClass(h.last_status)}">{h.last_status}</span></Roll>
                 <span title={dateTime(h.last_delivery_at)}>{relativeTime(h.last_delivery_at)}</span>
                 {#if h.last_status === 'failed' && h.last_error}<div class="muted truncate" style="max-width:240px" title={h.last_error}>{h.last_error}</div>{/if}
               {:else}<span class="muted">Never</span>{/if}
             </td>
-            <td class="right">{number(h.deliveries.pending ?? 0)}</td>
-            <td class="right">{number(h.deliveries.failed ?? 0)}</td>
+            <td class="right"><Roll settle text={number(h.deliveries.pending ?? 0)} /></td>
+            <td class="right"><Roll settle text={number(h.deliveries.failed ?? 0)} /></td>
             <td><button class="switch" class:on={h.enabled} role="switch" aria-checked={h.enabled} aria-label="Enabled" onclick={() => toggle(h)}></button></td>
             <td class="right nowrap">
               <button class="btn btn-sm" onclick={() => test(h)} disabled={busy[h.id]}><Icon name="play" size={12} />{busy[h.id] ? 'Sending…' : 'Test'}</button>
               <button class="btn btn-sm" onclick={() => (openId === h.id ? (openId = null) : showDeliveries(h.id))}>{openId === h.id ? 'Hide log' : 'Log'}</button>
               <button class="btn btn-sm" onclick={() => startEdit(h)}><Icon name="edit" size={12} />Edit</button>
               <button class="btn btn-sm" onclick={() => rotate(h)}><Icon name="refresh" size={12} />Secret</button>
-              <button class="btn btn-sm btn-danger" onclick={() => remove(h)} aria-label="Delete {h.name}"><Icon name="trash" size={12} /></button>
+              <button class="btn btn-sm btn-danger" data-act="delete" onclick={() => remove(h)} aria-label="Delete {h.name}"><Icon name="trash" size={12} /></button>
             </td>
           </tr>
           {#if openId === h.id}
@@ -220,10 +224,12 @@
               </td>
             </tr>
           {/if}
-        {:else}
+        </tbody>
+      {:else}
+        <tbody>
           <tr><td colspan="8"><div class="empty"><div class="empty-title">No webhooks</div>Add one so a client (e.g. tides) is told about chart and availability changes instead of polling.</div></td></tr>
-        {/each}
-      </tbody>
+        </tbody>
+      {/each}
     </table>
   </div>
 </div>

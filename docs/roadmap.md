@@ -1,6 +1,6 @@
 # Roadmap
 
-Open work and the decisions behind it, as of 2026-12-22. Remove an item when it ships.
+Open work and the decisions behind it, as of 2026-12-24. Remove an item when it ships.
 
 ## Open
 
@@ -15,8 +15,7 @@ scrape, and `EXPLAIN QUERY PLAN` on the chart and venue queries. Candidates:
 **Letterboxd import.** Planned, not scheduled. Reuse the import service behind TV Time and Suite.
 Export in Letterboxd's format already exists.
 
-**Checks still to do on real hardware.** Motion and haptics on a phone, screen readers, and web LCP
-and INP (see [motion.md](motion.md)).
+**Web LCP and INP** were never measured; the targets are in [motion.md](motion.md).
 
 **Ideas, not planned.** Plex or Jellyfin sync, custom lists, and a SQLite job runner in place of
 Redis and Asynq.

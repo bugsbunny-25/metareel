@@ -10,7 +10,8 @@
 
 <figure class="cols" aria-label={label}>
   <div class="plot" style:height="{height}px" role="img" aria-label="{label}: {items.map((d) => `${d.label} ${d.value}${unit}`).join(', ')}">
-    {#each items as d, i}
+    <!-- Keyed from the last: when a series gets longer or shorter, the latest column stays the latest. -->
+    {#each items as d, i (items.length - i)}
       <div class="col" title={d.title ?? `${d.label}: ${d.value}${unit}`}>
         {#if i === peak && d.value > 0}<span class="peak num">{d.value}{unit}</span>{/if}
         <i class:hl={i === highlight} class:zero={!d.value} style:height="{d.value ? Math.max(3, (d.value / max) * (height - 18)) : 2}px"></i>
@@ -18,7 +19,7 @@
     {/each}
   </div>
   <div class="axis" aria-hidden="true">
-    {#each items as d, i}<span>{i % every === 0 ? d.label : ''}</span>{/each}
+    {#each items as d, i (items.length - i)}<span>{i % every === 0 ? d.label : ''}</span>{/each}
   </div>
 </figure>
 

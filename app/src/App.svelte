@@ -19,9 +19,10 @@
   import { userGeneration } from './lib/user-state.js'
   import { theme, toggleTheme } from './lib/theme.svelte.js'
   import { measurePill, isScrolled } from './lib/nav-pill.js'
-  import { toasts, holdToasts, releaseToasts } from './lib/toast.svelte.js'
+  import { toasts, holdToasts, releaseToasts, dismissToast } from './lib/toast.svelte.js'
   import LogWatch from './components/LogWatch.svelte'
   import ConfirmDialog from './components/ConfirmDialog.svelte'
+  import { search } from './lib/search.svelte.js'
   import SearchPalette from './components/SearchPalette.svelte'
   import Icon from './components/Icon.svelte'
   import Login from './pages/Login.svelte'
@@ -31,17 +32,16 @@
 
   let logTarget = $state(null)
   let confirmRequest = $state(null)
-  let searchOpen = $state(false)
 
   // ⌘K / Ctrl K anywhere; "/" when not typing in a field.
   function onWindowKey(e) {
     if (!session.user) return
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault()
-      searchOpen = !searchOpen
-    } else if (e.key === '/' && !searchOpen && !e.target.closest?.('input, textarea, select, [contenteditable="true"], dialog')) {
+      search.open = !search.open
+    } else if (e.key === '/' && !search.open && !e.target.closest?.('input, textarea, select, [contenteditable="true"], dialog')) {
       e.preventDefault()
-      searchOpen = true
+      search.open = true
     }
   }
   // Pointing at, focusing or touching an in-app link fetches its page's chunk, so the click
@@ -90,7 +90,7 @@
       untrack(() => {
         logTarget = null
         confirmRequest = null
-        searchOpen = false
+        search.open = false
         accountOpen = false
         bootError = ''
       })
@@ -209,6 +209,15 @@
     tick().then(() => (scrolled = isScrolled(window.scrollY)))
   })
 
+  // A toast's button does its thing and takes the toast away, and with it the pointer or focus
+  // that was holding the others.
+  function act(t, a) {
+    dismissToast(t.id)
+    releaseToasts('focus')
+    releaseToasts('pointer')
+    a.run()
+  }
+
   // Rotate the theme icon only when the user clicks it (not on initial paint).
   let themeSpin = $state(false)
   function onToggleTheme() {
@@ -255,7 +264,7 @@
       <a href="#/you" aria-current={tab === 'you' ? 'page' : undefined}>You</a>
     </nav>
     <div class="tools">
-      <button class="search" type="button" onclick={() => (searchOpen = true)} aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}>
+      <button class="search" type="button" onclick={() => (search.open = true)} aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}>
         <Icon name="search" size={15} /><span class="label">Search</span><kbd>{mac ? '⌘' : 'Ctrl'} K</kbd>
       </button>
       <button class="icon-btn" type="button" onclick={onToggleTheme} aria-label="Switch to {theme.effective === 'light' ? 'dark' : 'light'} mode" title="Switch to {theme.effective === 'light' ? 'dark' : 'light'} mode">
@@ -331,12 +340,14 @@
 
   <LogWatch bind:target={logTarget} />
   <ConfirmDialog bind:request={confirmRequest} />
-  <SearchPalette bind:open={searchOpen} {onlog} />
+  <SearchPalette bind:open={search.open} {onlog} />
 {/if}
 
 <!-- Pointer or focus on a toast keeps it up (WCAG 2.2.1); it fades in, and leaves at once. -->
 <div class="toasts" role="status" aria-live="polite" onpointerenter={() => holdToasts('pointer')} onpointerleave={() => releaseToasts('pointer')} onfocusin={() => holdToasts('focus')} onfocusout={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) releaseToasts('focus') }}>
-  {#each toasts.items as t (t.id)}<p class="toast" class:error={t.kind === 'error'}>{t.text}</p>{/each}
+  {#each toasts.items as t (t.id)}
+    <div class="toast" class:error={t.kind === 'error'}><p>{t.text}</p>{#each t.actions as a (a.label)}<button type="button" onclick={() => act(t, a)}>{a.label}</button>{/each}</div>
+  {/each}
 </div>
 
 <style>
@@ -374,7 +385,15 @@
   .account summary::-webkit-details-marker { display: none; }
   .avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--bg-elevated); font-weight: 700; font-size: 13px; }
   .menu { position: absolute; right: 0; top: 40px; display: grid; gap: 4px; min-width: 210px; padding: 10px; border-radius: 14px; background: var(--bg-surface); box-shadow: 0 18px 50px -12px rgb(0 0 0 / 0.55); }
-  .account[open] .menu { animation: menu-in var(--dur-fast) var(--ease-out); transform-origin: top right; }
+  /* The menu fades both ways where the browser can animate a closing <details>, else in only. */
+  @supports selector(::details-content) {
+    .account::details-content { opacity: 0; transition: opacity var(--dur-base) var(--ease-out), content-visibility var(--dur-base) allow-discrete; }
+    .account[open]::details-content { opacity: 1; }
+  }
+  @supports not selector(::details-content) {
+    .account[open] .menu { animation: account-in var(--dur-base) var(--ease-out); }
+  }
+  @keyframes account-in { from { opacity: 0; } }
   .who { margin: 4px 8px 6px; color: var(--text-muted); font-size: 13px; }
   .menu a, .menu button { display: block; padding: 8px; border: 0; border-radius: 8px; background: none; color: var(--text-primary); text-align: left; text-decoration: none; cursor: pointer; font-size: 14px; }
   .menu a:hover, .menu button:hover { background: var(--bg-elevated); }
@@ -383,7 +402,11 @@
   .missing h1 { margin: 0 0 8px; font: 700 32px/1.1 var(--font-display); }
 
   .toasts { position: fixed; left: 50%; bottom: 24px; z-index: 50; display: grid; gap: 8px; transform: translateX(-50%); }
-  .toast { margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--accent-primary); color: var(--accent-on); font-weight: 600; box-shadow: 0 12px 30px -10px rgb(0 0 0 / 0.5); animation: toast-in var(--dur-base) var(--ease-out); }
+  .toast { display: flex; align-items: center; gap: 4px 12px; margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--accent-primary); color: var(--accent-on); font-weight: 600; box-shadow: 0 12px 30px -10px rgb(0 0 0 / 0.5); animation: toast-in var(--dur-base) var(--ease-out); }
+  .toast p { margin: 0; }
+  .toast button { flex: none; margin: -4px -6px -4px 0; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .toast button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+  .toast button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
   @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
   .toast.error { background: var(--delta-down); color: var(--bg-canvas); }
 

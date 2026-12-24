@@ -1,4 +1,4 @@
-import { queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import { ApiError, unwrap } from '@/api/client';
 import { api } from '@/auth/session';
@@ -157,11 +157,14 @@ export function useFormats() {
   });
 }
 
-/** Today's Top 10 movies or shows for a country and service. */
-/** One Top 10: the latest, or a past day (date YYYY-MM-DD). */
+/**
+ * One Top 10: the latest, or a past day (date YYYY-MM-DD). While another
+ * scope or day loads, the last one stays (isPlaceholderData; see Stale).
+ */
 export function useTop10(country: string, provider: string, category: 'movies' | 'tv-shows' = 'movies', date?: string) {
   return useQuery({
     queryKey: ['top10', category, country, provider, date ?? ''],
+    placeholderData: keepPreviousData,
     enabled: !!country && !!provider,
     queryFn: async ({ signal }) => {
       const params = { path: { country, provider }, query: date ? { date } : {} };
@@ -243,6 +246,8 @@ export function useTitleSearch(q: string) {
     queryKey: ['search', q, 'mixed'],
     enabled: q.trim().length >= 2,
     staleTime: 5 * 60_000,
+    // The results so far stay while the next letter's are on their way.
+    placeholderData: keepPreviousData,
     // The server lists every film hit before the series; interleave them so a
     // show isn't pushed out by twenty films of the same name.
     queryFn: async ({ signal }) => {
@@ -320,6 +325,15 @@ export function useStatsSummary(from?: string) {
   });
 }
 
+/** The look back over one year. */
+export function useStatsYear(year: number, enabled = true) {
+  return useQuery({
+    queryKey: ['stats', 'year', year],
+    enabled,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/me/stats/year', { params: { query: { year } }, signal })),
+  });
+}
+
 /** One episode's details and your watches of it. */
 export function useEpisode(show: string, season: number, episode: number) {
   return useQuery({
@@ -334,6 +348,8 @@ export function useEpisode(show: string, season: number, episode: number) {
 export function useDetailedStats(kind: '' | 'tv' | 'movie') {
   return useQuery({
     queryKey: ['stats', 'detailed', kind],
+    // The other kind's numbers stay until these are here (isPlaceholderData).
+    placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/me/stats/detailed', { params: { query: { kind } }, signal })),
   });

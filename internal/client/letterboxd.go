@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Letterboxd links shared to the mobile app (docs/mobile-app-plan.md, B11):
+// Letterboxd links shared to the mobile app:
 // a boxd.it short link or a letterboxd.com film or review URL resolves to the
 // film's TMDB id, which Letterboxd puts on the film page as
 // data-tmdb-id / data-tmdb-type. A plain GET with no cookies; if Letterboxd

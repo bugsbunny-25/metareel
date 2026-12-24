@@ -199,6 +199,7 @@ type TMDBTitleDetails struct {
 	ReleaseDate      string // YYYY-MM-DD release / first-air date, "" if none
 	Year             int
 	PosterPath       string
+	BackdropPath     string
 	Runtime          int // minutes; TV: the first of episode_run_time
 	NumberOfSeasons  int
 	NumberOfEpisodes int
@@ -239,6 +240,7 @@ func (c *TMDBClient) TitleDetails(ctx context.Context, kind, tmdbID string) (TMD
 		OriginalName     string `json:"original_name"`
 		FirstAirDate     string `json:"first_air_date"`
 		PosterPath       string `json:"poster_path"`
+		BackdropPath     string `json:"backdrop_path"`
 		Runtime          int    `json:"runtime"`
 		EpisodeRunTime   []int  `json:"episode_run_time"`
 		NumberOfSeasons  int    `json:"number_of_seasons"`
@@ -287,7 +289,7 @@ func (c *TMDBClient) TitleDetails(ctx context.Context, kind, tmdbID string) (TMD
 	}
 	d := TMDBTitleDetails{
 		Title: out.Title, OriginalTitle: out.OriginalTitle, ReleaseDate: out.ReleaseDate,
-		PosterPath: out.PosterPath, Runtime: out.Runtime,
+		PosterPath: out.PosterPath, BackdropPath: out.BackdropPath, Runtime: out.Runtime,
 		NumberOfSeasons: out.NumberOfSeasons, NumberOfEpisodes: out.NumberOfEpisodes,
 		OriginalLanguage: out.OriginalLanguage, OriginCountries: out.OriginCountry,
 		Found: true,

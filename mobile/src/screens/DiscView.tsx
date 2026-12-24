@@ -1,7 +1,8 @@
 import { File } from 'expo-file-system';
+import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import type { components } from '@/api/schema';
@@ -10,14 +11,20 @@ import { Chip } from '@/components/Chip';
 import { Field } from '@/components/Field';
 import { Icon } from '@/components/Icon';
 import { Poster } from '@/components/Poster';
+import { Roll } from '@/components/Roll';
 import { DetailScreen, Panel } from '@/components/Screen';
 import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { deleteDisc, deleteDiscImage, updateDisc, uploadDiscImage, useDisc } from '@/discs/data';
 import { DiscCase, DiscImage } from '@/discs/parts';
+import { type AddedPhoto, photoStrip, type StripPhoto } from '@/discs/photo-strip';
 import { allImages, type Condition, CONDITIONS, type DiscRelease, HIGHLIGHT, IMAGE_KINDS, type ImageKind, isBoxSet, label, videoLine } from '@/discs/vocab';
+import { MotionRow } from '@/layout/MotionCell';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { openTitle } from '@/lib/actions';
 import { attempt } from '@/lib/attempt';
+import { errorHaptic } from '@/lib/haptics';
+import { useListChanges } from '@/lib/list-changes';
+import { ROLL_NUMBER } from '@/lib/motion';
 import { usePullToRefresh } from '@/lib/refresh';
 import { formatMoney, fractionDigits, toMinor } from '@/lib/format';
 import { useTheme } from '@/theme';
@@ -33,7 +40,7 @@ type DiscSpec = components['schemas']['DiscSpec'];
  * are edited on the web, where there is room for the form.
  */
 export function DiscView({ id, part, disc }: { id: number; part?: number; disc?: number }) {
-  const { colors, radius } = useTheme();
+  const { colors } = useTheme();
   // The pager pages by the content's width (a rail or side panel takes some of the window).
   const [boxW, setBoxW] = useState(0);
   const query = useDisc(id);
@@ -43,6 +50,8 @@ export function DiscView({ id, part, disc }: { id: number; part?: number; disc?:
   const [kind, setKind] = useState<ImageKind>('front');
   const [target, setTarget] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState<AddedPhoto[]>([]);
+  const [removing, setRemoving] = useState(false);
   const [editing, setEditing] = useState(false);
 
   if (query.isPending) return <DetailScreen title="">{<ActivityIndicator color={colors.textMuted} />}</DetailScreen>;
@@ -94,6 +103,7 @@ export function DiscView({ id, part, disc }: { id: number; part?: number; disc?:
   }
 
   const images = top ? allImages(r) : allImages(r).filter((im) => im.releaseId === r.id);
+  const photos = photoStrip(images, top ? added : []);
   const pageW = boxW || 300;
   // A box set (or a set with several discs) lists them first; a single disc shows everything.
   const choices: Choice[] = r.parts.length
@@ -138,9 +148,20 @@ export function DiscView({ id, part, disc }: { id: number; part?: number; disc?:
     if (!asset) return;
     setBusy(true);
     const id = target ?? root!.id;
+    const photo: AddedPhoto = {
+      key: `added ${asset.uri}`,
+      uri: asset.uri,
+      kind,
+      releaseId: id,
+      part: root!.parts.find((p) => p.id === id)?.title ?? '',
+      before: new Set(images.map((im) => im.id)),
+      uploaded: false,
+    };
+    setAdded((x) => [...x, photo]);
     // quality < 1 makes the picker re-encode, so this is a JPEG even for a HEIC photo.
     const mime = asset.mimeType && asset.mimeType !== 'image/heic' ? asset.mimeType : 'image/jpeg';
     const failed = await attempt(async () => uploadDiscImage(id, kind, await new File(asset.uri).arrayBuffer(), mime));
+    setAdded((x) => (failed ? x.filter((a) => a.key !== photo.key) : x.map((a) => (a.key === photo.key ? { ...a, uploaded: true } : a))));
     if (failed) Alert.alert('Couldn’t add the picture', failed);
     setBusy(false);
   }
@@ -151,15 +172,20 @@ export function DiscView({ id, part, disc }: { id: number; part?: number; disc?:
       {
         text: 'Remove',
         style: 'destructive',
-        onPress: () =>
+        onPress: () => {
+          setRemoving(true);
           void deleteDisc(copy!.id)
             .then(() => router.back())
-            .catch((err: Error) => Alert.alert('Couldn’t remove it', err.message)),
+            .catch((err: Error) => {
+              setRemoving(false);
+              Alert.alert('Couldn’t remove it', err.message);
+            });
+        },
       },
     ]);
   }
 
-  function confirmDeleteImage(im: (typeof images)[number]) {
+  function confirmDeleteImage(im: NonNullable<StripPhoto['image']>) {
     Alert.alert(`${label(im.kind)} picture`, im.part || r!.title, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -173,50 +199,8 @@ export function DiscView({ id, part, disc }: { id: number; part?: number; disc?:
   return (
     <DetailScreen title={top ? r.title : r.title} refreshing={pull.refreshing} onRefresh={pull.onRefresh}>
       <View onLayout={(e) => setBoxW(Math.round(e.nativeEvent.layout.width))} />
-      {images.length ? (
-        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ width: pageW }}>
-          {images.map((im) => (
-            // A plain View, so VoiceOver reaches the Delete button under the
-            // picture; long-pressing the picture stays as a shortcut.
-            <View key={im.id} style={{ width: pageW, gap: 6, alignItems: 'center' }}>
-              <Pressable
-                onLongPress={() => confirmDeleteImage(im)}
-                accessibilityRole="image"
-                accessibilityLabel={`${label(im.kind)} picture${im.part ? `, ${im.part}` : ''}`}
-                accessibilityActions={[{ name: 'delete', label: 'Delete picture' }]}
-                onAccessibilityAction={(e) => e.nativeEvent.actionName === 'delete' && confirmDeleteImage(im)}
-              >
-                <DiscImage
-                  url={im.url}
-                  style={{
-                    width: pageW,
-                    height: Math.min(420, pageW * 1.2),
-                    borderRadius: radius.panel,
-                    borderCurve: 'continuous',
-                  }}
-                  contentFit="contain"
-                />
-              </Pressable>
-              <View style={styles.imageCaption}>
-                <Text variant="caption" importantForAccessibility="no" accessibilityElementsHidden>
-                  {label(im.kind)}
-                  {im.part ? ` · ${im.part}` : ''}
-                </Text>
-                <Pressable
-                  onPress={() => confirmDeleteImage(im)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Delete ${label(im.kind).toLowerCase()} picture`}
-                  hitSlop={{ left: 8, right: 8 }}
-                  style={styles.imageDelete}
-                >
-                  <Text variant="caption" style={{ color: colors.deltaDown }}>
-                    Delete
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          ))}
-        </ScrollView>
+      {photos.length ? (
+        <PhotoStrip photos={photos} width={pageW} onDelete={confirmDeleteImage} />
       ) : (
         <View style={{ alignItems: 'center' }}>
           <DiscCase release={r} width={180} />
@@ -299,10 +283,80 @@ export function DiscView({ id, part, disc }: { id: number; part?: number; disc?:
           <Text variant="muted" style={{ fontSize: 13 }}>
             Disc specs, special features and box-set parts are edited in the web app’s Collection.
           </Text>
-          <Button title="Remove from collection" kind="quiet" onPress={confirmRemove} />
+          <Button title="Remove from collection" kind="quiet" busy={removing} onPress={confirmRemove} />
         </>
       ) : null}
     </DetailScreen>
+  );
+}
+
+const PHOTOS = {
+  key: (p: StripPhoto) => p.key,
+  same: (a: StripPhoto, b: StripPhoto) => a.image?.url === b.image?.url && a.uploading === b.uploading && a.part === b.part,
+  tail: true,
+};
+
+/** The pictures, one page each. One you add opens its own page, with a dashed edge until it is uploaded. */
+function PhotoStrip({ photos, width, onDelete }: { photos: StripPhoto[]; width: number; onDelete: (im: NonNullable<StripPhoto['image']>) => void }) {
+  const { colors, radius } = useTheme();
+  const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { shown, motion } = useListChanges(photos, PHOTOS);
+  const fresh = shown.findIndex((p) => p.uploading);
+  const edge = { width, height: Math.min(420, width * 1.2), borderRadius: radius.panel, borderCurve: 'continuous' as const };
+  return (
+    <ScrollView
+      ref={ref}
+      horizontal
+      pagingEnabled
+      showsHorizontalScrollIndicator={false}
+      style={{ width }}
+      onContentSizeChange={() => fresh >= 0 && ref.current?.scrollTo({ x: fresh * width, animated: true })}
+    >
+      {shown.map((p) => {
+        const im = p.image;
+        const what = `${label(p.kind)} picture${p.part ? `, ${p.part}` : ''}`;
+        return (
+          // A plain View, so VoiceOver reaches the Delete button under the
+          // picture; long-pressing the picture stays as a shortcut.
+          <MotionRow key={p.key} id={p.key} motion={motion} style={{ width, gap: 6, alignItems: 'center' }}>
+            <Pressable
+              onLongPress={() => im && onDelete(im)}
+              accessibilityRole="image"
+              accessibilityLabel={p.uploading ? `${what}, uploading` : what}
+              accessibilityActions={im ? [{ name: 'delete', label: 'Delete picture' }] : undefined}
+              onAccessibilityAction={(e) => im && e.nativeEvent.actionName === 'delete' && onDelete(im)}
+            >
+              {/* The phone's own copy stays under the server's, so the picture never blinks. */}
+              {p.uri ? <Image source={{ uri: p.uri }} style={[edge, im && StyleSheet.absoluteFill]} contentFit="contain" accessible={false} /> : null}
+              {im ? <DiscImage url={im.url} style={edge} contentFit="contain" /> : null}
+              {p.uploading ? <View style={[StyleSheet.absoluteFill, edge, styles.uploading, { borderColor: colors.accentYours }]} /> : null}
+            </Pressable>
+            <View style={styles.imageCaption}>
+              <Text variant="caption" importantForAccessibility="no" accessibilityElementsHidden>
+                {label(p.kind)}
+                {p.part ? ` · ${p.part}` : ''}
+                {p.uploading ? ' · Uploading' : ''}
+              </Text>
+              {im ? (
+                <Pressable
+                  onPress={() => onDelete(im)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${label(p.kind).toLowerCase()} picture`}
+                  hitSlop={{ left: 8, right: 8 }}
+                  style={styles.imageDelete}
+                >
+                  <Text variant="caption" style={{ color: colors.deltaDown }}>
+                    Delete
+                  </Text>
+                </Pressable>
+              ) : (
+                <View style={styles.imageDelete} />
+              )}
+            </View>
+          </MotionRow>
+        );
+      })}
+    </ScrollView>
   );
 }
 
@@ -487,21 +541,40 @@ function Spec({ k, v }: { k: string; v: string }) {
   );
 }
 
-function CopyPanel({ copy, editing, setEditing }: { copy: components['schemas']['DiscCopy']; editing: boolean; setEditing: (v: boolean) => void }) {
+type DiscCopyInput = components['schemas']['DiscCopyInput'];
+type CopyFacts = Pick<components['schemas']['DiscCopy'], 'price_minor' | 'currency' | 'retailer' | 'purchased_on'> & { condition?: string };
+
+/** What you paid, where and when. Opens with the old values, so what you changed in the form rolls. */
+function CopyLines({ was, now }: { was: CopyFacts; now: DiscCopyInput | CopyFacts }) {
   const { colors } = useTheme();
+  const [opened, setOpened] = useState(was === now);
+  useEffect(() => {
+    const t = setTimeout(() => setOpened(true), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const c = opened ? now : was;
+  return (
+    <>
+      <Roll text={c.price_minor != null ? formatMoney(c.price_minor, c.currency) : '–'} by={ROLL_NUMBER} variant="display" num style={{ color: colors.accentYours }} />
+      <Roll text={[c.retailer, c.purchased_on ?? '', label(c.condition)].filter(Boolean).join(' · ') || 'No purchase details yet'} variant="muted" />
+    </>
+  );
+}
+
+function CopyPanel({ copy, editing, setEditing }: { copy: components['schemas']['DiscCopy']; editing: boolean; setEditing: (v: boolean) => void }) {
   const cur0 = copy.currency ?? 'USD';
   const [price, setPrice] = useState(copy.price_minor != null ? (copy.price_minor / 10 ** fractionDigits(cur0)).toFixed(fractionDigits(cur0)) : '');
   const [currency, setCurrency] = useState(copy.currency ?? '');
   const [retailer, setRetailer] = useState(copy.retailer);
   const [bought, setBought] = useState(copy.purchased_on ?? '');
   const [condition, setCondition] = useState<Condition>((copy.condition || '') as Condition);
-  const [saving, setSaving] = useState(false);
+  // What was just saved, shown until the server's copy is back (or it refuses).
+  const [sent, setSent] = useState<DiscCopyInput | null>(null);
 
   async function save() {
     const cur = currency.trim().toUpperCase();
     const minor = toMinor(price, cur || 'USD');
     if (minor === undefined) return Alert.alert('The price isn’t a number.');
-    setSaving(true);
     const changes = {
       retailer: retailer.trim(),
       purchased_on: bought.trim() || undefined,
@@ -509,20 +582,22 @@ function CopyPanel({ copy, editing, setEditing }: { copy: components['schemas'][
       notes: copy.notes ?? '',
       ...(minor !== null ? { price_minor: minor, currency: cur } : {}),
     };
+    // The form closes at once; it comes back, as you left it, if the server refuses.
+    setSent(changes);
+    setEditing(false);
     const failed = await attempt(() => updateDisc(copy.id, changes));
-    if (failed) Alert.alert('Couldn’t save', failed);
-    else setEditing(false);
-    setSaving(false);
+    setSent(null);
+    if (!failed) return;
+    errorHaptic();
+    setEditing(true);
+    Alert.alert('Couldn’t save', failed);
   }
 
   if (!editing) {
     return (
       <Panel title="Your copy">
-        <Text variant="display" num style={{ color: colors.accentYours }}>
-          {copy.price_minor != null ? formatMoney(copy.price_minor, copy.currency) : '–'}
-        </Text>
-        <Text variant="muted">{[copy.retailer, copy.purchased_on ?? '', label(copy.condition)].filter(Boolean).join(' · ') || 'No purchase details yet'}</Text>
-        <Button title="Edit" kind="quiet" onPress={() => setEditing(true)} />
+        <CopyLines was={copy} now={sent ?? copy} />
+        <Button title="Edit" kind="quiet" busy={!!sent} onPress={() => setEditing(true)} />
       </Panel>
     );
   }
@@ -548,7 +623,7 @@ function CopyPanel({ copy, editing, setEditing }: { copy: components['schemas'][
           <Button title="Cancel" kind="quiet" onPress={() => setEditing(false)} />
         </View>
         <View style={{ flex: 1 }}>
-          <Button title="Save" busy={saving} onPress={() => void save()} />
+          <Button title="Save" onPress={() => void save()} />
         </View>
       </View>
     </Panel>
@@ -560,6 +635,7 @@ const styles = StyleSheet.create({
   discDot: { width: 48, height: 48, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   imageCaption: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  uploading: { borderWidth: 2, borderStyle: 'dashed' },
   imageDelete: { minHeight: 44, justifyContent: 'center' },
   badge: {
     paddingHorizontal: 8,

@@ -4,6 +4,7 @@
   import InfoTip from './InfoTip.svelte'
   import Icon from './Icon.svelte'
   import Sparkline from './Sparkline.svelte'
+  import Roll from './Roll.svelte'
 
   let {
     label,
@@ -27,7 +28,7 @@
     <span>{label}</span>
     {#if info}<span style="position:relative;z-index:2"><InfoTip text={info} label={`About ${label}`} /></span>{/if}
   </div>
-  <div class="kpi-value">{value}{#if unit}<span class="unit">{unit}</span>{/if}</div>
+  <div class="kpi-value"><Roll text={value} settle />{#if unit}<span class="unit">{unit}</span>{/if}</div>
   {#if foot}<div class="kpi-foot">{@render foot()}</div>{/if}
   {#if spark && spark.length > 1}
     <div class="kpi-spark"><Sparkline values={spark} color={sparkColor} /></div>

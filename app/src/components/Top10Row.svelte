@@ -2,17 +2,20 @@
      rank numeral with the poster over its edge (as on Home's rail), serif titles, a 14-day trend, days, IMDb, RT (tan when stale) and origin. Your titles (anything in
      your library) get an orange wash with an orange edge, rank and trend line. -->
 <script>
-  import { chartRow, moveLabel, changeText, isYours, stars, starsLabel, shortDate } from '../lib/rows.js'
+  import { chartRow, moveLabel, changeText, isYours, stars, shortDate } from '../lib/rows.js'
+  import { offersWatchlist, titleState } from '../lib/title-state.js'
   import { library, libKey } from '../lib/library.svelte.js'
   import Poster from './Poster.svelte'
   import Icon from './Icon.svelte'
+  import Mark from './Mark.svelte'
   import Spark from './Spark.svelte'
   import Numeral from './Numeral.svelte'
 
   let { entry, onlog, onwatchlist } = $props()
 
   const r = $derived(chartRow(entry))
-  const onList = $derived(r.mark.kind === 'watchlist')
+  const yours = $derived(titleState(r.kind, entry.state))
+  const onList = $derived(yours.onWatchlist)
   const saving = $derived(entry.item?.tmdb_id ? library.pending.has(libKey(r.kind, entry.item.tmdb_id)) : false)
   const mine = $derived(isYours(entry.state))
   const score = (key) => r.scores.find((s) => s.key === key)
@@ -54,14 +57,15 @@
   </td>
   <td class="me">
     <span class="actions">
-      {#if r.mark.kind === 'watched'}
-        <span class="seen" aria-label="Watched{r.mark.count > 1 ? ` ${r.mark.count} times` : ''}, {starsLabel(r.mark.rating)}">
-          <Icon name="check" size={13} /><span aria-hidden="true">{stars(r.mark.rating) || 'Watched'}</span>
+      {#if yours.started}
+        <span class="seen" role="img" aria-label={yours.text} title={yours.text}>
+          {#if yours.watched}<Icon name="check" size={13} />{/if}<span aria-hidden="true">{yours.watched ? stars(entry.state?.rating) || 'Watched' : yours.short}</span>
         </span>
-      {:else if r.href}
+      {/if}
+      {#if r.href && offersWatchlist(yours)}
         <button class="round" class:on={onList} class:pending-write={saving} aria-pressed={onList} aria-busy={saving} title={saving ? 'Saving…' : onList ? 'On your watchlist' : 'Add to watchlist'}
           aria-label="{onList ? 'Remove' : 'Add'} {r.name} {onList ? 'from' : 'to'} watchlist" onclick={() => onwatchlist(entry)}>
-          <Icon name={onList ? 'bookmark-fill' : 'bookmark'} size={15} />
+          <Mark name="bookmark" on={onList} live={saving} size={15} />
         </button>
       {/if}
       {#if r.href}
@@ -73,6 +77,8 @@
 
 <style>
   /* Your titles: an orange wash across the row with an orange leading edge; it stays on hover. */
+  /* The wash fades in when a title becomes yours. */
+  td { transition: background-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
   tr.mine td { background: var(--wash-yours); }
   tr.mine td:first-child { border-radius: 12px 0 0 12px; box-shadow: inset 3px 0 0 var(--accent-yours); }
   tr.mine td:last-child { border-radius: 0 12px 12px 0; }

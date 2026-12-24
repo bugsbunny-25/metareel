@@ -1,4 +1,5 @@
-import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
+import { useId } from 'react';
+import { Platform, StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 
 import { useTheme } from '@/theme';
 
@@ -6,10 +7,16 @@ import { Text } from './Text';
 
 export function Field({ label, hint, style, ...rest }: TextInputProps & { label: string; hint?: string }) {
   const { colors, fonts } = useTheme();
+  // Read with the input: Android names it after the caption (a label of its own
+  // would be read instead of what was typed), iOS has no such link.
+  const id = useId();
+  const ios = Platform.OS === 'ios';
   return (
     <View style={styles.wrap}>
-      <Text variant="caption">{label}</Text>
+      <Text variant="caption" nativeID={id} accessibilityElementsHidden>{label}</Text>
       <TextInput
+        accessibilityLabel={ios ? label : undefined}
+        accessibilityLabelledBy={ios ? undefined : id}
         placeholderTextColor={colors.textMuted}
         selectionColor={colors.accentPrimary}
         style={[

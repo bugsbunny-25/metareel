@@ -4,41 +4,30 @@
 <script>
   import RatingLogo from './RatingLogo.svelte'
   import Poster from './Poster.svelte'
+  import Bookmark from './Bookmark.svelte'
   import Icon from './Icon.svelte'
-  import { library, libKey } from '../lib/library.svelte.js'
-  import { toast } from '../lib/toast.svelte.js'
+  import { library } from '../lib/library.svelte.js'
+  import { offersWatchlist, titleState } from '../lib/title-state.js'
 
   /** badgeLogo: imdb | rt | tmdb puts that source's mark before the badge (a rating). */
   let { kind, tmdbId = null, title, poster = null, meta = '', badge = '', badgeTone = '', badgeLogo = '', badgeRotten = false, children } = $props()
 
   const t = $derived(tmdbId ? library.get(kind, tmdbId) : null)
-  const on = $derived(t?.status === 'watchlist')
-  const saving = $derived(tmdbId ? library.pending.has(libKey(kind, tmdbId)) : false)
-  const seen = $derived(!!t && (t.watch_count > 0 || t.status === 'completed'))
+  const yours = $derived(titleState(kind, t))
   const href = $derived(tmdbId ? `#/title/${kind}/${tmdbId}` : null)
 
-  async function toggle() {
-    try {
-      const now = await library.toggleWatchlist(kind, tmdbId, { title, poster_path: poster })
-      toast(now ? `Added ${title} to your watchlist.` : `Removed ${title} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
-  }
 </script>
 
 <li class="tile">
   <svelte:element this={href ? 'a' : 'div'} class="art" {href}>
     <Poster path={poster} seed={tmdbId ?? title} {title} {kind} {tmdbId} width={170} radius={10} size="w342" />
     {#if badge}<span class="badge {badgeTone}" class:logo={!!badgeLogo}>{#if badgeLogo}<RatingLogo source={badgeLogo} rotten={badgeRotten} dark height={13} />{/if}{badge}</span>{/if}
-    {#if seen}<span class="seen" title="You’ve seen it"><Icon name="check" size={12} /></span>{/if}
+    {#if yours.started}<span class="seen" role="img" aria-label={yours.text} title={yours.text}><Icon name="check" size={12} /></span>{/if}
   </svelte:element>
   <div class="tt">
     {#if href}<a class="name" {href}>{title}</a>{:else}<span class="name">{title}</span>{/if}
-    {#if tmdbId}
-      <button class="mark" class:pending-write={saving} aria-pressed={on} aria-busy={saving} aria-label="{on ? 'Remove from' : 'Add to'} watchlist: {title}" title={saving ? 'Saving…' : on ? 'On your watchlist' : 'Add to watchlist'} onclick={toggle}>
-        <Icon name={on ? 'bookmark-fill' : 'bookmark'} size={15} />
-      </button>
+    {#if tmdbId && offersWatchlist(yours)}
+      <Bookmark {kind} id={tmdbId} {title} {poster} size={28} />
     {/if}
   </div>
   {#if meta}<p class="meta">{meta}</p>{/if}
@@ -59,8 +48,5 @@
   .tt { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; margin-top: 4px; }
   .name { font: 700 15.5px/1.25 var(--font-display); color: inherit; text-decoration: none; }
   a.name:hover { text-decoration: underline; text-underline-offset: 3px; }
-  .mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--bg-elevated); color: var(--text-muted); cursor: pointer; }
-  .mark:hover { color: var(--text-primary); }
-  .mark[aria-pressed='true'] { background: color-mix(in srgb, var(--accent-yours) 20%, transparent); color: var(--accent-yours); }
   .meta { margin: 0; color: var(--text-muted); font-size: 12.5px; }
 </style>

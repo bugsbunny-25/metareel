@@ -14,6 +14,7 @@
 // Values are stored as JSON and parsed again for every reader, so a page that changes its
 // copy can't change what the next visit sees. Values must be plain JSON data.
 import { untrack } from 'svelte'
+import { createSubscriber } from 'svelte/reactivity'
 import { onUserReset, userGeneration } from './user-state.js'
 
 const MAX_ENTRIES = 60
@@ -23,7 +24,10 @@ const MAX_AGE = 30 * 60e3
 const entries = new Map() // key -> { json, at }
 let writes = 0
 
-onUserReset(() => entries.clear())
+// The last value each `last` key showed, kept across /me writes: see cached.
+const shown = new Map()
+
+onUserReset(() => { entries.clear(); shown.clear() })
 
 /** The cached value for key (a fresh copy), or undefined. */
 export function peek(key, now = Date.now()) {
@@ -53,6 +57,9 @@ export function keep(key, value, gens = generations()) {
   return json
 }
 
+/** Everything kept under a prefix that is still fresh enough to show, latest first. */
+export const loadedValues = (prefix) => [...entries.keys()].filter((k) => k.startsWith(prefix)).reverse().map((k) => peek(k)).filter((v) => v !== undefined)
+
 /** Forget every entry whose key starts with prefix. */
 export function drop(prefix) {
   for (const k of [...entries.keys()]) if (k.startsWith(prefix)) entries.delete(k)
@@ -67,6 +74,14 @@ export function noteWrite() {
   drop('me:')
 }
 
+// Makes every page showing /me data read it again, after a change made from outside the page (Undo).
+let reread = () => {}
+const onReread = createSubscriber((update) => {
+  reread = update
+  return () => { reread = () => {} }
+})
+export const rereadMine = () => reread()
+
 const MAX_STALE_RETRIES = 3
 
 /**
@@ -74,16 +89,25 @@ const MAX_STALE_RETRIES = 3
  * called synchronously with the cached value when there is one, then with the fetched value
  * unless it is the same as the cached one. fail(err, { cached }) gets a fetch error (never
  * an abort); with cached true the page already shows the last value, which most pages keep.
+ * With last, a page whose entry a /me write dropped first gets the value it last showed, as
+ * { cached: true, stale: true }, so what changed can move from the old value to the new. That
+ * value is known to be old: don't let the user act on it, and a failed read counts as uncached.
  * Returns a function that aborts the fetch (return it from the $effect).
  */
-export function cached(key, fetch, { show, fail = () => {} }) {
+export function cached(key, fetch, { show: display, fail = () => {}, last = false }) {
+  const me = key.startsWith('me:')
+  if (me) onReread()
   const ctrl = new AbortController()
   const hit = peek(key)
   const had = hit !== undefined
+  const show = (value, how) => {
+    if (last && !how.stale) shown.set(key, JSON.stringify(value))
+    display(value, how)
+  }
   // Called inside the page's $effect: untracked, so what show reads doesn't become a dependency.
   if (had) untrack(() => show(hit, { cached: true }))
+  else if (last && shown.has(key)) untrack(() => show(JSON.parse(shown.get(key)), { cached: true, stale: true }))
   const before = had ? JSON.stringify(hit) : undefined
-  const me = key.startsWith('me:')
 
   function run(attempt) {
     const gens = generations()
@@ -118,4 +142,5 @@ export function cached(key, fetch, { show, fail = () => {} }) {
 /** For tests. */
 export function clearCache() {
   entries.clear()
+  shown.clear()
 }

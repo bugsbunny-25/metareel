@@ -4,7 +4,7 @@ import * as TaskManager from 'expo-task-manager';
 import { SessionEndedError } from '@/api/client';
 import { currentSession, ensureSession } from '@/auth/session';
 import { syncEpisodeReminders } from '@/notifications/reminders';
-import { refreshWidgets } from '@/widgets/sync';
+import { refreshWidgets, takeWidgetTicks } from '@/widgets/sync';
 
 import { flushOutbox, outbox } from './index';
 
@@ -17,6 +17,7 @@ const TASK = 'metareel-outbox';
 TaskManager.defineTask(TASK, async () => {
   try {
     if (!(await ensureSession({ background: true })) || !currentSession()) return BackgroundTask.BackgroundTaskResult.Success;
+    await takeWidgetTicks();
     await flushOutbox();
     await syncEpisodeReminders();
     await refreshWidgets({ force: true });

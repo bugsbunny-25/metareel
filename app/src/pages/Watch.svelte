@@ -4,6 +4,7 @@
 <script>
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
+  import Roll from '../components/Roll.svelte'
   import FormatBadge from '../components/FormatBadge.svelte'
   import { api } from '../lib/api.js'
   import { library } from '../lib/library.svelte.js'
@@ -12,7 +13,7 @@
   import { fromUTC } from '../lib/dates.js'
   import { epCode } from '../lib/shows.js'
   import { formatMoney } from '../lib/money.js'
-  import { toast } from '../lib/toast.svelte.js'
+  import { deletedLine } from '../lib/undo.js'
   import { SCREENINGS, PLANS, OTHER_MEDIA, DIMENSIONS, RESOLUTIONS, HDRS, labelOf } from '../lib/watch-fields.js'
 
   let { id, onlog, onconfirm } = $props()
@@ -110,13 +111,15 @@
   function remove() {
     onconfirm({
       title: 'Delete this watch?',
-      body: `${title}${episode ? ` ${epCode(w.season_number, w.episode_number)}` : ''}, ${watchedText(w)}. This can’t be undone; the title’s rating and watch count are recalculated.`,
+      body: `${title}${episode ? ` ${epCode(w.season_number, w.episode_number)}` : ''}, ${watchedText(w)}. The title’s rating and watch count are recalculated.`,
       confirm: 'Delete watch',
       danger: true,
       run: async () => {
+        const gone = $state.snapshot(w)
+        const before = library.get(w.tmdb_kind, w.tmdb_id)
         await api.deleteWatch(w.id)
         await library.refresh(w.tmdb_kind, w.tmdb_id).catch(() => {})
-        toast('Watch deleted.')
+        deletedLine('Watch deleted.', gone, before)
         navigate('/diary')
       },
     })
@@ -144,20 +147,20 @@
     </header>
 
     <dl class="panel pad facts">
-      {#each rows as [label, value, style, aria]}
+      {#each rows as [label, value, style, aria] (label)}
         <div>
           <dt>{label}</dt>
           {#if style === 'logos' || style === 'named'}
-            <dd class="badges">
-              {#each value as f (f.slug)}<span class="fmt"><FormatBadge format={f} height={16} />{#if style === 'named' && f.logo_url}<span>{f.label}</span>{/if}</span>{/each}
+            <dd>
+              <Roll text={value.map((f) => f.slug).join()} line wrap play={nonce > 0}><span class="badges">{#each value as f (f.slug)}<span class="fmt"><FormatBadge format={f} height={16} />{#if style === 'named' && f.logo_url}<span>{f.label}</span>{/if}</span>{/each}</span></Roll>
             </dd>
           {:else}
-            <dd class:accent={style === 'accent'} aria-label={aria}>{value}</dd>
+            <dd class:accent={style === 'accent'} aria-label={aria}><Roll text={value} line wrap play={nonce > 0} /></dd>
           {/if}
         </div>
       {/each}
     </dl>
-    {#if w.notes}<blockquote class="notes">{w.notes}</blockquote>{/if}
+    {#if w.notes}<blockquote class="notes"><Roll text={w.notes} line wrap play={nonce > 0} /></blockquote>{/if}
   {/if}
 </div>
 
@@ -183,6 +186,7 @@
   .badges { display: flex; flex-wrap: wrap; gap: 8px; }
   .fmt { display: inline-flex; align-items: center; gap: 8px; }
   .notes { margin: 0; padding: 4px 0 4px 16px; border-left: 3px solid var(--accent-yours); font: italic 400 17px/1.55 var(--font-display); white-space: pre-wrap; }
+  .notes :global(.r) { white-space: inherit; }
   @media (max-width: 560px) {
     .facts div { grid-template-columns: 110px 1fr; }
     h1 { font-size: 26px; }

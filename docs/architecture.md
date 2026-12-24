@@ -212,8 +212,7 @@ TMDB titles (`tmdb_titles`) are the hub of one mapping: `titles.kind` +
 (`netflix_titles.kind` stays Netflix's list, which can differ). Each TMDB
 title is the only home of external IDs: IMDb, Wikidata, RT, Metacritic,
 Letterboxd, `netflix_id` (Wikidata P1874 / Tudum) and `justwatch_id`; titles
-and Netflix titles read them through their mapping (the old per-title
-columns are kept as `legacy_*` for one release, unread). Each ID has a
+and Netflix titles read them through their mapping. Each ID has a
 `*_source` column (`manual` > `tmdb` > `wikidata` > `match` > `netflix`), and every write
 goes through one query (`saveTmdbIDs` → `SaveTmdbIDs`) that only replaces an
 ID from the same or a weaker source: TMDB details, Wikidata, matching
@@ -1402,11 +1401,6 @@ through the read-only pool.
   service's plans and channels with the provider families Discover's
   rotation uses) unless they have none or ask for `services=all`.
 
-Not yet available: the Letterboxd import. Venue data is entered by
-hand or by outside id for now; a bulk seed from Overture or Foursquare OS
-Places, and Wikidata enrichment for historic cinemas, would land on the
-existing schema without changing it.
-
 ### Personal export (`service/export.go`)
 
 `GET /api/v1/me/export` on the `/me` group (`RequireUser` + `NoStore`, no
@@ -1728,12 +1722,13 @@ A single SQLite file (`data/metareel.db`, WAL mode). Chart dates
 ISO `YYYY-MM-DD` text so SQLite's date functions work; bind them as strings
 (`repository.FormatDate`), never `time.Time`.
 
-Added since the diagram below:
+Beyond the tables in the diagram below. Those of webhooks, push, cinema plans, preferences and
+ratings are described with their services above:
 
 | Table | Purpose |
 |---|---|
 | `chart_snapshots` | One row per stored chart (date × country × provider × category): entry count, content `signature`, `scraped_at`, `changed_at` |
-| `titles` (new columns) | `match_status` (pending / matched / unmatched / manual), `match_source`, `matched_name/year`, `match_attempts`, `next_match_at`, `fp_*` (FlixPatrol title page); `legacy_*` = its former ID / RT backoff columns (unread, dropped next release) |
+| `titles` (new columns) | `match_status` (pending / matched / unmatched / manual), `match_source`, `matched_name/year`, `match_attempts`, `next_match_at`, `fp_*` (FlixPatrol title page) |
 | `tmdb_titles` | TMDB metadata per TMDB title + every external ID (IMDb, Wikidata, RT, Metacritic, Letterboxd, `netflix_id`, `justwatch_id`), each with a `*_source` (manual / tmdb / wikidata / match / netflix); RT search backoff (`rt_attempts`, `next_rt_at`); `certifications` (JSON country to rating: movies' theatrical certification first, TV content ratings) and `logo_path` (English logo, else the original language's), migration 44, filled by the next details refresh |
 | `mapping_refs` (view) | The mapping reference: one row per chart title (a FlixPatrol title paired with its linked Netflix title when both map to the same TMDB title, or a Netflix title on its own; unmapped ones too) with TMDB kind / ID / title, IMDb, Wikidata, RT slug, Metacritic and Letterboxd slugs, JustWatch ID, Netflix ID, FlixPatrol slug / kind and Netflix title / kind. Derived, never written (`GET /admin/mapping-refs`, "Export reference" in the UI) |
 | `title_links` | Netflix title ↔ FlixPatrol title that are the same title; linked titles share one TMDB mapping |
@@ -1782,8 +1777,6 @@ erDiagram
         TEXT name
         TEXT kind "movie | tv_show"
         TEXT tmdb_id "computed from mapping_evidence"
-        TEXT legacy_imdb_id "unread; IDs live on tmdb_titles"
-        TEXT legacy_rt_url "unread; IDs live on tmdb_titles"
         DATETIME created_at
         DATETIME updated_at
     }
@@ -1885,24 +1878,24 @@ Implementation note: both YAML specs and Swagger UI HTML are embedded from `inte
 
 ### Runtime dependencies (`go.mod` direct requires)
 
-| Package | Version | Role |
-|---|---|---|
-| `github.com/labstack/echo/v5` | v5.1.0 | HTTP server and router |
-| `github.com/hibiken/asynq` | v0.26.0 | Redis-backed background task queue and scheduler |
-| `github.com/redis/go-redis/v9` | v9.18.0 | Redis client (used by `asynq` and the cache wrapper) |
-| `github.com/gocolly/colly/v2` | v2.3.0 | Web scraping framework (async, robots.txt, rate limiting) |
-| `github.com/PuerkitoBio/goquery` | v1.11.0 | jQuery-style HTML parsing (used inside Colly callbacks) |
-| `github.com/go-resty/resty/v2` | v2.17.2 | HTTP client with retry and timeout for external REST APIs; its own logging (transport errors while retrying, with the full URL) goes through `redactingLogger` to slog, so query-string keys are hidden |
-| `github.com/hasura/go-graphql-client` | v0.16.0 | GraphQL client for the JustWatch API |
-| `modernc.org/sqlite` | v1.49.1 | Pure-Go SQLite driver (no CGO — enables fully static binary) |
-| `github.com/pressly/goose/v3` | v3.27.0 | SQL migration runner (up/down, versioned files) |
-| `github.com/caarlos0/env/v11` | v11.4.0 | Struct-tag-based environment variable parsing |
-| `github.com/joho/godotenv` | v1.5.1 | Loads `.env` file into the process environment at startup |
-| `golang.org/x/crypto` | v0.58.0 | argon2id password hashing for user accounts |
-| `golang.org/x/term` | v0.47.0 | Password prompt without echo in `metareel user …` |
-| `golang.org/x/image` | v0.48.0 | Scaling disc pictures (Catmull-Rom) and decoding WebP uploads |
-| `github.com/modelcontextprotocol/go-sdk` | v1.9.1 | MCP server at `/mcp` (Streamable HTTP, bearer auth, typed tools) |
-| `github.com/google/jsonschema-go` | v0.4.3 | Tool input schemas (inferred, with enums added); the MCP SDK's own schema library |
+| Package | Role |
+|---|---|
+| `github.com/labstack/echo/v5` | HTTP server and router |
+| `github.com/hibiken/asynq` | Redis-backed background task queue and scheduler |
+| `github.com/redis/go-redis/v9` | Redis client (used by `asynq` and the cache wrapper) |
+| `github.com/gocolly/colly/v2` | Web scraping framework (async, robots.txt, rate limiting) |
+| `github.com/PuerkitoBio/goquery` | jQuery-style HTML parsing (used inside Colly callbacks) |
+| `github.com/go-resty/resty/v2` | HTTP client with retry and timeout for external REST APIs; its own logging (transport errors while retrying, with the full URL) goes through `redactingLogger` to slog, so query-string keys are hidden |
+| `github.com/hasura/go-graphql-client` | GraphQL client for the JustWatch API |
+| `modernc.org/sqlite` | Pure-Go SQLite driver (no CGO — enables fully static binary) |
+| `github.com/pressly/goose/v3` | SQL migration runner (up/down, versioned files) |
+| `github.com/caarlos0/env/v11` | Struct-tag-based environment variable parsing |
+| `github.com/joho/godotenv` | Loads `.env` file into the process environment at startup |
+| `golang.org/x/crypto` | argon2id password hashing for user accounts |
+| `golang.org/x/term` | Password prompt without echo in `metareel user …` |
+| `golang.org/x/image` | Scaling disc pictures (Catmull-Rom) and decoding WebP uploads |
+| `github.com/modelcontextprotocol/go-sdk` | MCP server at `/mcp` (Streamable HTTP, bearer auth, typed tools) |
+| `github.com/google/jsonschema-go` | Tool input schemas (inferred, with enums added); the MCP SDK's own schema library |
 
 ### Dev-only dependencies (`tools/go.mod`)
 
@@ -1919,10 +1912,6 @@ Implementation note: both YAML specs and Swagger UI HTML are embedded from `inte
 |---|---|
 | `github.com/sqlc-dev/sqlc` | Generates type-safe Go from `db/queries/*.sql` |
 | `github.com/pressly/goose/v3` CLI | Runs migrations from the terminal (`make migrate-*`) |
-
-### Standard library packages used
-
-`context`, `database/sql`, `encoding/json`, `log/slog`, `net/http`, `os`, `os/signal`, `sync`, `syscall`, `time`
 
 ---
 
@@ -2001,117 +1990,6 @@ All config is loaded from environment variables (with `.env` auto-loaded in deve
 | `AUTH_DEVICE_SESSION_IDLE_TIMEOUT` | `2160h` | A device session unused this long ends (capped at its TTL) |
 | `AUTH_ADMIN_USERNAME` | _(empty)_ | Creates the first admin on startup while no users exist |
 | `AUTH_ADMIN_PASSWORD` / `AUTH_ADMIN_PASSWORD_FILE` | _(empty)_ | That admin's password, or a file holding it (trailing newline trimmed); never logged |
-
----
-
-## Project Layout
-
-```
-metareel/
-├── cmd/
-│   └── server/
-│       └── main.go               # Entrypoint — loads config, calls server.Run
-├── internal/
-│   ├── client/
-│   │   ├── resty.go              # Resty factory (timeout, retry, headers)
-│   │   ├── tmdb.go               # TMDB REST client (search + external IDs)
-│   │   ├── tmdb_details.go       # TMDB details + external IDs + watch providers (one call)
-│   │   ├── justwatch.go          # JustWatch GraphQL client (title ID lookup)
-│   │   ├── justwatch_offers.go   # a title's offers (service URLs) in many countries per request
-│   │   ├── wikidata_sparql.go    # Wikidata SPARQL: IDs by TMDB ID, items by Netflix ID / label / QID
-│   │   ├── netflix_top10.go      # Tudum Top 10 search (Netflix IDs) + season → show ID
-│   │   └── download.go           # Netflix / IMDb file downloads, skipped when unchanged
-│   ├── config/
-│   │   └── config.go             # Config struct + Load() via caarlos0/env
-│   ├── constants/
-│   │   └── iso3166.go            # ISO 3166-1 alpha-2 country code enum
-│   ├── handler/
-│   │   └── handler.go            # Echo handlers + request parsing + error mapping
-│   ├── mcpserver/                # MCP server at /mcp: read-only tools and report prompts over the services, API-key bearer auth
-│   ├── openapi/
-│   │   ├── openapi.go            # Embedded OpenAPI YAML + Swagger UI helpers
-│   │   ├── spec/                 # public/admin OpenAPI specs
-│   │   └── swaggerui/            # Embedded Swagger UI HTML templates
-│   ├── repository/
-│   │   ├── repository.go         # DB open + Goose migration bootstrap
-│   │   ├── flixpatrol_repo.go    # Title + ranking upserts
-│   │   ├── task_schedule_repo.go # Schedule CRUD + target management
-│   │   ├── task_run_repo.go      # Task run + log persistence
-│   │   ├── top10_read_repo.go    # Top 10 read queries
-│   │   └── sqlc/                 # sqlc-generated code (do not edit)
-│   ├── router/
-│   │   └── router.go             # Route registration + middleware + static SPA
-│   ├── scheduler/
-│   │   ├── manager.go            # Asynq PeriodicTaskManager factory
-│   │   └── provider.go           # DBPeriodicTaskConfigProvider (DB → cron specs)
-│   ├── scraper/
-│   │   ├── colly.go              # Colly collector factory (rate limit, async)
-│   │   └── flixpatrol/
-│   │       ├── scraper.go        # Top10URL builder + ScrapeTop10 + HTML parser
-│   │       └── country.go        # FlixPatrol slug ↔ ISO 3166-1 alpha-2 mapping
-│   ├── server/
-│   │   └── server.go             # Dependency wiring + graceful shutdown
-│   ├── service/
-│   │   ├── flixpatrol_job.go      # Chart scrape (gaps, freshness, partial runs)
-│   │   ├── title_matcher.go       # FlixPatrol title → TMDB / IMDb / RT matching
-│   │   ├── title_enrich.go        # titles.enrich job (matching backlog + RT)
-│   │   ├── title_metadata.go      # titles.metadata job (TMDB + Wikidata)
-│   │   ├── netflix_import.go      # Netflix official Top 10 import + matching (netflix.titles.match)
-│   │   ├── netflix_admin.go       # Netflix title / season mapping review (admin)
-│   │   ├── netflix_ids.go         # Netflix IDs from Tudum's search, Netflix ID → TMDB
-│   │   ├── mapping_writer.go      # the only writer of mappings: evidence, sessions, events, refresh queue
-│   │   ├── mapping_compute.go     # a title's mapping from its and its linked titles' evidence
-│   │   ├── title_mapping.go       # TMDB-keyed mapping: links + sharing (sync), mapping.refresh
-│   │   ├── title_mapping_admin.go # mapping page: list, IDs per TMDB title, remap
-│   │   ├── seasons.go             # season numbers: Netflix season titles, FlixPatrol TV rankings
-│   │   ├── imdb_import.go         # IMDb ratings dataset import
-│   │   ├── charts.go              # catalog, history, movers, leaderboards, changes, export
-│   │   ├── title_overview.go      # title overview, stats, availability, lookup
-│   │   ├── episodes.go            # tmdb.episodes.refresh job, episode calendar
-│   │   ├── credits.go             # tmdb.credits.refresh job, title credits, people, people analytics
-│   │   ├── analytics_release_patterns.go # binge / batch / weekly seasons and their chart runs
-│   │   ├── analytics_spread.go    # spread lag: days from a title's first country to the others
-│   │   ├── breakouts.go           # titles rising in several countries at once (+ title.breakout webhooks)
-│   │   ├── discover.go            # hidden gems, trending elsewhere, subscription rotation
-│   │   ├── release_dates.go       # movie release dates per country, streaming arrivals, release windows
-│   │   ├── timeline.go            # title timeline: events from charts, availability, ratings, pageviews, Netflix, TMDB dates
-│   │   ├── title_offers.go        # watch provider URLs from JustWatch offers (metadata refresh)
-│   │   ├── analytics.go           # decay, similarity, release lag, ratings vs popularity, genres, Netflix calibration
-│   │   ├── data_quality.go        # admin data-quality report
-│   │   ├── maintenance.go, alerts.go, health.go
-│   │   ├── task_schedule_admin.go # Admin CRUD + manual task enqueue
-│   │   ├── title_admin.go         # Title metadata patch/update service
-│   │   └── top10_read.go          # Read-only Top 10 query service
-│   └── tasks/
-│       ├── definition.go          # Task type constants + payload structs + constructors
-│       ├── schedule.go            # schedule → task + enqueue options (Unique)
-│       ├── handlers/
-│       │   ├── runner.go          # task_runs / logs / alerts for every job
-│       │   ├── jobs.go            # non-FlixPatrol job handlers
-│       │   ├── flixpatrol.go      # Asynq handler: run scrape → queue matching / re-checks
-│       │   └── mux.go             # Asynq ServeMux builder
-│       └── runtime/
-│           └── bootstrap.go       # Wires all task dependencies into a Bootstrap struct
-├── db/
-│   ├── migrations/
-│   │   └── 000001_init.sql       # Full schema (titles, rankings, task_* tables)
-│   └── queries/                  # sqlc input files (one per domain)
-├── web/
-│   └── dist/                     # Built SPA assets (not committed; mount or copy in)
-├── mobile/                       # Expo / React Native app (own package.json; see mobile/README.md)
-│   ├── src/api/schema.ts         # Generated from internal/openapi/spec/public.yaml
-│   ├── src/theme/tokens.ts       # Generated from app/src/tokens.css
-│   └── plugins/with-home-http.js # plain HTTP: local hosts on iOS, any host on Android
-├── tools/
-│   ├── go.mod                    # Isolated dev tool deps (air, asynqmon, miniredis)
-│   └── cmd/devredis/main.go      # In-process miniredis server for local dev
-├── .air.run.toml                 # Air run profile (hot reload only)
-├── .air.debug.toml               # Air debug profile (hot reload + Delve)
-├── Dockerfile                    # Multi-stage; final stage: scratch + static binary
-├── docker-compose.yml            # server + redis (512 MB / 160 MB memory caps)
-├── Makefile                      # All developer workflows
-└── sqlc.yaml                     # sqlc codegen config
-```
 
 ---
 

@@ -3,6 +3,7 @@
      items: [{ key, href, poster, seed, title, caption?, percent? }] -->
 <script>
   import Poster from './Poster.svelte'
+  import RollCounts from './RollCounts.svelte'
 
   let { items = [], width = 132, label = '' } = $props()
 </script>
@@ -14,7 +15,7 @@
         <Poster path={it.poster} seed={it.seed} title={it.title} {width} kind={it.kind} tmdbId={it.key} radius={10} size="w342" />
         {#if it.percent != null}<span class="bar" aria-hidden="true"><i style:width="{Math.min(100, it.percent)}%"></i></span>{/if}
         <span class="name">{it.title}</span>
-        {#if it.caption}<span class="cap">{it.caption}</span>{/if}
+        {#if it.caption}<span class="cap"><RollCounts text={it.caption} /></span>{/if}
       </a>
     </li>
   {/each}

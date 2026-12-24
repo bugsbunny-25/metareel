@@ -2,13 +2,17 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 
+import { ApiError } from '@/api/client';
 import type { components } from '@/api/schema';
 import { DateTimeField } from '@/components/DateTimeField';
+import { EmptyPage } from '@/components/EmptyPage';
 import { Icon } from '@/components/Icon';
 import { CertificationBadge } from '@/components/CertificationBadge';
+import { LoadError } from '@/components/LoadError';
 import { Numeral } from '@/components/Numeral';
 import { Poster } from '@/components/Poster';
 import { ScopePicker } from '@/components/ScopePicker';
+import { Stale } from '@/components/Stale';
 import { Text } from '@/components/Text';
 import { useChartDates, usePreferences, useTop10 } from '@/data/queries';
 import { changeText, movement, providerName, useScope } from '@/data/scope';
@@ -54,7 +58,11 @@ export default function Charts() {
     return [...new Set((dates.data?.items ?? []).filter((d) => d.category === want && d.date).map((d) => d.date!))].sort().reverse();
   }, [dates.data, cat]);
   const chart = useTop10(country, provider, cat, date);
-  const shown = chart.data?.date ?? date ?? days[0];
+  // While another day loads, the last chart stays (dimmed) under the day picked.
+  const stale = chart.isPlaceholderData;
+  // Offline it waits (paused) rather than fails; the last chart isn't this day's either.
+  const failed = (stale || !chart.data) && (chart.fetchStatus === 'paused' || (chart.isError && !(chart.error instanceof ApiError && chart.error.status === 404)));
+  const shown = (stale ? undefined : chart.data?.date) ?? date ?? days[0];
   const at = shown ? days.indexOf(shown) : -1;
   const older = at >= 0 && at < days.length - 1 ? days[at + 1] : null;
   const newer = at > 0 ? days[at - 1] : null;
@@ -63,7 +71,7 @@ export default function Charts() {
     const hit = days.find((x) => x <= d) ?? days[days.length - 1];
     setDate(hit === days[0] ? undefined : hit);
   };
-  const items = chart.data?.items ?? [];
+  const items = failed ? [] : (chart.data?.items ?? []);
   const dayText = shown ? new Date(`${shown}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
   return (
@@ -113,13 +121,21 @@ export default function Charts() {
           </View>
         }
         ListEmptyComponent={
-          chart.isPending ? (
+          failed ? (
+            <LoadError message="Couldn't load this chart. It needs a connection." busy={chart.isFetching} onRetry={chart.refetch} />
+          ) : chart.isPending ? (
             <ActivityIndicator color={colors.textMuted} />
+          ) : date ? (
+            <EmptyPage heading="No chart that day" text={`There is no ${providerName(provider)} Top 10 in ${country} for it.`} action={{ title: 'Show the latest chart', onPress: () => setDate(undefined) }} />
           ) : (
-            <Text variant="muted">{chart.isError ? 'No chart for this service and day.' : 'Nothing charted.'}</Text>
+            <EmptyPage heading="No chart yet" text={`metareel is still collecting the ${providerName(provider)} Top 10 in ${country}.`} />
           )
         }
-        renderItem={({ item }) => <ChartRow entry={item} />}
+        renderItem={({ item }) => (
+          <Stale stale={stale}>
+            <ChartRow entry={item} />
+          </Stale>
+        )}
       />
     </View>
   );

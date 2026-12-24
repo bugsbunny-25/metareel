@@ -4,21 +4,24 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { components } from '@/api/schema';
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
+import { DoneTick } from '@/components/Drawn';
 import { Field } from '@/components/Field';
 import { Poster } from '@/components/Poster';
 import { Text } from '@/components/Text';
 import { usePreferences } from '@/data/queries';
 import { addDisc, lookupDisc, searchTitles } from '@/discs/data';
 import { DiscCase } from '@/discs/parts';
-import { ScanReticle } from '@/discs/ScanReticle';
+import { type Box, ScanReticle } from '@/discs/ScanReticle';
 import { type Condition, CONDITIONS, type DiscLookup, label, MEDIA_FORMATS, type MediaFormat, type Packaging } from '@/discs/vocab';
 import { attempt } from '@/lib/attempt';
 import { currencyFor, toMinor } from '@/lib/format';
+import { arriving, fadeIn, useReduceMotion } from '@/lib/motion';
 import { photoMatte, useTheme } from '@/theme';
 
 type TitleHit = components['schemas']['TitleSearchResult'];
@@ -35,6 +38,7 @@ const BARCODES = ['ean13', 'upc_a', 'upc_e', 'ean8'] as const;
 export default function ScanDisc() {
   const { colors, gutter } = useTheme();
   const insets = useSafeAreaInsets();
+  const reduced = useReduceMotion();
   const [perm, requestPerm] = useCameraPermissions();
   const prefs = usePreferences();
   const [code, setCode] = useState('');
@@ -43,6 +47,16 @@ export default function ScanDisc() {
   const [found, setFound] = useState<DiscLookup | null>(null);
   const [added, setAdded] = useState<{ id: number; title: string } | null>(null);
   const scanning = useRef(false);
+  const camera = useRef<CameraView>(null);
+  const [view, setView] = useState<{ width: number; height: number } | null>(null);
+  // Where the camera read the code: the reticle settles there, on a still picture.
+  const [spot, setSpot] = useState<Box | null>(null);
+
+  function watchAgain() {
+    setSpot(null);
+    camera.current?.resumePreview().catch(() => undefined);
+    scanning.current = false;
+  }
 
   async function look(raw: string) {
     if (scanning.current || !raw.trim()) return;
@@ -57,7 +71,7 @@ export default function ScanDisc() {
     if (failed) {
       errorHaptic();
       setErr(failed);
-      scanning.current = false;
+      watchAgain();
     }
     setBusy(false);
   }
@@ -65,6 +79,8 @@ export default function ScanDisc() {
   function onScan(r: BarcodeScanningResult) {
     if (scanning.current || found) return;
     successHaptic();
+    setSpot({ ...r.bounds.origin, ...r.bounds.size });
+    camera.current?.pausePreview().catch(() => undefined);
     void look(r.data);
   }
 
@@ -73,7 +89,7 @@ export default function ScanDisc() {
     setAdded(null);
     setCode('');
     setErr('');
-    scanning.current = false;
+    watchAgain();
   }
 
   const country = (prefs.data as { country?: string } | undefined)?.country;
@@ -103,8 +119,13 @@ export default function ScanDisc() {
         keyboardShouldPersistTaps="handled"
       >
         {added ? (
-          <View style={{ gap: 12 }}>
-            <Text variant="heading">Added {added.title}</Text>
+          <Animated.View entering={arriving(reduced)} style={{ gap: 12 }}>
+            <View style={styles.added} accessible accessibilityLiveRegion="polite" accessibilityLabel={`Added ${added.title}`}>
+              <DoneTick size={28} />
+              <Text variant="heading" style={{ flex: 1 }}>
+                Added {added.title}
+              </Text>
+            </View>
             <Button title="Scan the next one" onPress={next} />
             <Button
               title="Open it"
@@ -117,14 +138,17 @@ export default function ScanDisc() {
                 });
               }}
             />
-          </View>
-        ) : found ? (
-          <Result lookup={found} currency={currencyFor(country)} onAdded={setAdded} onRescan={next} />
+          </Animated.View>
         ) : (
           <>
-            <View style={[styles.camera, { backgroundColor: colors.bgSurface }]}>
+            {/* A code the camera read stays in view above its result; a typed one has nothing to show. */}
+            {!found || spot ? (
+            <View
+              style={[styles.camera, { backgroundColor: colors.bgSurface }]}
+              onLayout={(e) => setView({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
+            >
               {perm?.granted ? (
-                <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: [...BARCODES] }} onBarcodeScanned={onScan} />
+                <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: [...BARCODES] }} onBarcodeScanned={onScan} />
               ) : (
                 <View style={styles.permission}>
                   <Text variant="muted" style={{ textAlign: 'center' }}>
@@ -137,9 +161,16 @@ export default function ScanDisc() {
                   )}
                 </View>
               )}
-              {perm?.granted ? <ScanReticle paused={busy} /> : null}
+              {perm?.granted ? <ScanReticle paused={busy} settled={!!spot} code={spot} view={view} /> : null}
               {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.accentPrimary} /> : null}
             </View>
+            ) : null}
+            {found ? (
+              <Animated.View key={found.barcode} entering={fadeIn}>
+                <Result lookup={found} currency={currencyFor(country)} onAdded={setAdded} onRescan={next} />
+              </Animated.View>
+            ) : (
+            <>
             <Field
               label="Or type the barcode"
               value={code}
@@ -150,6 +181,8 @@ export default function ScanDisc() {
               onSubmitEditing={() => void look(code)}
             />
             <Button title="Look up" busy={busy} disabled={!code.trim()} onPress={() => void look(code)} />
+            </>
+            )}
           </>
         )}
         {err ? <Text style={{ color: colors.deltaDown }}>{err}</Text> : null}
@@ -361,6 +394,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 12,
   },
+  added: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   camera: {
     height: 260,
     borderRadius: 18,

@@ -7,7 +7,9 @@
   import { href } from '../lib/router.svelte.js'
   import Icon from './Icon.svelte'
   import InfoTip from './InfoTip.svelte'
-  import { createPollTracker, changedClass } from '../lib/poll-diff.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
+  import { listMotion } from '../lib/list.svelte.js'
+  import JobIcon from './JobIcon.svelte'
 
   let items = $state([])
   let dir = $state('')
@@ -18,16 +20,12 @@
   // 403: listing and downloading need a signed-in admin, even when the
   // console is open without a sign-in (archives hold password hashes).
   let locked = $state(false)
-  let changed = $state({})
-
-  const pollTracker = createPollTracker({ onChange: (m) => (changed = m) })
-  $effect(() => () => pollTracker.destroy())
+  const motion = listMotion(() => items.map((b) => b.name), () => String(loading))
 
   // True when the list loaded.
   async function load() {
     try {
       const r = await listBackups()
-      pollTracker.update('backups', r.items ?? [], (b) => b.name, (b) => `${b.bytes}|${b.created_at}`)
       items = r.items
       dir = r.dir
       error = ''
@@ -96,7 +94,7 @@
     <div class="card-title">Backups <InfoTip text="Each archive holds a consistent copy of the database (taken while the server keeps running) and every disc picture in MEDIA_DIR. Data a job downloads again (IMDb dataset ratings, job log lines, poster colours) is left out. The newest BACKUP_KEEP archives are kept." /></div>
     <div class="row">
       <a class="btn" href={href('/runs', { type: 'backup.create' })}><Icon name="list" size={14} />Backup runs</a>
-      <button class="btn btn-primary" onclick={backup} disabled={starting || waiting}><Icon name="database" size={14} />{waiting ? 'Backing up…' : 'Back up now'}</button>
+      <button class="btn btn-primary" onclick={backup} disabled={starting || waiting} aria-busy={starting || waiting}><JobIcon busy={starting || waiting} name="database" size={14} />{waiting ? 'Backing up…' : 'Back up now'}</button>
     </div>
   </div>
   {#if error}<div class="card-body"><div class="alert alert-error"><Icon name="alert" />{error}</div></div>{/if}
@@ -106,7 +104,7 @@
       This console is open without one (<span class="mono">AUTH_REQUIRE_ADMIN_LOGIN=false</span>): turn admin sign-in on and sign in, or copy the archives from <span class="mono">BACKUP_DIR</span> on the server. Back up now still works.</div>
     </div></div>
   {:else}
-  <div class="table-wrap">
+  <div class="table-wrap" use:easeHeight={motion.size}>
     <table class="table">
       <thead><tr><th>Archive</th><th>Made</th><th class="right">Size</th><th></th></tr></thead>
       <tbody>
@@ -114,7 +112,7 @@
           <tr><td colspan="4"><div class="muted small">Loading…</div></td></tr>
         {:else}
           {#each items as b (b.name)}
-            <tr class={changedClass(changed, b.name)}>
+            <tr animate:settle={motion.play} in:arrive={motion.play} out:leave={motion.play}>
               <td class="mono small">{b.name}</td>
               <td class="nowrap" title={dateTime(b.created_at)}>{relativeTime(b.created_at)}</td>
               <td class="right">{size(b.bytes)}</td>

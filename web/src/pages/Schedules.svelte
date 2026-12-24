@@ -1,7 +1,9 @@
 <script>
-  import { flip } from 'svelte/animate'
   import PageHeader from '../components/PageHeader.svelte'
-  import { flipOpts } from '../lib/motion.js'
+  import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
+  import { listMotion } from '../lib/list.svelte.js'
+  import JobIcon from '../components/JobIcon.svelte'
+  import Roll from '../components/Roll.svelte'
   import { define } from '../lib/glossary.js'
   import { listSchedules, getSchedule, updateSchedule, runScheduleNow, getStats, listTaskTypes } from '../lib/api.js'
   import { href } from '../lib/router.svelte.js'
@@ -20,7 +22,12 @@
   let editing = $state(null) // schedule object, or {} for a new one
   let backfilling = $state(null)
   let busy = $state({})
+  let running = $state({}) // schedules whose Run was pressed
   let taskTypes = $state([])
+  let ready = $state(false)
+  const motion = listMotion(() => schedules.map((s) => s.id), () => String(ready))
+  let soon
+  $effect(() => () => clearTimeout(soon))
   const typeLabel = (t) => taskTypes.find((x) => x.type === t)?.label ?? t
 
   async function load() {
@@ -31,6 +38,7 @@
         Promise.all(list.map((s) => getSchedule(s.id))), getStats().catch(() => null), listTaskTypes().catch(() => []),
       ])
       schedules = details
+      ready = true
       taskTypes = types
       health = Object.fromEntries((stats?.schedule_health ?? []).map((h) => [h.schedule_id, h]))
       error = ''
@@ -66,14 +74,17 @@
   }
 
   async function runNow(s) {
-    busy = { ...busy, [s.id]: true }
+    running = { ...running, [s.id]: true }
     try {
       await runScheduleNow(s.id)
       toast.success(`"${s.name}" queued`)
+      // The run is written a moment after its job is queued.
+      clearTimeout(soon)
+      soon = setTimeout(load, 1500)
     } catch (e) {
       toast.error(e.message)
     } finally {
-      busy = { ...busy, [s.id]: false }
+      running = { ...running, [s.id]: false }
     }
   }
 </script>
@@ -93,7 +104,7 @@
   {#if error}<div class="alert alert-error"><Icon name="alert" />{error}</div>{/if}
 
   <div class="card">
-    <div class="table-wrap">
+    <div class="table-wrap" use:easeHeight={motion.size}>
       <table class="table">
         <thead>
           <tr><th>Enabled</th><th>Schedule</th><th>Runs at</th><th>Next run</th><th>Last run</th><th></th></tr>
@@ -101,12 +112,12 @@
         <tbody>
           {#each schedules as s (s.id)}
             {@const h = health[s.id]}
-            <tr animate:flip={flipOpts(schedules.length)}>
+            <tr animate:settle={motion.play} in:arrive={motion.play} out:leave={motion.play}>
               <td>
                 <button class="switch" class:on={s.enabled} role="switch" aria-checked={s.enabled} aria-label="Enabled" disabled={busy[s.id]} onclick={() => toggle(s)}></button>
               </td>
               <td>
-                <div class="cell-title">{s.name}</div>
+                <div class="cell-title"><Roll settle text={s.name} /></div>
                 <div class="muted small">{typeLabel(s.task_type)}{#if s.task_type === 'flixpatrol.top10.scrape'} · fills {s.backfill_days} day(s) of gaps · re-checks for {s.recheck_hours}h{/if}</div>
                 <div class="row" style="flex-wrap:wrap;gap:4px;margin-top:4px">
                   {#each s.flixpatrol_targets ?? [] as t (t.country_code + t.provider_slug)}
@@ -130,7 +141,7 @@
                 {:else}<span class="muted">Never</span>{/if}
               </td>
               <td class="right nowrap">
-                <button class="btn btn-sm" onclick={() => runNow(s)} disabled={!s.enabled || busy[s.id]} title={s.enabled ? 'Run now' : 'Enable to run'}><Icon name="play" size={12} />Run</button>
+                <button class="btn btn-sm" onclick={() => runNow(s)} disabled={!s.enabled || busy[s.id] || running[s.id]} aria-busy={!!running[s.id]} title={s.enabled ? 'Run now' : 'Enable to run'}><JobIcon busy={running[s.id]} name="play" size={12} />Run</button>
                 {#if s.task_type === 'flixpatrol.top10.scrape'}
                   <button class="btn btn-sm" onclick={() => (backfilling = s)} title="Backfill: scrape past dates" aria-label="Backfill {s.name}"><Icon name="calendar" size={12} /></button>
                 {/if}

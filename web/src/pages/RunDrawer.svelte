@@ -6,7 +6,8 @@
   import Drawer from '../components/Drawer.svelte'
   import Icon from '../components/Icon.svelte'
   import RunStatus from '../components/RunStatus.svelte'
-  import { createPollTracker, changedClass } from '../lib/poll-diff.js'
+  import Roll from '../components/Roll.svelte'
+  import JobIcon from '../components/JobIcon.svelte'
 
   let { id, scheduleName, onclose, onchange } = $props()
 
@@ -18,23 +19,12 @@
   let showRawError = $state(false)
   let follow = $state(true)
   let logBox = $state()
-  let changedTargets = $state({})
-  let changedLogs = $state({})
 
-  const targetTracker = createPollTracker({ onChange: (m) => (changedTargets = m) })
-  const logTracker = createPollTracker({ onChange: (m) => (changedLogs = m) })
   const targetKey = (t, i) => `${t.country}:${t.provider}:${t.date}:${i}`
-  const targetFp = (t) => `${t.status}|${t.movies ?? ''}|${t.tv_shows ?? ''}|${t.new_titles ?? ''}|${t.error ?? ''}`
-  const logKey = (l) => l.id
-  const logFp = (l) => `${l.level}|${l.message}`
-  $effect(() => () => { targetTracker.destroy(); logTracker.destroy() })
 
   async function load() {
-    const scope = id
     try {
       const [r, l] = await Promise.all([getRun(id), getRunLogs(id)])
-      targetTracker.update(scope, r?.summary?.targets ?? [], targetKey, targetFp)
-      logTracker.update(scope, l ?? [], logKey, logFp)
       run = r
       logs = l
       error = ''
@@ -93,13 +83,17 @@
     }
   }
 
+  let starting = $state(false)
   async function rerun() {
+    starting = true
     try {
       await runScheduleNow(run.schedule_id)
       toast.success('Schedule queued — it will appear at the top of the list')
       onchange?.()
     } catch (e) {
       toast.error(e.message)
+    } finally {
+      starting = false
     }
   }
 </script>
@@ -120,10 +114,10 @@
   {:else}
     <dl class="kv">
       <dt>Schedule</dt><dd>{#if run.schedule_id != null}<a href={href('/runs', { schedule: run.schedule_id })}>{scheduleName(run.schedule_id, run.task_type)}</a>{:else}<span class="muted">None (ad hoc)</span>{/if}</dd>
-      {#if run.targets_total}<dt>Chart pages</dt><dd>{run.targets_succeeded} saved · {run.targets_skipped} skipped · {run.targets_failed} failed (of {run.targets_total})</dd>{/if}
-      <dt>Attempt</dt><dd>{run.retry_count + 1} of {run.max_retry + 1}</dd>
+      {#if run.targets_total}<dt>Chart pages</dt><dd><Roll settle text="{run.targets_succeeded} saved · {run.targets_skipped} skipped · {run.targets_failed} failed (of {run.targets_total})" /></dd>{/if}
+      <dt>Attempt</dt><dd><Roll settle text="{run.retry_count + 1} of {run.max_retry + 1}" /></dd>
       <dt>Started</dt><dd>{dateTime(run.started_at)} <span class="muted small">{dateTimeUTC(run.started_at)}</span></dd>
-      <dt>Finished</dt><dd>{run.finished_at ? dateTime(run.finished_at) : '—'}</dd>
+      <dt>Finished</dt><dd><Roll settle text={run.finished_at ? dateTime(run.finished_at) : '—'} /></dd>
       <dt>Duration</dt><dd class="mono">{run.error_message?.startsWith('interrupted') ? 'unknown (interrupted)' : duration(run.started_at, run.finished_at)}{run.status === 'started' ? ' (running)' : ''}</dd>
       {#if run.asynq_task_id}<dt>Task ID</dt><dd class="mono small">{run.asynq_task_id}</dd>{/if}
     </dl>
@@ -142,13 +136,13 @@
           <thead><tr><th>Chart</th><th>Date</th><th>Status</th><th class="right">Movies</th><th class="right">TV</th><th class="right">New titles</th><th>Error</th></tr></thead>
           <tbody>
             {#each targetRows as t, i (targetKey(t, i))}
-              <tr class={changedClass(changedTargets, targetKey(t, i))}>
+              <tr>
                 <td class="nowrap">{t.country} · {t.provider}</td>
                 <td class="nowrap mono small">{t.date}</td>
-                <td><span class="badge {t.status === 'succeeded' ? 'badge-success' : t.status === 'failed' ? 'badge-danger' : t.status === 'not_fresh' ? 'badge-warning' : ''}">{t.status.replace('_', ' ')}</span></td>
-                <td class="right">{t.movies ?? ''}</td>
-                <td class="right">{t.tv_shows ?? ''}</td>
-                <td class="right">{t.new_titles ?? ''}</td>
+                <td><Roll settle text={t.status}><span class="badge {t.status === 'succeeded' ? 'badge-success' : t.status === 'failed' ? 'badge-danger' : t.status === 'not_fresh' ? 'badge-warning' : ''}">{t.status.replace('_', ' ')}</span></Roll></td>
+                <td class="right"><Roll settle text={t.movies ?? ''} /></td>
+                <td class="right"><Roll settle text={t.tv_shows ?? ''} /></td>
+                <td class="right"><Roll settle text={t.new_titles ?? ''} /></td>
                 <td class="small" style="color:var(--danger)">{shortError(t.error, 120)}</td>
               </tr>
             {/each}
@@ -182,7 +176,7 @@
     </div>
     <div class="logs" bind:this={logBox}>
       {#each shown as l (l.id)}
-        <div class="log-line log-{l.level} {changedClass(changedLogs, l.id)}">
+        <div class="log-line log-{l.level}">
           <span class="log-time" title={dateTime(l.created_at)}>{time(l.created_at)}</span>
           <span class="log-level">{l.level}</span>
           <span class="log-msg">{l.message}</span>
@@ -196,7 +190,7 @@
 
   {#snippet footer()}
     {#if run?.schedule_id != null}
-      <button class="btn" onclick={rerun}><Icon name="play" size={14} />Run schedule again</button>
+      <button class="btn" onclick={rerun} disabled={starting} aria-busy={starting}><JobIcon busy={starting} name="play" size={14} />Run schedule again</button>
     {/if}
     <button class="btn" onclick={onclose}>Close</button>
   {/snippet}

@@ -7,9 +7,11 @@ import type { components } from '@/api/schema';
 import { Icon, type IconName } from '@/components/Icon';
 import { PillFill } from '@/components/PillFill';
 import { PressScale } from '@/components/PressScale';
+import { ProgressBar } from '@/components/ProgressBar';
+import { Roll, RollCounts } from '@/components/Roll';
 import { Text } from '@/components/Text';
-import { tmdbImage } from '@/lib/format';
-import { duration, easeOut, useReduceMotion } from '@/lib/motion';
+import { formatMoney, tmdbImage } from '@/lib/format';
+import { duration, easeOut, fadeIn, ROLL_NUMBER, useReduceMotion } from '@/lib/motion';
 import { useTheme } from '@/theme';
 
 // The pieces the profile and the detailed statistics are built from: stat
@@ -70,9 +72,7 @@ export function StatTile({ value, label, icon, onPress, wide }: { value: string;
     <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         {icon ? <Icon name={icon} size={24} color={colors.accentYours} /> : null}
-        <Text variant="display" num style={{ fontSize: 30, lineHeight: 36 }}>
-          {value}
-        </Text>
+        <Roll center text={value} by={ROLL_NUMBER} variant="display" num style={{ fontSize: 30, lineHeight: 36 }} />
       </View>
       <Text variant="muted" numberOfLines={1}>
         {label}
@@ -193,18 +193,25 @@ export function BarList({ rows, format = localeNumber }: { rows: { label: string
   );
 }
 
-/** Vertical bars with labels under them; tapping one shows its value. */
+/**
+ * Vertical bars with labels under them; tapping one shows its value above
+ * them, or tells the page (`picked`, `onPick`), which then shows it itself.
+ */
 export function BarChart({
   bars,
   format,
   height = 140,
   resetKey,
+  picked: chosen,
+  onPick,
 }: {
-  bars: { label: string; value: number }[];
+  bars: { label: string; /** Spoken instead of a short label. */ name?: string; value: number }[];
   format: (n: number) => string;
   height?: number;
   /** Change to clear the tapped selection without unmounting the bars (so bar heights animate). */
   resetKey?: string;
+  picked?: number;
+  onPick?: (index: number) => void;
 }) {
   const { colors } = useTheme();
   const reduced = useReduceMotion();
@@ -214,8 +221,14 @@ export function BarChart({
     setPrevKey(resetKey);
     setPicked(null);
   }
+  // Tapping bars swaps the caption at once; a new period or measure rolls it.
+  const [taps, setTaps] = useState(0);
+  // Bars that only some periods have fade in, but not when the page opens.
+  const [firstCount] = useState(bars.length);
+  const [changed, setChanged] = useState(false);
+  if (!changed && bars.length !== firstCount) setChanged(true);
   const max = Math.max(1, ...bars.map((b) => b.value));
-  const shown = picked ?? bars.findLastIndex((b) => b.value > 0);
+  const shown = chosen ?? picked ?? bars.findLastIndex((b) => b.value > 0);
   const transition = reduced
     ? null
     : {
@@ -223,42 +236,97 @@ export function BarChart({
         transitionDuration: duration.slow,
         transitionTimingFunction: easeOut,
       };
+  const slide = reduced ? null : { ...transition, transitionProperty: ['left' as const, 'width' as const] };
+  const sparse = bars.length > 8;
+  const slot = 100 / Math.max(1, bars.length);
   return (
     <View style={{ gap: 6 }}>
-      <Text variant="caption" num>
-        {shown >= 0 && bars[shown] ? `${bars[shown].label}: ${format(bars[shown].value)}` : 'Tap a bar for details'}
-      </Text>
+      {onPick ? null : (
+        <Roll
+          key={taps}
+          text={shown >= 0 && bars[shown] ? `${bars[shown].label}: ${format(bars[shown].value)}` : 'Tap a bar for details'}
+          by={ROLL_NUMBER}
+          variant="caption"
+          num
+        />
+      )}
       <View style={[styles.chart, { height }]}>
         {bars.map((b, i) => (
-          <Pressable
-            key={`${b.label}-${i}`}
-            onPress={() => setPicked(i)}
-            accessibilityRole="button"
-            accessibilityLabel={`${b.label}: ${format(b.value)}`}
-            style={({ pressed }) => [styles.chartSlot, { opacity: pressed ? 0.75 : 1 }]}
-          >
-            <Animated.View
-              testID="bar-chart-fill"
-              style={[
-                styles.chartFill,
-                {
-                  height: Math.max(3, Math.round((b.value / max) * (height - 4))),
-                  backgroundColor: i === shown ? colors.accentYours : b.value ? colors.borderStrong : colors.bgElevated,
-                },
-                transition,
-              ]}
-            />
-          </Pressable>
+          // Keyed from the newest, which stays at the right when a period has more or fewer bars.
+          <Animated.View key={bars.length - i} entering={changed ? fadeIn : undefined} style={[styles.chartSlot, { left: `${i * slot}%`, width: `${slot}%` }, slide]}>
+            <Pressable
+              onPress={() => {
+                if (onPick) return onPick(i);
+                setPicked(i);
+                setTaps(taps + 1);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`${b.name ?? b.label}: ${format(b.value)}`}
+              accessibilityState={onPick ? { selected: i === shown } : undefined}
+              style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.75 : 1 })}
+            >
+              <Animated.View
+                testID="bar-chart-fill"
+                style={[
+                  styles.chartFill,
+                  {
+                    height: Math.max(3, Math.round((b.value / max) * (height - 4))),
+                    backgroundColor: i === shown ? colors.accentYours : b.value ? colors.borderStrong : colors.bgElevated,
+                  },
+                  transition,
+                ]}
+              />
+            </Pressable>
+          </Animated.View>
         ))}
       </View>
       <View style={styles.chartLabels}>
-        {bars.map((b, i) => (
-          <Text key={`${b.label}-l${i}`} variant="caption" numberOfLines={1} style={{ flex: 1, textAlign: 'center', fontSize: 10.5 }}>
-            {bars.length > 8 && i % 2 === 1 ? '' : b.label}
-          </Text>
-        ))}
+        {bars.map((b, i) =>
+          // Many bars: every other one has a label, in the width of two.
+          sparse && i % 2 ? null : (
+            <Text
+              key={`${b.label}-l${i}`}
+              variant="caption"
+              numberOfLines={1}
+              style={{ flex: sparse && i < bars.length - 1 ? 2 : 1, textAlign: sparse ? 'left' : 'center', fontSize: 10.5 }}
+            >
+              {b.label}
+            </Text>
+          ),
+        )}
       </View>
     </View>
+  );
+}
+
+/**
+ * This period's covered films against the number that pays for the plan.
+ * A film you log fills the bar one step; "paid off" joins when it is.
+ */
+export function BreakEven({ done, need, what }: { done: number; need: number; what: string }) {
+  const { colors } = useTheme();
+  const paid = done >= need;
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={styles.line} accessible accessibilityLabel={`${done} of ${need} ${what}${paid ? ', paid off' : ''}`}>
+        <RollCounts text={`${done} of ${need} ${what}`} num word={(i) => (i < 3 ? { variant: 'label' } : undefined)} />
+        <Roll text={paid ? '· paid off' : ''} style={{ color: colors.deltaUp }} />
+      </View>
+      <ProgressBar percent={(done / Math.max(1, need)) * 100} label={`${done} of ${need}`} height={6} />
+    </View>
+  );
+}
+
+/** What a plan has saved (or cost) you so far. */
+export function PlanBalance({ saved, currency, films, lost, variant }: { saved: number; currency?: string; films: number; /** The word for a loss. */ lost: string; variant?: 'muted' }) {
+  const { colors } = useTheme();
+  return (
+    <RollCounts
+      text={`${saved >= 0 ? 'Saved' : lost} ${formatMoney(Math.abs(saved), currency)} over ${films} covered ${films === 1 ? 'film' : 'films'}`}
+      variant={variant}
+      num
+      word={(i) => (i === 1 ? { variant: 'label', style: { color: saved >= 0 ? colors.deltaUp : colors.deltaDown } } : undefined)}
+    />
   );
 }
 
@@ -345,6 +413,7 @@ export function MiniSegment<T extends string>({ options, value, onChange }: { op
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  line: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 3.5 },
   tile: { paddingVertical: 14, paddingHorizontal: 16, gap: 2, minWidth: 120, alignItems: 'center' },
   duration: { flexDirection: 'row', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' },
   durPart: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
@@ -354,10 +423,10 @@ const styles = StyleSheet.create({
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   barTrack: { flex: 1, height: 10, position: 'relative' },
   barFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 5 },
-  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
-  chartSlot: { flex: 1, height: '100%', position: 'relative' },
+  chart: { marginHorizontal: -2 },
+  chartSlot: { position: 'absolute', top: 0, bottom: 0, paddingHorizontal: 2 },
   chartFill: { position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: 4, borderCurve: 'continuous' },
-  chartLabels: { flexDirection: 'row', gap: 4 },
+  chartLabels: { flexDirection: 'row' },
   rank: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, borderRadius: 8, borderCurve: 'continuous', paddingHorizontal: 4, marginHorizontal: -4 },
   face: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden' },
   mini: { flexDirection: 'row', borderRadius: 10, borderCurve: 'continuous', padding: 3 },

@@ -194,6 +194,7 @@ SELECT
     CAST(COALESCE(NULLIF(t.title, ''), NULLIF(c.title, ''), '') AS TEXT) AS title,
     CAST(COALESCE(NULLIF(t.release_date, ''), NULLIF(c.release_date, ''), '') AS TEXT) AS release_date,
     CAST(COALESCE(t.poster_path, c.poster_path, '') AS TEXT) AS poster_path,
+    CAST(COALESCE(NULLIF(t.backdrop_path, ''), c.backdrop_path, '') AS TEXT) AS backdrop_path,
     CAST(COALESCE(t.runtime, c.runtime, 0) AS INTEGER) AS runtime,
     CAST(COALESCE(t.number_of_seasons, c.number_of_seasons, 0) AS INTEGER) AS number_of_seasons,
     CAST(COALESCE(t.number_of_episodes, c.number_of_episodes, 0) AS INTEGER) AS number_of_episodes,
@@ -215,6 +216,7 @@ type GetTitleSnapshotRow struct {
 	Title            string `json:"title"`
 	ReleaseDate      string `json:"release_date"`
 	PosterPath       string `json:"poster_path"`
+	BackdropPath     string `json:"backdrop_path"`
 	Runtime          int64  `json:"runtime"`
 	NumberOfSeasons  int64  `json:"number_of_seasons"`
 	NumberOfEpisodes int64  `json:"number_of_episodes"`
@@ -231,6 +233,7 @@ func (q *Queries) GetTitleSnapshot(ctx context.Context, arg GetTitleSnapshotPara
 		&i.Title,
 		&i.ReleaseDate,
 		&i.PosterPath,
+		&i.BackdropPath,
 		&i.Runtime,
 		&i.NumberOfSeasons,
 		&i.NumberOfEpisodes,
@@ -665,11 +668,11 @@ func (q *Queries) ListTagsForWatchEntries(ctx context.Context, arg ListTagsForWa
 }
 
 const listTrackedTitlesToRefresh = `-- name: ListTrackedTitlesToRefresh :many
-SELECT c.tmdb_kind, c.tmdb_id, CAST(c.genres IS NULL AS INTEGER) AS missing_metadata,
+SELECT c.tmdb_kind, c.tmdb_id, CAST(c.genres IS NULL OR c.backdrop_path IS NULL AS INTEGER) AS missing_metadata,
        CAST(c.credits_fetched_at IS NULL AS INTEGER) AS missing_credits
 FROM tracked_titles c
 WHERE NOT EXISTS (SELECT 1 FROM tmdb_titles t WHERE t.tmdb_kind = c.tmdb_kind AND t.tmdb_id = c.tmdb_id)
-ORDER BY (c.genres IS NULL OR c.credits_fetched_at IS NULL) DESC, c.fetched_at, c.tmdb_kind, c.tmdb_id
+ORDER BY (c.genres IS NULL OR c.backdrop_path IS NULL OR c.credits_fetched_at IS NULL) DESC, c.fetched_at, c.tmdb_kind, c.tmdb_id
 `
 
 type ListTrackedTitlesToRefreshRow struct {
@@ -681,7 +684,7 @@ type ListTrackedTitlesToRefreshRow struct {
 
 // ListTrackedTitlesToRefresh lists the cached titles that are not in
 // tmdb_titles (charted titles get their metadata and credits there), those
-// without genres or credits first (cached before those were stored), then
+// without genres, artwork or credits first (cached before those were stored), then
 // the oldest.
 func (q *Queries) ListTrackedTitlesToRefresh(ctx context.Context) ([]ListTrackedTitlesToRefreshRow, error) {
 	rows, err := q.db.QueryContext(ctx, listTrackedTitlesToRefresh)
@@ -865,7 +868,7 @@ func (q *Queries) ListUserTitles(ctx context.Context, arg ListUserTitlesParams) 
 
 const listWatchEntries = `-- name: ListWatchEntries :many
 SELECT
-    w.id, w.subject_kind, w.tmdb_kind, w.tmdb_id, w.season_number, w.episode_number,
+    w.id, w.client_key, w.subject_kind, w.tmdb_kind, w.tmdb_id, w.season_number, w.episode_number,
     w.ended_at, w.started_at, w.runtime_minutes_used, w.runtime_source, w.tz,
     w.utc_offset_minutes, w.watched_on, w.time_precision, w.rating, w.liked,
     w.is_rewatch, w.watch_number, w.notes, w.venue_kind, w.source, w.created_at,
@@ -906,6 +909,7 @@ type ListWatchEntriesParams struct {
 
 type ListWatchEntriesRow struct {
 	ID                 int64          `json:"id"`
+	ClientKey          sql.NullString `json:"client_key"`
 	SubjectKind        string         `json:"subject_kind"`
 	TmdbKind           string         `json:"tmdb_kind"`
 	TmdbID             string         `json:"tmdb_id"`
@@ -965,6 +969,7 @@ func (q *Queries) ListWatchEntries(ctx context.Context, arg ListWatchEntriesPara
 		var i ListWatchEntriesRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.ClientKey,
 			&i.SubjectKind,
 			&i.TmdbKind,
 			&i.TmdbID,
@@ -1017,6 +1022,7 @@ UPDATE tracked_titles
 SET fetched_at = CURRENT_TIMESTAMP,
     genres = COALESCE(genres, '[]'),
     origin_countries = COALESCE(origin_countries, '[]'),
+    backdrop_path = COALESCE(backdrop_path, ''),
     credits_fetched_at = COALESCE(credits_fetched_at, CURRENT_TIMESTAMP)
 WHERE tmdb_kind = ?1 AND tmdb_id = ?2
 `
@@ -1080,6 +1086,27 @@ type RenumberWatchesParams struct {
 func (q *Queries) RenumberWatches(ctx context.Context, arg RenumberWatchesParams) error {
 	_, err := q.db.ExecContext(ctx, renumberWatches, arg.UserID, arg.TmdbKind, arg.TmdbID)
 	return err
+}
+
+const restoreWatchEntryID = `-- name: RestoreWatchEntryID :execrows
+UPDATE watch_entries SET id = ?1
+WHERE watch_entries.id = ?2 AND ?1 > 0 AND ?1 < ?2
+  AND NOT EXISTS (SELECT 1 FROM watch_entries o WHERE o.id = ?1)
+`
+
+type RestoreWatchEntryIDParams struct {
+	OldID int64 `json:"old_id"`
+	ID    int64 `json:"id"`
+}
+
+// RestoreWatchEntryID gives a watch just stored the id a deleted one had, when
+// that id is free. It must be lower than the new id, so ids never jump ahead.
+func (q *Queries) RestoreWatchEntryID(ctx context.Context, arg RestoreWatchEntryIDParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreWatchEntryID, arg.OldID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const rollupUserTitle = `-- name: RollupUserTitle :exec
@@ -1319,12 +1346,12 @@ const upsertTrackedTitle = `-- name: UpsertTrackedTitle :exec
 INSERT INTO tracked_titles (
     tmdb_kind, tmdb_id, title, original_title, release_date, year,
     poster_path, runtime, number_of_seasons, number_of_episodes,
-    genres, origin_countries, original_language, fetched_at
+    genres, origin_countries, original_language, backdrop_path, fetched_at
 ) VALUES (
     ?1, ?2, ?3, ?4,
     ?5, ?6, ?7, ?8,
     ?9, ?10,
-    ?11, ?12, ?13, CURRENT_TIMESTAMP
+    ?11, ?12, ?13, ?14, CURRENT_TIMESTAMP
 )
 ON CONFLICT(tmdb_kind, tmdb_id) DO UPDATE SET
     title = excluded.title,
@@ -1338,6 +1365,7 @@ ON CONFLICT(tmdb_kind, tmdb_id) DO UPDATE SET
     genres = excluded.genres,
     origin_countries = excluded.origin_countries,
     original_language = excluded.original_language,
+    backdrop_path = excluded.backdrop_path,
     fetched_at = CURRENT_TIMESTAMP
 `
 
@@ -1355,6 +1383,7 @@ type UpsertTrackedTitleParams struct {
 	Genres           sql.NullString `json:"genres"`
 	OriginCountries  sql.NullString `json:"origin_countries"`
 	OriginalLanguage sql.NullString `json:"original_language"`
+	BackdropPath     sql.NullString `json:"backdrop_path"`
 }
 
 // User tracking: watchlist and statuses (user_titles), the watch log
@@ -1376,6 +1405,7 @@ func (q *Queries) UpsertTrackedTitle(ctx context.Context, arg UpsertTrackedTitle
 		arg.Genres,
 		arg.OriginCountries,
 		arg.OriginalLanguage,
+		arg.BackdropPath,
 	)
 	return err
 }

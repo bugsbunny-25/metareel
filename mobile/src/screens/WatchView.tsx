@@ -7,15 +7,14 @@ import { ApiError, unwrap } from '@/api/client';
 import type { components } from '@/api/schema';
 import { api } from '@/auth/session';
 import { Button } from '@/components/Button';
-import { Panel } from '@/components/Screen';
-import { CHROME_MAX_SCALE, Text } from '@/components/Text';
-import { TitleRow } from '@/components/TitleRow';
-import { FormatLogo } from '@/components/FormatLogo';
 import { LoadError } from '@/components/LoadError';
+import { Text } from '@/components/Text';
+import { type Fact, WatchTicket } from '@/components/WatchTicket';
 import { useMyTitle, useSubscriptions, useWatch } from '@/data/queries';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { usePosterTag } from '@/layout/PosterTransition';
-import { openEpisode, openTitle } from '@/lib/actions';
+import { offerRelog, openEpisode, openTitle } from '@/lib/actions';
+import { useWhileFocused } from '@/lib/follow';
 import { episodeCode, formatMoney, starText } from '@/lib/format';
 import { queryClient } from '@/query/client';
 import { fromUTC } from '@/log/zones';
@@ -45,6 +44,26 @@ export function watchedText(e: { ended_at?: string; tz?: string | null; time_pre
   }
 }
 
+/** The day and the time apart, as precisely as they were logged. */
+function watchedParts(e: Parameters<typeof watchedText>[0]): { date: string; time: string } {
+  const d = fromUTC(e.ended_at);
+  if ((e.time_precision ?? 'minute') !== 'minute' || !d) return { date: watchedText(e), time: '' };
+  const parts = (zone: { timeZone?: string }) => ({
+    date: d.toLocaleDateString(undefined, { dateStyle: 'medium', ...zone }),
+    time: d.toLocaleTimeString(undefined, { timeStyle: 'short', ...zone }),
+  });
+  try {
+    return parts(e.tz ? { timeZone: e.tz } : {});
+  } catch {
+    return parts({});
+  }
+}
+
+const NTH = ['First', 'Second', 'Third'];
+const nth = (n?: number) => (!n ? '' : (NTH[n - 1] ?? `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`));
+
+const KINDS: Record<string, string> = { theater: 'Cinema', streaming: 'Streaming', physical: 'Disc or media', broadcast: 'TV broadcast', other: 'Elsewhere' };
+
 /**
  * One watch from the diary: what, when, where; edit or delete it. Beside the
  * diary (`embedded`), a delete calls `onDeleted` so the list clears its
@@ -61,18 +80,21 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
   const del = useMutation({
     mutationFn: async () => unwrap(await api.DELETE('/api/v1/me/watches/{id}', { params: { path: { id: Number(id) } } })),
     onSuccess: () => {
-      void queryClient.invalidateQueries();
+      if (w.data) offerRelog('Watch deleted', w.data, w.data.title || t.data?.title?.title, w.data.poster_path || t.data?.title?.poster_path);
       if (onDeleted) onDeleted();
       else if (!embedded) router.back();
+      // Not the deleted watch: this page would show "not found" as it leaves.
+      void queryClient.invalidateQueries({ predicate: (q) => !(q.queryKey[0] === 'watch' && q.queryKey[1] === Number(id)) });
     },
     onError: () => Alert.alert("Couldn't delete", 'Deleting needs a connection. Try again when you are online.'),
   });
 
   const subs = useSubscriptions();
-  const e = w.data;
+  // An edit is made on the log sheet over this page: its changes play when you're back.
+  const e = useWhileFocused(w.data);
   const place = e
     ? [e.venue_name_at_watch, e.venue_city_at_watch].filter(Boolean).join(', ') ||
-      (e.venue_kind === 'physical' ? 'At home' : e.venue_kind === 'other' ? 'Elsewhere' : '')
+      ''
     : '';
   const plan = e?.subscription_id ? (subs.data?.subscriptions ?? []).find((s) => s.id === e.subscription_id)?.plan : null;
   const money = (m?: number | null) => (m != null ? formatMoney(m, e?.currency) : '');
@@ -93,6 +115,46 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
     : '';
   const aspect = e ? [e.content_aspect_ratio_text, e.content_aspect_variable ? 'variable' : ''].filter(Boolean).join(', ') : '';
   const languages = e ? [e.audio_language, e.subtitle_language ? `${e.subtitle_language} subtitles` : ''].filter(Boolean).join(' · ') : '';
+  // Every fact the watch has, none that it hasn't.
+  const facts: Fact[] = [];
+  const line = (key: string, value?: string | null | false) => value && facts.push({ key, value });
+  const badges = (key: string, list: Format[]) => list.length && facts.push({ key, value: list.map((f) => f.label).join(', '), formats: list });
+  if (e) {
+    const when = watchedParts(e);
+    line('Date', when.date);
+    line('Time', when.time);
+    line('Seat', e.seat);
+    badges('Format', cinemaFormats);
+    line(plan ? 'Paid on top' : 'Paid', money(e.price_minor));
+    line('Watch', nth(e.watch_number));
+    line('Covered by', plan);
+    line('Face value', money(e.face_value_minor));
+    line('Booking fees', !!e.fees_minor && money(e.fees_minor));
+    line('Snacks', !!e.concessions_minor && money(e.concessions_minor));
+    line('Tickets', (e.tickets_count ?? 0) > 1 && String(e.tickets_count));
+    line('Booked through', e.booking_source);
+    line('Screening', screening);
+    line('Q&A', e.with_qa && 'With a Q&A or introduction');
+    line(e.venue_kind === 'broadcast' ? 'Channel' : 'Service', e.provider_name);
+    line('Plan', label(PLANS, e.monetization));
+    if (discs.length) badges('Disc', discs);
+    else line('Media', label(OTHER_MEDIA, e.media));
+    badges('Label', labels);
+    line('Edition', e.edition);
+    line('Device', e.device);
+    line('Picture', picture);
+    line('Sound', e.audio_format);
+    line('Language', languages);
+    line('Aspect ratio', aspect);
+    line('Tags', e.tags?.join(', '));
+  }
+  const title = e?.title ?? t.data?.title?.title ?? '';
+  const poster = e?.poster_path ?? t.data?.title?.poster_path;
+  const isEpisode = e?.subject_kind === 'episode';
+  const open = () =>
+    isEpisode && e?.season_number != null && e.episode_number != null
+      ? openEpisode(e.tmdb_id ?? '', e.season_number, e.episode_number)
+      : openTitle({ kind: e?.tmdb_kind ?? 'movie', id: e?.tmdb_id ?? '', title: title || undefined, poster, tag });
   return (
     <ScrollView
       style={{ backgroundColor: colors.bgCanvas }}
@@ -111,55 +173,20 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
         )
       ) : (
         <>
-          <TitleRow
-            poster={e.poster_path ?? t.data?.title?.poster_path}
-            sharedTag={e.subject_kind === 'episode' ? undefined : tag}
-            title={e.title ?? t.data?.title?.title ?? ''}
-            kind={e.tmdb_kind}
-            tmdbId={e.tmdb_id}
-            subtitle={e.subject_kind === 'episode' ? episodeCode(e.season_number, e.episode_number) : (e.release_date ?? '').slice(0, 4)}
-            onPress={() =>
-              e.subject_kind === 'episode' && e.season_number != null && e.episode_number != null
-                ? openEpisode(e.tmdb_id ?? '', e.season_number, e.episode_number)
-                : openTitle({
-                    kind: e.tmdb_kind ?? 'movie',
-                    id: e.tmdb_id ?? '',
-                    title: e.title ?? undefined,
-                    poster: e.poster_path ?? t.data?.title?.poster_path,
-                    tag,
-                  })
-            }
+          <WatchTicket
+            paper={e.venue_kind === 'theater'}
+            kicker={KINDS[e.venue_kind ?? ''] ?? 'Watched'}
+            title={title}
+            under={isEpisode ? episodeCode(e.season_number, e.episode_number) : (e.release_date ?? t.data?.title?.release_date ?? '').slice(0, 4)}
+            poster={poster}
+            sharedTag={isEpisode ? undefined : tag}
+            stars={starText(e.rating)}
+            liked={!!e.liked}
+            facts={facts}
+            place={place}
+            notes={e.notes ?? ''}
+            onOpen={open}
           />
-          <Panel>
-            <Line label="Watched" value={watchedText(e)} />
-            {e.rating ? <Line label="Rating" value={starText(e.rating)} accent /> : null}
-            {e.liked ? <Line label="Liked" value="♥" accent /> : null}
-            {e.is_rewatch ? <Line label="Rewatch" value={`#${e.watch_number}`} /> : null}
-            {place ? <Line label="Where" value={place} /> : null}
-            {e.seat ? <Line label="Seat" value={e.seat} /> : null}
-            {screening ? <Line label="Screening" value={screening} /> : null}
-            {e.with_qa ? <Line label="Q&A" value="With a Q&A or introduction" /> : null}
-            {cinemaFormats.length ? <Badges label="Format" formats={cinemaFormats} /> : null}
-            {e.provider_name ? <Line label={e.venue_kind === 'broadcast' ? 'Channel' : 'Service'} value={e.provider_name} /> : null}
-            {e.monetization ? <Line label="Plan" value={label(PLANS, e.monetization)} /> : null}
-            {discs.length ? <Badges label="Disc" formats={discs} named /> : e.media ? <Line label="Media" value={label(OTHER_MEDIA, e.media)} /> : null}
-            {labels.length ? <Badges label="Label" formats={labels} named /> : null}
-            {e.edition ? <Line label="Edition" value={e.edition} /> : null}
-            {e.device ? <Line label="Device" value={e.device} /> : null}
-            {plan ? <Line label="Covered by" value={plan} accent /> : null}
-            {e.face_value_minor != null ? <Line label="Face value" value={money(e.face_value_minor)} /> : null}
-            {e.price_minor != null ? <Line label={plan ? 'Paid on top' : 'Paid'} value={money(e.price_minor)} /> : null}
-            {e.fees_minor ? <Line label="Booking fees" value={money(e.fees_minor)} /> : null}
-            {e.concessions_minor ? <Line label="Snacks" value={money(e.concessions_minor)} /> : null}
-            {e.tickets_count && e.tickets_count > 1 ? <Line label="Tickets" value={String(e.tickets_count)} /> : null}
-            {e.booking_source ? <Line label="Booked through" value={e.booking_source} /> : null}
-            {picture ? <Line label="Picture" value={picture} /> : null}
-            {e.audio_format ? <Line label="Sound" value={e.audio_format} /> : null}
-            {languages ? <Line label="Language" value={languages} /> : null}
-            {aspect ? <Line label="Aspect ratio" value={aspect} /> : null}
-            {e.tags?.length ? <Line label="Tags" value={e.tags.join(', ')} /> : null}
-            {e.notes ? <Text style={{ marginTop: 6 }}>{e.notes}</Text> : null}
-          </Panel>
           <View style={styles.buttons}>
             <Button
               title="Edit"
@@ -171,7 +198,7 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
               kind="quiet"
               busy={del.isPending}
               onPress={() =>
-                Alert.alert('Delete this watch?', 'It is removed from your diary for good.', [
+                Alert.alert('Delete this watch?', "It is removed from your diary, and the title's rating and watch count are updated.", [
                   { text: 'Cancel', style: 'cancel' },
                   { text: 'Delete', style: 'destructive', onPress: () => del.mutate() },
                 ])
@@ -184,52 +211,4 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
   );
 }
 
-function Line({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.line}>
-      <Text variant="muted">{label}</Text>
-      <Text style={[{ flex: 1, textAlign: 'right' }, accent && { color: colors.accentYours }]}>{value}</Text>
-    </View>
-  );
-}
-
-/**
- * Formats as their logos on dark plates (the label when there is no logo),
- * like the web's FormatBadge; a disc or label also gets its name, since
- * those logos (a Criterion "C") don't say it.
- */
-function Badges({ label: name, formats, named }: { label: string; formats: Format[]; named?: boolean }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.line}>
-      <Text variant="muted">{name}</Text>
-      <View style={styles.badges} accessible accessibilityLabel={`${name}: ${formats.map((f) => f.label).join(', ')}`}>
-        {formats.map((f) =>
-          f.logo_url && named ? (
-            <View key={f.slug} style={styles.named}>
-              <FormatLogo url={f.logo_url} mono={f.logo_display === 'mono'} height={18} maxWidth={64} />
-              <Text>{f.label}</Text>
-            </View>
-          ) : f.logo_url ? (
-            <FormatLogo key={f.slug} url={f.logo_url} mono={f.logo_display === 'mono'} height={18} maxWidth={84} />
-          ) : (
-            <View key={f.slug} style={[styles.textBadge, { backgroundColor: colors.bgElevated }]}>
-              <Text variant="label" style={{ fontSize: 13 }} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
-                {f.label}
-              </Text>
-            </View>
-          ),
-        )}
-      </View>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  badges: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6 },
-  named: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  textBadge: { paddingHorizontal: 8, height: 26, borderRadius: 8, borderCurve: 'continuous', justifyContent: 'center' },
-  line: { flexDirection: 'row', gap: 12, minHeight: 30, alignItems: 'center' },
-  buttons: { gap: 10 },
-});
+const styles = StyleSheet.create({ buttons: { gap: 10 } });

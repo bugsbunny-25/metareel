@@ -5,7 +5,8 @@ import { Platform } from 'react-native';
 import { TickButton } from '@/components/Media';
 import { errorHaptic, selectionHaptic, successHaptic, tickHaptic } from '@/lib/haptics';
 
-jest.mock('expo-router', () => ({ Link: () => null }));
+jest.mock('expo-router', () => ({ Link: () => null, useIsFocused: () => true }));
+jest.mock('@/offline', () => ({}));
 jest.mock('@/data/top10now', () => ({ useTop10Of: () => null }));
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(() => Promise.resolve()),
@@ -24,8 +25,8 @@ jest.mock('expo-haptics', () => ({
 }));
 
 describe('TickButton', () => {
-  it('is busy and disabled while pending', async () => {
-    await render(<TickButton label="Mark S01 E02 watched" pending onPress={jest.fn()} />);
+  it('is busy and disabled while saving', async () => {
+    await render(<TickButton label="Mark S01 E02 watched" state="saving" onPress={jest.fn()} />);
     const tick = screen.getByRole('button', { name: 'Mark S01 E02 watched' });
     expect(tick).toBeBusy();
     expect(tick).toBeDisabled();

@@ -3,6 +3,9 @@
   import { pending, settle } from '../lib/confirm.svelte.js'
 </script>
 
+<!-- Another page, or Back: the question was about what is no longer on screen. -->
+<svelte:window onhashchange={() => settle(false)} />
+
 {#if pending.current}
   {@const p = pending.current}
   <Modal title={p.title} onclose={() => settle(false)}>

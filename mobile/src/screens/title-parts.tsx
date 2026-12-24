@@ -1,35 +1,53 @@
 import { Image } from 'expo-image';
 import { useQueries } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { type ReactNode, useRef, useState } from 'react';
+import { Linking, Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import Animated, { FadeIn, type SharedValue, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import type { components } from '@/api/schema';
+import { ArtworkFade } from '@/components/ArtworkFade';
 import { CertificationBadge } from '@/components/CertificationBadge';
 import { Poster } from '@/components/Poster';
 import { Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { RatingLogo } from '@/components/RatingLogo';
 import { Top10Badge } from '@/components/Top10Badge';
 import { Panel } from '@/components/Screen';
+import { Stale } from '@/components/Stale';
 import { Text } from '@/components/Text';
+import { useStackedLine } from '@/components/UndoRow';
 import { titleAvailabilityQuery, usePreferences } from '@/data/queries';
 import { providerName } from '@/data/scope';
 import { useTop10Of } from '@/data/top10now';
 import { useWindowClass } from '@/layout/window-class';
 import { runtimeText, tmdbImage } from '@/lib/format';
 import { breaksAWord } from '@/lib/line-breaks';
-import { duration, SKELETON_DELAY, useDelayed } from '@/lib/motion';
+import { duration, useReduceMotion } from '@/lib/motion';
+import { useHeroSize } from '@/screens/hero-size';
 import { MiniSegment } from '@/screens/stats-parts';
 import { useTheme } from '@/theme';
 
-// The sections a film's page and a show's page share: the artwork-tinted
-// hero, scores, where to watch, today's chart positions and the facts.
+// The sections a film's page and a show's page share: the hero, scores, where to watch, today's chart positions and the facts.
 
 type Overview = components['schemas']['TitleOverview'];
 type Metadata = components['schemas']['TmdbMetadata'];
 type Provider = components['schemas']['WatchProvider'];
 
+const NO_BLEED = { left: 0, right: 0 };
+
+/**
+ * The top of a film's or show's page. With artwork it runs edge to edge and
+ * melts into the page, the poster over its lower edge with the name beside it
+ * and the buttons under both. Without, all of it sits in a card tinted with
+ * the poster's colour.
+ */
 export function Hero({
+  art,
+  bleed = NO_BLEED,
+  above = 0,
+  bar = 0,
+  scroll,
+  onShown,
+  status,
   poster,
   title,
   tint,
@@ -42,6 +60,19 @@ export function Hero({
   certification,
   sharedTag,
 }: {
+  /** The backdrop (TMDB path); null when there is none, undefined while that isn't known (its space is held). */
+  art?: string | null;
+  /** The page's padding at the sides and above, which the artwork covers. */
+  bleed?: { left: number; right: number };
+  above?: number;
+  /** The part of `above` under the status bar and Back: the artwork is that much taller. */
+  bar?: number;
+  /** How far the page has scrolled, for the artwork to follow. */
+  scroll?: SharedValue<number>;
+  /** The artwork has loaded. */
+  onShown?: () => void;
+  /** Where you stand with it, beside the poster. */
+  status?: ReactNode;
   poster?: string | null;
   title: string;
   /** The title's logo (TMDB path): shown for the name on dark themes. */
@@ -53,6 +84,7 @@ export function Hero({
   facts: string;
   /** Lines under it, one each and in this order: a show's network, then genres. */
   lines?: string[];
+  /** The buttons. */
   children?: ReactNode;
   /** The title, for the Top 10 badge and "No. 2 in films today" when it charts. */
   kind?: string;
@@ -71,20 +103,12 @@ export function Hero({
   // colour itself is never animated (Android draws a recoloured rounded view square).
   // Layout animations follow the system's Reduce Motion setting.
   const [tintAtMount] = useState(tint);
-  return (
-    <View style={[styles.hero, wide && styles.heroWide, { backgroundColor: colors.bgSurface, borderRadius: radius.hero, borderCurve: 'continuous' }]}>
-      {tint ? (
-        <Animated.View
-          key={tint}
-          testID="hero-tint"
-          entering={tint === tintAtMount ? undefined : FadeIn.duration(duration.slow)}
-          style={[StyleSheet.absoluteFill, { pointerEvents: 'none', borderRadius: radius.hero, borderCurve: 'continuous' }]}
-        >
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: tint, opacity: 0.4, borderRadius: radius.hero, borderCurve: 'continuous' }]} />
-        </Animated.View>
-      ) : null}
-      <Poster path={poster} title={title} width={wide ? 180 : 132} sharedTag={sharedTag} />
-      <View style={styles.heroText}>
+  const size = useHeroSize();
+  const largeText = useStackedLine();
+  // The title is fitted afresh at another text size, so it grows back too.
+  const { fontScale } = useWindowDimensions();
+  const words = (
+    <>
         {top ? (
           <View style={styles.top10} accessible accessibilityLabel={`Number ${top.rank} in ${top.category === 'tv_shows' ? 'shows' : 'films'} today on ${providerName(top.provider)}`}>
             <Top10Badge size={22} />
@@ -97,28 +121,119 @@ export function Hero({
             <Image source={{ uri: logoUri }} style={StyleSheet.absoluteFill} contentFit="contain" contentPosition="left" transition={150} />
           </View>
         ) : (
-          <HeroTitle key={title} title={title} />
+          <HeroTitle key={`${fontScale} ${title}`} title={title} short={art !== null} />
         )}
         {/* In a fixed order, one line each, so long facts never wrap under the badge:
-            rating + year and length, then network, then genres. */}
+            rating + year and length, then (in the card; About has them too) network and genres.
+            Enlarged text doesn't fit beside the poster, so there the facts wrap instead of being cut. */}
         {facts || certification ? (
-          <View style={styles.metaRow}>
+          <View key={largeText ? 'wrapped' : 'line'} style={[styles.metaRow, largeText && styles.metaWrapped]}>
             {certification ? <CertificationBadge rating={certification} size={14} /> : null}
             {facts ? (
-              <Text variant="muted" num numberOfLines={1} style={{ flexShrink: 1 }}>
+              <Text variant="muted" num numberOfLines={largeText ? undefined : 1} style={{ flexShrink: 1 }}>
                 {facts}
               </Text>
             ) : null}
           </View>
         ) : null}
+    </>
+  );
+  if (art !== null) {
+    return (
+      <View style={{ paddingTop: size.over + bar - above }}>
+        <HeroArt path={art} tint={tint} over={size.over + bar} height={size.art + bar} bar={bar} scroll={scroll} onShown={onShown} style={{ top: -above, left: -bleed.left, right: -bleed.right }} />
+        <View style={[styles.heroRow, wide && { gap: 24 }]}>
+          <Poster path={poster} title={title} width={size.poster} sharedTag={sharedTag} />
+          {/* Level with the poster's lower edge; a long name grows down from its top. */}
+          <View style={[styles.heroText, { minHeight: size.poster * 1.5, justifyContent: 'flex-end' }]}>
+            {words}
+            {status}
+          </View>
+        </View>
+        {children ? <View style={styles.heroActions}>{children}</View> : null}
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.hero, wide && styles.heroWide, { backgroundColor: colors.bgSurface, borderRadius: radius.hero, borderCurve: 'continuous' }]}>
+      {tint ? (
+        <Animated.View
+          key={tint}
+          testID="hero-tint"
+          entering={tint === tintAtMount ? undefined : FadeIn.duration(duration.slow)}
+          style={[StyleSheet.absoluteFill, { pointerEvents: 'none', borderRadius: radius.hero, borderCurve: 'continuous' }]}
+        >
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: tint, opacity: 0.4, borderRadius: radius.hero, borderCurve: 'continuous' }]} />
+        </Animated.View>
+      ) : null}
+      <Poster path={poster} title={title} width={size.card} sharedTag={sharedTag} />
+      <View style={styles.heroText}>
+        {words}
         {lines.filter(Boolean).map((l) => (
           <Text key={l} variant="muted" numberOfLines={1}>
             {l}
           </Text>
         ))}
+        {status}
         {children}
       </View>
     </View>
+  );
+}
+
+/** How much slower than the page the artwork moves. */
+const PARALLAX = 0.35;
+
+/** Dark behind the clock and Back, which are white over artwork. */
+const TOP_SHADE = [
+  [0, 0.5],
+  [0.5, 0.28],
+  [1, 0],
+] as const;
+
+/** Clear at the top; all but solid from `at`, where the name can start (its poster's top edge). */
+const artFade = (at: number) =>
+  [
+    [0, 0],
+    [at * 0.4, 0],
+    [at * 0.6, 0.2],
+    [at * 0.78, 0.56],
+    [at * 0.97, 0.88],
+    [(1 + at) / 2, 0.97],
+    [1, 1],
+  ] as const;
+
+/**
+ * The artwork behind a page's top. Scrolling up, the picture moves slower than
+ * the page, while the fade stays with the words it is there for. Pulled down
+ * (iOS), it stretches from the top edge, so no gap opens above it; Android
+ * stretches the whole page itself.
+ */
+function HeroArt({ path, tint, over, height, bar, scroll, onShown, style }: { path?: string; tint?: string | null; /** Where the poster starts. */ over: number; height: number; bar: number; scroll?: SharedValue<number>; onShown?: () => void; style: ViewStyle }) {
+  const { colors } = useTheme();
+  const reduced = useReduceMotion();
+  const [loaded, setLoaded] = useState(false);
+  const still = useSharedValue(0);
+  const y = scroll ?? still;
+  const stretch = useAnimatedStyle(() => {
+    const pull = Math.max(0, -y.get());
+    return { transform: [{ translateY: -pull }, { scale: 1 + pull / height }] };
+  });
+  const drift = useAnimatedStyle(() => ({ transform: [{ translateY: reduced ? 0 : Math.min(height, Math.max(0, y.get())) * PARALLAX }] }));
+  return (
+    <Animated.View testID="hero-art" style={[styles.art, { height }, style, stretch]}>
+      {tint ? <View style={[StyleSheet.absoluteFill, { backgroundColor: tint, opacity: 0.4 }]} /> : null}
+      <Animated.View style={[StyleSheet.absoluteFill, drift]}>
+        <Image testID="hero-picture" source={path ? { uri: tmdbImage(path, 'w1280')! } : null} style={StyleSheet.absoluteFill} contentFit="cover" transition={duration.slow} accessible={false} onLoad={() => { setLoaded(true); onShown?.(); }} />
+      </Animated.View>
+      {/* It comes with the picture: over the empty page it would only be a smudge. */}
+      {bar && loaded ? (
+        <Animated.View testID="hero-shade" entering={FadeIn.duration(duration.slow)} style={{ height: bar * 1.3 }}>
+          <ArtworkFade color="#000000" stops={TOP_SHADE} />
+        </Animated.View>
+      ) : null}
+      <ArtworkFade color={colors.bgCanvas} stops={artFade(over / height)} />
+    </Animated.View>
   );
 }
 
@@ -130,16 +245,31 @@ const TITLE_MIN = 18;
  * A hero's typeset title. A narrow column would otherwise break a long word
  * mid-way ("Resurrectio" / "n"); while a laid-out line ends inside a word,
  * the size steps down (to TITLE_MIN at most) until every word fits on a line.
+ * Over artwork (`short`) it also steps down to take three lines at most, so
+ * the buttons under it stay on the first screen. With the phone's text enlarged,
+ * a word that still doesn't fit goes on down until it does, never drawn smaller
+ * than TITLE_MIN is at the normal text size. When its column changes (the phone
+ * was turned) it's fitted again from the top.
  */
-function HeroTitle({ title }: { title: string }) {
+function HeroTitle({ title, short }: { title: string; short: boolean }) {
   const [size, setSize] = useState(TITLE_MAX);
+  const { fontScale } = useWindowDimensions();
+  const wordMin = Math.min(TITLE_MIN, Math.ceil(TITLE_MIN / fontScale));
+  const column = useRef(0);
   return (
     <Text
       variant="display"
       accessibilityRole="header"
       style={size === TITLE_MAX ? undefined : { fontSize: size, lineHeight: Math.round(size * 1.2) }}
+      onLayout={(e) => {
+        const width = Math.round(e.nativeEvent.layout.width);
+        if (column.current && column.current !== width) setSize(TITLE_MAX);
+        column.current = width;
+      }}
       onTextLayout={(e) => {
-        if (size > TITLE_MIN && breaksAWord(e.nativeEvent.lines.map((l) => l.text))) setSize((n) => Math.max(TITLE_MIN, n - 2));
+        const lines = e.nativeEvent.lines.map((l) => l.text);
+        const min = breaksAWord(lines) ? wordMin : short && lines.length > 3 ? TITLE_MIN : TITLE_MAX;
+        if (size > min) setSize((n) => Math.max(min, n - 2));
       }}
     >
       {title || ' '}
@@ -263,7 +393,8 @@ export function WhereToWatch({ overview, country, kind, id }: { overview?: Overv
       {failed ? (
         <Text variant="muted">Couldn&apos;t load where this streams in {where}.</Text>
       ) : (
-        <View style={{ gap: 12, opacity: pending ? 0.45 : 1 }} accessibilityState={{ busy: pending }}>
+        <Stale stale={pending}>
+          <View style={{ gap: 12 }}>
           {streams.length ? (
             row(streams)
           ) : pending ? (
@@ -277,7 +408,8 @@ export function WhereToWatch({ overview, country, kind, id }: { overview?: Overv
               {row(buy)}
             </>
           ) : null}
-        </View>
+          </View>
+        </Stale>
       )}
       <Text variant="caption">Data from JustWatch</Text>
     </Panel>
@@ -364,17 +496,13 @@ function Facts({ rows }: { rows: [string, string][] }) {
   );
 }
 
-/** The hero's shape while a show loads: poster and text lines at their real size.
- *  Holds space from frame 0, keeping the surface background hidden until SKELETON_DELAY. */
-export function HeroSkeleton() {
-  const { colors, radius } = useTheme();
-  const wide = useWindowClass() !== 'compact';
-  const shown = useDelayed(true, SKELETON_DELAY);
-  const w = wide ? 180 : 132;
+/** The hero's shape while a show loads: the artwork's space, then poster and text lines at their real size. */
+export function HeroSkeleton({ above = 0 }: { above?: number }) {
+  const size = useHeroSize();
   return (
-    <View style={[styles.hero, wide && styles.heroWide, shown ? { backgroundColor: colors.bgSurface, borderRadius: radius.hero, borderCurve: 'continuous' } : null]}>
-      <Skeleton width={w} height={Math.round(w * 1.5)} radius={w > 100 ? 12 : 8} />
-      <View style={styles.heroText}>
+    <View style={[styles.heroRow, { paddingTop: size.over - above }]}>
+      <Skeleton width={size.poster} height={size.poster * 1.5} radius={size.poster > 100 ? 12 : 8} />
+      <View style={[styles.heroText, { justifyContent: 'flex-end' }]}>
         <Skeleton width="80%" height={28} />
         <Skeleton width="55%" height={16} />
         <Skeleton width="65%" height={16} />
@@ -402,9 +530,13 @@ const styles = StyleSheet.create({
   // Top-aligned: the poster stays in the same place however tall the text beside it grows.
   hero: { flexDirection: 'row', gap: 16, padding: 16, alignItems: 'flex-start', overflow: 'hidden' },
   heroWide: { padding: 24, gap: 24 },
+  art: { position: 'absolute', overflow: 'hidden', pointerEvents: 'none' },
+  heroRow: { flexDirection: 'row', gap: 14 },
+  heroActions: { marginTop: 14, gap: 6 },
   heroText: { flex: 1, gap: 6 },
   logoBox: { width: '100%', height: 64 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  metaWrapped: { flexWrap: 'wrap', rowGap: 4 },
   // One row of equal boxes, however many sources there are (up to four).
   scores: { flexDirection: 'row', gap: 8 },
   score: { flex: 1, minWidth: 0, paddingVertical: 12, paddingHorizontal: 12, gap: 6, alignItems: 'flex-start' },

@@ -5,6 +5,8 @@
 <script>
   import Icon from '../components/Icon.svelte'
   import BarList from '../components/BarList.svelte'
+  import Roll from '../components/Roll.svelte'
+  import RollCounts from '../components/RollCounts.svelte'
   import PosterShelf from '../components/PosterShelf.svelte'
   import { api } from '../lib/api.js'
   import { cached } from '../lib/cache.js'
@@ -25,11 +27,11 @@
     // Each paints its last result first (lib/cache.js). The rest of the page still works
     // without all but the stats, so their failures leave them out.
     const stops = [
-      cached('me:stats-detailed:', (signal) => api.statsDetailed('', signal), { show: (d) => (stats = d), fail: (err, { cached }) => { if (!cached) error = err.message } }),
+      cached('me:stats-detailed:', (signal) => api.statsDetailed('', signal), { last: true, show: (d) => (stats = d), fail: (err, { cached }) => { if (!cached) error = err.message } }),
       cached('me:account', (signal) => api.account(signal), { show: (a) => (account = a) }),
-      cached('me:subscription-savings', (signal) => api.subscriptionSavings(signal), { show: (d) => (savings = d) }),
-      cached('me:show-queue', (signal) => api.showQueue(undefined, signal), { show: (q) => (queue = q) }),
-      cached('me:diary-films-60', (signal) => api.diary({ kind: 'movie', limit: 60 }, signal), { show: (r) => (films = r?.watches ?? []) }),
+      cached('me:subscription-savings', (signal) => api.subscriptionSavings(signal), { last: true, show: (d) => (savings = d) }),
+      cached('me:show-queue', (signal) => api.showQueue(undefined, signal), { last: true, show: (q) => (queue = q) }),
+      cached('me:diary-films-60', (signal) => api.diary({ kind: 'movie', limit: 60 }, signal), { last: true, show: (r) => (films = r?.watches ?? []) }),
     ]
     return () => stops.forEach((stop) => stop())
   })
@@ -84,11 +86,11 @@
       <div class="skeleton" style="height:104px" aria-busy="true" aria-label="Loading"></div>
     {:else if s}
       <div class="tiles">
-        <a class="tile" href={statsHref('')}><b class="num"><span class="flame"><Icon name="flame" size={24} /></span>{s.streak?.current ?? 0}</b><span>Day streak · best {s.streak?.longest ?? 0}</span></a>
-        <a class="tile" href={statsHref('tv')}><b class="num">{(s.shows ?? 0).toLocaleString()}</b><span>Shows</span></a>
-        <a class="tile" href={statsHref('tv')}><b class="num">{(s.episodes ?? 0).toLocaleString()}</b><span>Watched episodes</span></a>
-        <a class="tile" href={statsHref('movie')}><b class="num">{(s.films ?? 0).toLocaleString()}</b><span>Movies</span></a>
-        <a class="tile" href={statsHref('')}><b class="num">{shortDuration(s.minutes ?? 0)}</b><span>Time watching</span></a>
+        <a class="tile" href={statsHref('')}><b class="num"><span class="flame"><Icon name="flame" size={24} /></span><Roll text={s.streak?.current ?? 0} /></b><span><RollCounts text="Day streak · best {s.streak?.longest ?? 0}" /></span></a>
+        <a class="tile" href={statsHref('tv')}><b class="num"><Roll text={(s.shows ?? 0).toLocaleString()} /></b><span>Shows</span></a>
+        <a class="tile" href={statsHref('tv')}><b class="num"><Roll text={(s.episodes ?? 0).toLocaleString()} /></b><span>Watched episodes</span></a>
+        <a class="tile" href={statsHref('movie')}><b class="num"><Roll text={(s.films ?? 0).toLocaleString()} /></b><span>Movies</span></a>
+        <a class="tile" href={statsHref('')}><b class="num"><RollCounts text={shortDuration(s.minutes ?? 0)} /></b><span>Time watching</span></a>
       </div>
     {/if}
   </section>
@@ -97,9 +99,9 @@
     <section aria-labelledby="yr-h">
       <a class="sh" href="#/stats"><h2 id="yr-h">This year</h2><Icon name="chevron" size={20} /></a>
       <div class="tiles three">
-        <div class="tile"><b class="num">{(s.this_year_episodes ?? 0).toLocaleString()}</b><span>Episodes</span></div>
-        <div class="tile"><b class="num">{(s.this_year_movies ?? 0).toLocaleString()}</b><span>Movies</span></div>
-        <div class="tile"><b class="num">{shortDuration(s.this_year?.minutes ?? 0)}</b><span>Watch time</span></div>
+        <div class="tile"><b class="num"><Roll text={(s.this_year_episodes ?? 0).toLocaleString()} /></b><span>Episodes</span></div>
+        <div class="tile"><b class="num"><Roll text={(s.this_year_movies ?? 0).toLocaleString()} /></b><span>Movies</span></div>
+        <div class="tile"><b class="num"><RollCounts text={shortDuration(s.this_year?.minutes ?? 0)} /></b><span>Watch time</span></div>
       </div>
     </section>
   {/if}
@@ -117,7 +119,7 @@
             <article class="panel pad plan">
               <div class="ph"><h3>{p.plan}</h3><span class="hint">{formatMoney(p.price_minor, p.currency)} / {p.period}</span></div>
               {#if need}
-                <p class="be"><b class="num">{done} of {need}</b> films to break even this {p.period}{#if done >= need}<span class="paid"> · paid off</span>{/if}</p>
+                <p class="be"><b class="num"><RollCounts text="{done} of {need}" /></b> films to break even this {p.period}{#if done >= need}<span class="paid"> · paid off</span>{/if}</p>
                 <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax={need} aria-valuenow={Math.min(done, need)} aria-label="Films this {p.period}"><i style:width="{Math.min(100, (done / need) * 100)}%"></i></span>
               {/if}
               <p class="hint">{saved >= 0 ? 'Saved' : 'Down'} <b class="num" class:up={saved >= 0} class:down={saved < 0}>{formatMoney(Math.abs(saved), p.currency)}</b> over {plural(p.watches ?? 0, 'covered film')}</p>

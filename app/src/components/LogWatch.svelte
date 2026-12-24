@@ -13,6 +13,7 @@
   import { scope } from '../lib/scope.svelte.js'
   import { prefs } from '../lib/prefs.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
+  import { called, sendWatch } from '../lib/log-watch.js'
   import { localDay, fromUTC, zonedInput, zonedToDate, browserZone } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
   import { toMinor, fromMinor, currencyFor, remember, recall } from '../lib/money.js'
@@ -26,7 +27,11 @@
 
   /**
    * target: null when closed, else { kind: 'movie'|'tv', id, name, poster?, season?, episode?,
-   *   watch?: an existing WatchEntry to edit, onsaved?: (entry) => void }
+   *   watch?: an existing WatchEntry to edit, onsaved?: (entry) => void,
+   *   onsent?: (input) => void, onfailed?: (err) => void }
+   * A new watch closes the dialog at once (P6 in docs/design/app-spec.html): onsent runs as
+   * it closes, so the page can show the watch, then onsaved or onfailed. An edit waits for the
+   * reply, then onsaved. After a failure the dialog opens again with draft, key and why.
    */
   let { target = $bindable(null) } = $props()
 
@@ -134,8 +139,8 @@
     if (!dialog) return
     if (target && !dialog.open) {
       const w = target.watch
-      f = w ? fromWatch(w) : blank()
-      if (!w) {
+      f = target.draft ?? (w ? fromWatch(w) : blank())
+      if (!w && !target.draft) {
         f.season = target.season ?? 1
         f.episode = target.episode ?? 1
       }
@@ -143,9 +148,9 @@
       if (!f.currency) f.currency = prefs.values.currency ?? recall('currency') ?? currencyFor(scope.country)
       pictureOpen = pictureSet(f)
       moreOpen = moreSet(f)
-      error = ''
+      error = target.why ?? ''
       incomplete = false
-      key = uuid()
+      key = target.key ?? uuid()
       dialog.showModal()
       if (w) {
         loadingFull = true
@@ -285,7 +290,7 @@
     return out
   }
 
-  function rememberChoices(input) {
+  function rememberChoices(input, f) {
     if (input.currency) remember('currency', input.currency)
     if (f.place === 'theater' && f.venue) {
       const recent = recall('venues', []).filter((v) => v.id !== f.venue.id)
@@ -313,13 +318,19 @@
       error = err.message
       return
     }
+    if (!editing) {
+      const t = target
+      target = null
+      const draft = $state.snapshot(f)
+      void sendWatch(t, input, { draft, key, reopen: (again) => (target = again), onlogged: () => rememberChoices(input, draft) })
+      return
+    }
     busy = true
     try {
-      const entry = editing ? await api.updateWatch(target.watch.id, input) : await api.logWatch({ ...input, client_key: key })
-      rememberChoices(input)
+      const entry = await api.updateWatch(target.watch.id, input)
+      rememberChoices(input, f)
       await library.refresh(target.kind, target.id).catch(() => {})
-      const ep = target.kind === 'tv' ? ` S${f.season} E${f.episode}` : ''
-      toast(editing ? `Saved your watch of ${target.name}${ep}.` : `Logged ${target.name}${ep}.`)
+      toast(`Saved your watch of ${called(target, f)}.`)
       target.onsaved?.(entry)
       target = null
     } catch (err) {

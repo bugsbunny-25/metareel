@@ -5,8 +5,9 @@
      chart metareel stores. Each name opens the person's page. This used to be the admin console's
      People tab. -->
 <script>
+  import EmptyPage from '../../components/EmptyPage.svelte'
   import { api } from '../../lib/api.js'
-  import { cached } from '../../lib/cache.js'
+  import { Held } from '../../lib/held.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
   import { addDays, dayLabel } from '../../lib/dates.js'
@@ -21,26 +22,24 @@
   const where = $derived(['country', 'world'].includes(route.query.where) ? route.query.where : 'service')
   const cat = $derived(['movie', 'tv_show'].includes(route.query.cat) ? route.query.cat : '')
 
-  let data = $state(null)
-  let error = $state('')
+  // The people on screen and what they were ranked by.
+  const held = new Held()
+  const data = $derived(held.value?.data ?? null)
+  const at = $derived(held.value?.at ?? { country, provider, where, role })
   $effect(() => {
     const today = currentDay()
     const params = { role, kind: cat || undefined, from: addDays(today, -(range - 1)), to: today, limit: 100,
       country: where === 'world' ? undefined : country, provider: where === 'service' ? provider : undefined }
-    data = null
-    error = ''
-    return cached(`pub:analytics:people:${JSON.stringify(params)}`, (signal) => api.analytics('people', params, signal), {
-      show: (d) => (data = d),
-      fail: (err, { cached }) => { if (!cached) error = err.message },
-    })
+    const from = { country, provider, where, role }
+    return held.load(`pub:analytics:people:${JSON.stringify(params)}`, (signal) => api.analytics('people', params, signal), (data) => ({ data, at: from }))
   })
 
   let shown = $state(25)
-  $effect(() => { role; range; where; cat; country; provider; shown = 25 })
+  $effect(() => { held.key; shown = 25 })
   const people = $derived(data?.people ?? [])
   const top = $derived(people[0]?.points || 1)
-  const roleLabel = $derived(ROLES.find(([r]) => r === role)[1].toLowerCase())
-  const scopeLabel = $derived(where === 'service' ? `${providerName(provider)} in ${inCountry(country)}` : where === 'country' ? `every service in ${inCountry(country)}` : 'every chart metareel tracks')
+  const roleLabel = $derived(ROLES.find(([r]) => r === at.role)[1].toLowerCase())
+  const scopeLabel = $derived(at.where === 'service' ? `${providerName(at.provider)} in ${inCountry(at.country)}` : at.where === 'country' ? `every service in ${inCountry(at.country)}` : 'every chart metareel tracks')
   const pick = (patch) => setQuery(patch, { replace: true })
 </script>
 
@@ -63,15 +62,14 @@
   </div>
 </div>
 
-{#if error}
-  <section class="d-empty"><h2>Couldn’t load the people</h2><p>{error}</p></section>
+{#if held.error}
+  <p class="alert" role="alert">Couldn’t load the people: {held.error}</p>
 {:else if !data}
   <div class="skeleton" style="height:420px"></div>
-{:else if !people.length}
-  <section class="d-empty">
-    <h2>No {roleLabel} for {scopeLabel}</h2>
-    <p>No title in these charts has credits yet. Try a longer range or more charts.</p>
-  </section>
+{:else}
+<div class="d-held held" class:dim={held.dim} aria-busy={held.busy}>
+{#if !people.length}
+  <EmptyPage heading="No {roleLabel} yet" text="No title charting on {scopeLabel} has credits for them." action={cat || range !== 365 || where !== 'world' ? { label: 'Show every chart this year', onclick: () => pick({ cat: '', range: 365, where: 'world' }) } : null} />
 {:else}
   <p class="d-note">{scopeLabel} · {dayLabel(data.from)} – {dayLabel(data.to)} · {data.total} {roleLabel} · each title’s points count in full for everyone credited</p>
   <ol class="board">
@@ -94,6 +92,8 @@
     <button class="btn-secondary d-more" onclick={() => (shown += 25)}>Show more <span class="hint">{people.length - shown} left</span></button>
   {/if}
   <p class="d-source">FlixPatrol Top 10 charts stored by metareel, credits from TMDB.</p>
+{/if}
+</div>
 {/if}
 
 <style>

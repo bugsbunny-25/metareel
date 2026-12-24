@@ -30,6 +30,7 @@ findings count as evidence too. Personal preferences stay in Claude's own memory
 | Mobile rules | `mobile/AGENTS.md` | With `mobile/` |
 | Shared by all agents | `AGENTS.md`; each `CLAUDE.md` only imports it, and `AGENTS.md` points other agents to the rules and skills | |
 | Personal preferences, machine facts | Claude's auto memory (not in the repo) | Index always |
+| How every screen looks and moves | [design/app-spec.html](design/app-spec.html), read with `make design-spec` | Before UI work |
 | Open work and decisions | [roadmap.md](roadmap.md), [motion.md](motion.md) | When read |
 
 ## Replaying past bugs

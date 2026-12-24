@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { type ComponentRef, type PropsWithChildren, useRef } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View, type ViewProps } from 'react-native';
+import Animated, { type AnimatedProps } from 'react-native-reanimated';
 
 import { nativeRootHeader, type RootAction, RootActions, RootTitle, useRootScroll, useRootSideInsets } from '@/layout/root-header';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
@@ -69,14 +70,16 @@ export function Screen({
   );
 }
 
+export const PANEL_GAP = 10;
+
 /** A rounded panel on the surface step (no hairlines between sections). */
-export function Panel({ children, title }: PropsWithChildren<{ title?: string }>) {
+export function Panel({ children, title, layout, entering }: PropsWithChildren<{ title?: string } & Pick<AnimatedProps<ViewProps>, 'layout' | 'entering'>>) {
   const { colors, radius } = useTheme();
   return (
-    <View style={[styles.panel, { backgroundColor: colors.bgSurface, borderRadius: radius.panel, borderCurve: 'continuous' }]}>
+    <Animated.View layout={layout} entering={entering} style={[styles.panel, { backgroundColor: colors.bgSurface, borderRadius: radius.panel, borderCurve: 'continuous' }]}>
       {title ? <Text variant="heading">{title}</Text> : null}
       {children}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -90,7 +93,7 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 4,
   },
-  panel: { padding: 16, gap: 10 },
+  panel: { padding: 16, gap: PANEL_GAP },
 });
 
 /**

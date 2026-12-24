@@ -85,9 +85,9 @@ The public API, the per-user tracking API and webhooks. The OpenAPI specs are th
 | GET    | `/api/v1/me/titles/search?q=&kind=`         | Search TMDB for anything to track (not only titles metareel has charted); needs a signed-in user |
 | GET    | `/api/v1/me/people/search?q=`               | Search TMDB for actors and crew by name (opens `/people/:id`); needs a signed-in user |
 | GET    | `/api/v1/me/titles`                         | The user's tracked titles (`status`, `kind`, `favorite`, `sort`, `limit`, `offset`) |
-| GET/PUT/DELETE | `/api/v1/me/titles/{movie\|tv}/:id`  | One title: its TMDB metadata plus the user's status, favourite flag, watchlist note and watch roll-up; GET adds `poster_color` (#rrggbb, the poster's average colour, cached) for artwork-tinted screens |
+| GET/PUT/DELETE | `/api/v1/me/titles/{movie\|tv}/:id`  | One title: its TMDB metadata (`backdrop_path` too, when there is one) plus the user's status, favourite flag, watchlist note and watch roll-up; GET adds `poster_color` (#rrggbb, the poster's average colour, cached) for artwork-tinted screens |
 | GET    | `/api/v1/me/watchlist`                      | The watchlist, in list order |
-| PUT/DELETE | `/api/v1/me/watchlist/{movie\|tv}/:id` | Put a title on the watchlist or take it off (watches and favourites are kept) |
+| PUT/DELETE | `/api/v1/me/watchlist/{movie\|tv}/:id` | Put a title on the watchlist or take it off (watches and favourites are kept, and a watched title goes back to completed or watching) |
 | GET/POST | `/api/v1/me/watches`                      | The watch log (diary), newest local day first (cursor paged); log a watch |
 | GET/PUT/DELETE | `/api/v1/me/watches/:id`            | One watch: read, replace, or delete it for good |
 | GET    | `/api/v1/me/tags`                           | The user's tags with how many watches carry each |
@@ -253,7 +253,7 @@ valid (a wrong key is rejected even when a valid cookie is present).
 - Sessions have a window of `AUTH_SESSION_TTL` (default 30 days) and end after
   `AUTH_SESSION_IDLE_TIMEOUT` (default 7 days) without use. Only a digest of
   each token is stored; the maintenance job deletes expired sessions.
-- Native clients (the mobile app, `docs/mobile-app-plan.md`) can also
+- Native clients (the mobile app) can also
   send `device_name` (shown in session lists) and `remember_device: true` for
   a renewable window of `AUTH_DEVICE_SESSION_TTL` (default 180 days) and ends
   after `AUTH_DEVICE_SESSION_IDLE_TIMEOUT` (default 90 days) unused. They are
@@ -495,14 +495,16 @@ refused, so there is only ever one place a rating comes from.
 `client_key` makes logging idempotent: sending one again returns the watch
 stored the first time (with `200` rather than `201`), so a retry from a flaky
 connection cannot create a duplicate. Keys are per user, and a genuine
-rewatch uses a new one.
+rewatch uses a new one. A watch carries its key in every response, the diary
+included, so a client can match a queued log to the saved one.
 
 Logging a movie whose status is `watchlist` or `watching` moves it to
 `completed`, which takes it off the watchlist (favourite and note are kept).
 Any other status, including none, is left alone. To see a film again, put it
 back on the watchlist; the next watch logged completes it again.
 
-Deletes are permanent; there is no trash.
+Deletes are permanent; there is no trash. A client that offers Undo logs the
+watch again (see `restore_id` under Shows and episodes).
 
 ### Shows and episodes
 
@@ -523,6 +525,19 @@ piles rewatches onto the episodes you have. One time applies to every episode
 marked, which is why its precision defaults to a whole day; log episodes
 individually when the exact times matter. `DELETE` on the same path takes
 them back, deleting those watches for good.
+
+To undo one mark or log exactly, use what its answer says. `watch_ids` (the
+`id` of a logged watch) are the watches it stored: delete each with
+`DELETE /api/v1/me/watches/{id}`, which leaves earlier watches alone.
+`previous_state` is the status and watchlist place the title had before; a
+watch takes a title off the watchlist and deleting it does not put it back, so
+send that state to `PUT /api/v1/me/titles/{kind}/{id}`. The same
+`watchlist_position` on `PUT /api/v1/me/watchlist/{kind}/{id}` returns a
+removed title to its old place. A repeated `client_key` has no
+`previous_state`. To undo a delete, log the same facts again with
+`restore_id`, the old id: a day in the diary is ordered by id, so the watch
+returns to its place (or gets a new id when that one is taken). Its import and
+its creation time are not kept.
 
 `GET /api/v1/me/shows/{id}/episodes/{season}/{episode}` is one episode for a
 details screen: TMDB's synopsis, still, score, directors, writers and up to 12

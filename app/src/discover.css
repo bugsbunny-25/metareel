@@ -15,6 +15,8 @@
 .d-seg button:disabled { opacity: 0.45; cursor: default; }
 .d-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .d-check input { width: 16px; height: 16px; accent-color: var(--accent-yours); }
+/* A tab's result: it stays, dimmed, until the next one is in (lib/held.svelte.js). */
+.d-held { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
 .d-note { margin: 0; color: var(--text-muted); font-size: 13.5px; }
 .d-link { padding: 0; border: 0; background: none; color: var(--accent-yours); font: 600 13.5px/1 var(--font-sans); cursor: pointer; }
 
@@ -27,9 +29,6 @@
 .d-day h3 { display: flex; align-items: baseline; gap: 10px; margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--border-subtle); font: 700 19px/1.2 var(--font-display); }
 .d-day h3 .hint { font: 400 13px/1 var(--font-sans); }
 .d-more { justify-self: center; }
-.d-empty { padding: 30px 0; }
-.d-empty h2 { margin: 0 0 6px; font: 700 24px/1.2 var(--font-display); }
-.d-empty p { margin: 0; color: var(--text-muted); max-width: 62ch; }
 .d-chip { display: inline-block; padding: 2px 7px; border-radius: 8px; background: var(--bg-elevated); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .d-chip.yours { background: color-mix(in srgb, var(--accent-yours) 18%, transparent); color: var(--accent-yours); }
 .d-source { margin: 0; color: var(--text-muted); font-size: 12px; }

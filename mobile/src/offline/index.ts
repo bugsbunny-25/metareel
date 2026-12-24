@@ -1,29 +1,67 @@
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import { apiRequest } from '@/api/client';
 import { apiFetch, currentSession, subscribeSession, waitForSession } from '@/auth/session';
+import { announce } from '@/lib/announce';
 import { errorHaptic } from '@/lib/haptics';
 import { queryClient } from '@/query/client';
-import { refreshWidgets } from '@/widgets/sync';
+import { deviceTimeZone } from '@/lib/format';
+import { connectWidgetTicks, refreshWidgets } from '@/widgets/sync';
 
-import { Outbox, type OutboxItem, type OutboxKind, type OutboxOp } from './outbox';
-import { episodeQueued, settleEpisodes, settleWatchlist } from './settle';
+import { classify, type FlushResult, Outbox, type OutboxItem, type OutboxKind, type OutboxOp } from './outbox';
+import { episodeQueued, settleEpisodes, settleWatch, settleWatchlist } from './settle';
 import { SessionTracker } from './session-tracker';
 import { SQLiteStore } from './sqlite-store';
+import { putBack, readReply, undo } from './undo';
+import { episodeOp } from './writes';
 
 export type { OutboxItem, OutboxKind, OutboxOp };
 export { episodeQueued } from './settle';
 export { watchlistShown } from './watchlist';
+export { episodeWrite, titleWrite } from './writes';
 
-async function send(op: OutboxOp) {
-  const res = await apiFetch(apiRequest(op.method, op.path, op.body));
-  if (res.ok) {
-    // Before the item leaves the queue: see settle.ts.
-    const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey });
-    if (op.kind === 'watchlist') await settleWatchlist(op, invalidate);
-    if (op.kind === 'episodes') await settleEpisodes(op, outbox.items(), invalidate);
+const titleOf = (i: OutboxOp) => `${(i.meta?.tmdb_kind ?? i.meta?.kind) as string}:${(i.meta?.tmdb_id ?? i.meta?.id) as string}`;
+const sameTitle = (a: OutboxOp, b: OutboxOp) => titleOf(a) === titleOf(b);
+
+async function settle(op: OutboxItem) {
+  const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey });
+  if (op.kind === 'watchlist') await settleWatchlist(op, invalidate);
+  if (op.kind === 'watch') await settleWatch(op, invalidate);
+  // Only the last of an Undo's writes: until then the title isn't back to what it was.
+  if (op.kind === 'undo' && !outbox.items().some((i) => i.id > op.id && i.status === 'pending' && sameTitle(i, op))) await settleWatch(op, invalidate);
+  if (op.kind === 'episodes') await settleEpisodes(op, outbox.items(), invalidate);
+}
+
+async function send(op: OutboxItem) {
+  let res: Response;
+  try {
+    res = await apiFetch(apiRequest(op.method, op.path, op.body));
+  } catch (e) {
+    undo.notSent(op.id, false);
+    throw e;
   }
+  // The watch it takes back is gone already: that is what was wanted.
+  if (op.kind === 'undo' && res.status === 404) return { status: 204 };
+  if (res.ok) {
+    let reply = null;
+    if (op.kind === 'watch' || op.kind === 'episodes') {
+      try {
+        reply = readReply(await res.json());
+      } catch {
+        // No answer to read: there is nothing to take back by.
+      }
+    }
+    undo.sent(op.id, reply);
+    // A deleted watch logged again takes a title it was on the watchlist with off it.
+    if (op.meta?.relog && reply?.before?.status === 'watchlist') {
+      enqueue(putBack({ kind: op.meta.tmdb_kind as 'movie' | 'tv', id: op.meta.tmdb_id as string, title: op.meta.title as string }, reply.before));
+    }
+    // Before the item leaves the queue: see settle.ts. Not in the background: no screen is
+    // waiting, and React Native stops timers there, so this would hold the queue until the app is back.
+    if (AppState.currentState !== 'background') await settle(op);
+  } else undo.notSent(op.id, classify(res.status) === 'reject');
   let error: string | undefined;
   if (!res.ok) {
     try {
@@ -57,18 +95,41 @@ export const outbox = new Outbox(
 export async function flushOutbox(opts?: { force?: boolean }) {
   if (!currentSession()) return;
   try { await waitForSession(); } catch { return; }
-  return outbox.flush(opts).then((r) => {
-    if (r.failed) errorHaptic();
-    // A log or a tick changes what the widgets show.
-    if (r.sent && currentSession()) void refreshWidgets({ force: true });
-  });
+  return outbox.flush(opts).then(finished);
 }
 
-/** Queue a write and try to send it right away. */
-export function enqueue(op: OutboxOp) {
-  outbox.enqueue(op);
-  void flushOutbox();
+// Flushes asked for during a run share its result: report it once.
+let reported: FlushResult | null = null;
+function finished(r: FlushResult) {
+  if (r === reported) return;
+  reported = r;
+  if (r.failed) {
+    errorHaptic();
+    announce("Didn't save. Retry is available.");
+  }
+  // A log or a tick changes what the widgets show; a refused one no longer waits.
+  if ((r.sent || r.failed) && currentSession()) void refreshWidgets({ force: true });
 }
+
+/** Sends a refused write again (Retry on its row or on the floating line). */
+export function retryWrite(id: number) {
+  return outbox.retry(id).then(finished);
+}
+
+/** Queue a write and try to send it right away. Returns its place in the queue, for Undo. */
+export function enqueue(op: OutboxOp): number {
+  const id = outbox.enqueue(op);
+  void flushOutbox();
+  return id;
+}
+connectWidgetTicks({
+  waiting: (r) => episodeQueued(outbox.items(), r.show, r.season, r.episode),
+  add: (t) => {
+    if (episodeQueued(outbox.items(), t.show, t.season, t.episode)) return;
+    enqueue(episodeOp({ ...t, scope: 'episode', endedAt: t.tickedAt, tz: deviceTimeZone() }));
+  },
+});
+undo.connect({ sending: outbox.sending, discard: (id) => outbox.discard(id), enqueue });
 
 // Queued writes belong to the account that made them: when a different
 // user signs in, they are dropped; the same user gets them sent.
@@ -79,6 +140,7 @@ subscribeSession(() => {
   if (!s) {
     // Signed out: no retries until someone signs in (that flush re-arms it).
     outbox.cancelWake();
+    undo.clear();
     sessions.signedOut();
     return;
   }

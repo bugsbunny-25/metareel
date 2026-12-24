@@ -7,7 +7,9 @@
   import DiscCase from '../components/DiscCase.svelte'
   import DiscEditor from '../components/DiscEditor.svelte'
   import FormatBadge from '../components/FormatBadge.svelte'
+  import Roll from '../components/Roll.svelte'
   import Poster from '../components/Poster.svelte'
+  import { tick } from 'svelte'
   import { api } from '../lib/api.js'
   import { navigate } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
@@ -55,11 +57,14 @@
     if (minor === undefined) return toast('The price isn’t a number.', 'error')
     busy = true
     try {
-      copy = await api.updateDisc(copy.id, {
+      const next = await api.updateDisc(copy.id, {
         purchased_on: cf.purchased_on, retailer: cf.retailer.trim(), condition: cf.condition, notes: cf.notes.trim(),
         ...(minor !== null ? { price_minor: minor, currency: cur } : {}),
       })
+      // The old values come back first, so the ones that changed roll.
       editingCopy = false
+      await tick()
+      copy = next
       toast('Saved')
     } catch (ex) {
       toast(ex.message, 'error')
@@ -250,9 +255,9 @@
             <div class="row end"><button type="button" class="btn-secondary sm" onclick={() => (editingCopy = false)}>Cancel</button><button class="btn-primary sm" disabled={busy}>Save</button></div>
           </form>
         {:else}
-          <p class="paid num">{copy.price_minor != null ? formatMoney(copy.price_minor, copy.currency) : '–'}</p>
-          <p class="muted">{[copy.retailer, copy.purchased_on ? dayLabel(copy.purchased_on) : '', label('condition', copy.condition) === '—' ? '' : label('condition', copy.condition)].filter(Boolean).join(' · ') || 'No purchase details yet'}</p>
-          {#if copy.notes}<p class="notes">{copy.notes}</p>{/if}
+          <p class="paid num"><Roll text={copy.price_minor != null ? formatMoney(copy.price_minor, copy.currency) : '–'} /></p>
+          <p class="muted"><Roll line wrap text={[copy.retailer, copy.purchased_on ? dayLabel(copy.purchased_on) : '', label('condition', copy.condition) === '—' ? '' : label('condition', copy.condition)].filter(Boolean).join(' · ') || 'No purchase details yet'} /></p>
+          {#if copy.notes}<p class="notes"><Roll line wrap text={copy.notes} /></p>{/if}
           <button class="btn-secondary sm" onclick={editCopy}>Edit</button>
         {/if}
       </aside>

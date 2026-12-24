@@ -1,12 +1,13 @@
 <script>
-  import { flip } from 'svelte/animate'
   import { listMappings, syncMappings, listMappingRefs } from '../lib/api.js'
   import { route, setQuery, intParam } from '../lib/router.svelte.js'
   import { dateOnly, links, downloadCSV, ID_SOURCES } from '../lib/format.js'
-  import { flipOpts, pageDirection, rowEnter, chipTransition } from '../lib/motion.js'
+  import { arrive, leave, settle, easeHeight, chipTransition } from '../lib/motion.js'
+  import { PagedList, listMotion } from '../lib/list.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import Icon from '../components/Icon.svelte'
   import Delayed from '../components/Delayed.svelte'
+  import JobIcon from '../components/JobIcon.svelte'
   import Pagination from '../components/Pagination.svelte'
   import KindBadge from '../components/KindBadge.svelte'
   import MappingDrawer from './MappingDrawer.svelte'
@@ -27,27 +28,19 @@
   const size = $derived(intParam(route.query.size, 50))
   const open = $derived(route.query.open ?? '')
 
-  let data = $state({ items: [], total: 0 })
-  let loading = $state(false)
-  let error = $state('')
+  const list = new PagedList()
+  const data = $derived(list.data)
+  const loading = $derived(list.loading)
+  const error = $derived(list.error)
+  // Rows move only when they came or went by themselves, never for a filter, sort or page.
+  const motion = listMotion(() => data.items.map((e) => e.tmdb_kind + e.tmdb_id), () => list.key)
   let reload = $state(0)
   let syncing = $state(false)
-  let hasLoaded = $state(false)
-  let pageDir = $state(0)
-  let prevPage = 1
 
   $effect(() => {
     const params = { q, kind, flag, limit: size, offset: (page - 1) * size }
-    pageDir = pageDirection(prevPage, page)
-    prevPage = page
     void reload
-    loading = true
-    let cancelled = false
-    listMappings(params)
-      .then((d) => { if (!cancelled) { data = d; error = ''; queueMicrotask(() => (hasLoaded = true)) } })
-      .catch((e) => { if (!cancelled) error = e.message })
-      .finally(() => { if (!cancelled) loading = false })
-    return () => { cancelled = true }
+    return list.load(JSON.stringify(params), () => listMappings(params))
   })
 
   let debounce
@@ -115,7 +108,7 @@
   <div class="subhead">
     <p class="tab-hint">One row per TMDB title with every ID and every chart title mapped to it. FlixPatrol and Netflix titles that are the same show are linked and share one mapping. Click a row to see or move everything mapped to it.</p>
     <div class="page-actions">
-      <button class="btn" onclick={sync} disabled={syncing} title="Recompute links between Netflix and FlixPatrol titles and share mappings over them"><Icon name="refresh" />{syncing ? 'Syncing…' : 'Sync links now'}</button>
+      <button class="btn" onclick={sync} disabled={syncing} aria-busy={syncing} title="Recompute links between Netflix and FlixPatrol titles and share mappings over them"><JobIcon busy={syncing} name="refresh" />{syncing ? 'Syncing…' : 'Sync links now'}</button>
       <button class="btn" onclick={exportCSV} disabled={!data.items.length}><Icon name="download" />Export page</button>
       <button class="btn" onclick={exportAll} disabled={exporting} title="Every chart title (mapped or not) with its TMDB title and every ID, one row each"><Icon name="download" />{exporting ? 'Exporting…' : 'Export reference'}</button>
     </div>
@@ -151,7 +144,7 @@
   {#if error}<div class="alert alert-error"><Icon name="alert" />{error}</div>{/if}
 
   <div class="card">
-    <div class="table-wrap">
+    <div class="table-wrap held" class:stale={list.stale} use:easeHeight={motion.size}>
       <table class="table">
         <thead>
           <tr>
@@ -170,8 +163,9 @@
             <tr
               class="clickable"
               class:selected={open === key}
-              animate:flip={flipOpts(data.items.length)}
-              in:rowEnter={{ count: data.items.length, dir: pageDir, animate: hasLoaded }}
+              animate:settle={motion.play}
+              in:arrive={motion.play}
+              out:leave={motion.play}
               onclick={() => setQuery({ open: key })}
             >
               <td>

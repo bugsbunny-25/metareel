@@ -19,9 +19,14 @@ export function applyReply(prev, res) {
   return { ...(prev ?? {}), ...state, title: res.title?.title ?? prev?.title, poster_path: res.title?.poster_path ?? prev?.poster_path }
 }
 
-/** A title's row once it leaves the watchlist: the server keeps it while it has watches or is a favourite. */
+/**
+ * A title's row once it leaves the watchlist: the server keeps it while it has watches or is a
+ * favourite, and one with watches goes back to the status they give it. (A show may turn out
+ * completed; toggleWatchlist re-reads it.)
+ */
 export function offWatchlist(prev) {
-  return prev?.watch_count > 0 || prev?.favorite ? { ...prev, status: '', watchlist_position: null } : null
+  if (!(prev?.watch_count > 0 || prev?.favorite)) return null
+  return { ...prev, status: prev.watch_count > 0 ? (prev.tmdb_kind === 'tv' ? 'watching' : 'completed') : '', watchlist_position: null }
 }
 
 /** The row to show while an add to the watchlist is on its way. */
@@ -35,6 +40,8 @@ const undone = (err, what) => Object.assign(new Error(`${(err.message || 'Someth
 class Library {
   byKey = new SvelteMap()
   loaded = $state(false)
+  /** Goes up when a watch has been logged in this tab, so a page that lists watches can read them again. */
+  logged = $state(0)
   /** Keys with a write on its way, for a pending cue on the control. */
   pending = new SvelteSet()
   // Per key while writes are in flight: the latest write's number, the state the server
@@ -149,13 +156,14 @@ class Library {
     } catch (err) {
       throw undone(err, on ? 'It’s still on your watchlist.' : 'It wasn’t added to your watchlist.')
     }
+    if (on && kind === 'tv' && this.get(kind, id)) this.refresh(kind, id).catch(() => {})
     return !on
   }
 
-  /** Set status and/or favourite, showing it at once. Returns the stored state. */
-  async setState(kind, id, patch) {
+  /** Set status and/or favourite, showing it at once. meta as for toggleWatchlist. Returns the stored state. */
+  async setState(kind, id, patch, { title, poster_path } = {}) {
     try {
-      const res = await this.#optimistic(kind, id, (prev) => ({ tmdb_kind: kind, tmdb_id: Number(id), ...(prev ?? {}), ...patch }), () => api.setTitle(kind, id, patch), applyReply)
+      const res = await this.#optimistic(kind, id, (prev) => ({ tmdb_kind: kind, tmdb_id: Number(id), title, poster_path, ...(prev ?? {}), ...patch }), () => api.setTitle(kind, id, patch), applyReply)
       return res?.state ?? null
     } catch (err) {
       throw undone(err, 'Nothing was changed.')

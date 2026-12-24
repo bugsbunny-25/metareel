@@ -41,7 +41,7 @@ func (q *Queries) CountChartSnapshotsBetween(ctx context.Context, arg CountChart
 }
 
 const findTitlesByIMDb = `-- name: FindTitlesByIMDb :many
-SELECT t.id, t.slug, t.name, t.kind, t.tmdb_id, t.legacy_imdb_id, t.legacy_rt_url, t.created_at, t.updated_at, t.match_status, t.match_source, t.matched_name, t.matched_year, t.match_attempts, t.match_attempted_at, t.next_match_at, t.legacy_rt_attempts, t.legacy_next_rt_at, t.legacy_justwatch_id, t.legacy_wikidata_id, t.fp_name, t.fp_kind, t.fp_premiere_date, t.fp_country, t.fp_fetched_at FROM titles t
+SELECT t.id, t.slug, t.name, t.kind, t.tmdb_id, t.created_at, t.updated_at, t.match_status, t.match_source, t.matched_name, t.matched_year, t.match_attempts, t.match_attempted_at, t.next_match_at, t.fp_name, t.fp_kind, t.fp_premiere_date, t.fp_country, t.fp_fetched_at FROM titles t
 JOIN tmdb_titles m ON m.tmdb_kind = CASE t.kind WHEN 'tv_show' THEN 'tv' ELSE 'movie' END AND m.tmdb_id = t.tmdb_id
 WHERE m.imdb_id = ?1 ORDER BY t.id
 `
@@ -62,8 +62,6 @@ func (q *Queries) FindTitlesByIMDb(ctx context.Context, imdbID sql.NullString) (
 			&i.Name,
 			&i.Kind,
 			&i.TmdbID,
-			&i.LegacyImdbID,
-			&i.LegacyRtUrl,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.MatchStatus,
@@ -73,10 +71,6 @@ func (q *Queries) FindTitlesByIMDb(ctx context.Context, imdbID sql.NullString) (
 			&i.MatchAttempts,
 			&i.MatchAttemptedAt,
 			&i.NextMatchAt,
-			&i.LegacyRtAttempts,
-			&i.LegacyNextRtAt,
-			&i.LegacyJustwatchID,
-			&i.LegacyWikidataID,
 			&i.FpName,
 			&i.FpKind,
 			&i.FpPremiereDate,
@@ -804,7 +798,7 @@ func (q *Queries) ListNetflixMostPopular(ctx context.Context, category string) (
 }
 
 const listTitlesByTmdbRef = `-- name: ListTitlesByTmdbRef :many
-SELECT id, slug, name, kind, tmdb_id, legacy_imdb_id, legacy_rt_url, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, legacy_rt_attempts, legacy_next_rt_at, legacy_justwatch_id, legacy_wikidata_id, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at FROM titles
+SELECT id, slug, name, kind, tmdb_id, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at FROM titles
 WHERE kind = ?1 AND tmdb_id = ?2
 ORDER BY id
 `
@@ -829,8 +823,6 @@ func (q *Queries) ListTitlesByTmdbRef(ctx context.Context, arg ListTitlesByTmdbR
 			&i.Name,
 			&i.Kind,
 			&i.TmdbID,
-			&i.LegacyImdbID,
-			&i.LegacyRtUrl,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.MatchStatus,
@@ -840,10 +832,6 @@ func (q *Queries) ListTitlesByTmdbRef(ctx context.Context, arg ListTitlesByTmdbR
 			&i.MatchAttempts,
 			&i.MatchAttemptedAt,
 			&i.NextMatchAt,
-			&i.LegacyRtAttempts,
-			&i.LegacyNextRtAt,
-			&i.LegacyJustwatchID,
-			&i.LegacyWikidataID,
 			&i.FpName,
 			&i.FpKind,
 			&i.FpPremiereDate,

@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
-import { type DimensionValue, View, type ViewStyle } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { type PropsWithChildren, type ReactNode, useEffect } from 'react';
+import { type DimensionValue, StyleSheet, View, type ViewStyle } from 'react-native';
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { SKELETON_DELAY, easeOut, useDelayed, useReduceMotion } from '@/lib/motion';
+import { duration, easeOut, SKELETON_DELAY, useDelayed, useLinger, useReduceMotion } from '@/lib/motion';
 import { useTheme } from '@/theme';
 
 // A slow breath, not a shimmer: the Screening Room stays quiet.
@@ -41,6 +41,39 @@ export function Skeleton({ width, height, radius = 8, style }: { width: Dimensio
     />
   );
 }
+
+/**
+ * P8: a skeleton, then what it stood in for. If it was slow enough to be
+ * seen, the two cross-fade; otherwise the content is just there.
+ */
+export function Settle({ loading, skeleton, style, children }: PropsWithChildren<{ loading: boolean; skeleton: ReactNode; style?: ViewStyle }>) {
+  const seen = useDelayed(loading, SKELETON_DELAY);
+  const fading = useLinger(seen, duration.base);
+  const over = !loading && fading;
+  const p = useSharedValue(0);
+  useEffect(() => {
+    // A fade is also what Reduce Motion asks for, so it always runs.
+    p.set(over ? withTiming(1, { duration: duration.base, reduceMotion: ReduceMotion.Never }) : 0);
+  }, [over, p]);
+  const out = useAnimatedStyle(() => ({ opacity: 1 - p.get() }));
+  const into = useAnimatedStyle(() => ({ opacity: p.get() }));
+  return (
+    <View>
+      {loading || fading ? (
+        <Animated.View key="skeleton" style={over ? [styles.over, out] : undefined} accessibilityElementsHidden={over} importantForAccessibility={over ? 'no-hide-descendants' : 'auto'}>
+          {skeleton}
+        </Animated.View>
+      ) : null}
+      {loading ? null : (
+        <Animated.View key="content" style={[style, over ? into : null]}>
+          {children}
+        </Animated.View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ over: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1, pointerEvents: 'none' } });
 
 /** A loading region: busy for assistive tech, its skeletons hidden from the reading order. */
 export function SkeletonGroup({ children, style, testID }: { children: ReactNode; style?: ViewStyle; testID?: string }) {

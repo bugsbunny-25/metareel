@@ -1,15 +1,20 @@
 import { type Href, Link } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 
 import { pressPrefetch } from '@/data/prefetch';
 import { useTop10Of } from '@/data/top10now';
-import { duration, easeOut, useReduceMotion } from '@/lib/motion';
+import { ROLL_NUMBER } from '@/lib/motion';
+import { rowFocusRef } from '@/lib/row-focus';
+import type { OutboxItem } from '@/offline';
 import { onArtwork, useTheme } from '@/theme';
 
+import { TickMark, type TickState } from './Drawn';
 import { Icon } from './Icon';
 import { PosterImage } from './PosterImage';
+import { ProgressBar } from './ProgressBar';
+import { Roll } from './Roll';
+import { saveActions } from './SaveLine';
 import { CHROME_MAX_SCALE, Text } from './Text';
 import { Top10Badge } from './Top10Badge';
 
@@ -19,7 +24,11 @@ const LARGE_TEXT_SCALE = 1.3;
 // The pieces the TV and Movies tabs are built from: an artwork-led card for
 // the list view, a poster tile for the grid, a countdown and a tick.
 
-/** A row card: the poster flush on the left, text in the middle, an action on the right. */
+/**
+ * A row card: the poster flush on the left, text in the middle, an action on
+ * the right (beside the row's own button, so VoiceOver reaches both), and an
+ * optional progress line along the bottom edge.
+ */
 export function MediaCard({
   poster,
   title,
@@ -31,6 +40,8 @@ export function MediaCard({
   children,
   accessibilityLabel,
   sharedTag,
+  percent,
+  write,
 }: {
   poster?: string | null;
   title: string;
@@ -44,43 +55,56 @@ export function MediaCard({
   tmdbId?: string | null;
   /** From usePosterTag, when a tap opens the title page. */
   sharedTag?: string;
+  /** 0-100; a line along the bottom edge when given. */
+  percent?: number;
+  /** The write the row's action made: a refused one adds Retry and Discard to the row's actions. */
+  write?: OutboxItem;
 }) {
   const { colors, radius } = useTheme();
   const top = useTop10Of(kind, tmdbId);
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={selected ? { selected: true } : undefined}
-      style={({ pressed }) => [
+    <View
+      style={[
         styles.card,
         {
           backgroundColor: selected ? colors.bgElevated : colors.bgSurface,
           borderRadius: radius.panel,
           borderCurve: 'continuous',
           borderColor: selected ? colors.borderStrong : 'transparent',
-          opacity: pressed ? 0.8 : 1,
         },
       ]}
     >
-      <View style={[styles.poster, { backgroundColor: colors.bgElevated }]}>
-        {poster ? (
-          <PosterImage path={poster} width={72} radius={0} sharedTag={sharedTag} />
-        ) : (
-          <Text variant="caption" style={{ textAlign: 'center' }}>
-            {initials(title)}
-          </Text>
-        )}
-        {top ? (
-          <View style={styles.top10}>
-            <Top10Badge size={20} />
-          </View>
-        ) : null}
-      </View>
-      <View style={styles.body}>{children}</View>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={selected ? { selected: true } : undefined}
+        {...saveActions(write)}
+        style={({ pressed }) => [styles.main, { opacity: pressed ? 0.8 : 1 }]}
+      >
+        <View style={[styles.poster, { backgroundColor: colors.bgElevated }]}>
+          {poster ? (
+            <PosterImage path={poster} width={72} radius={0} sharedTag={sharedTag} />
+          ) : (
+            <Text variant="caption" style={{ textAlign: 'center' }}>
+              {initials(title)}
+            </Text>
+          )}
+          {top ? (
+            <View style={styles.top10}>
+              <Top10Badge size={20} />
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.body}>{children}</View>
+      </Pressable>
       {right ? <View style={styles.right}>{right}</View> : null}
-    </Pressable>
+      {percent != null ? (
+        <View style={styles.cardLine}>
+          <ProgressBar percent={percent} height={3} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -160,9 +184,7 @@ export function PosterTile({
         ) : null}
         {badge ? (
           <View style={[styles.badge, badgeSide === 'left' ? { left: 6 } : { right: 6 }]}>
-            <Text variant="label" num style={styles.badgeText} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
-              {badge}
-            </Text>
+            <Roll text={badge} by={ROLL_NUMBER} variant="label" num style={styles.badgeText} maxFontSizeMultiplier={CHROME_MAX_SCALE} />
           </View>
         ) : null}
       </View>
@@ -188,23 +210,6 @@ export function PosterTile({
   );
 }
 
-export function ProgressBar({ percent }: { percent: number }) {
-  const { colors } = useTheme();
-  const reduced = useReduceMotion();
-  const p = Math.max(0, Math.min(100, percent));
-  return (
-    <View style={[styles.bar, { backgroundColor: colors.bgElevated }]} accessible accessibilityLabel={`${Math.round(p)}% watched`}>
-      <Animated.View
-        style={[
-          styles.barFill,
-          { width: `${p}%`, backgroundColor: p >= 100 ? colors.deltaUp : colors.accentYours },
-          reduced ? null : { transitionProperty: 'width', transitionDuration: duration.slow, transitionTimingFunction: easeOut },
-        ]}
-      />
-    </View>
-  );
-}
-
 /** Days to go, large, with the unit under it. */
 export function Countdown({ days }: { days: number }) {
   const { colors } = useTheme();
@@ -212,9 +217,7 @@ export function Countdown({ days }: { days: number }) {
   const unit = days <= 0 ? '' : days === 1 ? 'day' : 'days';
   return (
     <View style={{ alignItems: 'flex-end', minWidth: 52 }} accessible accessibilityLabel={days <= 0 ? 'Today' : `in ${days} ${unit}`}>
-      <Text variant={days <= 0 ? 'heading' : 'title'} num style={{ fontSize: days <= 0 ? 18 : 28, lineHeight: 32 }}>
-        {big}
-      </Text>
+      <Roll text={big} by={ROLL_NUMBER} variant={days <= 0 ? 'heading' : 'title'} num style={{ fontSize: days <= 0 ? 18 : 28, lineHeight: 32 }} />
       {unit ? (
         <Text variant="caption" style={{ textTransform: 'uppercase', letterSpacing: 0.6, color: colors.textMuted }}>
           {unit}
@@ -225,28 +228,34 @@ export function Countdown({ days }: { days: number }) {
 }
 
 /**
- * The round "mark watched" button. Pending (queued, not sent yet) is an
- * outline with a clock instead of a filled tick, so it doesn't rely on colour,
- * and it's busy and disabled until the write is sent.
+ * The round "mark watched" button. Tapped, its tick draws itself in a dashed
+ * ring until the server has it (saving), then a solid one (saved); it takes
+ * no second tap in either.
  */
-export function TickButton({ label, pending, onPress }: { label: string; pending?: boolean; onPress: () => void }) {
+export function TickButton({ label, state = 'idle', onPress, focusKey }: { label: string; state?: TickState; onPress: () => void; /** The row's key: the screen reader comes here when the row before it leaves. */ focusKey?: string }) {
   const { colors } = useTheme();
+  const busy = state === 'saving';
+  const off = state !== 'idle';
   return (
     <Pressable
-      disabled={pending}
+      ref={rowFocusRef(focusKey)}
+      disabled={off}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ busy: !!pending, disabled: !!pending }}
+      accessibilityState={{ busy, disabled: off }}
       hitSlop={8}
-      style={({ pressed }) => [
-        styles.tick,
-        pending
-          ? { backgroundColor: 'transparent', borderWidth: 2, borderColor: colors.accentYours }
-          : { backgroundColor: colors.accentPrimary, opacity: pressed ? 0.8 : 1 },
-      ]}
+      style={({ pressed }) => [styles.tick, { opacity: pressed ? 0.8 : 1 }]}
     >
-      <Icon name={pending ? 'clock' : 'check'} size={22} color={pending ? colors.accentYours : colors.accentOn} />
+      <TickMark
+        state={state}
+        size={44}
+        idle={
+          <View style={[styles.tickIdle, { backgroundColor: colors.accentPrimary }]}>
+            <Icon name="check" size={22} color={colors.accentOn} />
+          </View>
+        }
+      />
     </Pressable>
   );
 }
@@ -273,6 +282,8 @@ function initials(title: string) {
 
 const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'stretch', overflow: 'hidden', minHeight: 108, borderWidth: 1 },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
+  cardLine: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   poster: { width: 72, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   body: { flex: 1, paddingVertical: 12, paddingHorizontal: 14, gap: 4, justifyContent: 'center' },
   right: { paddingRight: 14, justifyContent: 'center' },
@@ -280,8 +291,7 @@ const styles = StyleSheet.create({
   top10: { position: 'absolute', top: 5, right: 5 },
   badge: { position: 'absolute', bottom: 6, backgroundColor: 'rgba(11,11,12,0.78)', borderRadius: 8, borderCurve: 'continuous', paddingHorizontal: 7, paddingVertical: 3 },
   badgeText: { color: onArtwork, fontSize: 12.5 },
-  bar: { height: 4, borderRadius: 2, overflow: 'hidden', position: 'relative' },
-  barFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2, borderCurve: 'continuous' },
   tick: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  tickIdle: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   pill: { borderRadius: 6, borderCurve: 'continuous', paddingHorizontal: 6, paddingVertical: 2, alignSelf: 'flex-start' },
 });

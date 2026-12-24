@@ -31,6 +31,10 @@
   }
 </script>
 
+<!-- Another page, or Back: the question was about what is no longer on screen. One already
+     confirmed stays until its reply, so a failure is still shown. -->
+<svelte:window onhashchange={() => { if (!busy) request = null }} />
+
 <dialog bind:this={dialog} onclose={() => (request = null)} aria-labelledby="confirm-h" aria-describedby="confirm-b">
   {#if request}
     <div class="box">
@@ -39,7 +43,7 @@
       {#if error}<p class="err" role="alert">{error}</p>{/if}
       <footer>
         <button type="button" class="btn-secondary" onclick={() => (request = null)}>Cancel</button>
-        <button type="button" class="btn-primary" class:danger={request.danger} disabled={busy} onclick={go}>{busy ? 'Working…' : request.confirm}</button>
+        <button type="button" class="btn-primary" class:danger={request.danger} disabled={busy} aria-busy={busy} onclick={go}>{#if busy}<span class="spin" aria-hidden="true"></span>Working…{:else}{request.confirm}{/if}</button>
       </footer>
     </div>
   {/if}
@@ -53,5 +57,7 @@
   p { margin: 0; color: var(--text-muted); line-height: 21px; }
   .err { color: var(--delta-down); }
   footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+  .spin { width: 12px; height: 12px; margin-right: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 700ms linear infinite; }
+  @keyframes spin { to { transform: rotate(1turn); } }
   .danger { background: var(--delta-down); color: var(--bg-canvas); }
 </style>

@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
@@ -8,6 +9,8 @@ import { RatingLogo } from '@/components/RatingLogo';
 import { Top10Badge } from '@/components/Top10Badge';
 import { providerName } from '@/data/scope';
 import { useTop10Of } from '@/data/top10now';
+import { Roll } from '@/components/Roll';
+import { SaveLine } from '@/components/SaveLine';
 import { Panel } from '@/components/Screen';
 import { LoadError } from '@/components/LoadError';
 import { Text } from '@/components/Text';
@@ -18,7 +21,9 @@ import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { useWindowClass } from '@/layout/window-class';
 import { markEpisode, openLog, openTitle } from '@/lib/actions';
 import { episodeCode, runtimeText, starText, tmdbImage } from '@/lib/format';
-import { useEpisodeQueued } from '@/offline';
+import { arriving, useReduceMotion } from '@/lib/motion';
+import { episodeWrite, useOutbox } from '@/offline';
+import { useSaveState } from '@/offline/save-state';
 import { onArtwork, useTheme } from '@/theme';
 
 import { watchedText } from './WatchView';
@@ -48,14 +53,22 @@ export function EpisodeView({
   const wide = useWindowClass() !== 'compact';
   const q = useEpisode(show, season, episode);
   const top = useTop10Of('tv', show); // the show's place in a Top 10 today
-  const pending = useEpisodeQueued(show, season, episode);
+  const write = episodeWrite(useOutbox(), show, season, episode);
+  const save = useSaveState(write);
+  const pending = save === 'saving' || save === 'waiting';
+  const reduced = useReduceMotion();
   const d = q.data;
   const viewShow = () => (onOpenShow ? onOpenShow() : openTitle({ kind: 'tv', id: show, title: d?.show?.title }));
   const e = d?.episode;
   const title = d?.show?.title ?? '';
   const today = localDay(); // the device's day: tomorrow's episode isn't aired yet at 8 pm west of UTC
   const aired = !!e?.air_date && e.air_date <= today;
-  const watched = (d?.watches?.length ?? 0) > 0;
+  const seen = d?.watches?.length ?? 0;
+  const watched = seen > 0;
+  // The first watch made here opens its own panel; one that was there is just there.
+  const [wasEmpty, setWasEmpty] = useState(false);
+  if (d && !watched && !pending && !wasEmpty) setWasEmpty(true);
+  const newest = d?.watches?.[0];
   const still = tmdbImage(e?.still_path, 'w780');
   const badge = e ? episodeBadge(e) : null;
   const meta = e
@@ -136,10 +149,12 @@ export function EpisodeView({
                   <Button
                     grow
                     kind="quiet"
-                    title={pending ? 'Marked' : watched ? `Watched ${d.watches!.length}×` : 'Mark watched'}
+                    title={watched || pending ? `Watched ${Math.max(seen, 1)}×` : 'Mark watched'}
+                    saving={pending}
+                    back={save === 'failed'}
                     // Watched: opens the latest watch (watches come newest first), where
                     // it can be edited or deleted; "Your watches" below lists the rest.
-                    accessibilityLabel={watched && !pending ? `Watched ${d.watches!.length === 1 ? 'once' : `${d.watches!.length} times`}` : undefined}
+                    accessibilityLabel={watched || pending ? `Watched ${seen <= 1 ? 'once' : `${seen} times`}` : undefined}
                     accessibilityHint={watched && !pending ? 'Opens your latest watch' : undefined}
                     disabled={pending}
                     onPress={() =>
@@ -152,6 +167,8 @@ export function EpisodeView({
               ) : null}
               <Button grow kind="quiet" title="View whole series" onPress={viewShow} />
             </View>
+            {save === 'waiting' ? <Text variant="caption">Waiting to sync</Text> : null}
+            <SaveLine item={write} reason />
           </View>
 
           {e.overview ? (
@@ -202,25 +219,32 @@ export function EpisodeView({
             </View>
           ) : null}
 
-          {d.watches?.length ? (
-            <Panel title="Your watches">
-              {d.watches.map((w) => (
-                <Pressable
-                  key={w.id}
-                  onPress={() => router.push({ pathname: '/watch/[id]', params: { id: String(w.id) } })}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.watch, { opacity: pressed ? 0.7 : 1 }]}
-                >
-                  <Text style={{ flex: 1 }}>{watchedText(w)}</Text>
-                  {w.rating ? <Text style={{ color: colors.accentYours }}>{starText(w.rating)}</Text> : null}
-                  {w.liked ? <Text style={{ color: colors.accentYours }}>♥</Text> : null}
-                </Pressable>
-              ))}
+          {watched || pending ? (
+            <Panel title="Your watches" entering={wasEmpty ? arriving(reduced) : undefined}>
+              {/* The newest line is the queued watch until the server has it, then rolls to the real one. */}
+              {!newest ? (
+                <WatchLine key="newest" text="Just now" rating={write?.meta?.rating as number | null} />
+              ) : (
+                d.watches!.map((w, i) => (
+                  <WatchLine key={i ? w.id : 'newest'} text={watchedText(w)} rating={w.rating} liked={w.liked} onPress={() => router.push({ pathname: '/watch/[id]', params: { id: String(w.id) } })} />
+                ))
+              )}
             </Panel>
           ) : null}
         </>
       ) : null}
     </ScrollView>
+  );
+}
+
+function WatchLine({ text, rating, liked, onPress }: { text: string; rating?: number | null; liked?: boolean; onPress?: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} style={({ pressed }) => [styles.watch, { opacity: pressed ? 0.7 : 1 }]}>
+      <Roll text={text} containerStyle={{ flex: 1 }} />
+      {rating ? <Text style={{ color: colors.accentYours }}>{starText(rating)}</Text> : null}
+      {liked ? <Text style={{ color: colors.accentYours }}>♥</Text> : null}
+    </Pressable>
   );
 }
 

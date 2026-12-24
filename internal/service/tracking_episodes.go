@@ -109,14 +109,20 @@ func (s *TrackingService) MarkEpisodes(ctx context.Context, userID int64, tmdbID
 	if err != nil {
 		return nil, err
 	}
-	marked, err := s.write.MarkEpisodes(ctx, userID, tmdbID, episodes, base)
+	previous, err := s.previousState(ctx, userID, "tv", tmdbID)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := s.write.MarkEpisodes(ctx, userID, tmdbID, episodes, base)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.advanceShowStatus(ctx, userID, tmdbID, sc.IncludeSpecials); err != nil {
 		return nil, err
 	}
-	return s.showPayload(ctx, userID, tmdbID, sc.IncludeSpecials, map[string]any{"marked": marked})
+	return s.showPayload(ctx, userID, tmdbID, sc.IncludeSpecials, map[string]any{
+		"marked": len(ids), "watch_ids": ids, "previous_state": previous,
+	})
 }
 
 // UnmarkEpisodes deletes every watch of the episodes the scope selects. The

@@ -25,6 +25,7 @@ Vite `base: '/admin/'` and served by the Go server at /admin (the user app in `a
 
 - **Page state lives in the URL query** (filters, sort, page, size, open drawer) so reload/back/share work. Derive with `$derived(route.query.x ?? default)`; change with `setQuery({...})` (use `{replace: true}` for typing/debounced search; reset `page` when filters change).
 - Fetch in an `$effect` that reads the derived params and guards against stale responses (`let cancelled = false; return () => { cancelled = true }`).
+- Motion follows `docs/design/app-spec.html`: a server-paged list loads through `PagedList` (keeps the old rows, dimmed when slow) and passes `listMotion` to its rows (`animate:settle`, `in:arrive`, `out:leave`), so rows move when they come or go, never for a filter, sort or page. A value that changes goes in `Roll` (`settle` when it refreshed by itself), and a button that starts a job is disabled at once with a `JobIcon`. A button that removes its row has `data-act`, so focus can move to the next row's.
 - Lists: `Pagination` (25/50/100/200, first/prev/next/last, page jump) and `SortTh` (`"field"` / `"-field"`). Server-paged lists map UI sort to server sort names (see `Titles.svelte`).
 - Every action gives feedback: toast on success/error, `confirm()` for destructive/irreversible actions, disabled buttons while busy.
 - Empty, loading (skeleton/spinner) and error (`.alert-error`) states for every list.

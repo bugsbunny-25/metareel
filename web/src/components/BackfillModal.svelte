@@ -2,6 +2,7 @@
   import { backfill } from '../lib/api.js'
   import { toast } from '../lib/toast.svelte.js'
   import Modal from './Modal.svelte'
+  import JobIcon from './JobIcon.svelte'
   import Icon from './Icon.svelte'
 
   let { schedule, onclose } = $props()
@@ -47,6 +48,6 @@
   {#if error}<div class="alert alert-error small"><Icon name="alert" size={14} />{error}</div>{/if}
   {#snippet footer()}
     <button class="btn" onclick={onclose}>Cancel</button>
-    <button class="btn btn-primary" onclick={submit} disabled={saving}>{saving ? 'Queuing…' : 'Queue backfill'}</button>
+    <button class="btn btn-primary" onclick={submit} disabled={saving} aria-busy={saving}><JobIcon busy={saving} name="play" size={14} />{saving ? 'Queuing…' : 'Queue backfill'}</button>
   {/snippet}
 </Modal>

@@ -1,6 +1,7 @@
 import { TabList, Tabs, TabSlot, TabTrigger } from 'expo-router/ui';
 
 import type { IconName } from '@/components/Icon';
+import { OutboxNotice } from '@/components/OutboxNotice';
 import { NavBar, NavItem } from '@/layout/TabBar';
 import { useWindowClass } from '@/layout/window-class';
 import { useTheme } from '@/theme';
@@ -36,6 +37,7 @@ export default function TabsLayout() {
         </NavBar>
       </TabList>
       <TabSlot style={{ flex: 1 }} />
+      <OutboxNotice />
     </Tabs>
   );
 }

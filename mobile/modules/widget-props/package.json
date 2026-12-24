@@ -1,0 +1,7 @@
+{
+  "name": "widget-props",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reads back what an Android widget holds, ticks made in it included, and has its tick icons. expo-widgets only offers this on iOS (getTimeline)",
+  "main": "src/index.ts"
+}

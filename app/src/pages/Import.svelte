@@ -493,7 +493,7 @@
   .status { gap: 14px; }
   .sline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .bar { height: 6px; border-radius: 3px; background: var(--bg-elevated); overflow: hidden; }
-  .bar span { display: block; height: 100%; border-radius: 3px; background: var(--accent-yours); transition: width 0.4s; }
+  .bar span { display: block; height: 100%; border-radius: 3px; background: var(--accent-yours); transition: width var(--dur-slow) var(--ease-out); }
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; }
   .tile { display: grid; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--bg-elevated); }
   .tile .k { color: var(--text-muted); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }

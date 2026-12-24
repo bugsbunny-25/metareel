@@ -89,7 +89,7 @@ func (q *Queries) ListRankingsByTitleIDs(ctx context.Context, arg ListRankingsBy
 
 const listTitlesByTmdbIDs = `-- name: ListTitlesByTmdbIDs :many
 
-SELECT id, slug, name, kind, tmdb_id, legacy_imdb_id, legacy_rt_url, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, legacy_rt_attempts, legacy_next_rt_at, legacy_justwatch_id, legacy_wikidata_id, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at
+SELECT id, slug, name, kind, tmdb_id, created_at, updated_at, match_status, match_source, matched_name, matched_year, match_attempts, match_attempted_at, next_match_at, fp_name, fp_kind, fp_premiere_date, fp_country, fp_fetched_at
 FROM titles
 WHERE tmdb_id IN (/*SLICE:tmdb_ids*/?)
 ORDER BY tmdb_id, id
@@ -122,8 +122,6 @@ func (q *Queries) ListTitlesByTmdbIDs(ctx context.Context, tmdbIds []sql.NullStr
 			&i.Name,
 			&i.Kind,
 			&i.TmdbID,
-			&i.LegacyImdbID,
-			&i.LegacyRtUrl,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.MatchStatus,
@@ -133,10 +131,6 @@ func (q *Queries) ListTitlesByTmdbIDs(ctx context.Context, tmdbIds []sql.NullStr
 			&i.MatchAttempts,
 			&i.MatchAttemptedAt,
 			&i.NextMatchAt,
-			&i.LegacyRtAttempts,
-			&i.LegacyNextRtAt,
-			&i.LegacyJustwatchID,
-			&i.LegacyWikidataID,
 			&i.FpName,
 			&i.FpKind,
 			&i.FpPremiereDate,

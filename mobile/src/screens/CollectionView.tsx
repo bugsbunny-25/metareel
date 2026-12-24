@@ -5,17 +5,22 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
+import { EmptyPage } from '@/components/EmptyPage';
 import { PressScale } from '@/components/PressScale';
+import { RollCounts } from '@/components/Roll';
 import { Panel } from '@/components/Screen';
 import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { useDiscs } from '@/discs/data';
 import { DiscCase, DiscSpine } from '@/discs/parts';
 import { CASE, type DiscCopy, HIGHLIGHT, isBoxSet, label, MEDIA_FORMATS, type MediaFormat } from '@/discs/vocab';
+import { MotionCell, MotionCells } from '@/layout/MotionCell';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { chunk } from '@/lib/chunk';
 import { formatMoney } from '@/lib/format';
 import { tabBodyScroll } from '@/layout/TabbedRoot';
 import { useTabScrollToTop } from '@/layout/tab-scroll';
+import { useWhileFocused } from '@/lib/follow';
+import { useListChanges } from '@/lib/list-changes';
 import { duration, layoutTransition } from '@/lib/motion';
 import { usePullToRefresh } from '@/lib/refresh';
 import { StatTile } from '@/screens/stats-parts';
@@ -42,8 +47,14 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
   const [filtered, setFiltered] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
 
-  const items = discs.data?.items ?? [];
-  const totals = discs.data?.totals;
+  // A disc added or removed on another page moves its shelf when you're back.
+  const data = useWhileFocused(discs.data);
+  const items = data?.items ?? [];
+  const totals = data?.totals;
+  // Shelves that come later (a filter, a first disc of a format) fade in; the page itself just opens.
+  const [first, setFirst] = useState(data);
+  if (!first && data) setFirst(data);
+  const fades = filtered || (!!first && data !== first);
   const rows = items.filter((c) => !format || c.release?.media_format === format || c.release?.parts.some((p) => p.media_format === format));
   const shelves = MEDIA_FORMATS.map(
     ([f, l]) => [f, l, rows.filter((c) => c.release?.media_format === f).sort((a, b) => (a.release?.title ?? '').localeCompare(b.release?.title ?? ''))] as const,
@@ -80,7 +91,7 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
         <>
           {standalone ? <Stack.Screen options={{ headerTitle: 'Collection' }} /> : null}
           <View style={[styles.column, { paddingBottom: caseRows.length ? 16 : 0 }]}>
-            <Button title="Scan a barcode" onPress={() => router.push('/scan-disc')} />
+            {items.length || !data ? <Button title="Scan a barcode" onPress={() => router.push('/scan-disc')} /> : null}
 
             {discs.isPending ? <ActivityIndicator color={colors.textMuted} /> : null}
             {discs.error ? (
@@ -88,13 +99,13 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
                 <Text variant="muted">Your collection didn’t load: {discs.error.message}</Text>
               </Panel>
             ) : null}
-            {discs.data && !items.length ? (
-              <Panel title="Your shelf is empty">
-                <Text variant="muted">
-                  Scan the barcode on the back of a DVD, Blu-ray or 4K disc: metareel looks the release up, links it to its films and keeps what you paid and where.
-                  Box sets, Steelbooks and slipcovers included.
-                </Text>
-              </Panel>
+            {data && !items.length ? (
+              <EmptyPage
+                heading="Your shelf is empty"
+                text="Scan the barcode on a DVD, Blu-ray or 4K disc, and its release, films and what you paid are kept here."
+                action={{ title: 'Scan a barcode', onPress: () => router.push('/scan-disc') }}
+                leaving
+              />
             ) : null}
 
             {totals && items.length ? (
@@ -129,10 +140,12 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
                   </View>
                   <View style={styles.legend}>
                     {formats.map(([f, l]) => (
-                      <Text key={f} variant="muted" num>
-                        <Text style={{ color: CASE[f].chart }}>■ </Text>
-                        {l} {totals.by_format[f]}
-                      </Text>
+                      <View key={f} style={{ flexDirection: 'row' }}>
+                        <Text variant="muted" style={{ color: CASE[f].chart }}>
+                          ■{' '}
+                        </Text>
+                        <RollCounts text={`${l} ${totals.by_format[f]}`} variant="muted" num />
+                      </View>
                     ))}
                   </View>
                 </View>
@@ -179,32 +192,13 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
                 {shelves.map(([f, l, cs]) => (
                   <Animated.View
                     key={f}
-                    entering={filtered ? FadeIn.duration(duration.base) : undefined}
+                    entering={fades ? FadeIn.duration(duration.base) : undefined}
                     exiting={FadeOut.duration(duration.fast)}
                     layout={layoutTransition}
                     style={{ gap: 8 }}
                   >
-                    <Text variant="label">
-                      {l} <Text variant="muted">{cs.length}</Text>
-                    </Text>
-                    <FlatList
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={styles.spines}
-                      data={cs.filter((c) => c.release)}
-                      keyExtractor={(c) => String(c.id)}
-                      extraData={picked}
-                      renderItem={({ item: c }) => (
-                        <Pressable
-                          onPress={() => tap(c)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${c.release!.title}${c.release!.edition ? `, ${c.release!.edition}` : ''}`}
-                          accessibilityHint={picked === c.id ? 'Opens it' : 'Pulls it off the shelf'}
-                        >
-                          <DiscSpine release={c.release!} height={176} lifted={picked === c.id} />
-                        </Pressable>
-                      )}
-                    />
+                    <RollCounts text={`${l} ${cs.length}`} variant="label" word={(i) => (i === l.split(' ').length ? { variant: 'muted' } : undefined)} />
+                    <Spines key={format} copies={cs} picked={picked} onTap={tap} />
                     <View style={[styles.plank, { backgroundColor: colors.bgElevated }]} />
                     {pickedCopy?.release && cs.some((c) => c.id === picked) ? (
                       <Animated.View
@@ -254,6 +248,39 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
 }
 
 const RowGap = () => <View style={{ height: 12 }} />;
+
+type Spine = { key: string; copy: DiscCopy };
+const SPINES = { key: (s: Spine) => s.key, same: (a: Spine, b: Spine) => a.copy === b.copy, tail: true };
+
+/** One shelf's spines. A new disc opens a slot and fades in; a removed one leaves and its gap closes. */
+function Spines({ copies, picked, onTap }: { copies: DiscCopy[]; picked: number | null; onTap: (c: DiscCopy) => void }) {
+  const { shown, motion } = useListChanges(
+    copies.filter((c) => c.release).map((copy) => ({ key: String(copy.id), copy })),
+    SPINES,
+  );
+  return (
+    <MotionCells value={motion}>
+      <FlatList
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.spines}
+        data={shown}
+        CellRendererComponent={MotionCell}
+        extraData={picked}
+        renderItem={({ item: { copy: c } }) => (
+          <Pressable
+            onPress={() => onTap(c)}
+            accessibilityRole="button"
+            accessibilityLabel={`${c.release!.title}${c.release!.edition ? `, ${c.release!.edition}` : ''}`}
+            accessibilityHint={picked === c.id ? 'Opens it' : 'Pulls it off the shelf'}
+          >
+            <DiscSpine release={c.release!} height={176} lifted={picked === c.id} />
+          </Pressable>
+        )}
+      />
+    </MotionCells>
+  );
+}
 
 /** A spine pulled off the shelf: its cover and the essentials. */
 function PulledOut({ copy }: { copy: DiscCopy }) {

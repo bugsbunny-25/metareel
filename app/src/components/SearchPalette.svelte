@@ -7,12 +7,16 @@
 <script>
   import Poster from './Poster.svelte'
   import Icon from './Icon.svelte'
+  import Mark from './Mark.svelte'
   import { api, ApiError } from '../lib/api.js'
-  import { library } from '../lib/library.svelte.js'
+  import { library, libKey } from '../lib/library.svelte.js'
+  import { bookmark } from '../lib/bookmark.js'
   import { navigate } from '../lib/router.svelte.js'
   import { dayLabel } from '../lib/dates.js'
   import { toast } from '../lib/toast.svelte.js'
   import { after } from '../lib/motion.js'
+  import { cached } from '../lib/cache.js'
+  import { offersWatchlist, progressById, titleState } from '../lib/title-state.js'
 
   let { open = $bindable(false), onlog } = $props()
 
@@ -52,6 +56,17 @@
     if (m) return { params: { netflix: m[1] }, via: 'Netflix link' }
     return null
   }
+
+  // How far you are in each show, for "Watching · 17 of 18"; read again each time search opens.
+  let queue = $state.raw(null)
+  $effect(() => {
+    if (!open) return
+    queue = null
+    return cached('me:show-queue', (signal) => api.showQueue(undefined, signal), { show: (r) => (queue = r) })
+  })
+  const progress = $derived(progressById(queue))
+  const NONE = titleState('movie', null)
+  const stateOf = (it) => (it.person ? NONE : titleState(it.kind, library.get(it.kind, it.id), progress.get(String(it.id))))
 
   const year = (d) => (d ? Number(String(d).slice(0, 4)) || null : null)
 
@@ -130,7 +145,7 @@
   const key = (it) => `${it.kind}:${it.id}`
   const recent = $derived(
     [...library.byKey.values()].sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? '')).slice(0, 6)
-      .map((t) => ({ kind: t.tmdb_kind, id: t.tmdb_id, title: t.title, year: year(t.release_date), poster: t.poster_path, sub: t.status === 'watchlist' ? 'On your watchlist' : t.watch_count ? `Watched ${t.watch_count}×` : '' }))
+      .map((t) => ({ kind: t.tmdb_kind, id: t.tmdb_id, title: t.title, year: year(t.release_date), poster: t.poster_path, sub: '' }))
   )
   const lanes = $derived.by(() => {
     if (q.trim().length < 2) return recent.length ? [{ key: 'recent', label: 'Recently in your library', state: { status: 'ok', items: recent } }] : []
@@ -167,14 +182,14 @@
     close()
     onlog({ kind: it.kind, id: it.id, name: it.title, poster: it.poster })
   }
-  async function watchlist(it) {
+  function watchlist(it) {
     if (it.person) return
-    try {
-      const on = await library.toggleWatchlist(it.kind, it.id, { title: it.title, poster_path: it.poster })
-      toast(on ? `Added ${it.title} to your watchlist.` : `Removed ${it.title} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
+    const s = stateOf(it)
+    if (!offersWatchlist(s)) {
+      toast(s.watched ? `You’ve watched ${it.title}. To see it again, add it from its page.` : `You’re already watching ${it.title}.`)
+      return
     }
+    void bookmark(it.kind, it.id, { title: it.title, poster_path: it.poster })
   }
 
   function onkeydown(e) {
@@ -196,12 +211,6 @@
       else if (e.shiftKey) watchlist(flat[active])
       else go(flat[active])
     }
-  }
-
-  const mark = (it) => {
-    if (it.person) return ''
-    const s = library.get(it.kind, it.id)
-    return s?.status === 'watchlist' ? 'watchlist' : s?.watch_count > 0 ? 'watched' : ''
   }
 </script>
 
@@ -247,7 +256,7 @@
               <ul role="listbox" aria-labelledby="lane-{lane.key}">
                 {#each lane.state.items as it, i (key(it))}
                   {@const idx = laneStart[li] + i}
-                  {@const m = mark(it)}
+                  {@const yours = stateOf(it)}
                   <!-- Pointer users click; keyboard users stay in the input (aria-activedescendant). -->
                   <!-- svelte-ignore a11y_click_events_have_key_events -->
                   <li id="sr-{idx}" role="option" aria-selected={idx === active} class:active={idx === active}
@@ -263,12 +272,12 @@
                       <span class="text">
                         <span class="name">{it.title}{#if it.year}{' '}<span class="yr num">{it.year}</span>{/if}</span>
                         <span class="sub">{it.kind === 'tv' ? 'Series' : 'Film'}{#if it.sub}{' · '}{it.sub}{/if}</span>
+                        {#if yours.text}<span class="yours">{#if yours.watched}<Icon name="check" size={12} />{/if}{yours.text}</span>{/if}
                       </span>
                     {/if}
-                    {#if m}<span class="mine" title={m === 'watchlist' ? 'On your watchlist' : 'Watched'}><Icon name={m === 'watchlist' ? 'bookmark-fill' : 'check'} size={13} /></span>{/if}
                     {#if !it.person}<span class="acts">
                       <button type="button" tabindex="-1" aria-label="Log a watch of {it.title}" title="Log a watch ({MOD} ↵)" onclick={(e) => { e.stopPropagation(); log(it) }}><Icon name="plus" size={14} /></button>
-                      <button type="button" tabindex="-1" aria-label="{m === 'watchlist' ? 'Remove' : 'Add'} {it.title} {m === 'watchlist' ? 'from' : 'to'} watchlist" title="Watchlist (⇧ ↵)" onclick={(e) => { e.stopPropagation(); watchlist(it) }}><Icon name={m === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={14} /></button>
+                      {#if offersWatchlist(yours)}<button type="button" tabindex="-1" aria-label="{yours.onWatchlist ? 'Remove' : 'Add'} {it.title} {yours.onWatchlist ? 'from' : 'to'} watchlist" title="Watchlist (⇧ ↵)" onclick={(e) => { e.stopPropagation(); watchlist(it) }}><Mark name="bookmark" on={yours.onWatchlist} live={library.pending.has(libKey(it.kind, it.id))} size={14} /></button>{/if}
                     </span>{/if}
                   </li>
                 {/each}
@@ -324,7 +333,7 @@
   .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 12.5px; }
   .face { flex: none; width: 34px; height: 34px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--bg-elevated); }
   .face.ph { display: grid; place-items: center; color: var(--text-muted); font: 700 13px/1 var(--font-display); }
-  .mine { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-yours); color: var(--bg-canvas); flex: none; }
+  .yours { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--accent-yours); font-size: 12.5px; font-weight: 600; }
   .acts { display: flex; gap: 4px; opacity: 0; }
   li.active .acts { opacity: 1; }
   .acts button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--bg-surface); color: var(--text-primary); cursor: pointer; }

@@ -11,6 +11,7 @@
   import LineChart from '../components/LineChart.svelte'
   import Legend from '../components/Legend.svelte'
   import HBars from '../components/HBars.svelte'
+  import JobIcon from '../components/JobIcon.svelte'
   import InfoTip from '../components/InfoTip.svelte'
   import Delayed from '../components/Delayed.svelte'
   import Updated from '../components/Updated.svelte'
@@ -49,14 +50,14 @@
 
 
   async function start(type, force = false) {
-    busy = { ...busy, [type]: true }
+    busy = { ...busy, [type]: force ? 'force' : 'run' }
     try {
       await runJob(type, force ? { force: true } : {})
       toast.success(`${label(type)} queued`)
     } catch (e) {
       toast.error(e.message)
     } finally {
-      busy = { ...busy, [type]: false }
+      busy = { ...busy, [type]: '' }
     }
   }
 
@@ -146,8 +147,8 @@
                     <div class="small muted">{taskTypes.find((x) => x.type === t)?.description ?? ''}</div>
                   </td>
                   <td class="right nowrap">
-                    {#if forceTitle(t)}<button class="btn btn-sm" onclick={() => start(t, true)} disabled={busy[t]} title={forceTitle(t)}>Force</button>{/if}
-                    <button class="btn btn-sm" onclick={() => start(t)} disabled={busy[t]}><Icon name="play" size={12} />Run</button>
+                    {#if forceTitle(t)}<button class="btn btn-sm" onclick={() => start(t, true)} disabled={!!busy[t]} aria-busy={busy[t] === 'force'} title={forceTitle(t)}><JobIcon busy={busy[t] === 'force'} name="refresh" size={12} />Force</button>{/if}
+                    <button class="btn btn-sm" onclick={() => start(t)} disabled={!!busy[t]} aria-busy={busy[t] === 'run'}><JobIcon busy={busy[t] === 'run'} name="play" size={12} />Run</button>
                     <a class="btn btn-sm" href={href('/runs', { type: t })} aria-label="Runs of {label(t)}"><Icon name="list" size={12} /></a>
                   </td>
                 </tr>

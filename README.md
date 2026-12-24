@@ -60,9 +60,10 @@ app, an admin console, iOS and Android apps, and an API.
 
 **Apps**
 - **Web app** at `/`: everything above, in a dark, artwork-led design.
-- **Mobile app** for iOS and Android: the same, plus home-screen widgets, a
-  share sheet, notifications, offline logging and layouts for foldables and
-  tablets. Android builds are attached to each
+- **Mobile app** for iOS and Android: the same, plus home-screen widgets you
+  can tick an episode in, a share sheet, a picture of your year to share,
+  notifications, offline logging and layouts for foldables and tablets.
+  Android builds are attached to each
   [release](https://github.com/bugsbunny-25/metareel/releases); iOS ships
   through TestFlight.
 - **Admin console** at `/admin`: data health, title mapping fixes, schedules,
@@ -112,6 +113,7 @@ image (`ghcr.io/bugsbunny-25/metareel`), the web apps and the mobile apps. See
 | | |
 |---|---|
 | [docs/apps.md](docs/apps.md) | The web app, admin console and mobile app in detail |
+| [docs/design/app-spec.html](docs/design/app-spec.html) | How every screen looks and moves (download it and open it in a browser) |
 | [docs/fail2ban.md](docs/fail2ban.md) | Filter failed password attempts while allowing mobile session renewal |
 | [docs/api.md](docs/api.md) | Endpoints, access (keys, users, sessions), tracking API, webhooks |
 | [docs/data.md](docs/data.md) | Jobs, title matching across sources, data sources and their terms |

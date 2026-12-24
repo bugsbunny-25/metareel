@@ -20,9 +20,14 @@
   import { scope, countryName, providerName } from '../lib/scope.svelte.js'
   import { prefs } from '../lib/prefs.svelte.js'
   import { sampleColor, seriesPath, compact, dayMonth } from '../lib/viz.js'
-  import { stars } from '../lib/rows.js'
+  import { offersWatchlist, progressById, titleState } from '../lib/title-state.js'
+  import TitleMenu from '../components/TitleMenu.svelte'
   import { addDays, localDay } from '../lib/dates.js'
-  import { toast } from '../lib/toast.svelte.js'
+  import { statusLabel } from '../lib/status.js'
+  import { bookmark } from '../lib/bookmark.js'
+  import { stars } from '../lib/rows.js'
+  import Mark from '../components/Mark.svelte'
+  import Roll from '../components/Roll.svelte'
   import { fade } from 'svelte/transition'
   import { duration } from '../lib/motion.js'
 
@@ -102,6 +107,14 @@
   // Once the library has loaded, its map is authoritative (so removing an unwatched title
   // from the watchlist doesn't fall back to the stale d.mine.state snapshot).
   const state = $derived(d ? (library.loaded ? library.get(kind, id) : (library.get(kind, id) ?? d.mine?.state ?? null)) : null)
+  let queue = $state.raw(null)
+  $effect(() => {
+    if (kind !== 'tv') return
+    return cached('me:show-queue', (signal) => api.showQueue(undefined, signal), { show: (r) => (queue = r) })
+  })
+  const progress = $derived(kind === 'tv' ? progressById(queue).get(String(id)) ?? null : null)
+  const yours = $derived(titleState(kind, state, progress))
+  const lib = $derived(library.get(kind, id))
   const watchlistPending = $derived(library.pending.has(libKey(kind, id)))
   // The tint: the server's poster colour (with your state, so it's there on the first frame);
   // sampled from the poster only when the server has none.
@@ -176,15 +189,19 @@
   })
   let castAll = $state(false)
 
-  async function toggleWatchlist() {
-    try {
-      const on = await library.toggleWatchlist(kind, id, { title: m.title, poster_path: m.poster_path })
-      toast(on ? `Added ${m.title} to your watchlist.` : `Removed ${m.title} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
-  }
-  const log = () => onlog({ kind, id, name: m.title, poster: m.poster_path, season: m.number_of_seasons || 1 })
+  const toggleWatchlist = () => bookmark(kind, id, { title: m.title, poster_path: m.poster_path })
+  // A film's watch on its way: it says "Watched" with your stars at once. (One episode of a show
+  // doesn't make the show watched, so a show waits for the reply.)
+  let sent = $state(null) // { rating }
+  let refused = $state(false)
+  const watched = $derived(yours.watched || !!sent)
+  const stateText = $derived(sent ? ['Watched', stars(sent.rating)].filter(Boolean).join(' · ') : yours.text)
+  const log = () => onlog({
+    kind, id, name: m.title, poster: m.poster_path, season: m.number_of_seasons || 1,
+    onsent: (w) => { refused = false; if (kind === 'movie') sent = { rating: w.rating } },
+    onsaved: () => (sent = null),
+    onfailed: () => { refused = true; sent = null },
+  })
 </script>
 
 {#if error}
@@ -206,17 +223,18 @@
         </p>
         {#if m.overview}<p class="overview">{m.overview}</p>{/if}
         <div class="actions">
-          <button class="btn-primary" type="button" onclick={log}><Icon name="plus" size={17} />{state?.watch_count > 0 ? 'Log another watch' : 'Log a watch'}</button>
-          <button class="btn-secondary" class:pending-write={watchlistPending} type="button" aria-pressed={state?.status === 'watchlist'} aria-busy={watchlistPending} title={watchlistPending ? 'Saving…' : undefined} onclick={toggleWatchlist}>
-            <Icon name={state?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={16} />{state?.status === 'watchlist' ? 'On your Watchlist' : 'Add to Watchlist'}
-          </button>
+          <button class="btn-primary" type="button" onclick={log}><Icon name="plus" size={17} /><Roll text={watched ? 'Log again' : 'Log a watch'} back={refused} /></button>
+          {#if offersWatchlist(yours) && !watched}
+            <button class="btn-secondary" class:pending-write={watchlistPending} type="button" aria-pressed={yours.onWatchlist} aria-busy={watchlistPending} title={watchlistPending ? 'Saving…' : undefined} onclick={toggleWatchlist}>
+              <Mark name="bookmark" on={yours.onWatchlist} live={watchlistPending} /><Roll text={yours.onWatchlist ? 'On watchlist' : 'Add to watchlist'} back={!yours.onWatchlist} />
+            </button>
+          {/if}
           {#if kind === 'tv'}<a class="btn-secondary" href="#/show/{id}"><Icon name="list" size={16} />Episodes</a>{/if}
           {#each shelf as c (c.id)}
             <a class="yours shelf" href="#/collection/{c.id}" title="On your shelf"><span class="fmt" style:background={caseOf(c.release.media_format).band} style:color={caseOf(c.release.media_format).text}>{label('format', c.release.media_format)}</span>{c.release.edition || (isBoxSet(c.release) ? c.release.title : 'On your shelf')}</a>
           {/each}
-          {#if state?.watch_count > 0}
-            <span class="yours"><Icon name="check" size={15} />Watched {state.watch_count > 1 ? `${state.watch_count} times` : ''}{#if state.rating}{' · '}<span class="stars" aria-label="rated {state.rating / 2} of 5">{stars(state.rating)}</span>{/if}</span>
-          {/if}
+          {#if yours.watched && lib}<TitleMenu t={lib} {onlog} {progress} align="left" />{/if}
+          <span class="yours state" class:none={!stateText} class:pending-write={!!sent}>{#if watched}<Mark name="check" size={15} on live={!!sent} />{/if}<Roll text={stateText} back={refused} /></span>
         </div>
       </div>
     </header>
@@ -304,7 +322,7 @@
               {#if r?.stale}<dt>Ratings</dt><dd class="stale">not refreshed, last known</dd>{/if}
             {/if}
             <dt>Your status</dt>
-            <dd class="you">{state?.status === 'watchlist' ? 'On your Watchlist' : state?.status === 'watching' ? 'Watching' : state?.status === 'completed' ? 'Completed' : state?.watch_count > 0 ? 'Watched' : 'Not tracked'}</dd>
+            <dd class="you">{yours.text || (state ? statusLabel(state) : 'Not tracked')}</dd>
           </dl>
         </section>
 
@@ -405,7 +423,8 @@
   .shelf { text-decoration: none; font-size: 14px; }
   .shelf:hover { color: var(--text-primary); }
   .fmt { padding: 3px 6px; border-radius: 4px; font: 800 10.5px/1 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; box-shadow: inset 0 0 0 1px var(--poster-hairline); }
-  .stars { color: var(--accent-yours); letter-spacing: 0.04em; }
+  .state { color: var(--accent-yours); font-weight: 600; border-radius: 6px; }
+  .state.none { margin-left: -14px; }
 
   .grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; margin-top: 16px; }
   .col { display: grid; gap: 16px; align-content: start; min-width: 0; }

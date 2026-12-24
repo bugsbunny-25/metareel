@@ -6,14 +6,22 @@
   import Icon from './Icon.svelte'
   import { library, libKey } from '../lib/library.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
+  import { acted, statusLine } from '../lib/undo.js'
+  import { bookmark } from '../lib/bookmark.js'
+  import { duration, wait } from '../lib/motion.js'
+  import { tick } from 'svelte'
   import { STATUSES } from '../lib/status.js'
+  import { titleState } from '../lib/title-state.js'
 
   /** t: a library entry (tmdb_kind, tmdb_id, title, status, favorite, watch_count, poster_path) */
-  let { t, onlog, align = 'right' } = $props()
+  let { t, onlog, align = 'right', progress = null } = $props()
 
   let details = $state(null)
   let open = $state(false)
   const saving = $derived(library.pending.has(libKey(t.tmdb_kind, t.tmdb_id)))
+  const yours = $derived(titleState(t.tmdb_kind, t, progress))
+  // A watched title goes on the watchlist "to see again", from its own line below.
+  const statuses = $derived(yours.watched ? STATUSES.filter(([v]) => v !== 'watchlist') : STATUSES)
   const shut = () => details?.removeAttribute('open')
 
   // A tap anywhere but the button or the menu closes it (on a phone, the scrim is "anywhere").
@@ -28,14 +36,46 @@
     return () => document.removeEventListener('click', away, true)
   })
 
-  async function setStatus(status) {
-    shut()
-    try {
-      await library.setState(t.tmdb_kind, t.tmdb_id, { status })
-      toast(`${t.title}: ${STATUSES.find(([v]) => v === status)?.[1] ?? 'No status'}.`)
-    } catch (err) {
-      toast(err.message, 'error')
+  // The status you just picked, while its dot slides over. The write waits for that, because the
+  // change can take this title, and the menu with it, out of the list it is in.
+  let picked = $state(null)
+  async function pickStatus(status) {
+    if (picked !== null) return
+    const row = t
+    const dot = () => details?.querySelector('.dot.on')
+    const from = dot()?.getBoundingClientRect().top
+    picked = status
+    await tick()
+    const el = dot()
+    const ms = duration('base')
+    if (el && ms && status !== row.status) {
+      const dy = from === undefined ? 0 : from - el.getBoundingClientRect().top
+      el.animate(from === undefined ? [{ opacity: 0, transform: 'scale(0.6)' }, {}] : [{ transform: `translateY(${dy}px)` }, {}], { duration: ms, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+      await wait(ms)
     }
+    const inside = details?.querySelector('.pop')?.contains(document.activeElement)
+    shut()
+    if (inside) details?.querySelector('summary')?.focus({ preventScroll: true })
+    picked = null
+    void setStatus(row, status)
+  }
+  async function setStatus({ tmdb_kind, tmdb_id, title, poster_path }, status) {
+    const before = library.get(tmdb_kind, tmdb_id)
+    try {
+      await library.setState(tmdb_kind, tmdb_id, { status })
+      const said = `${title}: ${STATUSES.find(([v]) => v === status)?.[1] ?? 'No status'}.`
+      if ((status === 'watchlist') !== (before?.status === 'watchlist')) statusLine(said, tmdb_kind, tmdb_id, before, { title, poster_path })
+      else {
+        acted(tmdb_kind, tmdb_id)
+        toast(said)
+      }
+    } catch (err) {
+      toast(err.message, 'error', { actions: [{ label: 'Retry', run: () => setStatus({ tmdb_kind, tmdb_id, title, poster_path }, status) }] })
+    }
+  }
+  function again() {
+    shut()
+    void bookmark(t.tmdb_kind, t.tmdb_id, t, { again: true })
   }
   async function favourite() {
     shut()
@@ -52,6 +92,7 @@
     const { title, watch_count } = t
     try {
       await library.clear(t.tmdb_kind, t.tmdb_id)
+      acted(t.tmdb_kind, t.tmdb_id)
       toast(watch_count > 0 ? `Cleared ${title}'s status. Your watches are kept.` : `Removed ${title} from your library.`)
     } catch (err) {
       toast(err.message, 'error')
@@ -68,17 +109,21 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <details class="menu" bind:this={details} {onkeydown} ontoggle={(e) => (open = e.currentTarget.open)}>
-  <summary class:pending-write={saving} aria-busy={saving} aria-label="Options for {t.title}" title={saving ? 'Saving…' : 'Options'}><Icon name="more" size={16} /></summary>
+  <summary data-act="menu" class:pending-write={saving} aria-busy={saving} aria-label="Options for {t.title}" title={saving ? 'Saving…' : 'Options'}><Icon name="more" size={16} /></summary>
   <div class="scrim" aria-hidden="true"></div>
   <div class="pop" class:left={align === 'left'}>
     <p class="sheet-title">{t.title}</p>
     <p class="h">Status</p>
-    {#each STATUSES as [v, label]}
-      <button type="button" aria-pressed={t.status === v} onclick={() => setStatus(v)}>
-        <span class="dot" class:on={t.status === v} aria-hidden="true"></span>{label}
+    {#each statuses as [v, label]}
+      {@const on = (picked ?? t.status) === v}
+      <button type="button" aria-pressed={on} onclick={() => pickStatus(v)}>
+        <span class="dot" class:on aria-hidden="true"></span>{label}
       </button>
     {/each}
     <hr />
+    {#if yours.watched}
+      <button type="button" onclick={again}><Icon name={yours.onWatchlist ? 'bookmark-fill' : 'bookmark'} size={14} />{yours.onWatchlist ? 'Remove from watchlist' : 'Add to watchlist to see again'}</button>
+    {/if}
     <button type="button" onclick={favourite}><Icon name={t.favorite ? 'heart-fill' : 'heart'} size={14} />{t.favorite ? 'Remove from favourites' : 'Add to favourites'}</button>
     <button type="button" onclick={log}><Icon name="plus" size={14} />Log a watch</button>
     {#if t.status || t.favorite}
@@ -93,7 +138,7 @@
   summary::-webkit-details-marker { display: none; }
   summary:hover, .menu[open] summary { background: var(--accent-primary); color: var(--accent-on); }
   summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-  .pop { position: absolute; right: 0; top: 38px; z-index: 20; display: grid; gap: 1px; min-width: 220px; padding: 8px; border-radius: 14px; background: var(--bg-surface); box-shadow: 0 18px 50px -12px rgb(0 0 0 / 0.55), 0 0 0 1px var(--border-subtle); }
+  .pop { position: absolute; right: 0; top: 38px; z-index: 20; display: grid; gap: 1px; min-width: 250px; padding: 8px; border-radius: 14px; background: var(--bg-surface); box-shadow: 0 18px 50px -12px rgb(0 0 0 / 0.55), 0 0 0 1px var(--border-subtle); }
   .pop.left { right: auto; left: 0; }
   /* Grows from the button (top right, or top left when aligned left); from the bottom as a sheet. */
   .menu[open] .pop { animation: menu-in var(--dur-fast) var(--ease-out); transform-origin: top right; }

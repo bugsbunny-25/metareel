@@ -66,7 +66,7 @@ func (q *Queries) DeleteNetflixMostPopular(ctx context.Context) error {
 const ensureNetflixTitle = `-- name: EnsureNetflixTitle :one
 INSERT INTO netflix_titles (show_title, kind) VALUES (?, ?)
 ON CONFLICT(show_title, kind) DO UPDATE SET show_title = excluded.show_title
-RETURNING id, show_title, kind, tmdb_id, legacy_imdb_id, title_id, match_status, match_source, match_attempts, next_match_at, created_at, updated_at, tmdb_kind, netflix_id, netflix_id_checked_at
+RETURNING id, show_title, kind, tmdb_id, title_id, match_status, match_source, match_attempts, next_match_at, created_at, updated_at, tmdb_kind, netflix_id, netflix_id_checked_at
 `
 
 type EnsureNetflixTitleParams struct {
@@ -82,7 +82,6 @@ func (q *Queries) EnsureNetflixTitle(ctx context.Context, arg EnsureNetflixTitle
 		&i.ShowTitle,
 		&i.Kind,
 		&i.TmdbID,
-		&i.LegacyImdbID,
 		&i.TitleID,
 		&i.MatchStatus,
 		&i.MatchSource,
@@ -98,7 +97,7 @@ func (q *Queries) EnsureNetflixTitle(ctx context.Context, arg EnsureNetflixTitle
 }
 
 const findFlixPatrolTitlesByName = `-- name: FindFlixPatrolTitlesByName :many
-SELECT DISTINCT t.id, t.slug, t.name, t.kind, t.tmdb_id, t.legacy_imdb_id, t.legacy_rt_url, t.created_at, t.updated_at, t.match_status, t.match_source, t.matched_name, t.matched_year, t.match_attempts, t.match_attempted_at, t.next_match_at, t.legacy_rt_attempts, t.legacy_next_rt_at, t.legacy_justwatch_id, t.legacy_wikidata_id, t.fp_name, t.fp_kind, t.fp_premiere_date, t.fp_country, t.fp_fetched_at
+SELECT DISTINCT t.id, t.slug, t.name, t.kind, t.tmdb_id, t.created_at, t.updated_at, t.match_status, t.match_source, t.matched_name, t.matched_year, t.match_attempts, t.match_attempted_at, t.next_match_at, t.fp_name, t.fp_kind, t.fp_premiere_date, t.fp_country, t.fp_fetched_at
 FROM titles t
 JOIN rankings r ON r.title_id = t.id AND r.streaming_provider = 'netflix' AND r.category = ?1
 WHERE COALESCE(t.tmdb_id, '') <> ''
@@ -129,8 +128,6 @@ func (q *Queries) FindFlixPatrolTitlesByName(ctx context.Context, arg FindFlixPa
 			&i.Name,
 			&i.Kind,
 			&i.TmdbID,
-			&i.LegacyImdbID,
-			&i.LegacyRtUrl,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.MatchStatus,
@@ -140,10 +137,6 @@ func (q *Queries) FindFlixPatrolTitlesByName(ctx context.Context, arg FindFlixPa
 			&i.MatchAttempts,
 			&i.MatchAttemptedAt,
 			&i.NextMatchAt,
-			&i.LegacyRtAttempts,
-			&i.LegacyNextRtAt,
-			&i.LegacyJustwatchID,
-			&i.LegacyWikidataID,
 			&i.FpName,
 			&i.FpKind,
 			&i.FpPremiereDate,
@@ -334,7 +327,7 @@ func (q *Queries) ListKnownIMDbIDs(ctx context.Context) ([]sql.NullString, error
 }
 
 const listNetflixTitlesDueForMatch = `-- name: ListNetflixTitlesDueForMatch :many
-SELECT n.id, n.show_title, n.kind, n.tmdb_id, n.legacy_imdb_id, n.title_id, n.match_status, n.match_source, n.match_attempts, n.next_match_at, n.created_at, n.updated_at, n.tmdb_kind, n.netflix_id, n.netflix_id_checked_at,
+SELECT n.id, n.show_title, n.kind, n.tmdb_id, n.title_id, n.match_status, n.match_source, n.match_attempts, n.next_match_at, n.created_at, n.updated_at, n.tmdb_kind, n.netflix_id, n.netflix_id_checked_at,
        CAST(COALESCE(
            (SELECT MIN(g.week) FROM netflix_top10_global g WHERE g.netflix_title_id = n.id),
            (SELECT MIN(c.week) FROM netflix_top10_countries c WHERE c.netflix_title_id = n.id),
@@ -368,7 +361,6 @@ func (q *Queries) ListNetflixTitlesDueForMatch(ctx context.Context, limit int64)
 			&i.NetflixTitle.ShowTitle,
 			&i.NetflixTitle.Kind,
 			&i.NetflixTitle.TmdbID,
-			&i.NetflixTitle.LegacyImdbID,
 			&i.NetflixTitle.TitleID,
 			&i.NetflixTitle.MatchStatus,
 			&i.NetflixTitle.MatchSource,

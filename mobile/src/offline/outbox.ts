@@ -1,5 +1,5 @@
 /**
- * The offline outbox (docs/mobile-app-plan.md, section 3). Writes that are
+ * The offline outbox (mobile/README.md, "Decisions"). Writes that are
  * safe to repeat are queued here and sent in order: a watch log carries a
  * client_key the server dedupes on, marking episodes skips ones already
  * watched, and watchlist add/remove are idempotent PUT/DELETE. Network
@@ -11,7 +11,8 @@
  * in tests).
  */
 
-export type OutboxKind = 'watch' | 'episodes' | 'watchlist';
+/** undo: takes back something the server already has (see undo.ts). */
+export type OutboxKind = 'watch' | 'episodes' | 'watchlist' | 'undo';
 
 export type OutboxOp = {
   kind: OutboxKind;
@@ -42,7 +43,7 @@ export interface OutboxStore {
 }
 
 /** What sending one item produced: an HTTP status, or a thrown network error. */
-export type Send = (op: OutboxOp) => Promise<{ status: number; error?: string }>;
+export type Send = (item: OutboxItem) => Promise<{ status: number; error?: string }>;
 
 export type Outcome = 'done' | 'retry' | 'reject';
 
@@ -73,6 +74,8 @@ export class Outbox {
   private wakeTimer: ReturnType<typeof setTimeout> | null = null;
   /** Bumped by cancelWake, so a run already under way doesn't re-arm the timer when it ends. */
   private wakeGen = 0;
+  /** The item on its way to the server, if one is. */
+  private sendingId: number | null = null;
 
   /**
    * `onSent` hears, once per run, the items that reached the server (so the
@@ -92,6 +95,7 @@ export class Outbox {
   }
 
   items = (): OutboxItem[] => this.snapshot;
+  sending = (): number | null => this.sendingId;
 
   subscribe = (l: () => void) => {
     this.listeners.add(l);
@@ -211,6 +215,9 @@ export class Outbox {
       }
       let outcome: Outcome;
       let error: string | undefined;
+      // Taken out of the queue (Undo, Discard) since this run began.
+      if (!this.snapshot.some((i) => i.id === item.id)) continue;
+      this.sendingId = item.id;
       try {
         const res = await this.send(item);
         outcome = classify(res.status);
@@ -220,6 +227,8 @@ export class Outbox {
         // the platform's error text means nothing to the user.
         outcome = 'retry';
         error = NO_CONNECTION;
+      } finally {
+        this.sendingId = null;
       }
       if (outcome === 'done') {
         this.store.remove(item.id);
@@ -248,9 +257,9 @@ export class Outbox {
     return this.store.all().filter((i) => i.status === 'pending').length;
   }
 
-  /** Try a failed or waiting item again now. */
+  /** Try a failed or waiting item again now. It starts over, so its control reads "saving", not "waiting". */
   retry(id: number) {
-    this.store.update(id, { status: 'pending', nextAttemptAt: 0 });
+    this.store.update(id, { status: 'pending', nextAttemptAt: 0, attempts: 0, lastError: null, createdAt: this.now() });
     this.changed();
     return this.flush();
   }

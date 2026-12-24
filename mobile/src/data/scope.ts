@@ -5,6 +5,8 @@ import { useSyncExternalStore } from 'react';
 import { unwrap } from '@/api/client';
 import { api } from '@/auth/session';
 
+import type { LibraryState } from './title-state';
+
 // The chart's country and service, picked per view like the web app's
 // ScopePicker and remembered on this phone; until you pick, your server-side
 // preferences (else US / Netflix) apply.
@@ -68,13 +70,25 @@ export function useChartReference() {
   });
 }
 
-export type LibraryState = { watch_count?: number; favorite?: boolean; status?: string | null };
+export type { LibraryState };
 
-/** Your titles that count as "yours" in charts (the web's isYours), by "kind:id". */
+const LIBRARY_PAGE = 200; // the server's largest
+
+/** Your titles that count as "yours" in charts (the web's isYours), by "kind:id". All of them, read a page at a time. */
 export function useLibrary() {
   return useQuery({
     queryKey: ['library'],
-    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/me/titles', { params: { query: { limit: 200 } }, signal })),
+    queryFn: async ({ signal }) => {
+      const page = async (offset: number) => unwrap(await api.GET('/api/v1/me/titles', { params: { query: { limit: LIBRARY_PAGE, offset } }, signal }));
+      const first = await page(0);
+      const titles = [...(first.titles ?? [])];
+      while (titles.length < (first.total ?? 0)) {
+        const next = (await page(titles.length)).titles ?? [];
+        if (!next.length) break;
+        titles.push(...next);
+      }
+      return { ...first, titles };
+    },
     select: (d) => {
       const yours = new Map<string, LibraryState>();
       for (const t of d.titles ?? []) {

@@ -637,7 +637,7 @@
   },
   {
    "name": "@expo/ui",
-   "version": "59.0.5",
+   "version": "59.0.6",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1669,13 +1669,13 @@
   },
   {
    "name": "expo-dev-client",
-   "version": "59.0.3",
+   "version": "59.0.4",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
   {
    "name": "expo-dev-launcher",
-   "version": "59.0.3",
+   "version": "59.0.4",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1825,7 +1825,7 @@
   },
   {
    "name": "expo-router",
-   "version": "59.0.6",
+   "version": "59.0.7",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1885,7 +1885,7 @@
   },
   {
    "name": "expo-updates",
-   "version": "59.0.2",
+   "version": "59.0.3",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1897,7 +1897,7 @@
   },
   {
    "name": "expo-widgets",
-   "version": "59.0.5",
+   "version": "59.0.6",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -2656,6 +2656,12 @@
    "version": "15.16.2",
    "license": "MIT",
    "url": "https://github.com/software-mansion/react-native-svg"
+  },
+  {
+   "name": "react-native-view-shot",
+   "version": "6.4.0",
+   "license": "MIT",
+   "url": "https://github.com/gre/react-native-view-shot"
   },
   {
    "name": "react-native-worklets",

@@ -253,7 +253,7 @@ func (q *Queries) ListFlixPatrolNetflixWeeks(ctx context.Context) ([]ListFlixPat
 }
 
 const listFlixPatrolTitlesByTmdbIDs = `-- name: ListFlixPatrolTitlesByTmdbIDs :many
-SELECT t.id, t.slug, t.name, t.kind, t.tmdb_id, t.legacy_imdb_id, t.legacy_rt_url, t.created_at, t.updated_at, t.match_status, t.match_source, t.matched_name, t.matched_year, t.match_attempts, t.match_attempted_at, t.next_match_at, t.legacy_rt_attempts, t.legacy_next_rt_at, t.legacy_justwatch_id, t.legacy_wikidata_id, t.fp_name, t.fp_kind, t.fp_premiere_date, t.fp_country, t.fp_fetched_at,
+SELECT t.id, t.slug, t.name, t.kind, t.tmdb_id, t.created_at, t.updated_at, t.match_status, t.match_source, t.matched_name, t.matched_year, t.match_attempts, t.match_attempted_at, t.next_match_at, t.fp_name, t.fp_kind, t.fp_premiere_date, t.fp_country, t.fp_fetched_at,
        CAST(COALESCE((SELECT MAX(CAST(r.ranked_on AS TEXT)) FROM rankings r WHERE r.title_id = t.id), '') AS TEXT) AS last_ranked_on
 FROM titles t
 WHERE t.tmdb_id IN (/*SLICE:tmdb_ids*/?)
@@ -291,8 +291,6 @@ func (q *Queries) ListFlixPatrolTitlesByTmdbIDs(ctx context.Context, tmdbIds []s
 			&i.Title.Name,
 			&i.Title.Kind,
 			&i.Title.TmdbID,
-			&i.Title.LegacyImdbID,
-			&i.Title.LegacyRtUrl,
 			&i.Title.CreatedAt,
 			&i.Title.UpdatedAt,
 			&i.Title.MatchStatus,
@@ -302,10 +300,6 @@ func (q *Queries) ListFlixPatrolTitlesByTmdbIDs(ctx context.Context, tmdbIds []s
 			&i.Title.MatchAttempts,
 			&i.Title.MatchAttemptedAt,
 			&i.Title.NextMatchAt,
-			&i.Title.LegacyRtAttempts,
-			&i.Title.LegacyNextRtAt,
-			&i.Title.LegacyJustwatchID,
-			&i.Title.LegacyWikidataID,
 			&i.Title.FpName,
 			&i.Title.FpKind,
 			&i.Title.FpPremiereDate,
@@ -393,7 +387,7 @@ func (q *Queries) ListIMDbMismatches(ctx context.Context, limit int64) ([]ListIM
 }
 
 const listLinkedFlixPatrolTitles = `-- name: ListLinkedFlixPatrolTitles :many
-SELECT t.id, t.slug, t.name, t.kind, t.tmdb_id, t.legacy_imdb_id, t.legacy_rt_url, t.created_at, t.updated_at, t.match_status, t.match_source, t.matched_name, t.matched_year, t.match_attempts, t.match_attempted_at, t.next_match_at, t.legacy_rt_attempts, t.legacy_next_rt_at, t.legacy_justwatch_id, t.legacy_wikidata_id, t.fp_name, t.fp_kind, t.fp_premiere_date, t.fp_country, t.fp_fetched_at FROM titles t WHERE t.id IN (SELECT title_id FROM title_links)
+SELECT t.id, t.slug, t.name, t.kind, t.tmdb_id, t.created_at, t.updated_at, t.match_status, t.match_source, t.matched_name, t.matched_year, t.match_attempts, t.match_attempted_at, t.next_match_at, t.fp_name, t.fp_kind, t.fp_premiere_date, t.fp_country, t.fp_fetched_at FROM titles t WHERE t.id IN (SELECT title_id FROM title_links)
 `
 
 func (q *Queries) ListLinkedFlixPatrolTitles(ctx context.Context) ([]Title, error) {
@@ -411,8 +405,6 @@ func (q *Queries) ListLinkedFlixPatrolTitles(ctx context.Context) ([]Title, erro
 			&i.Name,
 			&i.Kind,
 			&i.TmdbID,
-			&i.LegacyImdbID,
-			&i.LegacyRtUrl,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.MatchStatus,
@@ -422,10 +414,6 @@ func (q *Queries) ListLinkedFlixPatrolTitles(ctx context.Context) ([]Title, erro
 			&i.MatchAttempts,
 			&i.MatchAttemptedAt,
 			&i.NextMatchAt,
-			&i.LegacyRtAttempts,
-			&i.LegacyNextRtAt,
-			&i.LegacyJustwatchID,
-			&i.LegacyWikidataID,
 			&i.FpName,
 			&i.FpKind,
 			&i.FpPremiereDate,
@@ -446,7 +434,7 @@ func (q *Queries) ListLinkedFlixPatrolTitles(ctx context.Context) ([]Title, erro
 }
 
 const listLinkedNetflixTitles = `-- name: ListLinkedNetflixTitles :many
-SELECT n.id, n.show_title, n.kind, n.tmdb_id, n.legacy_imdb_id, n.title_id, n.match_status, n.match_source, n.match_attempts, n.next_match_at, n.created_at, n.updated_at, n.tmdb_kind, n.netflix_id, n.netflix_id_checked_at FROM netflix_titles n WHERE n.id IN (SELECT netflix_title_id FROM title_links)
+SELECT n.id, n.show_title, n.kind, n.tmdb_id, n.title_id, n.match_status, n.match_source, n.match_attempts, n.next_match_at, n.created_at, n.updated_at, n.tmdb_kind, n.netflix_id, n.netflix_id_checked_at FROM netflix_titles n WHERE n.id IN (SELECT netflix_title_id FROM title_links)
 `
 
 func (q *Queries) ListLinkedNetflixTitles(ctx context.Context) ([]NetflixTitle, error) {
@@ -463,7 +451,6 @@ func (q *Queries) ListLinkedNetflixTitles(ctx context.Context) ([]NetflixTitle, 
 			&i.ShowTitle,
 			&i.Kind,
 			&i.TmdbID,
-			&i.LegacyImdbID,
 			&i.TitleID,
 			&i.MatchStatus,
 			&i.MatchSource,
@@ -989,7 +976,7 @@ func (q *Queries) ListNetflixTitleWeeksFrom(ctx context.Context, fromWeek string
 }
 
 const listNetflixTitlesByTmdbIDs = `-- name: ListNetflixTitlesByTmdbIDs :many
-SELECT n.id, n.show_title, n.kind, n.tmdb_id, n.legacy_imdb_id, n.title_id, n.match_status, n.match_source, n.match_attempts, n.next_match_at, n.created_at, n.updated_at, n.tmdb_kind, n.netflix_id, n.netflix_id_checked_at,
+SELECT n.id, n.show_title, n.kind, n.tmdb_id, n.title_id, n.match_status, n.match_source, n.match_attempts, n.next_match_at, n.created_at, n.updated_at, n.tmdb_kind, n.netflix_id, n.netflix_id_checked_at,
        CAST(COALESCE(NULLIF(max(
            COALESCE((SELECT MAX(g.week) FROM netflix_top10_global g WHERE g.netflix_title_id = n.id), ''),
            COALESCE((SELECT MAX(c.week) FROM netflix_top10_countries c WHERE c.netflix_title_id = n.id), '')), ''), '') AS TEXT) AS last_week
@@ -1026,7 +1013,6 @@ func (q *Queries) ListNetflixTitlesByTmdbIDs(ctx context.Context, tmdbIds []sql.
 			&i.NetflixTitle.ShowTitle,
 			&i.NetflixTitle.Kind,
 			&i.NetflixTitle.TmdbID,
-			&i.NetflixTitle.LegacyImdbID,
 			&i.NetflixTitle.TitleID,
 			&i.NetflixTitle.MatchStatus,
 			&i.NetflixTitle.MatchSource,

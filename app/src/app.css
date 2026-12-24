@@ -58,6 +58,10 @@ img { max-width: 100%; }
 .pending-write { opacity: 0.78; outline: 1.5px dashed var(--accent-yours); outline-offset: 2px; cursor: progress; }
 .pending-write:focus-visible { outline: 2px solid var(--focus-ring); }
 
+/* The result of the filter before, while the next one is on its way (lib/held.svelte.js). */
+.held { transition: opacity var(--dur-base) var(--ease-out); }
+.held.dim { opacity: 0.55; }
+
 /* Loading and error states */
 .skeleton { border-radius: 10px; background: linear-gradient(90deg, var(--bg-surface), var(--bg-elevated), var(--bg-surface)); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }
 @keyframes shimmer { to { background-position: -200% 0; } }

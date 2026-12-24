@@ -45,7 +45,7 @@ type Invalidate = (queryKey: readonly unknown[]) => Promise<unknown>;
 
 /**
  * An episode tick shows as pending until it's sent (see episodeQueued).
- * Before the item leaves the queue, refetch the show and the show queue, so
+ * Before the item leaves the queue, refetch the show, its episode and the show queue, so
  * the tick goes from pending straight to watched (and Up next to the next
  * episode) instead of flashing back to unwatched until the refetch lands.
  *
@@ -58,7 +58,7 @@ export function settleEpisodes(op: OutboxOp, items: OutboxItem[], invalidate: In
   if (!show) return Promise.resolve();
   const forShow = items.filter((i) => i.status === 'pending' && i.kind === 'episodes' && i.meta?.show === show).length;
   if (forShow > 1) return Promise.resolve();
-  return bounded(Promise.all([invalidate(['show', show]), invalidate(['shows'])]), ms);
+  return bounded(Promise.all([invalidate(['show', show]), invalidate(['episode', show]), invalidate(['shows']), invalidate(['library'])]), ms);
 }
 
 /**
@@ -71,7 +71,27 @@ export function settleWatchlist(op: OutboxOp, invalidate: Invalidate, ms = SETTL
   const { kind, id } = (op.meta ?? {}) as { kind?: string; id?: string };
   if (!kind || !id) return Promise.resolve();
   return bounded(
-    Promise.all([invalidate(['my-title', kind, id]), kind === 'tv' ? invalidate(['show', id]) : null, invalidate(['watchlist'])]),
+    Promise.all([invalidate(['my-title', kind, id]), kind === 'tv' ? invalidate(['show', id]) : null, invalidate(['watchlist']), invalidate(['library'])]),
+    ms,
+  );
+}
+
+/**
+ * A queued log shows its title as watched (see titleState). Before the item
+ * leaves the queue, refetch what says so, so "Watched" (and its row in the
+ * diary) doesn't flash away until the refetch lands. Bounded by `ms`.
+ */
+export function settleWatch(op: OutboxOp, invalidate: Invalidate, ms = SETTLE_MS): Promise<void> {
+  const { tmdb_kind: kind, tmdb_id: id } = (op.meta ?? {}) as { tmdb_kind?: string; tmdb_id?: string };
+  if (!kind || !id) return Promise.resolve();
+  return bounded(
+    Promise.all([
+      invalidate(['my-title', kind, id]),
+      ...(kind === 'tv' ? [invalidate(['show', id]), invalidate(['episode', id]), invalidate(['shows'])] : []),
+      invalidate(['watchlist']),
+      invalidate(['library']),
+      invalidate(['diary']),
+    ]),
     ms,
   );
 }

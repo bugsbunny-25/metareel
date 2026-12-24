@@ -11,6 +11,7 @@ import { endpoint, SessionProvider, useSession } from '@/auth/session';
 import { ErrorFallback } from '@/components/ErrorFallback';
 import { useEndpointRefresh } from '@/net/use-endpoint-refresh';
 import { useSideInsets } from '@/layout/root-header';
+import { duration } from '@/lib/motion';
 import { useEpisodeReminderSync } from '@/notifications/use-reminders';
 import { useOutboxSync } from '@/offline/use-sync';
 import { persister, persistMaxAge, queryClient } from '@/query/client';
@@ -52,6 +53,8 @@ export default function RootLayout() {
   );
 }
 
+const FADE = { animation: 'fade' as const, animationDuration: duration.base };
+
 function Root() {
   const session = useSession();
   const { scheme, colors } = useTheme();
@@ -80,7 +83,8 @@ function Root() {
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bgCanvas } }}>
         <Stack.Protected guard={signedIn}>
-          <Stack.Screen name="(tabs)" />
+          {/* Signing in and out cross-fades; nothing else replaces these two. */}
+          <Stack.Screen name="(tabs)" options={FADE} />
           {['search', 'share'].map((name) => (
             <Stack.Screen
               key={name}
@@ -114,7 +118,7 @@ function Root() {
           <Stack.Screen name="scan-disc" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: colors.bgCanvas } }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
-          <Stack.Screen name="sign-in" />
+          <Stack.Screen name="sign-in" options={FADE} />
         </Stack.Protected>
       </Stack>
     </>

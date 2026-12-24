@@ -7,6 +7,8 @@ import { agentLabel, deviceLabel } from '@/lib/device-label';
 const mockDelete = jest.fn();
 const mockInvalidate = jest.fn(() => Promise.resolve());
 jest.mock('@/auth/session', () => ({ api: { DELETE: (...a: unknown[]) => mockDelete(...a) } }));
+const mockAnnounce = jest.fn();
+jest.mock('@/lib/announce', () => ({ announce: (t: string) => mockAnnounce(t) }));
 jest.mock('@/query/client', () => ({ queryClient: { invalidateQueries: (...a: unknown[]) => mockInvalidate(...(a as [])) } }));
 
 type Session = { id: number; current?: boolean; device_name?: string; user_agent?: string; last_seen_at?: string; created_at?: string };
@@ -64,7 +66,7 @@ describe('SessionList', () => {
   it('labels each session by its device and marks this one', async () => {
     loaded(sessions);
     await render(<SessionList />);
-    expect(screen.getByText('3 sessions active')).toBeOnTheScreen();
+    expect(screen.getByLabelText('3 sessions active')).toBeOnTheScreen();
     expect(screen.getByText('This device', { exact: false })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Sign out Safari on macOS' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Sign out iPhone 17' })).toBeOnTheScreen();
@@ -83,7 +85,19 @@ describe('SessionList', () => {
     await confirm('Sign out');
     expect(mockDelete).toHaveBeenCalledWith('/api/v1/me/sessions/{id}', { params: { path: { id: 3 } } });
     expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ['account'] });
-    expect(Alert.alert).toHaveBeenLastCalledWith('Signed out iPhone 17.');
+    expect(mockAnnounce).toHaveBeenCalledWith('Signed out iPhone 17.');
+    expect(Alert.alert).toHaveBeenCalledTimes(1); // only the question
+  });
+
+  it('keeps a signed-out row until its space has closed, unreadable meanwhile', async () => {
+    loaded(sessions);
+    const { rerender } = await render(<SessionList />);
+    loaded(sessions.slice(0, 2));
+    await rerender(<SessionList />);
+    expect(screen.queryByText('iPhone 17')).toBeNull(); // hidden from the reading order at once
+    expect(screen.getByText('iPhone 17', { includeHiddenElements: true })).toBeOnTheScreen();
+    await act(() => jest.advanceTimersByTimeAsync(600));
+    expect(screen.queryByText('iPhone 17', { includeHiddenElements: true })).toBeNull();
   });
 
   it('signs out everywhere else', async () => {
@@ -94,7 +108,7 @@ describe('SessionList', () => {
     await user.press(screen.getByRole('button', { name: 'Sign out everywhere else' }));
     await confirm('Sign out others');
     expect(mockDelete).toHaveBeenCalledWith('/api/v1/me/sessions');
-    expect(Alert.alert).toHaveBeenLastCalledWith('Signed out 2 sessions.');
+    expect(mockAnnounce).toHaveBeenCalledWith('Signed out 2 sessions.');
   });
 
   it('says so when the server refuses', async () => {
@@ -111,7 +125,7 @@ describe('SessionList', () => {
   it('has no sign-out-all with only this session', async () => {
     loaded([sessions[0]]);
     await render(<SessionList />);
-    expect(screen.getByText('1 session active')).toBeOnTheScreen();
+    expect(screen.getByLabelText('1 session active')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Sign out everywhere else' })).not.toBeOnTheScreen();
   });
 

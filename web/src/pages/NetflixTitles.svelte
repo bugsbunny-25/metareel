@@ -1,12 +1,14 @@
 <script>
-  import { flip } from 'svelte/animate'
   import { listNetflixTitles, runJob } from '../lib/api.js'
   import { route, setQuery, intParam, href } from '../lib/router.svelte.js'
   import { dateOnly, dateTime, links, downloadCSV } from '../lib/format.js'
-  import { flipOpts, pageDirection, rowEnter, chipTransition } from '../lib/motion.js'
+  import { arrive, leave, settle, easeHeight, chipTransition } from '../lib/motion.js'
+  import { PagedList, listMotion } from '../lib/list.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import Icon from '../components/Icon.svelte'
   import Delayed from '../components/Delayed.svelte'
+  import Roll from '../components/Roll.svelte'
+  import JobIcon from '../components/JobIcon.svelte'
   import Pagination from '../components/Pagination.svelte'
   import SortTh from '../components/SortTh.svelte'
   import KindBadge from '../components/KindBadge.svelte'
@@ -33,26 +35,18 @@
   const size = $derived(intParam(route.query.size, 50))
   const openId = $derived(route.query.open ? Number(route.query.open) : null)
 
-  let data = $state({ items: [], total: 0 })
-  let loading = $state(false)
-  let error = $state('')
+  const list = new PagedList()
+  const data = $derived(list.data)
+  const loading = $derived(list.loading)
+  const error = $derived(list.error)
+  // Rows move only when they came or went by themselves, never for a filter, sort or page.
+  const motion = listMotion(() => data.items.map((t) => t.id), () => list.key)
   let searchInput = $state()
   let running = $state(false)
-  let hasLoaded = $state(false)
-  let pageDir = $state(0)
-  let prevPage = 1
 
   $effect(() => {
     const params = { q, kind, missing, flag, match_status: matchStatus, sort: SERVER_SORT[sort] ?? '', limit: size, offset: (page - 1) * size }
-    pageDir = pageDirection(prevPage, page)
-    prevPage = page
-    loading = true
-    let cancelled = false
-    listNetflixTitles(params)
-      .then((d) => { if (!cancelled) { data = d; error = ''; queueMicrotask(() => (hasLoaded = true)) } })
-      .catch((e) => { if (!cancelled) error = e.message })
-      .finally(() => { if (!cancelled) loading = false })
-    return () => { cancelled = true }
+    return list.load(JSON.stringify(params), () => listNetflixTitles(params))
   })
 
   let debounce
@@ -98,7 +92,7 @@
   }
 
   function onSaved(updated) {
-    data.items = data.items.map((t) => (t.id === updated.id ? { ...t, ...updated } : t))
+    list.data.items = data.items.map((t) => (t.id === updated.id ? { ...t, ...updated } : t))
   }
 </script>
 
@@ -108,7 +102,7 @@
   <div class="subhead">
     <p class="tab-hint">Titles from Netflix's own weekly Top 10, the TMDB title each maps to and which season each season title means. Titles linked to a FlixPatrol title share its mapping. Click a row to review or fix it.</p>
     <div class="page-actions">
-      <button class="btn" onclick={matchBacklog} disabled={running}><Icon name="play" />Match backlog now</button>
+      <button class="btn" onclick={matchBacklog} disabled={running} aria-busy={running}><JobIcon busy={running} name="play" />Match backlog now</button>
       <button class="btn" onclick={exportCSV} disabled={!data.items.length}><Icon name="download" />Export page</button>
     </div>
   </div>
@@ -156,7 +150,7 @@
   {#if error}<div class="alert alert-error"><Icon name="alert" />{error}</div>{/if}
 
   <div class="card">
-    <div class="table-wrap">
+    <div class="table-wrap held" class:stale={list.stale} use:easeHeight={motion.size}>
       <table class="table">
         <thead>
           <tr>
@@ -177,28 +171,29 @@
             <tr
               class="clickable"
               class:selected={openId === t.id}
-              animate:flip={flipOpts(data.items.length)}
-              in:rowEnter={{ count: data.items.length, dir: pageDir, animate: hasLoaded }}
+              animate:settle={motion.play}
+              in:arrive={motion.play}
+              out:leave={motion.play}
               onclick={() => setQuery({ open: t.id })}
             >
               <td>
                 <div class="cell-title">{t.show_title}</div>
-                {#if t.tmdb_title}<div class="cell-sub">TMDB: {t.tmdb_title}{t.tmdb_year ? ` (${t.tmdb_year})` : ''}</div>{/if}
+                {#if t.tmdb_title}<div class="cell-sub"><Roll settle text="TMDB: {t.tmdb_title}{t.tmdb_year ? ` (${t.tmdb_year})` : ''}" /></div>{/if}
               </td>
               <td class="nowrap">
                 <KindBadge kind={t.kind} />
                 {#if t.tmdb_kind && t.tmdb_kind !== (t.kind === 'tv_show' ? 'tv' : 'movie')}<span class="badge badge-info" title="Mapped to a TMDB {t.tmdb_kind}">→ TMDB {t.tmdb_kind === 'tv' ? 'TV' : 'movie'}</span>{/if}
               </td>
               <td class="nowrap" title={t.next_match_at ? `Next attempt ${dateTime(t.next_match_at)}` : (t.match_source ?? '')}>
-                <span class="badge {MATCH_BADGE[t.match_status] ?? ''}">{t.match_status}</span>
+                <Roll settle text={t.match_status}><span class="badge {MATCH_BADGE[t.match_status] ?? ''}">{t.match_status}</span></Roll>
                 {#if t.match_status === 'unmatched'}<span class="muted small"> ×{t.match_attempts}</span>{/if}
               </td>
               <td><IdCell value={t.tmdb_id} url={links.tmdb(t.tmdb_kind ?? t.kind, t.tmdb_id)} /></td>
               <td><IdCell value={t.imdb_id} url={links.imdb(t.imdb_id)} /></td>
               <td class="nowrap">
-                {#if t.kind !== 'tv_show' || !t.seasons}<span class="muted">—</span>
+                <Roll settle text="{t.seasons}|{t.seasons_unmapped}">{#if t.kind !== 'tv_show' || !t.seasons}<span class="muted">—</span>
                 {:else if t.seasons_unmapped}<span class="badge badge-warning" title="{t.seasons_unmapped} season title(s) without a season number">{t.seasons - t.seasons_unmapped}/{t.seasons} mapped</span>
-                {:else}<span class="badge badge-success">{t.seasons} mapped</span>{/if}
+                {:else}<span class="badge badge-success">{t.seasons} mapped</span>{/if}</Roll>
               </td>
               <td class="right">{t.weeks_in_global_top10 || '—'}</td>
               <td class="right">{t.best_global_rank ? `#${t.best_global_rank}` : '—'}</td>

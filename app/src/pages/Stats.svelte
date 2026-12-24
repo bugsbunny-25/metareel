@@ -2,9 +2,13 @@
      /me/stats/ratings. Panels with nothing behind them (people before credits are fetched,
      spend before any ticket prices) don't render, instead of showing empty boxes. -->
 <script>
+  import EmptyPage from '../components/EmptyPage.svelte'
+  import { search } from '../lib/search.svelte.js'
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
   import Columns from '../components/Columns.svelte'
+  import Roll from '../components/Roll.svelte'
+  import RollCounts from '../components/RollCounts.svelte'
   import BarList from '../components/BarList.svelte'
   import SubscriptionSavings from '../components/SubscriptionSavings.svelte'
   import { api } from '../lib/api.js'
@@ -22,6 +26,8 @@
   let slow = $state(false)
   let error = $state('')
   let y = $state(null)
+  // The year on screen, which stays until the one you picked is in.
+  let shownYear = $state(null)
   let r = $state(null)
 
   // Delayed loading cue when switching years while keeping the previous year on screen.
@@ -39,7 +45,7 @@
     error = ''
     const fetch = (signal) => Promise.all([api.statsYear(yr, signal), api.statsRatings(`${yr}-01-01`, `${yr}-12-31`, signal).catch(() => null)])
     return cached(`me:stats-year:${yr}`, fetch, {
-      show: ([a, b]) => { y = a; r = b; error = ''; loading = false },
+      show: ([a, b]) => { shownYear = yr; y = a; r = b; error = ''; loading = false },
       fail: (err, { cached }) => { if (!cached) error = err.message; loading = false },
     })
   })
@@ -49,11 +55,11 @@
   const months = $derived.by(() => {
     const by = new Map((y?.by_month ?? []).map((m) => [m.label, m]))
     return MONTHS.map((name, i) => {
-      const m = by.get(`${year}-${String(i + 1).padStart(2, '0')}`)
+      const m = by.get(`${shownYear}-${String(i + 1).padStart(2, '0')}`)
       return { label: name, value: m?.watches ?? 0, title: `${name}: ${m?.watches ?? 0} watches, ${hours(m?.minutes)} h` }
     })
   })
-  const nowMonth = $derived(year === thisYear ? Number(currentDay().slice(5, 7)) - 1 : -1)
+  const nowMonth = $derived(shownYear === thisYear ? Number(currentDay().slice(5, 7)) - 1 : -1)
   // Monday first; the API numbers weekdays from Sunday = 0.
   const weekdays = $derived.by(() => {
     const by = new Map((y?.by_weekday ?? []).map((d) => [String(d.weekday), d.watches]))
@@ -114,7 +120,7 @@
     <h1>Year in review</h1>
     <div class="years" role="group" aria-label="Year">
       <button aria-label="Previous year" onclick={() => setQuery({ year: year - 1 })}>‹</button>
-      <span class="yr num" aria-live="polite">{year}</span>
+      <span class="yr num" aria-live="polite"><Roll text={year} /></span>
       <button aria-label="Next year" disabled={year >= thisYear} onclick={() => setQuery({ year: year + 1 === thisYear ? '' : year + 1 })}>›</button>
     </div>
     {#if slow}<span class="hint" aria-live="polite">Updating…</span>{/if}
@@ -125,22 +131,19 @@
   {:else if loading && !y}
     <div class="skeleton" style="height:480px" aria-busy="true" aria-label="Loading"></div>
   {:else if !totals?.watches}
-    <section class="empty">
-      <h2>Nothing logged in {year}</h2>
-      <p>Your stats fill in as you log watches. Try another year, or log something from the charts.</p>
-    </section>
+    <EmptyPage heading="Nothing logged in {shownYear}" text="Your year fills in as you log films and episodes." action={shownYear === thisYear ? { label: 'Find something you watched', onclick: () => (search.open = true) } : { label: `Go to ${thisYear}`, onclick: () => setQuery({ year: '' }) }} />
   {:else}
     <div class="stack" class:updating={slow} aria-busy={loading}>
-      <section class="kpis" aria-label="{year} at a glance">
-        <div class="kpi"><span class="k-label">Watches</span><b class="num">{totals.watches}</b><span class="k-sub">{totals.movie_watches} films · {totals.episode_watches} episodes</span></div>
-        <div class="kpi"><span class="k-label">Hours</span><b class="num">{Math.round(totals.hours)}</b><span class="k-sub">{(totals.hours / Math.max(1, totals.days)).toFixed(1)} h on a day you watched</span></div>
-        <div class="kpi"><span class="k-label">Titles</span><b class="num">{totals.distinct_titles}</b><span class="k-sub">{totals.rewatches} rewatch{totals.rewatches === 1 ? '' : 'es'} · {totals.liked} liked</span></div>
-        <div class="kpi"><span class="k-label">Days with a watch</span><b class="num">{y.streaks?.days_watched ?? totals.days}</b><span class="k-sub">Longest streak {y.streaks?.longest ?? 0} day{y.streaks?.longest === 1 ? '' : 's'}{#if y.streaks?.longest_ended}, ended {dayLabel(y.streaks.longest_ended)}{/if}</span></div>
+      <section class="kpis" aria-label="{shownYear} at a glance">
+        <div class="kpi"><span class="k-label">Watches</span><b class="num"><Roll text={totals.watches} /></b><span class="k-sub"><RollCounts text="{totals.movie_watches} films · {totals.episode_watches} episodes" /></span></div>
+        <div class="kpi"><span class="k-label">Hours</span><b class="num"><Roll text={Math.round(totals.hours)} /></b><span class="k-sub">{(totals.hours / Math.max(1, totals.days)).toFixed(1)} h on a day you watched</span></div>
+        <div class="kpi"><span class="k-label">Titles</span><b class="num"><Roll text={totals.distinct_titles} /></b><span class="k-sub">{totals.rewatches} rewatch{totals.rewatches === 1 ? '' : 'es'} · {totals.liked} liked</span></div>
+        <div class="kpi"><span class="k-label">Days with a watch</span><b class="num"><Roll text={y.streaks?.days_watched ?? totals.days} /></b><span class="k-sub">Longest streak {y.streaks?.longest ?? 0} day{y.streaks?.longest === 1 ? '' : 's'}{#if y.streaks?.longest_ended}, ended {dayLabel(y.streaks.longest_ended)}{/if}</span></div>
       </section>
 
       <section class="panel pad">
-        <div class="ph"><h2>Your {year}</h2><span class="hint">Watches per month · hover for hours</span></div>
-        <Columns items={months} height={150} label="Watches per month in {year}" highlight={nowMonth} />
+        <div class="ph"><h2>Your <Roll text={shownYear} /></h2><span class="hint">Watches per month · hover for hours</span></div>
+        <Columns items={months} height={150} label="Watches per month in {shownYear}" highlight={nowMonth} />
       </section>
 
       <div class="two">
@@ -339,9 +342,6 @@
   .pn { flex: 1; font-weight: 600; color: inherit; text-decoration: none; }
   .pn:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-  .empty { padding: 40px 0; }
-  .empty h2 { margin: 0 0 6px; font: 700 24px/1.2 var(--font-display); }
-  .empty p { color: var(--text-muted); max-width: 60ch; }
 
   @media (max-width: 960px) {
     .kpis { grid-template-columns: 1fr 1fr; }

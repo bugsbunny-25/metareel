@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// The local-URL probe (docs/mobile-app-plan.md, B4).
+// The local-URL probe.
 //
 // A phone may reach metareel over a plain-HTTP home address as well as the
 // public HTTPS one. Before it sends its session token over HTTP, it checks

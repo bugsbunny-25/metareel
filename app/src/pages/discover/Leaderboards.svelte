@@ -3,18 +3,19 @@
      day) from /leaderboards, for the service in the pickers at the top of Discover, every service in the country, or
      every chart metareel stores. -->
 <script>
+  import EmptyPage from '../../components/EmptyPage.svelte'
   import Poster from '../../components/Poster.svelte'
-  import Icon from '../../components/Icon.svelte'
+  import Bookmark from '../../components/Bookmark.svelte'
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
-  import { cached } from '../../lib/cache.js'
+  import { Held } from '../../lib/held.svelte.js'
   import { library } from '../../lib/library.svelte.js'
+  import { canList, titleState } from '../../lib/title-state.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
   import { inCountry, providerName } from '../../lib/scope.svelte.js'
   import { dayLabel } from '../../lib/dates.js'
   import { tmdbKind } from '../../lib/rows.js'
   import { regionName } from '../../lib/services.js'
-  import { toast } from '../../lib/toast.svelte.js'
 
   let { country, provider } = $props()
 
@@ -23,21 +24,19 @@
   const where = $derived(['country', 'world'].includes(route.query.where) ? route.query.where : 'service')
   const cat = $derived(['movies', 'tv_shows'].includes(route.query.cat) ? route.query.cat : '')
 
-  let data = $state(null)
-  let error = $state('')
+  // The board on screen and the charts it was loaded for.
+  const held = new Held()
+  const data = $derived(held.value?.data ?? null)
+  const at = $derived(held.value?.at ?? { country, provider, where })
   $effect(() => {
     const params = { period, category: cat || undefined, limit: 50,
       country: where === 'world' ? undefined : country, provider: where === 'service' ? provider : undefined }
-    data = null
-    error = ''
-    return cached(`pub:leaderboard:${JSON.stringify(params)}`, (signal) => api.leaderboard(params, signal), {
-      show: (d) => (data = d),
-      fail: (err, { cached }) => { if (!cached) error = err.message },
-    })
+    const from = { country, provider, where }
+    return held.load(`pub:leaderboard:${JSON.stringify(params)}`, (signal) => api.leaderboard(params, signal), (data) => ({ data, at: from }))
   })
 
   let shown = $state(20)
-  $effect(() => { period; where; cat; country; provider; shown = 20 })
+  $effect(() => { held.key; shown = 20 })
   const items = $derived(data?.items ?? [])
   const top = $derived(items[0]?.points || 1)
   const total = $derived(items.reduce((n, it) => n + it.points, 0))
@@ -47,22 +46,13 @@
   const longest = $derived(items.length ? items.reduce((a, b) => (b.days_on_charts > a.days_on_charts ? b : a)) : null)
   const spread = $derived.by(() => {
     const m = new Map()
-    const key = where === 'world' ? 'countries' : 'providers'
+    const key = at.where === 'world' ? 'countries' : 'providers'
     for (const it of items) for (const k of it[key] ?? []) m.set(k, (m.get(k) ?? 0) + 1)
     return [...m].sort((a, b) => b[1] - a[1]).slice(0, 8)
-      .map(([k, value]) => ({ label: where === 'world' ? regionName(k) : providerName(k), value }))
+      .map(([k, value]) => ({ label: at.where === 'world' ? regionName(k) : providerName(k), value }))
   })
-  const scopeLabel = $derived(where === 'service' ? `${providerName(provider)} in ${inCountry(country)}` : where === 'country' ? `every service in ${inCountry(country)}` : 'every chart metareel tracks')
+  const scopeLabel = $derived(at.where === 'service' ? `${providerName(at.provider)} in ${inCountry(at.country)}` : at.where === 'country' ? `every service in ${inCountry(at.country)}` : 'every chart metareel tracks')
 
-  async function toggle(it) {
-    const k = tmdbKind(it.kind)
-    try {
-      const on = await library.toggleWatchlist(k, it.tmdb_id, { title: it.title ?? it.name, poster_path: it.poster_path })
-      toast(on ? `Added ${it.name} to your watchlist.` : `Removed ${it.name} from your watchlist.`)
-    } catch (err) {
-      toast(err.message, 'error')
-    }
-  }
   const pick = (patch) => setQuery(patch, { replace: true })
 </script>
 
@@ -80,15 +70,14 @@
   </div>
 </div>
 
-{#if error}
-  <p class="alert" role="alert">Couldn’t load the leaderboard: {error}</p>
+{#if held.error}
+  <p class="alert" role="alert">Couldn’t load the leaderboard: {held.error}</p>
 {:else if !data}
   <div class="skeleton" style="height:520px" aria-busy="true" aria-label="Loading"></div>
-{:else if !items.length}
-  <section class="d-empty">
-    <h2>No chart points for {scopeLabel}</h2>
-    <p>metareel has no stored Top 10 for this period here. Try a longer period or another service.</p>
-  </section>
+{:else}
+<div class="d-held held" class:dim={held.dim} aria-busy={held.busy}>
+{#if !items.length}
+  <EmptyPage heading="No chart points here" text="metareel has no Top 10 of {scopeLabel} for this period." action={cat || period !== 'month' || where !== 'world' ? { label: 'Show every chart this month', onclick: () => pick({ cat: '', period: 'month', where: 'world' }) } : null} />
 {:else}
   <section class="d-kpis" aria-label="The leaderboard at a glance">
     <div class="d-kpi"><span class="k-label">Leader</span><b class="small" title={items[0].name}>{items[0].name}</b><span class="k-sub">{items[0].points} points · best No. {items[0].best_rank}</span></div>
@@ -110,14 +99,12 @@
             <svelte:element this={href ? 'a' : 'span'} class="pic" {href} tabindex="-1" aria-hidden="true"><Poster path={it.poster_path ?? null} seed={it.tmdb_id ?? it.slug} title={it.name} width={42} radius={5} size="w92" /></svelte:element>
             <div class="txt">
               {#if href}<a class="name" {href}>{it.name}</a>{:else}<span class="name">{it.name}</span>{/if}
-              <span class="sub">{k === 'tv' ? 'Series' : 'Film'} · best No. {it.best_rank} · {it.days_on_charts} {it.days_on_charts === 1 ? 'day' : 'days'}{#if where === 'world'}{' · '}{it.countries.length} {it.countries.length === 1 ? 'country' : 'countries'}{:else if where === 'country'}{' · '}{it.providers.map(providerName).join(', ')}{/if}{#if t}{' · '}<span class="you">{t.status === 'watchlist' ? 'On your watchlist' : t.watch_count > 0 ? 'Seen' : 'In your library'}</span>{/if}</span>
+              <span class="sub">{k === 'tv' ? 'Series' : 'Film'} · best No. {it.best_rank} · {it.days_on_charts} {it.days_on_charts === 1 ? 'day' : 'days'}{#if at.where === 'world'}{' · '}{it.countries.length} {it.countries.length === 1 ? 'country' : 'countries'}{:else if at.where === 'country'}{' · '}{it.providers.map(providerName).join(', ')}{/if}{#if t}{' · '}<span class="you">{titleState(k, t).text || 'In your library'}</span>{/if}</span>
               <span class="bar" aria-hidden="true"><i style:width="{(it.points / top) * 100}%"></i></span>
             </div>
             <b class="pts num">{it.points}<span class="hint"> pts</span></b>
             {#if it.tmdb_id}
-              <button class="mark" aria-pressed={t?.status === 'watchlist'} aria-label="{t?.status === 'watchlist' ? 'Remove from' : 'Add to'} watchlist: {it.name}" onclick={() => toggle(it)}>
-                <Icon name={t?.status === 'watchlist' ? 'bookmark-fill' : 'bookmark'} size={15} />
-              </button>
+              {#if canList(k, t)}<Bookmark kind={k} id={it.tmdb_id} title={it.title ?? it.name} poster={it.poster_path} />{:else}<span></span>{/if}
             {:else}<span></span>{/if}
           </li>
         {/each}
@@ -127,10 +114,10 @@
       {/if}
     </div>
     <aside class="d-side">
-      {#if where !== 'service' && spread.length}
+      {#if at.where !== 'service' && spread.length}
         <section class="panel pad">
-          <h2>{where === 'world' ? 'Where they charted' : 'Which services'}</h2>
-          <p class="hint">Titles of the top {items.length} per {where === 'world' ? 'country' : 'service'}.</p>
+          <h2>{at.where === 'world' ? 'Where they charted' : 'Which services'}</h2>
+          <p class="hint">Titles of the top {items.length} per {at.where === 'world' ? 'country' : 'service'}.</p>
           <BarList items={spread} />
         </section>
       {/if}
@@ -141,6 +128,8 @@
       <p class="d-source">FlixPatrol Top 10 charts stored by metareel.</p>
     </aside>
   </div>
+{/if}
+</div>
 {/if}
 
 <style>
@@ -158,9 +147,6 @@
   .bar i { display: block; height: 100%; background: var(--accent-yours); border-radius: 3px; }
   .pts { font-size: 17px; white-space: nowrap; }
   .pts .hint { font-weight: 400; }
-  .mark { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--bg-elevated); color: var(--text-muted); cursor: pointer; }
-  .mark:hover { color: var(--text-primary); }
-  .mark[aria-pressed='true'] { background: color-mix(in srgb, var(--accent-yours) 20%, transparent); color: var(--accent-yours); }
   @media (max-width: 560px) {
     .board li { grid-template-columns: 26px auto minmax(0, 1fr) auto; }
     .board li > :last-child { display: none; }

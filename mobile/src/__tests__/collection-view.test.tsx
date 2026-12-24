@@ -1,11 +1,11 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { act, render, screen, userEvent } from '@testing-library/react-native';
 
 import type { DiscCopy } from '@/discs/vocab';
 import { CollectionView } from '@/screens/CollectionView';
 
 const mockPush = jest.fn();
 jest.mock('@/layout/tab-bar-space', () => ({ useTabBarSpace: () => 0 }));
-jest.mock('expo-router', () => ({
+jest.mock('expo-router', () => ({ useIsFocused: () => true,
   router: { push: (...a: unknown[]) => mockPush(...a) },
   Stack: { Screen: () => null },
 }));
@@ -77,5 +77,16 @@ describe('CollectionView', () => {
     expect(screen.queryAllByText('Heat')).toHaveLength(0);
     await user.press(screen.getAllByText('Ran')[0]);
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/disc/[id]', params: { id: '3' } });
+  });
+
+  it('puts a new disc on its shelf and takes a removed one off', async () => {
+    mockDiscs = library([copy(1, 'Alien', 'bluray'), copy(2, 'Ran', 'bluray')]);
+    const { rerender } = await render(<CollectionView />);
+    mockDiscs = library([copy(1, 'Alien', 'bluray'), copy(3, 'Heat', 'bluray')]);
+    await rerender(<CollectionView />);
+    await act(() => jest.advanceTimersByTimeAsync(1000));
+    expect(screen.getByRole('button', { name: 'Heat' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Ran' })).toBeNull();
+    expect(screen.getByLabelText('2 Releases · 2 discs')).toBeOnTheScreen();
   });
 });

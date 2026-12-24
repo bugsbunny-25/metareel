@@ -1,6 +1,6 @@
 # Apps
 
-The admin console, the web user app and the mobile app in detail. The mobile app has its own [README](../mobile/README.md).
+The admin console, the web user app and the mobile app in detail. The mobile app has its own [README](../mobile/README.md); how each screen looks and moves is in [design/app-spec.html](design/app-spec.html).
 
 ## Web apps
 
@@ -28,7 +28,7 @@ favourites, a poster grid or a list, and a per-title menu that sets the
 status or favourite through `PUT /me/titles/{kind}/{id}` or clears it) and
 Diary (your last 4 films and 4 shows, your ratings, every watch grouped by its
 local day, this year's totals, a year heatmap from `/me/stats/calendar`, and
-edit and delete; deletes are permanent and ask first; each watch has a page,
+edit and delete; a delete asks first and offers Undo for 6 seconds; each watch has a page,
 `#/watch/:id`, with every detail and its formats and discs as logos), TV
 (`#/tv`, as on mobile: To watch -- shows by stage from `/me/shows`, new
 episodes (a series or season out within the stale window), continue
@@ -68,7 +68,9 @@ once there is data for them). Search (⌘K / Ctrl K
 or `/`) keeps three result lists apart: titles with chart data (`/api/v1/search`,
 with when they last charted), all of TMDB (`/me/titles/search`, for logging
 anything) and people (`/me/people/search`, opening their person page); a pasted IMDb ID or an IMDb, TMDB or Netflix link resolves through
-`/titles/lookup`. ↵ opens, ⌘/Ctrl ↵ logs a watch, ⇧ ↵ toggles the watchlist.
+`/titles/lookup`. ↵ opens, ⌘/Ctrl ↵ logs a watch, ⇧ ↵ toggles the watchlist
+(only on a title not started, or already on it). Each result says where you stand with it, in the
+words of the design spec's [watched state](design/app-spec.html#state).
 Watchlist toggles and "Log a watch" write through `/api/v1/me`. The log
 dialog takes the time to the minute, day, month or year; a rating, tags and
 notes; and where you watched, which opens that place's fields: a cinema
@@ -83,25 +85,28 @@ Kino Lorber… with logos) and edition; a TV channel. Picture and sound
 (3D, resolution, HDR, audio, languages, aspect ratios, screen size) are
 optional and folded away. A watch at a cinema is entered and filed in the
 cinema's time zone. Discover (`#/discover`, for the top bar's country) has
-ten tabs: new & upcoming on the top bar's service (`/titles/new` and
+ten pages in four groups. Watch next: new & upcoming on the top bar's service (`/titles/new` and
 `/titles/upcoming`, by day), the episode calendar (`/calendar/:country`,
-your shows marked), leaderboards (`/leaderboards` for the service, the
-country or the world), people (`/analytics/people`: actors, directors,
-writers, creators, composers or cinematographers ranked by their titles'
-Top 10 points, each linking to the person's page), the Netflix Top 10 (global
-and country weeks with views, and the all-time most popular), trends
-(`/analytics/genres`, `decay`, `release-lag`, `origins`), patterns
-(`/analytics/ratings-vs-popularity`, `release-patterns`, `release-windows`,
-`spread-lag`, `country-similarity`: do critics and charts agree, weekly versus
-all-at-once seasons, theaters to home, how titles spread between countries
-and which countries watch alike), hidden gems (the best 200 from `/discover/:country/hidden-gems`,
-filtered in the browser by kind, IMDb rating and service, hiding what you've
-seen, with per-service and genre tallies), popular elsewhere (where each
-title charts abroad and any rent or buy offers here) and which services to
+your shows marked), hidden gems and popular elsewhere. Charts: leaderboards (`/leaderboards` for the service, the
+country or the world) and the Netflix Top 10 (global
+and country weeks with views, and the all-time most popular). People
+(`/analytics/people`): actors, directors, writers, creators, composers or
+cinematographers ranked by their titles' Top 10 points, each linking to the
+person's page. Insights: trends (`/analytics/genres`, `decay`, `release-lag`,
+`origins`), patterns (`/analytics/ratings-vs-popularity`, `release-patterns`,
+`release-windows`, `spread-lag`, `country-similarity`: do critics and charts
+agree, weekly versus all-at-once seasons, theaters to home, how titles spread
+between countries and which countries watch alike) and which services to
 pay for (`/rotation` with the services you pay for, a preference, so the
 advice is keep, pause or add; each score broken into chart points, shows with
-new episodes, arrivals and top-rated titles). Offers are grouped into the
+new episodes, arrivals and top-rated titles). A group opens on the page you
+last used in it. Hidden gems are the best 200 from `/discover/:country/hidden-gems`,
+filtered in the browser by kind, IMDb rating and service, hiding what you've
+seen, with per-service and genre tallies; popular elsewhere says where each
+title charts abroad and any rent or buy offers here. Offers are grouped into the
 service you'd pay for using the provider ids the rotation lists per service.
+Collection (`#/collection`, one disc at `#/collection/:id`) is the discs you own: cases, shelf or list, by format,
+with what you paid and where. Import (`#/import`, from the account menu) brings a history in from TV Time or Suite.
 Settings (`#/settings`, from the account menu) holds the
 account (sign out), preferences saved to the account (default charts for a new
 device, currency, screen unit, when a show counts as not watched in a while),

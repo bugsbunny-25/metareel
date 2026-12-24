@@ -6,8 +6,13 @@
      service you pay for in your country (the watchlist insights call, made only while it's on).
      The Watchlist page has where each one streams. -->
 <script>
+  import EmptyPage from '../components/EmptyPage.svelte'
+  import { search } from '../lib/search.svelte.js'
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
+  import Mark from '../components/Mark.svelte'
+  import Roll from '../components/Roll.svelte'
+  import RollCounts from '../components/RollCounts.svelte'
   import TitleMenu from '../components/TitleMenu.svelte'
   import { library, libKey } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
@@ -16,7 +21,11 @@
   import { daysUntil, dayLabel, hm } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
   import { api } from '../lib/api.js'
-  import { cached } from '../lib/cache.js'
+  import { SvelteMap } from 'svelte/reactivity'
+  import { Held } from '../lib/held.svelte.js'
+  import { listMotion } from '../lib/list-motion.svelte.js'
+  import { arrive, leave, settle, fold, unfold, easeHeight, wait, LOG_HOLD } from '../lib/motion.js'
+  import { stars } from '../lib/rows.js'
   import { scope, countryName } from '../lib/scope.svelte.js'
 
   let { onlog } = $props()
@@ -39,8 +48,11 @@
   }
 
   const today = $derived(currentDay())
+  // Films just logged from here: { t (its row as it was), at, saving, rating }. The row stays where
+  // it was, with its tick and stars, long enough to read them, and then leaves.
+  const sent = new SvelteMap()
   const movies = $derived.by(() => {
-    const all = [...library.byKey.values()].filter((t) => t.tmdb_kind === 'movie')
+    const all = [...library.byKey.values()].filter((t) => t.tmdb_kind === 'movie').map((t) => sent.get(t.tmdb_id)?.t ?? t)
     const out = (t) => !t.release_date || t.release_date <= today
     const byAdded = (a, b) => (a.watchlist_position ?? 1e9) - (b.watchlist_position ?? 1e9) || (b.created_at ?? '').localeCompare(a.created_at ?? '')
     // Undated films go last either way.
@@ -55,23 +67,20 @@
   })
 
   // { keys, services } once loaded: the films on one of your services, and how many services you've set.
-  let mine = $state(null)
-  let mineError = $state('')
-  $effect(() => {
-    if (seg !== 'towatch' || onMine.value !== 'on') return
-    const country = scope.country
-    mine = null
-    mineError = ''
-    return cached(`me:watchlist-insights:${country}:30:mine`, (signal) => api.watchlistInsights(country, { days: 30, services: 'mine', signal }), {
-      show: (r) => (mine = {
-        keys: new Set((r.streaming_now ?? []).filter((s) => s.on_my_services).map((s) => libKey(s.tmdb_kind, s.tmdb_id))),
-        services: (r.my_services ?? []).length,
-      }),
-      fail: (err, { cached }) => { if (!cached) mineError = err.message },
-    })
-  })
+  const insights = new Held()
+  const mine = $derived(insights.value)
   const filtering = $derived(onMine.value === 'on')
-  const shown = $derived(filtering ? (mine ? movies.toWatch.filter((t) => mine.keys.has(libKey('movie', t.tmdb_id))) : []) : movies.toWatch)
+  $effect(() => {
+    if (seg !== 'towatch' || !filtering) return
+    const country = scope.country
+    return insights.load(`me:watchlist-insights:${country}:30:mine`, (signal) => api.watchlistInsights(country, { days: 30, services: 'mine', signal }), (r) => ({
+      keys: new Set((r.streaming_now ?? []).filter((s) => s.on_my_services).map((s) => libKey(s.tmdb_kind, s.tmdb_id))),
+      services: (r.my_services ?? []).length,
+    }))
+  })
+  // Until the services have been checked, every film stays on screen.
+  const narrowed = $derived(filtering && !!mine)
+  const shown = $derived(narrowed ? movies.toWatch.filter((t) => mine.keys.has(libKey('movie', t.tmdb_id))) : movies.toWatch)
   const shownMinutes = $derived(shown.reduce((n, t) => n + (t.runtime || 0), 0))
 
   const MONTH = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
@@ -90,10 +99,26 @@
   }
   const year = (d) => d?.slice(0, 4) ?? ''
   const meta = (t) => [year(t.release_date), t.runtime ? hm(t.runtime) : ''].filter(Boolean).join(' · ')
-  const log = (t) => onlog({ kind: 'movie', id: t.tmdb_id, name: t.title, poster: t.poster_path })
+  const log = (t) => {
+    if (sent.has(t.tmdb_id)) return
+    onlog({
+      kind: 'movie', id: t.tmdb_id, name: t.title, poster: t.poster_path,
+      onsent: (w) => sent.set(t.tmdb_id, { t, at: Date.now(), saving: true, rating: w.rating }),
+      onfailed: () => sent.delete(t.tmdb_id),
+      onsaved: async () => {
+        const mark = sent.get(t.tmdb_id)
+        if (!mark) return
+        sent.set(t.tmdb_id, { ...mark, saving: false })
+        await wait(Math.max(0, mark.at + LOG_HOLD - Date.now()))
+        sent.delete(t.tmdb_id)
+      },
+    })
+  }
+  const waiting = listMotion(() => shown.map((t) => t.tmdb_id), () => `${sort.value}:${view.value}:${narrowed}`)
+  const coming = listMotion(() => movies.upcoming.map((t) => t.tmdb_id), () => view.value)
   const summary = $derived(
     seg === 'towatch'
-      ? shown.length ? `${shown.length} film${shown.length === 1 ? '' : 's'}${shownMinutes ? ` · about ${hm(shownMinutes)}` : ''} to watch${filtering ? ' on your services' : ''}` : ''
+      ? shown.length ? `${shown.length} film${shown.length === 1 ? '' : 's'}${shownMinutes ? ` · about ${hm(shownMinutes)}` : ''} to watch${narrowed ? ' on your services' : ''}` : ''
       : movies.upcoming.length ? `${movies.upcoming.length} coming · next: ${movies.upcoming[0].title}, ${dayLabel(movies.upcoming[0].release_date)}` : '',
   )
 </script>
@@ -113,7 +138,7 @@
   </header>
 
   <div class="bar2">
-    {#if summary}<p class="hint sum num">{summary}</p>{/if}
+    {#if summary}<p class="hint sum num"><RollCounts text={summary} /></p>{/if}
     {#if seg === 'towatch'}
       <button class="chip mine" aria-pressed={filtering} onclick={() => (onMine.value = filtering ? 'off' : 'on')}>On my services</button>
       <label class="sortby">Sort
@@ -128,23 +153,17 @@
     <div class="skeleton" style="height:320px" aria-busy="true" aria-label="Loading"></div>
   {:else if seg === 'towatch'}
     {#if !movies.toWatch.length}
-      <p class="hint">Nothing waiting. Films you add to your watchlist show up here once they’re out. Press <kbd>/</kbd> to search.</p>
-    {:else if filtering && mineError}
-      <p class="hint">Couldn’t check where these stream ({mineError}). <button class="link" onclick={() => (onMine.value = 'off')}>Show every film</button></p>
-    {:else if filtering && !mine}
-      <div class="skeleton" style="height:240px" aria-busy="true" aria-label="Checking your services"></div>
-    {:else if filtering && !mine.services}
-      <section class="empty">
-        <h2>Which services do you pay for?</h2>
-        <p class="hint">Pick them once and this shows the films on your watchlist you can watch without paying for anything else.</p>
-        <a class="btn-primary" href="#/discover?tab=services">Pick your services</a>
-      </section>
+      <EmptyPage heading="Nothing waiting" text="Films on your watchlist wait here once they’re out." art="movie" action={{ label: 'Find a film', onclick: () => (search.open = true) }} arrives={seg === 'towatch'} />
+    {:else if filtering && insights.error}
+      <p class="hint">Couldn’t check where these stream ({insights.error}). <button class="link" onclick={() => (onMine.value = 'off')}>Show every film</button></p>
+    {:else if narrowed && !mine.services}
+      <EmptyPage heading="Which services do you pay for?" text="Pick them once, and this shows the films on your watchlist you can watch without paying for anything else." action={{ label: 'Pick your services', href: '#/discover?tab=services' }} />
     {:else if !shown.length}
-      <p class="hint">None of these films is on your services in {countryName(scope.country)} right now. <a href="#/watchlist?show=streaming">See where they stream</a> · <button class="link" onclick={() => (onMine.value = 'off')}>Show every film</button></p>
+      <EmptyPage heading="None on your services" text="No film on your watchlist is streaming on them in {countryName(scope.country)} right now." action={{ label: 'Show every film', onclick: () => (onMine.value = 'off') }} />
     {:else if view.value === 'grid'}
-      <div class="tiles">
+      <div class="tiles held" class:dim={filtering && insights.dim} aria-busy={filtering && insights.busy} use:easeHeight={waiting.size}>
         {#each shown as t (t.tmdb_id)}
-          <a class="ptile" href="#/title/movie/{t.tmdb_id}">
+          <a class="ptile" href="#/title/movie/{t.tmdb_id}" in:arrive={waiting.play} out:leave={waiting.play} animate:settle={waiting.play}>
             <span class="pwrap"><Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind="movie" tmdbId={t.tmdb_id} width={150} radius={10} size="w342" /></span>
             <span class="name">{t.title}</span>
             <span class="meta">{meta(t)}</span>
@@ -152,30 +171,31 @@
         {/each}
       </div>
     {:else}
-      <ul class="rows">
+      <ul class="rows held" class:dim={filtering && insights.dim} aria-busy={filtering && insights.busy} use:easeHeight={waiting.size}>
         {#each shown as t (t.tmdb_id)}
-          <li>
+          {@const mark = sent.get(t.tmdb_id)}
+          <li in:arrive={waiting.play} out:leave={waiting.play} animate:settle={waiting.play}>
             <a class="art" href="#/title/movie/{t.tmdb_id}" tabindex="-1" aria-hidden="true"><Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind="movie" tmdbId={t.tmdb_id} width={56} radius={6} size="w185" /></a>
             <div class="rbody">
               <a class="name" href="#/title/movie/{t.tmdb_id}">{t.title}</a>
               <span class="hint">{meta(t)}{#if t.watchlist_note}{' · '}<i>{t.watchlist_note}</i>{/if}</span>
             </div>
-            <button class="btn-secondary sm log" onclick={() => log(t)} aria-label="Log {t.title}"><Icon name="check" size={14} /><span class="label">Log</span></button>
-            <TitleMenu {t} {onlog} />
+            <button class="btn-secondary sm log" class:done={!!mark} class:pending-write={mark?.saving} data-act="log" aria-disabled={!!mark} onclick={() => log(t)} aria-label={mark ? `${t.title}: watched` : `Log ${t.title}`}><Mark name="check" on={!!mark} live={!!mark} size={14} /><span class="label"><Roll text={mark ? stars(mark.rating) || 'Watched' : 'Log'} /></span></button>
+            <TitleMenu {t} onlog={() => log(t)} />
           </li>
         {/each}
       </ul>
     {/if}
   {:else if !movies.upcoming.length}
-    <p class="hint">No unreleased films in your library. Add one to your watchlist and it shows here until it’s out.</p>
+    <EmptyPage heading="Nothing on the way" text="Films you save before they come out wait here, with a countdown." art="movie" action={{ label: 'Find a film', onclick: () => (search.open = true) }} arrives={seg === 'upcoming'} />
   {:else}
     {#each months as m (m.key)}
-      <section class="month" aria-labelledby="mo-{m.key}">
+      <section class="month" aria-labelledby="mo-{m.key}" in:unfold={coming.play} out:fold={coming.play}>
         <h2 id="mo-{m.key}" class="pillhead">{m.title}</h2>
         {#if view.value === 'grid'}
-          <div class="tiles">
+          <div class="tiles" use:easeHeight={{ ...coming.size, n: m.items.length }}>
             {#each m.items as t (t.tmdb_id)}
-              <a class="ptile" href="#/title/movie/{t.tmdb_id}">
+              <a class="ptile" href="#/title/movie/{t.tmdb_id}" in:arrive={coming.play} out:leave={coming.play} animate:settle={coming.play}>
                 <span class="pwrap">
                   <Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind="movie" tmdbId={t.tmdb_id} width={150} radius={10} size="w342" />
                   <span class="corner">{countdown(t.release_date)}</span>
@@ -186,9 +206,9 @@
             {/each}
           </div>
         {:else}
-          <ul class="rows">
+          <ul class="rows" use:easeHeight={{ ...coming.size, n: m.items.length }}>
             {#each m.items as t (t.tmdb_id)}
-              <li>
+              <li in:arrive={coming.play} out:leave={coming.play} animate:settle={coming.play}>
                 <a class="art" href="#/title/movie/{t.tmdb_id}" tabindex="-1" aria-hidden="true"><Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind="movie" tmdbId={t.tmdb_id} width={56} radius={6} size="w185" /></a>
                 <div class="rbody">
                   <a class="name" href="#/title/movie/{t.tmdb_id}">{t.title}</a>
@@ -206,7 +226,7 @@
 </div>
 
 <style>
-  .page { padding: 20px var(--gutter) 48px; display: grid; gap: 16px; }
+  .page { padding: 20px var(--gutter) 48px; display: flex; flex-direction: column; gap: 16px; }
   .head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
   h1 { margin: 0; font: 700 32px/1.1 var(--font-display); letter-spacing: -0.02em; }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-subtle); }
@@ -221,9 +241,6 @@
   .bar2 .sum { margin-right: auto; }
   .chip { height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--bg-elevated); color: var(--text-muted); font: 600 13.5px/1 var(--font-sans); cursor: pointer; }
   .chip[aria-pressed='true'] { background: var(--text-primary); color: var(--bg-canvas); }
-  .empty { display: grid; gap: 10px; justify-items: start; padding: 16px 0; }
-  .empty h2 { margin: 0; font: 700 22px/1.2 var(--font-display); }
-  .empty p { margin: 0; max-width: 60ch; }
   .link { padding: 0; border: 0; background: none; color: var(--text-primary); text-decoration: underline; cursor: pointer; font: inherit; }
   .sortby { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 13.5px; font-weight: 600; }
   .sortby select { height: 32px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--bg-elevated); color: var(--text-primary); font: 600 13.5px/1 var(--font-sans); }
@@ -246,11 +263,11 @@
   .rbody .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; font: 700 17px/1.25 var(--font-display); text-decoration: none; }
   .rbody .name:hover { text-decoration: underline; text-underline-offset: 3px; }
   .sm { height: 32px; padding: 0 14px; font-size: 13.5px; gap: 6px; }
+  .log.done { color: var(--accent-yours); }
   .count { color: var(--accent-yours); font-weight: 700; font-size: 14px; white-space: nowrap; }
 
   .month { display: grid; gap: 12px; }
   .pillhead { justify-self: start; margin: 8px 0 0; padding: 6px 14px; border-radius: 16px; background: var(--bg-elevated); color: var(--text-muted); font: 700 12.5px/1.2 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; }
-  kbd { padding: 1px 6px; border-radius: 5px; background: var(--bg-elevated); font: 600 12px/1.4 var(--font-sans); }
 
   @media (max-width: 600px) {
     .tabs { order: 5; flex-basis: 100%; }
@@ -260,6 +277,8 @@
     .rows li { grid-template-columns: 48px minmax(0, 1fr) auto auto; gap: 10px; }
     .rows .log { width: 34px; padding: 0; justify-content: center; }
     .rows .log .label { display: none; }
+    .rows .log.done { width: auto; padding: 0 10px; }
+    .rows .log.done .label { display: inline; }
   }
   @media (max-width: 760px) {
     /* As many columns as fit, at least 124px (Discover's grid): posters never grow to half the screen. */

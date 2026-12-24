@@ -1516,7 +1516,7 @@ export interface paths {
         post?: never;
         /**
          * Take a title off the watchlist
-         * @description Keeps any favourite flag and every watch; only the watchlist status goes.
+         * @description Keeps any favourite flag and every watch. A title with watches goes back to the status they give it (a film to completed, a show to watching or completed); a title that isn't on the watchlist is left as it is.
          */
         delete: operations["removeFromWatchlist"];
         options?: never;
@@ -3880,6 +3880,8 @@ export interface components {
             title?: string;
             release_date?: string;
             poster_path?: string;
+            /** @description TMDB path of the wide artwork; absent when there is none, or not stored yet */
+            backdrop_path?: string;
             /** @description Minutes; for a show, a typical episode */
             runtime?: number;
             number_of_seasons?: number;
@@ -3930,10 +3932,23 @@ export interface components {
             status?: components["schemas"]["TrackingStatus"];
             favorite?: boolean;
             watchlist_note?: string | null;
+            /** @description Where on the watchlist to put a title that isn't on it, instead of the end; undoing a removal sends the old one. Ignored otherwise. */
+            watchlist_position?: number;
+        };
+        /** @description Where the title stood before the watch was stored. Send it back to PUT /api/v1/me/titles/{kind}/{id} to undo a change of status. */
+        PreviousTitleState: {
+            /** @description Empty when the title had no status */
+            status: string;
+            watchlist_position?: number;
         };
         WatchInput: {
             /** @description An idempotency key chosen by the client. Sending the same one again returns the watch stored the first time, so a retry cannot create a duplicate. A rewatch is a new watch with a new key. */
             client_key?: string | null;
+            /**
+             * Format: int64
+             * @description The id of a watch you just deleted, to bring it back with the same id and so the same place in the diary. If that id is taken, the watch gets a new one. Ignored on an edit.
+             */
+            restore_id?: number | null;
             /** @enum {string} */
             tmdb_kind: "movie" | "tv";
             /** @description TMDB ID (numeric); for a show, the show's ID */
@@ -3974,6 +3989,8 @@ export interface components {
             formats?: string[];
         } & components["schemas"]["WatchContext"];
         WatchEntry: {
+            /** @description Only in the 201 answer to POST /api/v1/me/watches */
+            previous_state?: components["schemas"]["PreviousTitleState"];
             /** Format: int64 */
             id?: number;
             client_key?: string | null;
@@ -9064,6 +9081,8 @@ export interface operations {
             content: {
                 "application/json": {
                     watchlist_note?: string | null;
+                    /** @description Put it here instead of at the end, to undo a removal; ignored when it is already on the watchlist */
+                    watchlist_position?: number;
                 };
             };
         };
@@ -9387,6 +9406,9 @@ export interface operations {
                     "application/json": components["schemas"]["ShowPage"] & {
                         /** @description How many episodes were newly marked */
                         marked?: number;
+                        /** @description The watches this stored. Delete each to undo it; DELETE on this path removes every watch of the episodes. */
+                        watch_ids?: number[];
+                        previous_state?: components["schemas"]["PreviousTitleState"];
                     };
                 };
             };
