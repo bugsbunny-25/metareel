@@ -1,4 +1,4 @@
-// Undo (docs/design/undo.md): the line that says what happened offers it for 6 seconds. It takes
+// Undo (docs/design/app-spec.html, Undo): the line that says what happened offers it for 6 seconds. It takes
 // back only what the action added: the watches the server says it stored, and the status the title
 // had before.
 import { api } from './api.js'

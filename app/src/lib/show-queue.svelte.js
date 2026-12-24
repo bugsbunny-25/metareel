@@ -1,7 +1,7 @@
 // The show queue (/me/shows) as Home and TV show it, with what you just did laid over it. A tick
 // shows at once: the row keeps its episode with the tick drawn and the bar moved on, and the next
 // episode rolls in when the server has answered and the queue has been read again. A refused tick
-// goes back to how it was, with a Retry in the row (docs/design/follow-through.md, P1–P3 and P7).
+// goes back to how it was, with a Retry in the row (docs/design/app-spec.html, P1–P3 and P7).
 import { SvelteMap } from 'svelte/reactivity'
 import { api } from './api.js'
 import { cached } from './cache.js'

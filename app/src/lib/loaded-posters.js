@@ -1,4 +1,4 @@
-// Artwork for an empty page (docs/design/changes.md, N8): only what this tab has already loaded.
+// Artwork for an empty page (docs/design/app-spec.html, M11): only what this tab has already loaded.
 import { loadedValues } from './cache.js'
 import { library } from './library.svelte.js'
 import { tmdbKind } from './rows.js'

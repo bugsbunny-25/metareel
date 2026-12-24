@@ -35,7 +35,7 @@ export function after(ms, fn) {
   return () => clearTimeout(t)
 }
 
-// Follow-through: what happens after an action (docs/design/follow-through.md). Times in ms.
+// Follow-through: what happens after an action (docs/design/app-spec.html). Times in ms.
 export const DRAW = 260
 export const LEAVE = 170
 export const CLOSE = 320

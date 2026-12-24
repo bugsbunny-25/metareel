@@ -1,6 +1,6 @@
 import type { components } from '@/api/schema';
 
-// What the picture of your year says (docs/design/changes.md, N5). Only what is listed here can be
+// What the picture of your year says (docs/design/app-spec.html, M14). Only what is listed here can be
 // on it: never a price, a cinema or a place.
 
 type Year = components['schemas']['StatsYear'];

@@ -22,7 +22,7 @@ export const posterTransition = SharedTransition.duration(duration.slow).easing(
 /** The web's --ease-in, for things that leave. */
 export const easeInWorklet = Easing.bezier(...tokens.easing.in);
 
-// Follow-through (docs/design/follow-through.md): the timings of each pattern, in ms.
+// Follow-through (docs/design/app-spec.html): the timings of each pattern, in ms.
 
 /** P1: a tick or bookmark draws itself. */
 export const DRAW_MS = 260;

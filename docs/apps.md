@@ -1,6 +1,6 @@
 # Apps
 
-The admin console, the web user app and the mobile app in detail. The mobile app has its own [README](../mobile/README.md).
+The admin console, the web user app and the mobile app in detail. The mobile app has its own [README](../mobile/README.md); how each screen looks and moves is in [design/app-spec.html](design/app-spec.html).
 
 ## Web apps
 
@@ -70,7 +70,7 @@ with when they last charted), all of TMDB (`/me/titles/search`, for logging
 anything) and people (`/me/people/search`, opening their person page); a pasted IMDb ID or an IMDb, TMDB or Netflix link resolves through
 `/titles/lookup`. ↵ opens, ⌘/Ctrl ↵ logs a watch, ⇧ ↵ toggles the watchlist
 (only on a title not started, or already on it). Each result says where you stand with it, in the
-words of [the watched state](design/watched-state.md).
+words of the design spec's [watched state](design/app-spec.html#state).
 Watchlist toggles and "Log a watch" write through `/api/v1/me`. The log
 dialog takes the time to the minute, day, month or year; a rating, tags and
 notes; and where you watched, which opens that place's fields: a cinema
@@ -105,6 +105,8 @@ filtered in the browser by kind, IMDb rating and service, hiding what you've
 seen, with per-service and genre tallies; popular elsewhere says where each
 title charts abroad and any rent or buy offers here. Offers are grouped into the
 service you'd pay for using the provider ids the rotation lists per service.
+Collection (`#/collection`, one disc at `#/collection/:id`) is the discs you own: cases, shelf or list, by format,
+with what you paid and where. Import (`#/import`, from the account menu) brings a history in from TV Time or Suite.
 Settings (`#/settings`, from the account menu) holds the
 account (sign out), preferences saved to the account (default charts for a new
 device, currency, screen unit, when a show counts as not watched in a while),

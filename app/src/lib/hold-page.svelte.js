@@ -1,4 +1,4 @@
-// P10 for whole pages (docs/design/follow-through.md): when one page replaces another in place, a
+// P10 for whole pages (docs/design/app-spec.html): when one page replaces another in place, a
 // picture of the old one stays, dimmed after 250 ms, until the new page has something to show. A
 // picture, because the address already belongs to the new page and the old one would follow it.
 import { untrack } from 'svelte'

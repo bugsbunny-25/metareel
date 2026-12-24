@@ -51,7 +51,7 @@ export function chipTransition(node, { reduced = prefersReducedMotion.current } 
   }
 }
 
-// Follow-through: what happens after an action (docs/design/follow-through.md), as in the user app.
+// Follow-through: what happens after an action (docs/design/app-spec.html), as in the user app.
 export const LEAVE = 170
 export const CLOSE = 320
 

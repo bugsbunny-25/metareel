@@ -1,5 +1,5 @@
 -- +goose Up
--- Phone sign-ins (docs/mobile-app-plan.md): a session can carry a device
+-- Phone sign-ins: a session can carry a device
 -- name the user recognises in Settings -> Sessions, and "remember this
 -- device" sessions get their own, longer lifetime and idle timeout
 -- (AUTH_DEVICE_SESSION_TTL / AUTH_DEVICE_SESSION_IDLE_TIMEOUT).

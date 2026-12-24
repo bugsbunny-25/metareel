@@ -1,5 +1,5 @@
 <!-- Text that changes in place: the old text rolls out and the new one rolls in (P3 in
-     docs/design/follow-through.md). Nothing plays when it first appears, or
+     docs/design/app-spec.html). Nothing plays when it first appears, or
      when a number replaces the dash that stood for it while it loaded. A smaller number, or
      `back`, rolls the other way. `line` makes it a block that cuts off long text with an ellipsis,
      or that wraps it with `wrap`. `play` false swaps the text without motion.

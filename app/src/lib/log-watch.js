@@ -1,4 +1,4 @@
-// Sends a new watch after its dialog has closed (P6 and P7 in docs/design/follow-through.md). The
+// Sends a new watch after its dialog has closed (P6 and P7 in docs/design/app-spec.html). The
 // page that opened the dialog hears how it went: onsent, then onsaved or onfailed.
 import { api } from './api.js'
 import { library } from './library.svelte.js'

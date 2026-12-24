@@ -1,7 +1,7 @@
 # metareel mobile (Expo SDK 59 beta, React Native 0.89, npm)
 
-Setup and commands are in `README.md`; for product or design decisions, read the matching
-section of `../docs/mobile-app-plan.md`.
+Setup and commands are in `README.md`; read its "Decisions" before changing
+layout, offline saving, networking or widgets. How screens look and move: `make design-spec` (see `../AGENTS.md`).
 
 ## Rules
 

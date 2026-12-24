@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { OutboxOp } from './outbox';
 
-// Undo (docs/design/undo.md): the last thing you did, on the floating line for
+// Undo (docs/design/app-spec.html, Undo): the last thing you did, on the floating line for
 // a few seconds. A change still in the queue is simply taken out of it. One
 // the server already has is taken back with writes of its own, which wait in
 // the same queue, so an Undo pressed as the signal drops still arrives.

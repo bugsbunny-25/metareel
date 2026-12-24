@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { CLOSE_MS, LEAVE_MS } from './motion';
 
-// Rows that come and go one at a time (docs/design/follow-through.md, P4 and
+// Rows that come and go one at a time (docs/design/app-spec.html, P4 and
 // P5), for lists with no ticks to follow (useFollow is for those). A deleted
 // row leaves, a new one opens its own space. The first load, another page
 // and a refetch that changes a lot just show.

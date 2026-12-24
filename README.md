@@ -113,6 +113,7 @@ image (`ghcr.io/bugsbunny-25/metareel`), the web apps and the mobile apps. See
 | | |
 |---|---|
 | [docs/apps.md](docs/apps.md) | The web app, admin console and mobile app in detail |
+| [docs/design/app-spec.html](docs/design/app-spec.html) | How every screen looks and moves (download it and open it in a browser) |
 | [docs/fail2ban.md](docs/fail2ban.md) | Filter failed password attempts while allowing mobile session renewal |
 | [docs/api.md](docs/api.md) | Endpoints, access (keys, users, sessions), tracking API, webhooks |
 | [docs/data.md](docs/data.md) | Jobs, title matching across sources, data sources and their terms |

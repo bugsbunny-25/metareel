@@ -1,6 +1,6 @@
 name: mobile
 
-# Checks for the React Native app in mobile/ (docs/mobile-app-plan.md):
+# Checks for the React Native app in mobile/:
 # typecheck, lint, unit tests, generated-file drift, expo-doctor, prebuild, and
 # Metro export. On main, publishes JS to the EAS Update "preview" channel when
 # EXPO_TOKEN is set, and runs unsigned Android/iOS native builds on GitHub

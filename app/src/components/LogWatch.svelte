@@ -29,7 +29,7 @@
    * target: null when closed, else { kind: 'movie'|'tv', id, name, poster?, season?, episode?,
    *   watch?: an existing WatchEntry to edit, onsaved?: (entry) => void,
    *   onsent?: (input) => void, onfailed?: (err) => void }
-   * A new watch closes the dialog at once (P6 in docs/design/follow-through.md): onsent runs as
+   * A new watch closes the dialog at once (P6 in docs/design/app-spec.html): onsent runs as
    * it closes, so the page can show the watch, then onsaved or onfailed. An edit waits for the
    * reply, then onsaved. After a failure the dialog opens again with draft, key and why.
    */

@@ -1,4 +1,4 @@
-// P10 in docs/design/follow-through.md: when a filter, sort or page changes, what's on screen
+// P10 in docs/design/app-spec.html: when a filter, sort or page changes, what's on screen
 // stays until the new result is in, dimmed once that takes longer than 250 ms, then swaps with no
 // movement. A failed read drops the old result: it belongs to another filter.
 //

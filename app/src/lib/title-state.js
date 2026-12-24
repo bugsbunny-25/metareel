@@ -1,5 +1,5 @@
 // Where you stand with a title, in one place so every page says the same words. The phone's
-// copy is mobile/src/data/title-state.ts; change both together (docs/design/watched-state.md).
+// copy is mobile/src/data/title-state.ts; change both together (docs/design/app-spec.html, Watched state).
 import { stars } from './rows.js'
 
 const times = (n) => (n === 2 ? ' twice' : n > 2 ? ` ${n} times` : '')

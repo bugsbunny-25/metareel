@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 
-// Artwork for an empty page (docs/design/changes.md, N8): only what the app has already loaded.
+// Artwork for an empty page (docs/design/app-spec.html, M11): only what the app has already loaded.
 
 type Row = { kind?: string | null; tmdb_kind?: string | null; poster_path?: string | null; poster_url?: string | null; title?: string | null };
 export type LoadedPoster = { path: string; title: string };

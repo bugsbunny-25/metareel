@@ -1,5 +1,5 @@
 /**
- * The offline outbox (docs/mobile-app-plan.md, section 3). Writes that are
+ * The offline outbox (mobile/README.md, "Decisions"). Writes that are
  * safe to repeat are queued here and sent in order: a watch log carries a
  * client_key the server dedupes on, marking episodes skips ones already
  * watched, and watchlist add/remove are idempotent PUT/DELETE. Network

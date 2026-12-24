@@ -76,6 +76,10 @@ skills-update: ## Update the vendored agent skills to their source branch head (
 lessons: ## List repairs that repeated across agent sessions (review them with /learn)
 	node .github/scripts/lessons.mjs list
 
+.PHONY: design-spec
+design-spec: ## List the screens in the design spec, or print one as text (S=M04 or part of a name)
+	@node .github/scripts/design-spec.mjs "$(S)"
+
 .PHONY: guidance-check
 guidance-check: ## Check agent instructions against the repo, and test the learning scripts
 	node --test .github/scripts/*.test.mjs

@@ -253,7 +253,7 @@ valid (a wrong key is rejected even when a valid cookie is present).
 - Sessions have a window of `AUTH_SESSION_TTL` (default 30 days) and end after
   `AUTH_SESSION_IDLE_TIMEOUT` (default 7 days) without use. Only a digest of
   each token is stored; the maintenance job deletes expired sessions.
-- Native clients (the mobile app, `docs/mobile-app-plan.md`) can also
+- Native clients (the mobile app) can also
   send `device_name` (shown in session lists) and `remember_device: true` for
   a renewable window of `AUTH_DEVICE_SESSION_TTL` (default 180 days) and ends
   after `AUTH_DEVICE_SESSION_IDLE_TIMEOUT` (default 90 days) unused. They are

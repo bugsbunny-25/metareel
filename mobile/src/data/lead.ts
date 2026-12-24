@@ -41,7 +41,7 @@ const spokenDay = (at: string, today: string) => {
 };
 
 /**
- * What to suggest on Tonight, best first (docs/design/changes.md): the title
+ * What to suggest on Tonight, best first (docs/design/app-spec.html, M01): the title
  * now showing; episodes that aired in the last two days; the show ticked most
  * recently; watchlist films on a service you pay for.
  */

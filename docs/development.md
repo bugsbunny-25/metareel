@@ -1,7 +1,7 @@
 # Development
 
 Building, running and releasing metareel. For what it does, see the [README](../README.md); for how it works, [architecture.md](architecture.md).
-Open work and past decisions are in [roadmap.md](roadmap.md), the approved designs in [design/README.md](design/README.md), the rules for movement and loading states in [motion.md](motion.md), and how the coding-agent instructions are kept in [agent-learning.md](agent-learning.md).
+Open work and past decisions are in [roadmap.md](roadmap.md), the design of every screen in [design/app-spec.html](design/app-spec.html) (open it in a browser, or `make design-spec` for text), the rules for movement and loading states in [motion.md](motion.md), and how the coding-agent instructions are kept in [agent-learning.md](agent-learning.md).
 
 ## Stack
 
@@ -177,7 +177,7 @@ For F-Droid, the metadata can read both from the tag's source:
 
 Behaviour changes an operator has to act on, newest first. Copy the line into the release notes.
 
-- **Next release:** the admin console and `/api/v1/admin` now require an admin sign-in by
+- **0.9.0:** the admin console and `/api/v1/admin` now require an admin sign-in by
   default (`AUTH_REQUIRE_ADMIN_LOGIN=true`). Before upgrading, make sure an enabled admin exists
   (`metareel user create -role admin <name>`, or `AUTH_ADMIN_USERNAME` / `AUTH_ADMIN_PASSWORD`
   on an install with no users yet), or set `AUTH_REQUIRE_ADMIN_LOGIN=false` to keep the old open

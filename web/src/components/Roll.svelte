@@ -1,4 +1,4 @@
-<!-- Text that changes in place, as in the user app (docs/design/follow-through.md): the old text
+<!-- Text that changes in place, as in the user app (docs/design/app-spec.html): the old text
      rolls out and the new one rolls in (P3), or with `settle` they cross-fade (P8), for data that
      refreshed by itself. Nothing plays when it first appears. With children, `text` is only what
      decides whether it changed. -->

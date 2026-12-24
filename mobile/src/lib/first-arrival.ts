@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 
 import { CLOSE_MS, LEAVE_MS } from './motion';
 
-// The first thing on an empty page (docs/design/changes.md, N8): the message fades and the
+// The first thing on an empty page (docs/design/app-spec.html, M11): the message fades and the
 // item opens its own space (P5). Only when the page was seen empty, for want of anything and not
 // because of a filter, and only for a few rows: a first load or a whole import just shows.
 

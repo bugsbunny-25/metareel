@@ -8,7 +8,7 @@ import { CLOSE_MS, LEAVE_MS, useLinger } from './motion';
 import { focusOrder, focusRow } from './row-focus';
 
 // Follow-through for a list whose rows change when their own tick reaches the
-// server (docs/design/follow-through.md, "Holds"). The refetched list lands at
+// server (docs/design/app-spec.html, "Holds"). The refetched list lands at
 // once; a ticked row keeps its old look a moment longer, so the tick isn't cut
 // off, and a finished one says so before it leaves. Other rows never wait.
 
