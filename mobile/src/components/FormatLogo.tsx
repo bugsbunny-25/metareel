@@ -10,17 +10,17 @@ import { useAuthenticatedSource } from './AuthenticatedImage';
  * request; "mono" draws a dark logo white. Nothing when it has no logo or the
  * image fails (until the endpoint changes), so the label alone stands.
  */
-export function FormatLogo({ url, mono, height = 14, maxWidth = 64 }: { url?: string | null; mono?: boolean; height?: number; maxWidth?: number }) {
+export function FormatLogo({ url, mono, height = 14, maxWidth = 64, align = 'center' }: { url?: string | null; mono?: boolean; height?: number; maxWidth?: number; align?: 'center' | 'left' }) {
   const src = useAuthenticatedSource(url);
   if (!src) return null;
   return (
-    <View style={[styles.plate, { height: height + 8 }]} accessible={false}>
+    <View style={[styles.plate, { height: height + 8 }, align === 'left' && { paddingHorizontal: 0 }]} accessible={false}>
       <Image
         source={src.source}
         style={{ height, width: maxWidth }}
         tintColor={mono ? '#ffffff' : undefined}
         contentFit="contain"
-        contentPosition="center"
+        contentPosition={align}
         cachePolicy="disk"
         onError={src.onError}
       />

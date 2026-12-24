@@ -7,28 +7,19 @@ import { ApiError, unwrap } from '@/api/client';
 import type { components } from '@/api/schema';
 import { api } from '@/auth/session';
 import { Button } from '@/components/Button';
-import { Roll } from '@/components/Roll';
-import { FoldRow } from '@/components/FoldRow';
-import { Panel, PANEL_GAP } from '@/components/Screen';
-import { CHROME_MAX_SCALE, Text } from '@/components/Text';
-import { TitleRow } from '@/components/TitleRow';
-import { FormatLogo } from '@/components/FormatLogo';
 import { LoadError } from '@/components/LoadError';
+import { Text } from '@/components/Text';
+import { type Fact, WatchTicket } from '@/components/WatchTicket';
 import { useMyTitle, useSubscriptions, useWatch } from '@/data/queries';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { offerRelog, openEpisode, openTitle } from '@/lib/actions';
 import { useWhileFocused } from '@/lib/follow';
-import { useListChanges } from '@/lib/list-changes';
 import { episodeCode, formatMoney, starText } from '@/lib/format';
 import { queryClient } from '@/query/client';
 import { fromUTC } from '@/log/zones';
 import { DIMENSIONS, HDRS, OTHER_MEDIA, PLANS, RESOLUTIONS, SCREENINGS } from '@/log/form';
 import { useTheme } from '@/theme';
-
-type Fact = { key: string; value: string; accent?: boolean; formats?: Format[]; named?: boolean };
-const NOTES = 'notes';
-const FACTS = { key: (f: Fact) => f.key, same: (a: Fact, b: Fact) => a.value === b.value, tail: true, fold: true };
 
 type Format = NonNullable<components['schemas']['WatchEntry']['formats']>[number];
 
@@ -52,6 +43,26 @@ export function watchedText(e: { ended_at?: string; tz?: string | null; time_pre
     return d.toLocaleString(undefined, opts);
   }
 }
+
+/** The day and the time apart, as precisely as they were logged. */
+function watchedParts(e: Parameters<typeof watchedText>[0]): { date: string; time: string } {
+  const d = fromUTC(e.ended_at);
+  if ((e.time_precision ?? 'minute') !== 'minute' || !d) return { date: watchedText(e), time: '' };
+  const parts = (zone: { timeZone?: string }) => ({
+    date: d.toLocaleDateString(undefined, { dateStyle: 'medium', ...zone }),
+    time: d.toLocaleTimeString(undefined, { timeStyle: 'short', ...zone }),
+  });
+  try {
+    return parts(e.tz ? { timeZone: e.tz } : {});
+  } catch {
+    return parts({});
+  }
+}
+
+const NTH = ['First', 'Second', 'Third'];
+const nth = (n?: number) => (!n ? '' : (NTH[n - 1] ?? `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`));
+
+const KINDS: Record<string, string> = { theater: 'Cinema', streaming: 'Streaming', physical: 'Disc or media', broadcast: 'TV broadcast', other: 'Elsewhere' };
 
 /**
  * One watch from the diary: what, when, where; edit or delete it. Beside the
@@ -82,7 +93,7 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
   const e = useWhileFocused(w.data);
   const place = e
     ? [e.venue_name_at_watch, e.venue_city_at_watch].filter(Boolean).join(', ') ||
-      (e.venue_kind === 'physical' ? 'At home' : e.venue_kind === 'other' ? 'Elsewhere' : '')
+      ''
     : '';
   const plan = e?.subscription_id ? (subs.data?.subscriptions ?? []).find((s) => s.id === e.subscription_id)?.plan : null;
   const money = (m?: number | null) => (m != null ? formatMoney(m, e?.currency) : '');
@@ -103,42 +114,46 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
     : '';
   const aspect = e ? [e.content_aspect_ratio_text, e.content_aspect_variable ? 'variable' : ''].filter(Boolean).join(', ') : '';
   const languages = e ? [e.audio_language, e.subtitle_language ? `${e.subtitle_language} subtitles` : ''].filter(Boolean).join(' · ') : '';
-  // Every line the watch has. After an edit, changed ones roll, a new one opens its own space.
+  // Every fact the watch has, none that it hasn't.
   const facts: Fact[] = [];
-  const line = (key: string, value?: string | null | false, accent = false) => value && facts.push({ key, value, accent });
-  const badges = (key: string, list: Format[], named = false) => list.length && facts.push({ key, value: list.map((f) => f.label).join(', '), formats: list, named });
+  const line = (key: string, value?: string | null | false) => value && facts.push({ key, value });
+  const badges = (key: string, list: Format[]) => list.length && facts.push({ key, value: list.map((f) => f.label).join(', '), formats: list });
   if (e) {
-    line('Watched', watchedText(e));
-    line('Rating', starText(e.rating), true);
-    line('Liked', e.liked && '♥', true);
-    line('Rewatch', e.is_rewatch && `#${e.watch_number}`);
-    line('Where', place);
+    const when = watchedParts(e);
+    line('Date', when.date);
+    line('Time', when.time);
     line('Seat', e.seat);
-    line('Screening', screening);
-    line('Q&A', e.with_qa && 'With a Q&A or introduction');
     badges('Format', cinemaFormats);
-    line(e.venue_kind === 'broadcast' ? 'Channel' : 'Service', e.provider_name);
-    line('Plan', label(PLANS, e.monetization));
-    if (discs.length) badges('Disc', discs, true);
-    else line('Media', label(OTHER_MEDIA, e.media));
-    badges('Label', labels, true);
-    line('Edition', e.edition);
-    line('Device', e.device);
-    line('Covered by', plan, true);
-    line('Face value', money(e.face_value_minor));
     line(plan ? 'Paid on top' : 'Paid', money(e.price_minor));
+    line('Watch', nth(e.watch_number));
+    line('Covered by', plan);
+    line('Face value', money(e.face_value_minor));
     line('Booking fees', !!e.fees_minor && money(e.fees_minor));
     line('Snacks', !!e.concessions_minor && money(e.concessions_minor));
     line('Tickets', (e.tickets_count ?? 0) > 1 && String(e.tickets_count));
     line('Booked through', e.booking_source);
+    line('Screening', screening);
+    line('Q&A', e.with_qa && 'With a Q&A or introduction');
+    line(e.venue_kind === 'broadcast' ? 'Channel' : 'Service', e.provider_name);
+    line('Plan', label(PLANS, e.monetization));
+    if (discs.length) badges('Disc', discs);
+    else line('Media', label(OTHER_MEDIA, e.media));
+    badges('Label', labels);
+    line('Edition', e.edition);
+    line('Device', e.device);
     line('Picture', picture);
     line('Sound', e.audio_format);
     line('Language', languages);
     line('Aspect ratio', aspect);
     line('Tags', e.tags?.join(', '));
-    line(NOTES, e.notes);
   }
-  const { shown, motion } = useListChanges(facts, FACTS);
+  const title = e?.title ?? t.data?.title?.title ?? '';
+  const poster = e?.poster_path ?? t.data?.title?.poster_path;
+  const isEpisode = e?.subject_kind === 'episode';
+  const open = () =>
+    isEpisode && e?.season_number != null && e.episode_number != null
+      ? openEpisode(e.tmdb_id ?? '', e.season_number, e.episode_number)
+      : openTitle({ kind: e?.tmdb_kind ?? 'movie', id: e?.tmdb_id ?? '', title: title || undefined, poster, tag });
   return (
     <ScrollView
       style={{ backgroundColor: colors.bgCanvas }}
@@ -157,38 +172,20 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
         )
       ) : (
         <>
-          <TitleRow
-            poster={e.poster_path ?? t.data?.title?.poster_path}
-            sharedTag={e.subject_kind === 'episode' ? undefined : tag}
-            title={e.title ?? t.data?.title?.title ?? ''}
-            kind={e.tmdb_kind}
-            tmdbId={e.tmdb_id}
-            subtitle={e.subject_kind === 'episode' ? episodeCode(e.season_number, e.episode_number) : (e.release_date ?? '').slice(0, 4)}
-            onPress={() =>
-              e.subject_kind === 'episode' && e.season_number != null && e.episode_number != null
-                ? openEpisode(e.tmdb_id ?? '', e.season_number, e.episode_number)
-                : openTitle({
-                    kind: e.tmdb_kind ?? 'movie',
-                    id: e.tmdb_id ?? '',
-                    title: e.title ?? undefined,
-                    poster: e.poster_path ?? t.data?.title?.poster_path,
-                    tag,
-                  })
-            }
+          <WatchTicket
+            paper={e.venue_kind === 'theater'}
+            kicker={KINDS[e.venue_kind ?? ''] ?? 'Watched'}
+            title={title}
+            under={isEpisode ? episodeCode(e.season_number, e.episode_number) : (e.release_date ?? t.data?.title?.release_date ?? '').slice(0, 4)}
+            poster={poster}
+            sharedTag={isEpisode ? undefined : tag}
+            stars={starText(e.rating)}
+            liked={!!e.liked}
+            facts={facts}
+            place={place}
+            notes={e.notes ?? ''}
+            onOpen={open}
           />
-          <Panel>
-            {shown.map((f) => (
-              <FoldRow key={f.key} id={f.key} motion={motion} gap={PANEL_GAP}>
-                {f.formats ? (
-                  <Badges label={f.key} formats={f.formats} named={f.named} />
-                ) : f.key === NOTES ? (
-                  <Text style={{ marginTop: 6 }}>{f.value}</Text>
-                ) : (
-                  <Line label={f.key} value={f.value} accent={f.accent} />
-                )}
-              </FoldRow>
-            ))}
-          </Panel>
           <View style={styles.buttons}>
             <Button
               title="Edit"
@@ -213,52 +210,4 @@ export function WatchView({ id, embedded, onDeleted }: { id: string; embedded?: 
   );
 }
 
-function Line({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.line}>
-      <Text variant="muted">{label}</Text>
-      <Roll text={value} style={[{ textAlign: 'right' }, accent && { color: colors.accentYours }]} containerStyle={{ flex: 1 }} />
-    </View>
-  );
-}
-
-/**
- * Formats as their logos on dark plates (the label when there is no logo),
- * like the web's FormatBadge; a disc or label also gets its name, since
- * those logos (a Criterion "C") don't say it.
- */
-function Badges({ label: name, formats, named }: { label: string; formats: Format[]; named?: boolean }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.line}>
-      <Text variant="muted">{name}</Text>
-      <View style={styles.badges} accessible accessibilityLabel={`${name}: ${formats.map((f) => f.label).join(', ')}`}>
-        {formats.map((f) =>
-          f.logo_url && named ? (
-            <View key={f.slug} style={styles.named}>
-              <FormatLogo url={f.logo_url} mono={f.logo_display === 'mono'} height={18} maxWidth={64} />
-              <Text>{f.label}</Text>
-            </View>
-          ) : f.logo_url ? (
-            <FormatLogo key={f.slug} url={f.logo_url} mono={f.logo_display === 'mono'} height={18} maxWidth={84} />
-          ) : (
-            <View key={f.slug} style={[styles.textBadge, { backgroundColor: colors.bgElevated }]}>
-              <Text variant="label" style={{ fontSize: 13 }} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
-                {f.label}
-              </Text>
-            </View>
-          ),
-        )}
-      </View>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  badges: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6 },
-  named: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  textBadge: { paddingHorizontal: 8, height: 26, borderRadius: 8, borderCurve: 'continuous', justifyContent: 'center' },
-  line: { flexDirection: 'row', gap: 12, minHeight: 30, alignItems: 'center' },
-  buttons: { gap: 10 },
-});
+const styles = StyleSheet.create({ buttons: { gap: 10 } });

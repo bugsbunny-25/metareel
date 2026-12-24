@@ -1,17 +1,8 @@
 # Approved design changes
 
-Each is approved and separate. Build them in this order, after Follow-through and Undo: N3, N8, N6, N5, N7, N9.
+Each is approved and separate. Build them in this order, after Follow-through and Undo: N8, N6, N5, N7, N9.
 N10 (accessibility) is part of Follow-through, not a later extra. Read only the one you're building,
 and remove it when it ships. The look stays Screening Room.
-
-## N3 A watch looks like a ticket
-
-- Cinema watches use the ticket; streaming and disc watches use the same layout in the normal dark
-  panel
-- Only facts you recorded appear
-- It stays selectable text, not a picture
-- Motion: None on opening. After Save, changed values roll (P3).
-- The ticket is the one light surface in the app
 
 ## N8 Empty pages offer a next step
 

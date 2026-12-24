@@ -51,3 +51,16 @@ Built in `mobile/src/data/season-map.ts` and `mobile/src/components/SeasonMap.ts
 - **A season is a few SVG paths,** not a view per square: some shows have a thousand episodes.
 - **Lines are lower than a full-size target (44 pt)** so the map reads as one picture. The season chips right
   under it open the same seasons at full size.
+
+## N3 A watch looks like a ticket
+
+Phone only, in `mobile/src/components/WatchTicket.tsx`; what goes on it is decided in `WatchView.tsx`.
+
+- **Cream paper is only for the cinema,** the same in the dark and light themes (`ticketPaper` in the theme). Everything
+  else has the same layout in the normal panel.
+- **Short facts first, in columns, then the long ones** and those with a logo, a line each. A logo always has its
+  name beside it.
+- **The place and your notes go under the cut.** With neither, there is no cut.
+- **Text can be selected,** so only the poster and the name open the title's page, not the whole card.
+- An edited value rolls when the log sheet closes, and a new fact fades in. Rows no longer fold: in columns a
+  closing gap would push facts sideways.
