@@ -7,6 +7,7 @@
      for the chart and the show queue and then appears in one frame, and rails and tables that load
      on their own hold their height while they do. -->
 <script>
+  import EmptyPage from '../components/EmptyPage.svelte'
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
   import ScopePicker from '../components/ScopePicker.svelte'
@@ -326,11 +327,11 @@
   {:else if !hasChart}
     <section class="block empty" aria-labelledby="nochart-h">
       <div class="block-head">
-        <h2 id="nochart-h">{date ? 'No chart that day' : 'No Top 10 yet'}</h2>
+        <h2 id="nochart-h">Top 10 in {inCountry(data.country)}</h2>
         <ScopePicker label="Top 10" />
         <ChartDatePicker country={scope.country} provider={scope.provider} value={date} onchange={(d) => setQuery({ date: d })} />
       </div>
-      <p class="empty-note">metareel has no {providerName(data.provider)} Top 10 for {inCountry(data.country)}{date ? ` on ${dayMonth(date)}` : ''}. Pick another {date ? 'day, ' : ''}country or service.</p>
+      <EmptyPage heading={date ? 'No chart that day' : 'No Top 10 yet'} text={date ? `There is no ${providerName(data.provider)} Top 10 in ${inCountry(data.country)} for ${dayMonth(date)}.` : `metareel is still collecting the ${providerName(data.provider)} Top 10 in ${inCountry(data.country)}.`} action={date ? { label: 'Show the latest chart', onclick: () => setQuery({ date: '' }) } : null} />
     </section>
   {:else}
   <section class="block">
@@ -451,7 +452,6 @@
   .loading { display: grid; gap: 16px; margin: 6px var(--gutter) 0; }
   .sk-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .rail-sk { height: 267px; }
-  .empty .empty-note { margin: 0; max-width: 60ch; }
 
   .hero {
     display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 28px; margin: 6px var(--gutter) 0; padding: 24px 28px;

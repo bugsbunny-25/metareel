@@ -4,6 +4,7 @@
      all-time most popular (views in the first 91 days). Each row carries the TMDB poster of the
      title it's mapped to; unmapped titles get a placeholder. -->
 <script>
+  import EmptyPage from '../../components/EmptyPage.svelte'
   import Poster from '../../components/Poster.svelte'
   import Bookmark from '../../components/Bookmark.svelte'
   import Icon from '../../components/Icon.svelte'
@@ -85,7 +86,7 @@
 </div>
 
 {#if held.error}
-  <section class="d-empty"><h2>Nothing to show</h2><p>{held.error}</p>{#if week}<p><button class="d-link" onclick={() => pick({ week: '' })}>Back to the latest week</button></p>{/if}</section>
+  <EmptyPage heading="Nothing to show" text={held.error} action={week ? { label: 'Go to the latest week', onclick: () => pick({ week: '' }) } : null} />
 {:else if !data}
   <div class="skeleton" style="height:520px" aria-busy="true" aria-label="Loading"></div>
 {:else}

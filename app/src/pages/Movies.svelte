@@ -6,6 +6,8 @@
      service you pay for in your country (the watchlist insights call, made only while it's on).
      The Watchlist page has where each one streams. -->
 <script>
+  import EmptyPage from '../components/EmptyPage.svelte'
+  import { search } from '../lib/search.svelte.js'
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
   import Mark from '../components/Mark.svelte'
@@ -151,17 +153,13 @@
     <div class="skeleton" style="height:320px" aria-busy="true" aria-label="Loading"></div>
   {:else if seg === 'towatch'}
     {#if !movies.toWatch.length}
-      <p class="hint">Nothing waiting. Films you add to your watchlist show up here once they’re out. Press <kbd>/</kbd> to search.</p>
+      <EmptyPage heading="Nothing waiting" text="Films on your watchlist wait here once they’re out." art="movie" action={{ label: 'Find a film', onclick: () => (search.open = true) }} arrives={seg === 'towatch'} />
     {:else if filtering && insights.error}
       <p class="hint">Couldn’t check where these stream ({insights.error}). <button class="link" onclick={() => (onMine.value = 'off')}>Show every film</button></p>
     {:else if narrowed && !mine.services}
-      <section class="empty">
-        <h2>Which services do you pay for?</h2>
-        <p class="hint">Pick them once and this shows the films on your watchlist you can watch without paying for anything else.</p>
-        <a class="btn-primary" href="#/discover?tab=services">Pick your services</a>
-      </section>
+      <EmptyPage heading="Which services do you pay for?" text="Pick them once, and this shows the films on your watchlist you can watch without paying for anything else." action={{ label: 'Pick your services', href: '#/discover?tab=services' }} />
     {:else if !shown.length}
-      <p class="hint">None of these films is on your services in {countryName(scope.country)} right now. <a href="#/watchlist?show=streaming">See where they stream</a> · <button class="link" onclick={() => (onMine.value = 'off')}>Show every film</button></p>
+      <EmptyPage heading="None on your services" text="No film on your watchlist is streaming on them in {countryName(scope.country)} right now." action={{ label: 'Show every film', onclick: () => (onMine.value = 'off') }} />
     {:else if view.value === 'grid'}
       <div class="tiles held" class:dim={filtering && insights.dim} aria-busy={filtering && insights.busy} use:easeHeight={waiting.size}>
         {#each shown as t (t.tmdb_id)}
@@ -189,7 +187,7 @@
       </ul>
     {/if}
   {:else if !movies.upcoming.length}
-    <p class="hint">No unreleased films in your library. Add one to your watchlist and it shows here until it’s out.</p>
+    <EmptyPage heading="Nothing on the way" text="Films you save before they come out wait here, with a countdown." art="movie" action={{ label: 'Find a film', onclick: () => (search.open = true) }} arrives={seg === 'upcoming'} />
   {:else}
     {#each months as m (m.key)}
       <section class="month" aria-labelledby="mo-{m.key}" in:unfold={coming.play} out:fold={coming.play}>
@@ -243,9 +241,6 @@
   .bar2 .sum { margin-right: auto; }
   .chip { height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--bg-elevated); color: var(--text-muted); font: 600 13.5px/1 var(--font-sans); cursor: pointer; }
   .chip[aria-pressed='true'] { background: var(--text-primary); color: var(--bg-canvas); }
-  .empty { display: grid; gap: 10px; justify-items: start; padding: 16px 0; }
-  .empty h2 { margin: 0; font: 700 22px/1.2 var(--font-display); }
-  .empty p { margin: 0; max-width: 60ch; }
   .link { padding: 0; border: 0; background: none; color: var(--text-primary); text-decoration: underline; cursor: pointer; font: inherit; }
   .sortby { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 13.5px; font-weight: 600; }
   .sortby select { height: 32px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--bg-elevated); color: var(--text-primary); font: 600 13.5px/1 var(--font-sans); }
@@ -273,7 +268,6 @@
 
   .month { display: grid; gap: 12px; }
   .pillhead { justify-self: start; margin: 8px 0 0; padding: 6px 14px; border-radius: 16px; background: var(--bg-elevated); color: var(--text-muted); font: 700 12.5px/1.2 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; }
-  kbd { padding: 1px 6px; border-radius: 5px; background: var(--bg-elevated); font: 600 12px/1.4 var(--font-sans); }
 
   @media (max-width: 600px) {
     .tabs { order: 5; flex-basis: 100%; }

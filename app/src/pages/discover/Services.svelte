@@ -4,6 +4,7 @@
      services you pay for are a preference (saved to your account), so the advice becomes
      keep / pause / add. -->
 <script>
+  import EmptyPage from '../../components/EmptyPage.svelte'
   import { prefs, updatePrefs } from '../../lib/prefs.svelte.js'
   import { setQuery } from '../../lib/router.svelte.js'
   import { inCountry, scope } from '../../lib/scope.svelte.js'
@@ -68,10 +69,7 @@
 {:else}
 <div class="d-held held" class:dim={advice.dim} aria-busy={advice.busy}>
 {#if !services.length}
-  <section class="empty">
-    <h2>No services to rank in {inCountry(country)}</h2>
-    <p>Ranking needs availability data for the country; metareel collects it as it maps the charts.</p>
-  </section>
+  <EmptyPage heading="No services to rank yet" text="metareel is still collecting what streams where in {inCountry(country)}." />
 {:else}
   <section class="verdict panel pad" aria-label="Recommendation">
     <p class="big"><Roll text={verdict} line wrap>
@@ -186,9 +184,6 @@
   .hl a { padding: 5px 10px; border-radius: 10px; background: var(--bg-elevated); color: inherit; font-size: 13px; text-decoration: none; }
   .hl a:hover { background: color-mix(in srgb, var(--text-primary) 10%, var(--bg-elevated)); }
   .hl b { font-weight: 600; }
-  .empty { padding: 30px 0; }
-  .empty h2 { margin: 0 0 6px; font: 700 22px/1.2 var(--font-display); }
-  .empty p { color: var(--text-muted); max-width: 60ch; }
   @media (max-width: 600px) {
     .services li { grid-template-columns: 1fr; padding: 14px; }
     .rk { display: none; }

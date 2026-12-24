@@ -2,6 +2,7 @@
      ads offer here, ranked by the chart points they earned abroad, with where they chart and
      any rent or buy offers here. -->
 <script>
+  import EmptyPage from '../../components/EmptyPage.svelte'
   import RatingLogo from '../../components/RatingLogo.svelte'
   import Poster from '../../components/Poster.svelte'
   import Bookmark from '../../components/Bookmark.svelte'
@@ -65,10 +66,11 @@
   </section>
 
   {#if !items.length}
-    <section class="empty">
-      <h2>Nothing popular elsewhere that you can’t watch in {inCountry(place)}</h2>
-      <p>{data.countries_checked.length ? 'Everything charting in the other countries is streaming here too. Try a longer window.' : 'metareel has no other countries’ charts for this window yet.'}</p>
-    </section>
+    {#if !data.countries_checked.length}
+      <EmptyPage heading="Nothing to compare yet" text="metareel is still collecting the charts of other countries." />
+    {:else}
+      <EmptyPage heading="You’re missing nothing" text="Everything charting in the other countries streams in {inCountry(place)} too." action={kind ? { label: 'Show films and shows', onclick: () => pick({ kind: '' }) } : days < 30 ? { label: 'Look back a month', onclick: () => pick({ window: 30 }) } : null} />
+    {/if}
   {:else}
     {#if byCountry.length > 1}
       <p class="hint">Charting in {byCountry.map(([c, n]) => `${regionName(c)} (${n})`).join(' · ')}</p>
@@ -137,9 +139,6 @@
   .here { display: grid; gap: 2px; min-width: 0; }
   .here .lbl { font-size: 13.5px; font-weight: 600; }
   .here .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .empty { padding: 30px 0; }
-  .empty h2 { margin: 0 0 6px; font: 700 22px/1.2 var(--font-display); }
-  .empty p { color: var(--text-muted); max-width: 60ch; }
 
   @media (max-width: 1000px) {
     .rows li { grid-template-columns: 22px 52px minmax(0, 1fr) 30px; }

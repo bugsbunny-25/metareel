@@ -2,6 +2,7 @@
      subscription, free or with ads, and not in its Top 10 over the last 90 days. One request
      (up to 200); kind, service, rating and "hide what I've seen" filter in the browser. -->
 <script>
+  import EmptyPage from '../../components/EmptyPage.svelte'
   import RatingLogo from '../../components/RatingLogo.svelte'
   import Poster from '../../components/Poster.svelte'
   import Bookmark from '../../components/Bookmark.svelte'
@@ -68,10 +69,7 @@
 {:else if !data}
   <div class="skeleton" style="height:520px" aria-busy="true" aria-label="Loading"></div>
 {:else if !data.total}
-  <section class="empty">
-    <h2>No hidden gems found in {inCountry(country)}</h2>
-    <p>Gems need IMDb ratings and streaming availability in {inCountry(country)}; metareel gathers both as it maps the charts. Try another country in the pickers at the top of Discover.</p>
-  </section>
+  <EmptyPage heading="No hidden gems yet" text="metareel is still collecting the ratings and services they’re picked from in {inCountry(country)}." />
 {:else}
   <section class="kpis" aria-label="Hidden gems at a glance">
     <div class="kpi"><span class="k-label">Gems</span><b class="num">{list.length}</b><span class="k-sub" title="The {items.length} best rated are loaded; filters apply to those">{items.length < data.total ? `the best ${items.length} of ${data.total}` : `of ${data.total}`} rated {data.min_rating}+ by {votes(data.min_votes)}+ people</span></div>
@@ -122,7 +120,7 @@
           <button class="btn-secondary more-btn" onclick={() => (shown += 24)}>Show more <span class="hint">{list.length - shown} left</span></button>
         {/if}
       {:else}
-        <p class="hint">Nothing matches. Loosen the rating, or show what you’ve seen.</p>
+        <EmptyPage heading="Nothing matches" text="No hidden gem fits these filters." action={{ label: 'Show everything', onclick: () => pick({ kind: '', service: '', rating: '', seen: '1' }) }} />
       {/if}
     </div>
 
@@ -200,9 +198,6 @@
   .svc-list button:hover i, .svc-list button:hover { background: color-mix(in srgb, var(--text-primary) 6%, transparent); }
   .svc-list button.on { box-shadow: inset 0 0 0 1.5px var(--accent-primary); }
 
-  .empty { padding: 30px 0; }
-  .empty h2 { margin: 0 0 6px; font: 700 24px/1.2 var(--font-display); }
-  .empty p { color: var(--text-muted); max-width: 60ch; }
 
   @media (max-width: 1100px) {
     .layout { grid-template-columns: 1fr; }

@@ -1,16 +1,8 @@
 # Approved design changes
 
-Each is approved and separate. Build them in this order, after Follow-through and Undo: N8, N6, N5, N7, N9.
+Each is approved and separate. Build them in this order, after Follow-through and Undo: N6, N5, N7, N9.
 N10 (accessibility) is part of Follow-through, not a later extra. Read only the one you're building,
 and remove it when it ships. The look stays Screening Room.
-
-## N8 Empty pages offer a next step
-
-- One heading, one sentence, one button
-- Posters come from data already loaded; none if there is none
-- When a filter causes the emptiness, the button clears that filter
-- When data is still being collected, it says so, with no button
-- Motion: When the first item arrives, it opens its own space (P5) and the message fades.
 
 ## N10 Accessibility
 

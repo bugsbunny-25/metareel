@@ -3,12 +3,14 @@ import { ActivityIndicator, FlatList, type ListViewToken, Pressable, RefreshCont
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { EmptyPage, type EmptyPageProps } from '@/components/EmptyPage';
 import { Icon } from '@/components/Icon';
 import { Placeholder } from '@/components/Placeholder';
 import { Roll, RollCounts } from '@/components/Roll';
 import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import type { Group } from '@/data/collections';
 import { chunk } from '@/lib/chunk';
+import { useFirstArrival } from '@/lib/first-arrival';
 import { duration, easeOut, ROLL_NUMBER, useReduceMotion } from '@/lib/motion';
 import { useTheme } from '@/theme';
 
@@ -52,6 +54,7 @@ export function CollectionScreen<T, S extends string>({
   loading,
   error,
   empty,
+  filtered = false,
   refreshing,
   onRefresh,
   banner,
@@ -74,8 +77,10 @@ export function CollectionScreen<T, S extends string>({
   summary?: string | null;
   loading?: boolean;
   error?: boolean;
-  /** Text, or a whole empty state (e.g. with a button). */
-  empty: ReactNode;
+  /** What to say, and the next step, when there is nothing. */
+  empty: EmptyPageProps;
+  /** A filter emptied it: what shows once that's cleared was there all along, so it doesn't arrive. */
+  filtered?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
   banner?: ReactNode;
@@ -173,7 +178,7 @@ export function CollectionScreen<T, S extends string>({
   const { cols, tileWidth } = posterGrid(width, padLeft, padRight, gap);
 
   // One flat list, headings included: a row can then slide from one group to another.
-  const lines: Line<T>[] = groups.flatMap((g) => {
+  const all: Line<T>[] = groups.flatMap((g) => {
     const open = !isCollapsed(g);
     const rows = !open ? [] : view === 'grid' ? chunk(g.data, cols) : g.data.map((t) => [t]);
     return [
@@ -181,6 +186,10 @@ export function CollectionScreen<T, S extends string>({
       ...rows.map((items) => ({ type: 'row' as const, key: items.map(itemKey).join('|'), items })),
     ];
   });
+
+  const first = useFirstArrival(all, !loading && !error && !filtered, `${segment} ${view}`);
+  const lines = first.shown;
+  const moves: CellMotion = first.arrived.size ? { ...(view === 'list' ? motion : STILL), arrived: first.arrived } : view === 'list' ? motion : STILL;
 
   const actions: RootAction[] = [
     view === 'grid'
@@ -208,7 +217,7 @@ export function CollectionScreen<T, S extends string>({
         )}
         <Segmented segments={segments} value={segment} onChange={pickSegment} />
       </View>
-      <MotionCells value={view === 'list' ? motion : STILL}>
+      <MotionCells value={moves}>
       <FlatList
         key={segment}
         ref={listRef as Ref<FlatList<Line<T>>>}
@@ -243,7 +252,7 @@ export function CollectionScreen<T, S extends string>({
         ListHeaderComponent={
           <View style={{ gap: 10 }}>
             {banner}
-            {summary ? <RollCounts key={segment} text={summary} variant="muted" num /> : null}
+            {summary && !first.waiting ? <RollCounts key={segment} text={summary} variant="muted" num /> : null}
           </View>
         }
         renderItem={({ item: line }) =>
@@ -282,12 +291,12 @@ export function CollectionScreen<T, S extends string>({
         ListEmptyComponent={
           loading ? (
             <ActivityIndicator color={colors.textMuted} style={{ marginTop: 24 }} />
-          ) : !error && typeof empty !== 'string' ? (
-            <>{empty}</>
-          ) : (
+          ) : error ? (
             <Text variant="muted" style={{ marginTop: 16 }}>
-              {error ? "Couldn't load this. Pull to try again." : empty}
+              Couldn&apos;t load this. Pull to try again.
             </Text>
+          ) : (
+            <EmptyPage key={empty.heading} {...empty} leaving={first.leaving} />
           )
         }
       />

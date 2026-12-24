@@ -3,6 +3,7 @@
      day) from /leaderboards, for the service in the pickers at the top of Discover, every service in the country, or
      every chart metareel stores. -->
 <script>
+  import EmptyPage from '../../components/EmptyPage.svelte'
   import Poster from '../../components/Poster.svelte'
   import Bookmark from '../../components/Bookmark.svelte'
   import BarList from '../../components/BarList.svelte'
@@ -76,10 +77,7 @@
 {:else}
 <div class="d-held held" class:dim={held.dim} aria-busy={held.busy}>
 {#if !items.length}
-  <section class="d-empty">
-    <h2>No chart points for {scopeLabel}</h2>
-    <p>metareel has no stored Top 10 for this period here. Try a longer period or another service.</p>
-  </section>
+  <EmptyPage heading="No chart points here" text="metareel has no Top 10 of {scopeLabel} for this period." action={cat || period !== 'month' || where !== 'world' ? { label: 'Show every chart this month', onclick: () => pick({ cat: '', period: 'month', where: 'world' }) } : null} />
 {:else}
   <section class="d-kpis" aria-label="The leaderboard at a glance">
     <div class="d-kpi"><span class="k-label">Leader</span><b class="small" title={items[0].name}>{items[0].name}</b><span class="k-sub">{items[0].points} points · best No. {items[0].best_rank}</span></div>

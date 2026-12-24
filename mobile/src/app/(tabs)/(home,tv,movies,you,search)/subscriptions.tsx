@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { ActivityIndicator, ScrollView } from 'react-native';
 
+import { EmptyPage } from '@/components/EmptyPage';
 import { Panel } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { useSavings } from '@/data/queries';
@@ -26,9 +27,7 @@ export default function Subscriptions() {
       <Stack.Screen options={{ headerTitle: 'Subscriptions' }} />
       {savings.isPending ? <ActivityIndicator color={colors.textMuted} /> : null}
       {savings.data && !subs.length ? (
-        <Panel>
-          <Text variant="muted">No cinema subscriptions yet. Add one on the web (Settings → Cinema subscriptions).</Text>
-        </Panel>
+        <EmptyPage heading="No cinema subscriptions" text="Add yours on the web, under Settings → Cinema subscriptions, to see here whether it pays for itself." />
       ) : null}
       {subs.map((s) => {
         const month = s.months?.[s.months.length - 1];

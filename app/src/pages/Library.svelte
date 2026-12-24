@@ -4,6 +4,8 @@
      URL: ?status=watching|completed|watchlist|on_hold|dropped|not_interested|watched&kind=movie|tv
           &fav=1&sort=recent|rating|title|release|added&view=grid|list -->
 <script>
+  import EmptyPage from '../components/EmptyPage.svelte'
+  import { search } from '../lib/search.svelte.js'
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
   import Roll from '../components/Roll.svelte'
@@ -77,11 +79,7 @@
   {#if !library.loaded}
     <div class="skeleton" style="height:420px" aria-busy="true" aria-label="Loading"></div>
   {:else if !all.length}
-    <section class="empty">
-      <h2>Your library is empty</h2>
-      <p>Everything you add to your watchlist, log a watch of, or give a status lands here.</p>
-      <a class="btn-primary" href="#/charts">Browse the charts</a>
-    </section>
+    <EmptyPage heading="Your library is empty" text="Everything you save, log or give a status is kept here." art="" action={{ label: 'Find a title', onclick: () => (search.open = true) }} arrives />
   {:else}
     <section class="kpis" aria-label="Your library at a glance">
       <div class="kpi"><span class="k-label">Titles</span><b class="num"><Roll text={all.length} /></b><span class="k-sub"><RollCounts text={`${films} film${films === 1 ? '' : 's'} · ${all.length - films} show${all.length - films === 1 ? '' : 's'}`} /></span></div>
@@ -125,7 +123,7 @@
     </div>
 
     {#if !rows.length}
-      <p class="none">Nothing here matches. <button class="link" onclick={() => setQuery({ status: '', kind: '', fav: '' })}>Show everything</button></p>
+      <EmptyPage heading="Nothing matches" text="No title in your library fits these filters." action={{ label: 'Show everything', onclick: () => setQuery({ status: '', kind: '', fav: '' }) }} />
     {:else if view === 'grid'}
       <ul class="grid" use:easeHeight={motion.size} aria-label="{rows.length} titles">
         {#each rows as t (t.tmdb_kind + t.tmdb_id)}
@@ -249,9 +247,6 @@
   .heart { color: var(--accent-yours); display: inline-grid; vertical-align: -1px; }
   .me { width: 1%; }
 
-  .empty { padding: 32px 0; display: grid; gap: 10px; justify-items: start; }
-  .empty h2 { margin: 0; font: 700 24px/1.2 var(--font-display); }
-  .empty p { margin: 0; color: var(--text-muted); max-width: 60ch; }
   .none { color: var(--text-muted); }
   .link { border: 0; background: none; color: var(--text-primary); text-decoration: underline; cursor: pointer; font: inherit; }
 

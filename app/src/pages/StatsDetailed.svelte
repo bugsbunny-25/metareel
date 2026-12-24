@@ -4,6 +4,8 @@
      ratings, genres, actors and directors, and binges. Shows or Movies is remembered in this
      browser (the mobile app's "stats.kind"); a kind in the URL wins. -->
 <script>
+  import EmptyPage from '../components/EmptyPage.svelte'
+  import { search } from '../lib/search.svelte.js'
   import Icon from '../components/Icon.svelte'
   import Columns from '../components/Columns.svelte'
   import BarList from '../components/BarList.svelte'
@@ -110,6 +112,8 @@
 
   {#if !s && !error}
     <div class="skeleton" style="height:520px" aria-busy="true" aria-label="Loading"></div>
+  {:else if s && !s.minutes && !(tv ? s.episodes : s.movies)}
+    <EmptyPage heading={tv ? 'No episodes logged yet' : 'No films logged yet'} text="Your hours, favourites and ratings show here once you log one." art={kind} action={{ label: tv ? 'Find a show' : 'Find a film', onclick: () => (search.open = true) }} />
   {:else if s}
     <div class="grid" class:updating={slow} aria-busy={loading}>
       <section class="panel pad wide">

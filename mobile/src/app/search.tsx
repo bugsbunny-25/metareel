@@ -39,7 +39,14 @@ export default function Search() {
           accessibilityLabel="Search titles"
         />
       </View>
-      <SearchResults q={q} onPick={pick} />
+      <SearchResults
+        q={q}
+        onPick={pick}
+        onClear={() => {
+          setText('');
+          setQ('');
+        }}
+      />
     </View>
   );
 }

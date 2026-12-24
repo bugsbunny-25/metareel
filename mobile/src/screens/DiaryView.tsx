@@ -3,12 +3,14 @@ import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 
 import type { components } from '@/api/schema';
+import { EmptyPage } from '@/components/EmptyPage';
 import { Placeholder } from '@/components/Placeholder';
 import { Text } from '@/components/Text';
 import { recentDistinct } from '@/data/collections';
 import { type DiaryLine, diaryLines } from '@/data/diary-lines';
 import { useDiary, useRatingStats, useRecentWatches, useStatsSummary } from '@/data/queries';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
+import { useFirstArrival } from '@/lib/first-arrival';
 import { useWhileFocused } from '@/lib/follow';
 import { useListChanges } from '@/lib/list-changes';
 import { usePullToRefresh } from '@/lib/refresh';
@@ -53,7 +55,10 @@ export function DiaryView() {
   const pages = useWhileFocused(diary.data)?.pages;
   const queue = useWhileFocused(useOutbox());
   const lines = useMemo(() => diaryLines((pages ?? []).flatMap((p) => p.watches ?? []), queue), [pages, queue]);
-  const { shown, motion } = useListChanges(lines, LINES);
+  const { shown: listed, motion: moves } = useListChanges(lines, LINES);
+  const first = useFirstArrival(listed, !!pages && !diary.isError);
+  const shown = first.shown;
+  const motion = first.arrived.size ? { ...moves, arrived: first.arrived } : moves;
   const open = (w: Entry) => (twoPane ? setSelected(w.id!) : router.push({ pathname: '/watch/[id]', params: { id: String(w.id) } }));
   const pull = usePullToRefresh(() => Promise.all([diary.refetch(), films.refetch(), shows.refetch(), ratings.refetch(), all.refetch(), year.refetch()]));
   const pad = gutter.compact;
@@ -75,7 +80,7 @@ export function DiaryView() {
           <RecentRow title="Recent films" watches={recentDistinct(films.data?.watches ?? [], 4)} width={width} onOpen={open} />
           <RecentRow title="Recent shows" watches={recentDistinct(shows.data?.watches ?? [], 4)} width={width} onOpen={open} />
           {rated?.rated ? <RatingsChart buckets={rated.distribution ?? []} rated={rated.rated} average={rated.average} /> : null}
-          {totals ? (
+          {totals && shown.length ? (
             <View>
               <TotalRow label="Films" total={totals.movie_watches} thisYear={yearTotals?.movie_watches} />
               <TotalRow label="Episodes" total={totals.episode_watches} thisYear={yearTotals?.episode_watches} />
@@ -97,7 +102,13 @@ export function DiaryView() {
         ) : diary.isError ? (
           <Text variant="muted">Couldn&apos;t load your diary. Pull to try again.</Text>
         ) : (
-          <Text variant="muted">Nothing logged yet. Log a film from Tonight.</Text>
+          <EmptyPage
+            heading="Your diary starts here"
+            text="Every film and episode you log shows under the day you watched it."
+            art="any"
+            action={{ title: 'Log a film', onPress: () => router.push({ pathname: '/search', params: { mode: 'log' } }) }}
+            leaving={first.leaving}
+          />
         )
       }
       ListFooterComponent={diary.isFetchingNextPage ? <ActivityIndicator color={colors.textMuted} /> : undefined}

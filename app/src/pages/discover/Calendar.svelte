@@ -2,6 +2,7 @@
      today of the shows streamable in the country (/calendar/{country}, at most 62 days), one row
      per show, season and day, so a binge drop is one row. Filters run in the browser. -->
 <script>
+  import EmptyPage from '../../components/EmptyPage.svelte'
   import Poster from '../../components/Poster.svelte'
   import Bookmark from '../../components/Bookmark.svelte'
   import Icon from '../../components/Icon.svelte'
@@ -101,10 +102,11 @@
   </section>
 
   {#if !list.length}
-    <section class="d-empty">
-      <h2>{rows.length ? 'Nothing matches' : `No episodes coming up in ${inCountry(country)}`}</h2>
-      <p>{rows.length ? 'Pick Everything to see every show.' : 'The calendar covers shows metareel knows that stream here; it fills in as episodes are refreshed.'}</p>
-    </section>
+    {#if rows.length}
+      <EmptyPage heading="Nothing matches" text={only === 'library' ? 'No show you track has an episode in these days.' : 'No show on your services has an episode in these days.'} action={{ label: 'Show everything', onclick: () => pick({ only: '' }) }} />
+    {:else}
+      <EmptyPage heading="No episodes yet" text="metareel is still collecting air dates for the shows that stream in {inCountry(country)}." />
+    {/if}
   {:else}
     <div class="d-layout">
       <div class="d-main">

@@ -64,3 +64,18 @@ Phone only, in `mobile/src/components/WatchTicket.tsx`; what goes on it is decid
 - **Text can be selected,** so only the poster and the name open the title's page, not the whole card.
 - An edited value rolls when the log sheet closes, and a new fact fades in. Rows no longer fold: in columns a
   closing gap would push facts sideways.
+
+## N8 Empty pages offer a next step
+
+`EmptyPage` in both apps (`mobile/src/components/EmptyPage.tsx`, `app/src/components/EmptyPage.svelte`): one heading,
+one sentence, at most one button, up to three posters.
+
+- **Use it for a page or a tab with nothing on it,** not for one empty card or section among others.
+- **The button clears the filter that emptied the page;** otherwise it is the way to the first item. Data metareel
+  still has to collect gets a sentence and no button. A failed load is not an empty page: it says so, with a retry.
+- **Posters are only for pages waiting for a first item,** from what the app has already loaded (charts, then your own
+  titles). They are picked as the page opens, so a late one doesn't push the words down.
+- **The first item arrives only if the page was seen empty** and no filter was on. On the phone the message fades and
+  the row comes in (`useFirstArrival`), waiting while another screen covers the page. On the web the message fades and
+  its space closes. A first load, another tab or a cleared filter just shows.
+- iOS's search tab has no "Clear the search": the system field has its own.

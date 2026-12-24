@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 
 import type { components } from '@/api/schema';
-import { Button } from '@/components/Button';
 import { Countdown, MediaCard, PosterTile, TickButton } from '@/components/Media';
 import { Chip } from '@/components/Chip';
 import { Roll } from '@/components/Roll';
@@ -17,7 +16,7 @@ import { FILM_RULES, savedText, tickOf } from '@/data/show-follow';
 import { CollectionScreen } from '@/layout/CollectionScreen';
 import { useTwoPane } from '@/layout/ListDetail';
 import { usePosterTag } from '@/layout/PosterTransition';
-import { openLog, openTitle } from '@/lib/actions';
+import { findTitle, openLog, openTitle } from '@/lib/actions';
 import { type Phase, useFollow } from '@/lib/follow';
 import { runtimeText, starText, year } from '@/lib/format';
 import { usePullToRefresh } from '@/lib/refresh';
@@ -137,13 +136,22 @@ export default function Movies() {
       error={list.isError || (filtering && insights.isError) || insightsOffline}
       empty={
         segment === 'upcoming'
-          ? 'No films on your watchlist are still to come.'
+          ? { heading: 'Nothing on the way', text: 'Films you save before they come out wait here, with a countdown.', art: 'movie', action: { title: 'Find a film', onPress: findTitle } }
           : !split.toWatch.length
-            ? 'No films waiting. Add some to your watchlist from a title page.'
+            ? { heading: 'Nothing waiting', text: 'Films on your watchlist wait here once they’re out.', art: 'movie', action: { title: 'Find a film', onPress: findTitle } }
             : filtering && !myServices
-              ? <NoServices onShowAll={() => setOnMine('off')} />
-              : `None of these films is streaming on your services in ${country} right now.`
+              ? {
+                  heading: 'Which services do you pay for?',
+                  text: 'Pick them once, and this shows the films on your watchlist you can watch without paying for anything else.',
+                  action: { title: 'Pick in Settings', onPress: () => router.push('/settings') },
+                }
+              : {
+                  heading: 'None on your services',
+                  text: `No film on your watchlist is streaming on them in ${country} right now.`,
+                  action: { title: 'Show every film', onPress: () => setOnMine('off') },
+                }
       }
+      filtered={filtering && split.toWatch.length > 0}
       refreshing={pull.refreshing}
       onRefresh={pull.onRefresh}
       banner={
@@ -163,22 +171,6 @@ export default function Movies() {
       detail={selected ? <TitleView key={selected} kind="movie" id={selected} embedded /> : null}
       placeholder="Pick a film to see it here."
     />
-  );
-}
-
-/** "On my services" with no services set: they're picked in Settings (or on the web's Discover). */
-function NoServices({ onShowAll }: { onShowAll: () => void }) {
-  return (
-    <View style={{ marginTop: 16, gap: 10, alignItems: 'flex-start' }}>
-      <Text variant="heading">Which services do you pay for?</Text>
-      <Text variant="muted">
-        Pick them once in Settings and this shows the films on your watchlist you can watch without paying for anything else.
-      </Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Button title="Pick in Settings" onPress={() => router.push('/settings')} />
-        <Button kind="quiet" title="Show every film" onPress={onShowAll} />
-      </View>
-    </View>
   );
 }
 

@@ -3,6 +3,7 @@
      details). The whole collection is loaded once; filters and sorting are instant.
      URL: ?format=uhd_bluray|bluray|...&sort=added|title|purchased|price&view=cases|shelf|list&q= -->
 <script>
+  import EmptyPage from '../components/EmptyPage.svelte'
   import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
   import { listMotion } from '../lib/list-motion.svelte.js'
   import { cached } from '../lib/cache.js'
@@ -80,11 +81,7 @@
   {:else if !data}
     <div class="skeleton" style="height:420px" aria-busy="true" aria-label="Loading"></div>
   {:else if !items.length}
-    <section class="empty">
-      <h2>Your shelf is empty</h2>
-      <p>Add the DVDs, Blu-rays and 4K discs you own: scan or type a barcode and metareel looks the release up, links it to its films on TMDB and keeps what you paid and where. Box sets, Steelbooks and slipcovers included.</p>
-      <button class="btn-primary" onclick={() => (editor = { mode: 'add' })}>Add your first disc</button>
-    </section>
+    <EmptyPage heading="Your shelf is empty" text="Scan or type the barcode of a DVD, Blu-ray or 4K disc, and its release, films and what you paid are kept here." action={{ label: 'Add your first disc', onclick: () => (editor = { mode: 'add' }) }} arrives />
   {:else}
     <section class="kpis" aria-label="Your collection at a glance">
       <div class="kpi">
@@ -139,7 +136,7 @@
     </div>
 
     {#if !rows.length}
-      <p class="none">Nothing here matches. <button class="link" onclick={() => { q = ''; setQuery({ format: '', q: '' }) }}>Show everything</button></p>
+      <EmptyPage heading="Nothing matches" text="No disc of yours fits this filter." action={{ label: 'Show everything', onclick: () => { q = ''; setQuery({ format: '', q: '' }) } }} />
     {:else if view === 'cases'}
       <ul class="grid" use:easeHeight={motion.size} aria-label="{rows.length} releases">
         {#each rows as c (c.id)}
@@ -272,10 +269,6 @@
   .cell:hover .nm { text-decoration: underline; text-underline-offset: 3px; }
   .muted { color: var(--text-muted); }
 
-  .empty { padding: 32px 0; display: grid; gap: 12px; justify-items: start; }
-  .empty h2 { margin: 0; font: 700 24px/1.2 var(--font-display); }
-  .empty p { margin: 0; color: var(--text-muted); max-width: 62ch; line-height: 1.5; }
-  .none { color: var(--text-muted); }
   .link { border: 0; background: none; color: var(--text-primary); text-decoration: underline; cursor: pointer; font: inherit; }
 
   @media (max-width: 960px) { .kpis { grid-template-columns: 1fr 1fr; } .wide { grid-column: 1 / -1; order: -1; } }

@@ -22,6 +22,7 @@ jest.mock('@/data/queries', () => ({
 jest.mock('@/data/scope', () => ({ useLibrary: () => ({ data: undefined }) }));
 jest.mock('@/offline', () => ({ useOutbox: () => [], retryWrite: jest.fn(), outbox: { discard: jest.fn() } }));
 jest.mock('expo-router', () => ({ useIsFocused: () => true }));
+jest.mock('@/query/client', () => ({ queryClient: { getQueriesData: () => [] } }));
 jest.mock('@tanstack/react-query', () => ({ useQuery: () => mockLookup }));
 jest.mock('@/components/TitleRow', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -46,6 +47,15 @@ describe('search result states', () => {
     mockSearch = { ...idle(), data: { results: [] }, isSuccess: true };
     await render(<SearchResults q=" zzqx " onPick={jest.fn()} />);
     expect(screen.getByText('No titles match “zzqx”.')).toBeOnTheScreen();
+  });
+
+  it('offers to clear a search that finds nothing', async () => {
+    mockSearch = { ...idle(), data: { results: [] }, isSuccess: true };
+    const clear = jest.fn();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    await render(<SearchResults q="zzqx" onPick={jest.fn()} onClear={clear} />);
+    await user.press(screen.getByRole('button', { name: 'Clear the search' }));
+    expect(clear).toHaveBeenCalledTimes(1);
   });
 
   it('shows no empty message while the search runs', async () => {
@@ -113,6 +123,6 @@ describe('search result states', () => {
   it('says when a link matches no title', async () => {
     mockLookup = { ...idle(), data: { items: [] }, isSuccess: true };
     await render(<SearchResults q="tt0078748" onPick={jest.fn()} />);
-    expect(screen.getByText('metareel couldn’t find a title for this link.')).toBeOnTheScreen();
+    expect(screen.getByText('No title for this link')).toBeOnTheScreen();
   });
 });

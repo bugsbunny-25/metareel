@@ -3,6 +3,8 @@
      totals and a year heatmap; clicking a day filters to it. A watch opens its page (#/watch/:id).
      Filters live in the URL: ?kind=movie|tv&rated=1&day=YYYY-MM-DD. -->
 <script>
+  import EmptyPage from '../components/EmptyPage.svelte'
+  import { search } from '../lib/search.svelte.js'
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
   import FormatBadge from '../components/FormatBadge.svelte'
@@ -269,10 +271,11 @@
   {:else if !at}
     <div class="skeleton" style="height:320px;margin-top:24px" aria-busy="true" aria-label="Loading"></div>
   {:else if !entries.length}
-    <section class="empty">
-      <h2>{at.filtered ? 'Nothing matches' : 'Your diary is empty'}</h2>
-      <p>{at.filtered ? 'Try another filter.' : 'Log a watch from any title, chart row or the Home page, and it appears here under the day you watched it.'}</p>
-    </section>
+    {#if at.filtered}
+      <EmptyPage heading="Nothing matches" text="No watch in your diary fits these filters." action={{ label: 'Show everything', onclick: () => setQuery({ kind: '', rated: '', day: '' }) }} />
+    {:else}
+      <EmptyPage heading="Your diary starts here" text="Every film and episode you log shows under the day you watched it." art="" action={{ label: 'Find something you watched', onclick: () => (search.open = true) }} />
+    {/if}
   {:else}
     <div class="held" class:dim aria-busy={loading}>
     {#each groups as m (m.key)}
@@ -386,9 +389,6 @@
   .watch:hover .icon, .icon:focus-visible { opacity: 1; }
   .icon:hover { background: var(--bg-elevated); color: var(--text-primary); }
   .more { margin: 24px 0 0; text-align: center; }
-  .empty { padding: 40px 0; }
-  .empty h2 { margin: 0 0 6px; font: 700 24px/1.2 var(--font-display); }
-  .empty p { color: var(--text-muted); max-width: 60ch; }
 
   @media (hover: none) { .icon { opacity: 1; } }
   @media (max-width: 900px) { .kpis { grid-template-columns: 1fr 1fr; } .top { grid-template-columns: 1fr; } }

@@ -5,6 +5,7 @@
      chart metareel stores. Each name opens the person's page. This used to be the admin console's
      People tab. -->
 <script>
+  import EmptyPage from '../../components/EmptyPage.svelte'
   import { api } from '../../lib/api.js'
   import { Held } from '../../lib/held.svelte.js'
   import { route, setQuery } from '../../lib/router.svelte.js'
@@ -62,16 +63,13 @@
 </div>
 
 {#if held.error}
-  <section class="d-empty"><h2>Couldn’t load the people</h2><p>{held.error}</p></section>
+  <p class="alert" role="alert">Couldn’t load the people: {held.error}</p>
 {:else if !data}
   <div class="skeleton" style="height:420px"></div>
 {:else}
 <div class="d-held held" class:dim={held.dim} aria-busy={held.busy}>
 {#if !people.length}
-  <section class="d-empty">
-    <h2>No {roleLabel} for {scopeLabel}</h2>
-    <p>No title in these charts has credits yet. Try a longer range or more charts.</p>
-  </section>
+  <EmptyPage heading="No {roleLabel} yet" text="No title charting on {scopeLabel} has credits for them." action={cat || range !== 365 || where !== 'world' ? { label: 'Show every chart this year', onclick: () => pick({ cat: '', range: 365, where: 'world' }) } : null} />
 {:else}
   <p class="d-note">{scopeLabel} · {dayLabel(data.from)} – {dayLabel(data.to)} · {data.total} {roleLabel} · each title’s points count in full for everyone credited</p>
   <ol class="board">

@@ -2,6 +2,8 @@
      /me/stats/ratings. Panels with nothing behind them (people before credits are fetched,
      spend before any ticket prices) don't render, instead of showing empty boxes. -->
 <script>
+  import EmptyPage from '../components/EmptyPage.svelte'
+  import { search } from '../lib/search.svelte.js'
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
   import Columns from '../components/Columns.svelte'
@@ -129,10 +131,7 @@
   {:else if loading && !y}
     <div class="skeleton" style="height:480px" aria-busy="true" aria-label="Loading"></div>
   {:else if !totals?.watches}
-    <section class="empty">
-      <h2>Nothing logged in {shownYear}</h2>
-      <p>Your stats fill in as you log watches. Try another year, or log something from the charts.</p>
-    </section>
+    <EmptyPage heading="Nothing logged in {shownYear}" text="Your year fills in as you log films and episodes." action={shownYear === thisYear ? { label: 'Find something you watched', onclick: () => (search.open = true) } : { label: `Go to ${thisYear}`, onclick: () => setQuery({ year: '' }) }} />
   {:else}
     <div class="stack" class:updating={slow} aria-busy={loading}>
       <section class="kpis" aria-label="{shownYear} at a glance">
@@ -343,9 +342,6 @@
   .pn { flex: 1; font-weight: 600; color: inherit; text-decoration: none; }
   .pn:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-  .empty { padding: 40px 0; }
-  .empty h2 { margin: 0 0 6px; font: 700 24px/1.2 var(--font-display); }
-  .empty p { color: var(--text-muted); max-width: 60ch; }
 
   @media (max-width: 960px) {
     .kpis { grid-template-columns: 1fr 1fr; }

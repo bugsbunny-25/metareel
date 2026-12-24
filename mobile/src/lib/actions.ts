@@ -39,6 +39,9 @@ export function openTitle(t: TitleTarget) {
   router.push(titleHref(t));
 }
 
+/** Opens search, for a page with nothing on it yet. */
+export const findTitle = () => router.push('/search');
+
 /** Opens a person (cast or crew) in the current tab. */
 export function openPerson(id: number) {
   router.push({ pathname: '/person/[id]', params: { id: String(id) } });

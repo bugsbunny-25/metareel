@@ -7,6 +7,7 @@ import { unwrap } from '@/api/client';
 import type { components } from '@/api/schema';
 import { api } from '@/auth/session';
 import { DrawnBookmark } from '@/components/Drawn';
+import { EmptyPage } from '@/components/EmptyPage';
 import { LoadError } from '@/components/LoadError';
 import { PillFill } from '@/components/PillFill';
 import { SaveLine } from '@/components/SaveLine';
@@ -42,12 +43,15 @@ type Result = components['schemas']['TitleSearchResult'] & {
 export function SearchResults({
   q,
   onPick,
+  onClear,
   contentInsetAdjustmentBehavior,
   insetLeft = 0,
   insetRight = 0,
 }: {
   q: string;
   onPick: (kind: 'movie' | 'tv', id: string, title?: string, poster?: string, tag?: string) => void;
+  /** Empties the field, offered when nothing matches (iOS's system field has its own ✕). */
+  onClear?: () => void;
   contentInsetAdjustmentBehavior?: FlatListProps<Result>['contentInsetAdjustmentBehavior'];
   insetLeft?: number;
   insetRight?: number;
@@ -112,9 +116,11 @@ export function SearchResults({
       ListEmptyComponent={
         // Only once a search has answered: not while it runs, fails or waits for typing.
         !busy && !failed && q.trim() && (ref ? lookup.isSuccess : search.isSuccess) ? (
-          <Text variant="muted" style={{ marginTop: 8 }}>
-            {ref ? 'metareel couldn’t find a title for this link.' : `No titles match “${q.trim()}”.`}
-          </Text>
+          <EmptyPage
+            heading={ref ? 'No title for this link' : 'No matches'}
+            text={ref ? 'metareel couldn’t find the film or show it points to.' : `No titles match “${q.trim()}”.`}
+            action={onClear ? { title: 'Clear the search', onPress: onClear } : undefined}
+          />
         ) : undefined
       }
       renderItem={({ item: r }) => {

@@ -6,6 +6,7 @@
      ?show=mine|streaming|charting|left&kind=movie|tv&sort=added|title|release&days=30|90|365. Order is the add
      order; there's no manual reordering yet. -->
 <script>
+  import EmptyPage from '../components/EmptyPage.svelte'
   import Poster from '../components/Poster.svelte'
   import ProviderLogo from '../components/ProviderLogo.svelte'
   import Icon from '../components/Icon.svelte'
@@ -165,23 +166,15 @@
   {#if !library.loaded}
     <div class="skeleton" style="height:320px" aria-busy="true" aria-label="Loading"></div>
   {:else if !all.length}
-    <section class="empty">
-      <h2>Nothing on your watchlist</h2>
-      <p>Use the bookmark on any chart row or title page. Titles you add show here with where they’re streaming and whether they’re charting.</p>
-      <a class="btn-primary" href="#/charts">Browse the charts</a>
-    </section>
+    <EmptyPage heading="Nothing on your watchlist" text="Titles you save wait here, with where they stream and whether they’re charting." art="" action={{ label: 'Browse the charts', href: '#/charts' }} arrives />
   {:else if show === 'mine' && insights && !myServices.length}
-    <section class="empty">
-      <h2>Which services do you pay for?</h2>
-      <p>Pick them once and this shows what on your watchlist you can watch without paying for anything else. Until then, “Streaming now” covers every subscription service in {countryName(scope.country)}.</p>
-      <a class="btn-primary" href="#/discover?tab=services">Pick your services</a>
-    </section>
+    <EmptyPage heading="Which services do you pay for?" text="Pick them once, and this shows what on your watchlist you can watch without paying for anything else." action={{ label: 'Pick your services', href: '#/discover?tab=services' }} />
   {:else if show !== 'all' && !insights && !insightsError}
     <div class="skeleton" style="height:320px" aria-busy="true" aria-label="Loading where your watchlist is streaming"></div>
   {:else if show === 'mine' && insights && !rows.length && !kind}
-    <p class="empty-note">Nothing on your watchlist is on your services in {countryName(scope.country)} right now. <a class="link" href="#/watchlist?show=streaming">See what’s on other services</a> · <a class="link" href="#/discover?tab=services">Change your services</a></p>
+    <EmptyPage heading="None on your services" text="Nothing on your watchlist is streaming on them in {countryName(scope.country)} right now." action={{ label: 'See other services', href: '#/watchlist?show=streaming' }} />
   {:else if !rows.length}
-    <p class="empty-note">No titles on your list match. <button class="link" onclick={() => setQuery({ show: '', kind: '' })}>Show everything</button></p>
+    <EmptyPage heading="Nothing matches" text="No title on your watchlist fits these filters." action={{ label: 'Show everything', onclick: () => setQuery({ show: '', kind: '' }) }} />
   {:else}
     <div class="table-wrap" use:easeHeight={motion.size}>
       <table class="list">
@@ -296,11 +289,6 @@
   tr:hover .round { background: var(--bg-surface); }
   .round.on { background: var(--accent-yours); color: var(--bg-canvas); }
   .foot { margin: 14px 4px 0; color: var(--text-muted); font-size: 13px; }
-  .empty { padding: 32px 0; display: grid; gap: 10px; justify-items: start; }
-  .empty h2 { margin: 0; font: 700 24px/1.2 var(--font-display); }
-  .empty p { margin: 0; color: var(--text-muted); max-width: 60ch; }
-  .empty-note { color: var(--text-muted); }
-  .link { border: 0; background: none; color: var(--text-primary); text-decoration: underline; cursor: pointer; font: inherit; }
 
   @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
   @media (max-width: 900px) { .kpis { grid-template-columns: 1fr 1fr; } }

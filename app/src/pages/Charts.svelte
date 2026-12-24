@@ -2,6 +2,7 @@
      picked here, for shows or films, on the latest day or a past one, with 14-day trends, scores
      and origin. -->
 <script>
+  import EmptyPage from '../components/EmptyPage.svelte'
   import Top10Row from '../components/Top10Row.svelte'
   import ScopePicker from '../components/ScopePicker.svelte'
   import RatingLogo from '../components/RatingLogo.svelte'
@@ -61,7 +62,7 @@
   {:else if !data}
     <div class="skeleton" style="height:640px" aria-busy="true" aria-label="Loading"></div>
   {:else if !chart}
-    <p class="empty">No {cat === 'tv' ? 'shows' : 'films'} chart for {providerName(data.provider)} in {inCountry(data.country)}{date && !charts.busy ? ` on ${dayMonth(date)}` : ''}.</p>
+    <EmptyPage heading={date && !charts.busy ? `No chart on ${dayMonth(date)}` : 'No chart yet'} text={date && !charts.busy ? `There is no ${providerName(data.provider)} ${cat === 'tv' ? 'shows' : 'films'} chart in ${inCountry(data.country)} for it.` : `metareel is still collecting the ${providerName(data.provider)} ${cat === 'tv' ? 'shows' : 'films'} chart in ${inCountry(data.country)}.`} action={date && !charts.busy ? { label: 'Show the latest chart', onclick: () => setQuery({ date: '' }) } : null} />
   {:else}
     <div class="t10-wrap held" class:dim={charts.dim} aria-busy={charts.busy}>
       <table class="t10">
@@ -99,6 +100,5 @@
   .t10 th { height: 34px; padding: 0 10px; color: var(--text-muted); font: 600 12.5px/1 var(--font-sans); text-align: left; white-space: nowrap; }
   .t10 th :global(.rating-logo) { vertical-align: middle; }
   .foot { margin: 14px 4px 0; color: var(--text-muted); font-size: 13px; }
-  .empty { color: var(--text-muted); }
   .alert { margin: 0; }
 </style>

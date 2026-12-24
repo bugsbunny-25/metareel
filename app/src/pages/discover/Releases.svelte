@@ -3,6 +3,7 @@
      announced (/titles/upcoming, soonest first, undated last). One request per view; kind and
      "hide what I've seen" filter in the browser. -->
 <script>
+  import EmptyPage from '../../components/EmptyPage.svelte'
   import TitleTile from '../../components/TitleTile.svelte'
   import BarList from '../../components/BarList.svelte'
   import { api } from '../../lib/api.js'
@@ -120,10 +121,11 @@
   {#if data.truncated}<p class="d-note">JustWatch returned its maximum; the oldest of these may be missing.</p>{/if}
 
   {#if !list.length}
-    <section class="d-empty">
-      <h2>{all.length ? 'Nothing left after the filters' : at.when === 'new' ? `Nothing new on ${svc} lately` : `Nothing announced on ${svc}`}</h2>
-      <p>{all.length ? 'Show what you’ve seen, or pick All.' : `JustWatch lists nothing for ${svc} in ${inCountry(at.country)} here. Try another service in the pickers at the top of Discover.`}</p>
-    </section>
+    {#if all.length}
+      <EmptyPage heading="Nothing left after the filters" text="Everything here is hidden by the kind you picked, or because you’ve seen it." action={{ label: 'Show everything', onclick: () => pick({ kind: '', seen: '1' }) }} />
+    {:else}
+      <EmptyPage heading={at.when === 'new' ? `Nothing new on ${svc} lately` : `Nothing announced on ${svc}`} text="JustWatch lists nothing for {svc} in {inCountry(at.country)} here." art="" action={at.when === 'new' ? { label: 'See what’s coming', onclick: () => pick({ when: 'soon', days: '' }) } : { label: 'See what’s new', onclick: () => pick({ when: '' }) }} />
+    {/if}
   {:else}
     <div class="d-layout">
       <div class="d-main">

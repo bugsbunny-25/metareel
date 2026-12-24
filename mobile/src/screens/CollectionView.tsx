@@ -5,6 +5,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
+import { EmptyPage } from '@/components/EmptyPage';
 import { PressScale } from '@/components/PressScale';
 import { RollCounts } from '@/components/Roll';
 import { Panel } from '@/components/Screen';
@@ -90,7 +91,7 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
         <>
           {standalone ? <Stack.Screen options={{ headerTitle: 'Collection' }} /> : null}
           <View style={[styles.column, { paddingBottom: caseRows.length ? 16 : 0 }]}>
-            <Button title="Scan a barcode" onPress={() => router.push('/scan-disc')} />
+            {items.length || !data ? <Button title="Scan a barcode" onPress={() => router.push('/scan-disc')} /> : null}
 
             {discs.isPending ? <ActivityIndicator color={colors.textMuted} /> : null}
             {discs.error ? (
@@ -99,12 +100,12 @@ export function CollectionView({ standalone }: { standalone?: boolean }) {
               </Panel>
             ) : null}
             {data && !items.length ? (
-              <Panel title="Your shelf is empty">
-                <Text variant="muted">
-                  Scan the barcode on the back of a DVD, Blu-ray or 4K disc: metareel looks the release up, links it to its films and keeps what you paid and where.
-                  Box sets, Steelbooks and slipcovers included.
-                </Text>
-              </Panel>
+              <EmptyPage
+                heading="Your shelf is empty"
+                text="Scan the barcode on a DVD, Blu-ray or 4K disc, and its release, films and what you paid are kept here."
+                action={{ title: 'Scan a barcode', onPress: () => router.push('/scan-disc') }}
+                leaving
+              />
             ) : null}
 
             {totals && items.length ? (

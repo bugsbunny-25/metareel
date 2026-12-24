@@ -57,6 +57,9 @@ export function keep(key, value, gens = generations()) {
   return json
 }
 
+/** Everything kept under a prefix that is still fresh enough to show, latest first. */
+export const loadedValues = (prefix) => [...entries.keys()].filter((k) => k.startsWith(prefix)).reverse().map((k) => peek(k)).filter((v) => v !== undefined)
+
 /** Forget every entry whose key starts with prefix. */
 export function drop(prefix) {
   for (const k of [...entries.keys()]) if (k.startsWith(prefix)) entries.delete(k)

@@ -2,10 +2,13 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 
+import { ApiError } from '@/api/client';
 import type { components } from '@/api/schema';
 import { DateTimeField } from '@/components/DateTimeField';
+import { EmptyPage } from '@/components/EmptyPage';
 import { Icon } from '@/components/Icon';
 import { CertificationBadge } from '@/components/CertificationBadge';
+import { LoadError } from '@/components/LoadError';
 import { Numeral } from '@/components/Numeral';
 import { Poster } from '@/components/Poster';
 import { ScopePicker } from '@/components/ScopePicker';
@@ -118,8 +121,12 @@ export default function Charts() {
         ListEmptyComponent={
           chart.isPending ? (
             <ActivityIndicator color={colors.textMuted} />
+          ) : chart.isError && !(chart.error instanceof ApiError && chart.error.status === 404) ? (
+            <LoadError message="Couldn't load this chart." onRetry={chart.refetch} />
+          ) : date ? (
+            <EmptyPage heading="No chart that day" text={`There is no ${providerName(provider)} Top 10 in ${country} for it.`} action={{ title: 'Show the latest chart', onPress: () => setDate(undefined) }} />
           ) : (
-            <Text variant="muted">{chart.isError ? 'No chart for this service and day.' : 'Nothing charted.'}</Text>
+            <EmptyPage heading="No chart yet" text={`metareel is still collecting the ${providerName(provider)} Top 10 in ${country}.`} />
           )
         }
         renderItem={({ item }) => (

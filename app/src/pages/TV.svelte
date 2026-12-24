@@ -4,6 +4,8 @@
      grid; the segment and the view are remembered in this browser (as on mobile). Picking an
      episode opens the episode first; its page links to the whole series. -->
 <script>
+  import EmptyPage from '../components/EmptyPage.svelte'
+  import { search } from '../lib/search.svelte.js'
   import { untrack } from 'svelte'
   import { arrive, easeHeight, fold, leave, settle, unfold } from '../lib/motion.js'
   import { listMotion } from '../lib/list-motion.svelte.js'
@@ -192,10 +194,7 @@
     {#if !queue}
       <div class="skeleton" style="height:420px" aria-busy="true" aria-label="Loading"></div>
     {:else if !queue.shows.length}
-      <section class="empty">
-        <h2>No shows yet</h2>
-        <p>Add a show to your watchlist or log an episode, and it lands here with its next episode. Press <kbd>/</kbd> to search.</p>
-      </section>
+      <EmptyPage heading="Nothing to catch up on" text="Shows you save or start watching wait here, with their next episode." art="tv" action={{ label: 'Find a show', onclick: () => (search.open = true) }} arrives={seg === 'towatch'} />
     {:else}
       <section class="kpis" aria-label="Shows at a glance">
         <div class="kpi"><span class="k-label">To catch up</span><b class="num"><Roll text={toCatchUp} /></b><span class="k-sub"><RollCounts text="episode{toCatchUp === 1 ? '' : 's'} · about {hm(minutesLeft)}" /></span></div>
@@ -312,7 +311,7 @@
         <div class="skeleton" style="height:160px" aria-busy="true" aria-label="Loading"></div>
       {:else}<div class="held ahead" class:dim={ahead.dim} aria-busy={ahead.busy}>
       {#if !upcoming.episodes.length}
-        <p class="hint">Nothing announced in the next {upcoming.days === 365 ? 'year' : `${upcoming.days} days`}. TMDB adds air dates as networks announce them.</p>
+        <EmptyPage heading="Nothing on the way" text="New episodes of your shows in the next {upcoming.days === 365 ? 'year' : `${upcoming.days} days`} show here, with a countdown." art="tv" action={{ label: 'Find a show', onclick: () => (search.open = true) }} />
       {:else}
         <Columns items={weeks} height={70} every={upcoming.days > 90 ? 8 : upcoming.days > 30 ? 2 : 1} label="Episodes airing per week, next {upcoming.days} days" />
         {#if view.value === 'grid'}
@@ -443,10 +442,6 @@
   .eps li { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .eps .rbody { flex: 1; }
 
-  .empty { padding: 30px 0; }
-  .empty h2 { margin: 0 0 6px; font: 700 24px/1.2 var(--font-display); }
-  .empty p { color: var(--text-muted); max-width: 60ch; }
-  kbd { padding: 1px 6px; border-radius: 5px; background: var(--bg-elevated); font: 600 12px/1.4 var(--font-sans); }
 
   /* Phones: the segment tabs get a row of their own, each half of it. */
   @media (max-width: 600px) {

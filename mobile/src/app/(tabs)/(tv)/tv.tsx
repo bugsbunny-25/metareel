@@ -12,7 +12,7 @@ import { useShowQueue, useUpcoming } from '@/data/queries';
 import { percentWith, savedText, showRules, tickOf } from '@/data/show-follow';
 import { CollectionScreen } from '@/layout/CollectionScreen';
 import { useTwoPane } from '@/layout/ListDetail';
-import { markEpisode, openEpisode, openTitle } from '@/lib/actions';
+import { findTitle, markEpisode, openEpisode, openTitle } from '@/lib/actions';
 import { episodeCode, runtimeText } from '@/lib/format';
 import { type Phase, useFollow } from '@/lib/follow';
 import { duration } from '@/lib/motion';
@@ -174,8 +174,8 @@ export default function TV() {
       error={q.isError}
       empty={
         segment === 'towatch'
-          ? 'Nothing to catch up on. Open a show and tick an episode to start.'
-          : 'No episodes of your shows are scheduled in the next six months.'
+          ? { heading: 'Nothing to catch up on', text: 'Shows you save or start watching wait here, with their next episode.', art: 'tv', action: { title: 'Find a show', onPress: findTitle } }
+          : { heading: 'Nothing on the way', text: 'New episodes of your shows in the next six months show here, with a countdown.', art: 'tv', action: { title: 'Find a show', onPress: findTitle } }
       }
       refreshing={pull.refreshing}
       onRefresh={pull.onRefresh}

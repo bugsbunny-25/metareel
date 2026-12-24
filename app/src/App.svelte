@@ -22,6 +22,7 @@
   import { toasts, holdToasts, releaseToasts, dismissToast } from './lib/toast.svelte.js'
   import LogWatch from './components/LogWatch.svelte'
   import ConfirmDialog from './components/ConfirmDialog.svelte'
+  import { search } from './lib/search.svelte.js'
   import SearchPalette from './components/SearchPalette.svelte'
   import Icon from './components/Icon.svelte'
   import Login from './pages/Login.svelte'
@@ -31,17 +32,16 @@
 
   let logTarget = $state(null)
   let confirmRequest = $state(null)
-  let searchOpen = $state(false)
 
   // ⌘K / Ctrl K anywhere; "/" when not typing in a field.
   function onWindowKey(e) {
     if (!session.user) return
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault()
-      searchOpen = !searchOpen
-    } else if (e.key === '/' && !searchOpen && !e.target.closest?.('input, textarea, select, [contenteditable="true"], dialog')) {
+      search.open = !search.open
+    } else if (e.key === '/' && !search.open && !e.target.closest?.('input, textarea, select, [contenteditable="true"], dialog')) {
       e.preventDefault()
-      searchOpen = true
+      search.open = true
     }
   }
   // Pointing at, focusing or touching an in-app link fetches its page's chunk, so the click
@@ -90,7 +90,7 @@
       untrack(() => {
         logTarget = null
         confirmRequest = null
-        searchOpen = false
+        search.open = false
         accountOpen = false
         bootError = ''
       })
@@ -264,7 +264,7 @@
       <a href="#/you" aria-current={tab === 'you' ? 'page' : undefined}>You</a>
     </nav>
     <div class="tools">
-      <button class="search" type="button" onclick={() => (searchOpen = true)} aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}>
+      <button class="search" type="button" onclick={() => (search.open = true)} aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}>
         <Icon name="search" size={15} /><span class="label">Search</span><kbd>{mac ? '⌘' : 'Ctrl'} K</kbd>
       </button>
       <button class="icon-btn" type="button" onclick={onToggleTheme} aria-label="Switch to {theme.effective === 'light' ? 'dark' : 'light'} mode" title="Switch to {theme.effective === 'light' ? 'dark' : 'light'} mode">
@@ -340,7 +340,7 @@
 
   <LogWatch bind:target={logTarget} />
   <ConfirmDialog bind:request={confirmRequest} />
-  <SearchPalette bind:open={searchOpen} {onlog} />
+  <SearchPalette bind:open={search.open} {onlog} />
 {/if}
 
 <!-- Pointer or focus on a toast keeps it up (WCAG 2.2.1); it fades in, and leaves at once. -->
