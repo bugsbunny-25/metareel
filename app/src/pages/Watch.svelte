@@ -141,7 +141,7 @@
         <div class="actions">
           <button class="btn-secondary" onclick={edit}><Icon name="pencil" size={15} />Edit</button>
           <button class="btn-secondary danger" onclick={remove}><Icon name="trash" size={15} />Delete</button>
-          {#if episode}<a class="btn-secondary" href="#/show/{w.tmdb_id}?season={w.season_number}">View whole series</a>{/if}
+          {#if episode}<a class="btn-secondary" href="#/show/{w.tmdb_id}?season={w.season_number}">View whole show</a>{/if}
         </div>
       </div>
     </header>

@@ -2,6 +2,8 @@ import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 
 import { SessionEndedError } from '@/api/client';
+import { takeActions } from '@/assistant/intents';
+import { refreshAssistant } from '@/assistant/sync';
 import { currentSession, ensureSession } from '@/auth/session';
 import { syncEpisodeReminders } from '@/notifications/reminders';
 import { refreshWidgets, takeWidgetTicks } from '@/widgets/sync';
@@ -18,9 +20,11 @@ TaskManager.defineTask(TASK, async () => {
   try {
     if (!(await ensureSession({ background: true })) || !currentSession()) return BackgroundTask.BackgroundTaskResult.Success;
     await takeWidgetTicks();
+    await takeActions();
     await flushOutbox();
     await syncEpisodeReminders();
     await refreshWidgets({ force: true });
+    await refreshAssistant({ force: true });
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch (err) {
     if (err instanceof SessionEndedError) return BackgroundTask.BackgroundTaskResult.Success;

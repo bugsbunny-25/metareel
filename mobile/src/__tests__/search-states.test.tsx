@@ -15,15 +15,17 @@ jest.mock('@/screens/DiscoverRails', () => {
   return { DiscoverRails: () => <Text>Discover</Text> };
 });
 jest.mock('@/data/queries', () => ({
+  useList: () => ({ data: undefined }),
   useTitleSearch: () => mockSearch,
   useShowQueue: () => ({ data: undefined }),
   useMyTitle: () => ({ data: undefined }),
 }));
 jest.mock('@/data/scope', () => ({ useLibrary: () => ({ data: undefined }) }));
-jest.mock('@/offline', () => ({ useOutbox: () => [], retryWrite: jest.fn(), outbox: { discard: jest.fn() } }));
+jest.mock('@/offline', () => ({ ...jest.requireActual<typeof import('@/offline/writes')>('@/offline/writes'), useOutbox: () => [], retryWrite: jest.fn(), outbox: { discard: jest.fn() } }));
 jest.mock('expo-router', () => ({ useIsFocused: () => true }));
 jest.mock('@/query/client', () => ({ queryClient: { getQueriesData: () => [] } }));
 jest.mock('@tanstack/react-query', () => ({ useQuery: () => mockLookup }));
+jest.mock('@/data/discover-queries', () => ({ usePeopleSearch: () => ({ data: undefined }), useRefreshDiscover: () => () => undefined }));
 jest.mock('@/components/TitleRow', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return { TitleRow: ({ title }: { title: string }) => <Text>{title}</Text> };
@@ -38,15 +40,15 @@ afterEach(() => jest.useRealTimers());
 
 describe('search result states', () => {
   it('shows Discover before anything is typed, and no empty message', async () => {
-    await render(<SearchResults q="" onPick={jest.fn()} />);
+    await render(<SearchResults q="" discover onPick={jest.fn()} />);
     expect(screen.getByText('Discover')).toBeOnTheScreen();
-    expect(screen.queryByText(/No titles match/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/Nothing matches/)).not.toBeOnTheScreen();
   });
 
   it('says when a search finds nothing', async () => {
     mockSearch = { ...idle(), data: { results: [] }, isSuccess: true };
     await render(<SearchResults q=" zzqx " onPick={jest.fn()} />);
-    expect(screen.getByText('No titles match “zzqx”.')).toBeOnTheScreen();
+    expect(screen.getByText('Nothing matches “zzqx”.')).toBeOnTheScreen();
   });
 
   it('offers to clear a search that finds nothing', async () => {
@@ -61,19 +63,19 @@ describe('search result states', () => {
   it('shows no empty message while the search runs', async () => {
     mockSearch = { ...idle(), data: { results: [] }, isSuccess: true, isFetching: true };
     await render(<SearchResults q="zzqx" onPick={jest.fn()} />);
-    expect(screen.queryByText(/No titles match/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/Nothing matches/)).not.toBeOnTheScreen();
   });
 
   it('keeps the rails until the first results are in, then never goes back to them', async () => {
     mockSearch = { ...idle(), isFetching: true };
-    const { rerender } = await render(<SearchResults q="alien" onPick={jest.fn()} />);
+    const { rerender } = await render(<SearchResults q="alien" discover onPick={jest.fn()} />);
     expect(screen.getByText('Discover')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Searching')).toBeNull();
     await act(() => jest.advanceTimersByTimeAsync(300));
     expect(screen.getByLabelText('Searching')).toBeOnTheScreen();
 
     mockSearch = { ...idle(), data: { results: [{ tmdb_kind: 'movie', tmdb_id: '348', title: 'Alien' }] }, isSuccess: true };
-    await rerender(<SearchResults q="alien" onPick={jest.fn()} />);
+    await rerender(<SearchResults q="alien" discover onPick={jest.fn()} />);
     expect(screen.queryByText('Discover')).toBeNull();
     expect(screen.getByText('Alien')).toBeOnTheScreen();
 
@@ -94,9 +96,9 @@ describe('search result states', () => {
   it('says a failed search failed and retries it', async () => {
     mockSearch = { ...idle(), isError: true };
     const user = userEvent.setup();
-    await render(<SearchResults q="alien" onPick={jest.fn()} />);
+    await render(<SearchResults q="alien" discover onPick={jest.fn()} />);
     expect(screen.getByText('Search needs a connection.')).toBeOnTheScreen();
-    expect(screen.queryByText(/No titles match/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/Nothing matches/)).not.toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Try again' }));
     expect(mockSearch.refetch).toHaveBeenCalledTimes(1);
   });
@@ -114,7 +116,7 @@ describe('search result states', () => {
   it('says an offline (paused) search needs a connection instead of showing nothing', async () => {
     mockSearch = { ...idle(), fetchStatus: 'paused' };
     const user = userEvent.setup();
-    await render(<SearchResults q="alien" onPick={jest.fn()} />);
+    await render(<SearchResults q="alien" discover onPick={jest.fn()} />);
     expect(screen.getByText('Search needs a connection.')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Try again' }));
     expect(mockSearch.refetch).toHaveBeenCalledTimes(1);

@@ -2,7 +2,8 @@
      rank numeral with the poster over its edge (as on Home's rail), serif titles, a 14-day trend, days, IMDb, RT (tan when stale) and origin. Your titles (anything in
      your library) get an orange wash with an orange edge, rank and trend line. -->
 <script>
-  import { chartRow, moveLabel, changeText, isYours, stars, shortDate } from '../lib/rows.js'
+  import { dayLabel } from '../lib/dates.js'
+  import { chartRow, moveLabel, changeText, isYours, stars } from '../lib/rows.js'
   import { offersWatchlist, titleState } from '../lib/title-state.js'
   import { library, libKey } from '../lib/library.svelte.js'
   import Poster from './Poster.svelte'
@@ -40,7 +41,7 @@
         <span class="name">{r.name}</span>
         <span class="meta">
           {meta}{#if r.offChart}<span class="note">{' · '}on the {r.category === 'tv_shows' ? 'TV' : 'movie'} chart</span>{/if}
-          {#each r.flags as f}<span class="flag {f.type}">{' · '}{f.type === 'arrived' ? 'New on' : 'Left'} {f.provider} <time datetime={f.date}>{shortDate(f.date)}</time></span>{/each}
+          {#each r.flags as f}<span class="flag {f.type}">{' · '}{f.type === 'arrived' ? 'New on' : 'Left'} {f.provider} <time datetime={f.date}>{dayLabel(f.date)}</time></span>{/each}
         </span>
       </span>
     </svelte:element>

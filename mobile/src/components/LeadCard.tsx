@@ -6,6 +6,7 @@ import { choosePick, LEAD_RULES, leadPicks, NEW_VISIT, passOver, type Pick, pick
 import { pressPrefetch, prefetchTitle } from '@/data/prefetch';
 import { usePreferences, useShowQueue, useTitleOverview, useWatchlist, useWatchlistInsights } from '@/data/queries';
 import { savedText, tickOf } from '@/data/show-follow';
+import { useHides } from '@/data/use-hides';
 import { useWindowClass } from '@/layout/window-class';
 import { openEpisode, openLog, openTitle } from '@/lib/actions';
 import { announce } from '@/lib/announce';
@@ -37,7 +38,8 @@ export function LeadCard({ country }: { country: string }) {
   const queue = useShowQueue();
   const watchlist = useWatchlist();
   const insights = useWatchlistInsights(country, !!country, 'mine');
-  const picks = leadPicks({ now, shows: queue.data?.shows, watchlist: watchlist.data?.titles, streaming: insights.data?.streaming_now, today });
+  const hides = useHides();
+  const picks = leadPicks({ now, shows: queue.data?.shows, watchlist: watchlist.data?.titles, streaming: insights.data?.streaming_now, today, hides });
   // As they're drawn: a logged one shows your stars before it moves on.
   const follow = useFollow(useSteady(picks), useOutbox(), LEAD_RULES);
 

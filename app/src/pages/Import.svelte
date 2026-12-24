@@ -8,7 +8,7 @@
   import { route, navigate, setQuery, href } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
   import { library } from '../lib/library.svelte.js'
-  import { fromUTC, browserZone } from '../lib/dates.js'
+  import { browserZone, dayLabel, fromUTC, localDay } from '../lib/dates.js'
   import Poster from '../components/Poster.svelte'
 
   let { onconfirm } = $props()
@@ -20,7 +20,7 @@
   }
   const busy = (s) => s === 'matching' || s === 'importing'
   const sentence = (m) => (m ? m[0].toUpperCase() + m.slice(1) + (/[.!?]$/.test(m) ? '' : '.') : m)
-  const longDate = (ts) => fromUTC(ts)?.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) ?? ''
+  const longDate = (ts) => (fromUTC(ts) ? dayLabel(localDay(fromUTC(ts))) : '')
   const plural = (n, one, many = one + 's') => `${(n ?? 0).toLocaleString()} ${n === 1 ? one : many}`
 
   const id = $derived(route.query.id ? Number(route.query.id) : null)
@@ -290,7 +290,7 @@
                 <span class="src">{SOURCES[j.source] ?? j.source}</span>
                 <span class="jbody">
                   <b>{j.file_name || 'Export'}</b>
-                  <span class="hint">{longDate(j.created_at)} · {plural(j.movies.total, 'movie')} · {plural(j.shows.total, 'show')}{#if j.results && j.status === 'done'}{' · '}{plural(j.results.watches_added, 'watch', 'watches')} added{/if}</span>
+                  <span class="hint">{longDate(j.created_at)} · {plural(j.movies.total, 'film')} · {plural(j.shows.total, 'show')}{#if j.results && j.status === 'done'}{' · '}{plural(j.results.watches_added, 'watch', 'watches')} added{/if}</span>
                 </span>
                 <span class="pill st {j.status}">{STATUS[j.status] ?? j.status}</span>
               </a>
@@ -331,7 +331,7 @@
 
         <div class="tiles">
           <div class="tile">
-            <span class="k">Movies</span>
+            <span class="k">Films</span>
             <b class="num">{(movies.matched ?? 0).toLocaleString()}<small>/{(movies.total ?? 0).toLocaleString()}</small></b>
             <span class="hint">matched{#if job.summary?.movie_watches}{' · '}{plural(job.summary.movie_watches, 'watch', 'watches')}{/if}</span>
           </div>
@@ -378,7 +378,7 @@
               {/each}
             </div>
             <div class="seg" role="group" aria-label="Kind">
-              {#each [['', 'All'], ['movie', 'Movies'], ['tv', 'Shows']] as [k, label]}
+              {#each [['', 'All'], ['movie', 'Films'], ['tv', 'Shows']] as [k, label]}
                 <button type="button" aria-pressed={kind === k} onclick={() => setQuery({ kind: k })}>{label}</button>
               {/each}
             </div>
@@ -405,7 +405,7 @@
                         <span class="pill tag warn">No match</span>
                       {/if}
                     </div>
-                    <span class="hint">{it.kind === 'tv' ? 'Show' : 'Movie'}{#if meta(it)}{' · '}{meta(it)}{/if}</span>
+                    <span class="hint">{it.kind === 'tv' ? 'Show' : 'Film'}{#if meta(it)}{' · '}{meta(it)}{/if}</span>
                     {#if it.result}<span class="hint res">{resultText(it.result)}</span>{/if}
                     {#if job.status === 'ready' && it.match_status === 'unmatched' && it.candidates?.length && openSearch !== it.id}
                       <div class="cands" role="group" aria-label="Possible matches">

@@ -75,8 +75,9 @@ it('keeps the card when refreshed data reorders the picks, but not when a film s
 });
 
 it('says the facts of each kind', () => {
-  const [tv, movie] = leadPicks({ today: TODAY, shows: [show('1')], watchlist: [film('20')], streaming: [on('20')] });
+  const [tv, movie] = leadPicks({ today: TODAY, shows: [show('1')], watchlist: [film('20')], streaming: [on('20')], hides: { details: true, names: false } });
   expect(pickFacts(tv, {})).toBe('S01 E04 · Four');
+  expect(pickFacts(leadPicks({ today: TODAY, shows: [show('1')] })[0], {})).toBe('S01 E04');
   expect(pickFacts(movie, { runtime: '2h 37m', imdb: 8.2 })).toBe('2h 37m · IMDb 8.2 · on Netflix');
   expect(pickFacts(movie, {})).toBe('on Netflix');
 });

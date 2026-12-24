@@ -175,7 +175,7 @@ func trackedTitleFromDetails(kind, id string, d client.TMDBTitleDetails) reposit
 		Kind: kind, ID: id, Title: d.Title, OriginalTitle: d.OriginalTitle,
 		ReleaseDate: d.ReleaseDate, Year: d.Year, PosterPath: d.PosterPath, BackdropPath: d.BackdropPath,
 		Runtime: d.Runtime, NumberOfSeasons: d.NumberOfSeasons, NumberOfEpisodes: d.NumberOfEpisodes,
-		Genres: d.Genres, OriginCountries: d.OriginCountries, OriginalLanguage: d.OriginalLanguage,
+		Genres: d.Genres, OriginCountries: d.OriginCountries, OriginalLanguage: d.OriginalLanguage, ImdbID: d.ImdbID,
 	}
 	if d.Credits != nil {
 		cast, crew := keepCredits(d.Credits)
@@ -200,7 +200,7 @@ type TrackedTitlesReport struct {
 }
 
 // RefreshMetadata fetches the TMDB details of cached titles that never
-// charted and have no genres, countries, language, backdrop or credits yet (cached
+// charted and have no genres, countries, language, backdrop, IMDb ID or credits yet (cached
 // before those were stored), so personal stats, People included, can count
 // them. One request per title brings both (credits are appended to the
 // details). force refetches every such title. Charted titles are left to
@@ -374,6 +374,14 @@ func (s *TrackedTitleService) ResolveEpisodes(ctx context.Context, tmdbID string
 			if e.Runtime > 0 {
 				rt := int64(e.Runtime)
 				row.Runtime = &rt
+			}
+			if e.StillPath != "" {
+				still := e.StillPath
+				row.StillPath = &still
+			}
+			if e.Overview != "" {
+				about := e.Overview
+				row.Overview = &about
 			}
 			rows = append(rows, row)
 		}

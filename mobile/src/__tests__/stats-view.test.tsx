@@ -84,6 +84,6 @@ test('offline it says so, instead of showing the other kind for ever', async () 
 test('nothing logged gets the next step', async () => {
   mockQuery = loaded({ ...stats, watches: 0 });
   await render(<StatsView initial="movie" />);
-  expect(screen.getByText('No movies logged yet')).toBeOnTheScreen();
-  expect(screen.getByRole('button', { name: 'Find a movie' })).toBeOnTheScreen();
+  expect(screen.getByText('No films logged yet')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Find a film' })).toBeOnTheScreen();
 });

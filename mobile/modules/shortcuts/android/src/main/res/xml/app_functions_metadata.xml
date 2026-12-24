@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppFunctionAppMetadata xmlns:appfn="http://schemas.android.com/apk/res-auto"
+  appfn:displayDescription="@string/app_functions_description"
+  appfn:instructions="metareel is the user’s diary of films and shows. Answers are what the app last loaded; say so when an answer gives a date. markNextEpisodeWatched and logFilm change the diary: call them only when the user says they watched it. If a title isn’t found, use searchTitles." />

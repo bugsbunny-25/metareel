@@ -3,7 +3,7 @@
      shown is the date of the chart on screen. A day with no chart snaps to the nearest earlier one. -->
 <script>
   import { api } from '../lib/api.js'
-  import { dayMonth } from '../lib/viz.js'
+  import { dayLabel } from '../lib/dates.js'
 
   let { country, provider, value = '', shown = null, onchange } = $props()
 
@@ -33,12 +33,12 @@
 </script>
 
 <div class="date-pick" role="group" aria-label="Chart date">
-  <button type="button" class="step" onclick={() => go(prev)} disabled={!prev} aria-label={prev ? `Previous chart, ${dayMonth(prev)}` : 'No earlier chart'} title="Previous day">‹</button>
+  <button type="button" class="step" onclick={() => go(prev)} disabled={!prev} aria-label={prev ? `Previous chart, ${dayLabel(prev)}` : 'No earlier chart'} title="Previous day">‹</button>
   <label>
     <span class="sr">Chart date</span>
     <input type="date" value={current} min={days[0]} max={latest} onchange={pick} disabled={!days.length} />
   </label>
-  <button type="button" class="step" onclick={() => go(next)} disabled={!next} aria-label={next ? `Next chart, ${dayMonth(next)}` : 'No later chart'} title="Next day">›</button>
+  <button type="button" class="step" onclick={() => go(next)} disabled={!next} aria-label={next ? `Next chart, ${dayLabel(next)}` : 'No later chart'} title="Next day">›</button>
   {#if value && value !== latest}<button type="button" class="latest" onclick={() => go('')}>Latest</button>{/if}
 </div>
 

@@ -90,7 +90,7 @@ export default function Share() {
           <Poster path={t?.poster_path} title={t?.title} width={96} />
           <View style={{ flex: 1, gap: 4 }}>
             <Text variant="title">{t?.title ?? `TMDB ${kind} ${id}`}</Text>
-            <Text variant="muted">{[kind === 'tv' ? 'Series' : 'Film', year(t?.release_date)].filter(Boolean).join(' · ')}</Text>
+            <Text variant="muted">{[kind === 'tv' ? 'Show' : 'Film', year(t?.release_date)].filter(Boolean).join(' · ')}</Text>
             <TitleStateLine state={yours} />
           </View>
         </View>

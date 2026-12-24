@@ -230,7 +230,7 @@ func (h *Handler) GetMovers(c *echo.Context) error {
 }
 
 // GetLeaderboard ranks titles by chart points:
-// GET /api/v1/leaderboards?period=day|week|month|custom[&date=&from=&to=&country=&provider=&category=&kind=&limit=]
+// GET /api/v1/leaderboards?period=day|week|month|custom[&date=&from=&to=&country=&provider=&category=&kind=&sort=&limit=]
 func (h *Handler) GetLeaderboard(c *echo.Context) error {
 	date, err := parseOptionalDate("date", c.QueryParam("date"))
 	if err != nil {
@@ -249,7 +249,7 @@ func (h *Handler) GetLeaderboard(c *echo.Context) error {
 	}
 	out, err := h.Charts.Leaderboard(c.Request().Context(), service.LeaderboardQuery{
 		Period: c.QueryParam("period"), Date: date, From: from, To: to, Country: c.QueryParam("country"),
-		Provider: c.QueryParam("provider"), Category: c.QueryParam("category"), Kind: c.QueryParam("kind"), Limit: limit,
+		Provider: c.QueryParam("provider"), Category: c.QueryParam("category"), Kind: c.QueryParam("kind"), Sort: c.QueryParam("sort"), Limit: limit,
 	})
 	if err != nil {
 		return writeData(c, nil, err)

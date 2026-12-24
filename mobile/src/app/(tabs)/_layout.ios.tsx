@@ -39,8 +39,9 @@ export default function TabsLayout() {
         </NativeTabs.Trigger>
         {/* The system search tab: set apart at the end of the bar on iPhone, and
             with the other tabs in the iPhone Duo's control strip and iPad's sidebar.
-            Picking it opens its search field. */}
-        <NativeTabs.Trigger name="(search)" role="search">
+            Picking it shows Discover; the keyboard waits for a tap on the field, or it
+            would cover the page, and closing it would leave the tab. */}
+        <NativeTabs.Trigger name="(search)" role="search" prominent disableAutomaticSearchActivation>
           <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
       </NativeTabs>

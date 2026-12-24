@@ -279,6 +279,7 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		Tracking:       tracking,
 		Imports:        imports,
 		Discs:          discs,
+		UserLists:      service.NewListService(repository.NewListsRepository(db), repository.NewListsRepository(readDB), tracking),
 		Lists:          service.NewTitleListsService(tmdbClient).WithMetadata(readMetadataRepo),
 		Push:           taskruntime.NewPushService(log, db, cfg),
 		Backups:        taskruntime.NewBackupService(log, cfg),

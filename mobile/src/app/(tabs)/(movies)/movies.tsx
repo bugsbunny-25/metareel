@@ -1,24 +1,26 @@
 import { useMemo, useState } from 'react';
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import type { components } from '@/api/schema';
 import { Countdown, MediaCard, PosterTile, TickButton } from '@/components/Media';
 import { Chip } from '@/components/Chip';
+import { Icon } from '@/components/Icon';
 import { Roll } from '@/components/Roll';
 import { SaveLine } from '@/components/SaveLine';
 import { StarredText } from '@/components/StarredText';
 import { Text } from '@/components/Text';
-import { daysUntil, type FilmSort, type Group, hoursText, moviesSplit, onMyServices, sortToWatch } from '@/data/collections';
-import { usePreferences, useWatchlist, useWatchlistInsights } from '@/data/queries';
-import { useScope } from '@/data/scope';
+import { daysUntil, type Group, moviesSplit, wholeHours } from '@/data/collections';
+import { setFilmChoice, useFilmChoice } from '@/data/film-choice';
+import { useFilmRows } from '@/data/film-rows';
 import { FILM_RULES, savedText, tickOf } from '@/data/show-follow';
+import { activeKeys, type FilterKey, filterLabel, filterRows, mostLimiting, NO_FILTERS, sortRows, unknownText, without } from '@/data/watchlist-filter';
 import { CollectionScreen } from '@/layout/CollectionScreen';
 import { useTwoPane } from '@/layout/ListDetail';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { findTitle, openLog, openTitle } from '@/lib/actions';
 import { type Phase, useFollow } from '@/lib/follow';
-import { runtimeText, starText, year } from '@/lib/format';
+import { runtimeText, shortDay, starText, year } from '@/lib/format';
 import { usePullToRefresh } from '@/lib/refresh';
 import { useToday } from '@/lib/today';
 import { usePersisted } from '@/lib/persisted';
@@ -29,13 +31,6 @@ import { useTheme } from '@/theme';
 
 type Film = NonNullable<components['schemas']['TrackedTitleState']>;
 
-const SORTS: [FilmSort, string][] = [
-  ['added', 'Added'],
-  ['latest', 'Latest release'],
-  ['earliest', 'Earliest release'],
-];
-
-
 type ViewMode = 'list' | 'grid';
 const VIEWS: ViewMode[] = ['list', 'grid'];
 const SEGMENTS = [
@@ -44,12 +39,11 @@ const SEGMENTS = [
 ];
 
 /**
- * Movies: the films on your watchlist that are out (To watch, in your
- * watchlist order) and those still to come (Upcoming, by month with a
- * countdown). Ticking a film opens the log sheet, so the cinema, formats and
- * money of a watch are kept. "On my services" narrows To watch to the films
- * streaming on a service you pay for in your country (the watchlist
- * insights, fetched only while it's on).
+ * Movies: the films on your watchlist that are out (To watch) and those still
+ * to come (Upcoming, by month with a countdown). Ticking a film opens the log
+ * sheet, so the cinema, formats and money of a watch are kept. Filter opens
+ * the sheet with length, genre, where, rating and order (film-filter.tsx);
+ * what is on shows as chips above the list.
  */
 export default function Movies() {
   const [segment, setSegment] = usePersisted('tabs.movies.segment', 'towatch', ['towatch', 'upcoming']);
@@ -58,44 +52,39 @@ export default function Movies() {
   const [upcomingView, setUpcomingView] = usePersisted<ViewMode>('tabs.movies.view.upcoming', 'list', VIEWS, 'tabs.movies.view');
   const view = segment === 'towatch' ? towatchView : upcomingView;
   const setView = segment === 'towatch' ? setTowatchView : setUpcomingView;
-  const list = useWatchlist();
   const twoPane = useTwoPane();
   const [selected, setSelected] = useState<string | null>(null);
   const today = useToday();
-  const [sort, setSort] = usePersisted<FilmSort>('tabs.movies.sort', 'added', ['added', 'latest', 'earliest']);
-  const [onMine, setOnMine] = usePersisted<'off' | 'on'>('tabs.movies.onmine', 'off', ['off', 'on']);
-  const prefs = usePreferences();
-  const { country } = useScope({ country: prefs.data?.country, provider: prefs.data?.provider });
-  const filtering = segment === 'towatch' && onMine === 'on';
-  const insights = useWatchlistInsights(country, filtering, 'mine');
-  // Offline with nothing cached the query pauses instead of failing: show that as an error to pull.
-  const insightsOffline = filtering && !insights.data && insights.fetchStatus === 'paused';
-  const myServices = insights.data?.my_services?.length ?? 0;
-  const pull = usePullToRefresh(() => Promise.all([list.refetch(), filtering ? insights.refetch() : null]));
-  const split = useMemo(() => {
-    const s = moviesSplit(list.data?.titles ?? [], today);
-    return { ...s, toWatch: sortToWatch(s.toWatch, sort) };
-  }, [list.data, today, sort]);
-  const mine = insights.data?.streaming_now;
-  const toWatch = useMemo(() => (filtering ? onMyServices(split.toWatch, mine ?? []) : split.toWatch), [filtering, split, mine]);
+  const { filters, sort } = useFilmChoice();
+  const towatch = segment === 'towatch';
+  const on = towatch ? activeKeys(filters) : [];
+  const data = useFilmRows(towatch ? filters.where : '', today);
+  const { list, rows } = data;
+  const pull = usePullToRefresh(data.refetch);
+  const found = filterRows(rows, filters);
+  const toWatch = sortRows(found.rows, sort).map((r) => r.film);
+  const upcomingGroups = useMemo(() => moviesSplit(list.data?.titles ?? [], today).upcoming, [list.data, today]);
   // The list as it's drawn: a logged film shows its tick and your stars before it leaves.
   const follow = useFollow(toWatch, useOutbox(), FILM_RULES);
   const shown = follow.shown;
 
-  const groups: Group<Film>[] =
-    segment === 'towatch' ? (shown.length ? [{ key: 'towatch', title: filtering ? 'On your services' : 'Out now', data: [...shown] }] : []) : split.upcoming;
+  const groups: Group<Film>[] = towatch ? (shown.length ? [{ key: 'towatch', title: '', data: [...shown] }] : []) : upcomingGroups;
 
   const summary = useMemo(() => {
-    if (segment === 'towatch') {
+    if (towatch) {
       if (!shown.length) return null;
       const mins = shown.reduce((n, f) => n + (f.runtime ?? 0), 0);
-      return `${shown.length} ${shown.length === 1 ? 'film' : 'films'} · ${hoursText(mins)} of watching${filtering ? ' on your services' : ''}`;
+      const of = shown.length < rows.length ? `${shown.length} of ${rows.length}` : String(shown.length);
+      return [`${of} ${rows.length === 1 ? 'film' : 'films'}`, mins ? wholeHours(mins) : ''].filter(Boolean).join(' · ');
     }
-    const all = split.upcoming.flatMap((g) => g.data);
+    const all = upcomingGroups.flatMap((g) => g.data);
     if (!all.length) return null;
     const next = daysUntil(all[0].release_date!, today);
     return `${all.length} ${all.length === 1 ? 'film' : 'films'} coming · the next in ${next === 1 ? '1 day' : `${next} days`}`;
-  }, [segment, split, shown, filtering, today]);
+  }, [towatch, upcomingGroups, shown, rows.length, today]);
+  const unknown = towatch ? unknownText(found.unknown) : '';
+  const drop = mostLimiting(rows, filters);
+  const take = (k: FilterKey) => setFilmChoice({ filters: without(filters, k), sort });
 
   const tag = usePosterTag();
   const open = (f: Film) => (twoPane ? setSelected(f.tmdb_id ?? null) : openTitle({ kind: 'movie', id: f.tmdb_id ?? '', title: f.title, poster: f.poster_path, tag: tag('film', f.tmdb_id) }));
@@ -132,41 +121,40 @@ export default function Movies() {
         );
       }}
       summary={summary}
-      loading={list.isPending || (filtering && insights.isPending && !insightsOffline)}
-      error={list.isError || (filtering && insights.isError) || insightsOffline}
+      loading={list.isPending || data.pending}
+      error={list.isError || data.stuck}
       empty={
         segment === 'upcoming'
           ? { heading: 'Nothing on the way', text: 'Films you save before they come out wait here, with a countdown.', art: 'movie', action: { title: 'Find a film', onPress: findTitle } }
-          : !split.toWatch.length
+          : !rows.length
             ? { heading: 'Nothing waiting', text: 'Films on your watchlist wait here once they’re out.', art: 'movie', action: { title: 'Find a film', onPress: findTitle } }
-            : filtering && !myServices
+            : filters.where === 'mine' && data.hasServices === false
               ? {
                   heading: 'Which services do you pay for?',
                   text: 'Pick them once, and this shows the films on your watchlist you can watch without paying for anything else.',
                   action: { title: 'Pick in Settings', onPress: () => router.push('/settings') },
                 }
               : {
-                  heading: 'None on your services',
-                  text: `No film on your watchlist is streaming on them in ${country} right now.`,
-                  action: { title: 'Show every film', onPress: () => setOnMine('off') },
+                  heading: 'No film fits all of that',
+                  text: drop ? `Without “${filterLabel(filters, drop.key)}” there ${drop.n === 1 ? 'is 1' : `are ${drop.n}`}.` : `None of the ${rows.length} films on your watchlist fits.`,
+                  action: drop ? { title: `Take off ${filterLabel(filters, drop.key)}`, onPress: () => take(drop.key) } : { title: 'Clear the filters', onPress: () => setFilmChoice({ filters: NO_FILTERS, sort }) },
                 }
       }
-      filtered={filtering && split.toWatch.length > 0}
+      filtered={on.length > 0 && rows.length > 0}
       refreshing={pull.refreshing}
       onRefresh={pull.onRefresh}
+      summaryRight={towatch && rows.length ? <FilterButton on={on.length} /> : null}
       banner={
-        segment === 'towatch' && split.toWatch.length ? (
+        on.length ? (
+          <View style={{ gap: 8 }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Chip label="On my services" selected={onMine === 'on'} onPress={() => setOnMine(onMine === 'on' ? 'off' : 'on')} />
-              {split.toWatch.length > 1 ? (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Sort">
-                  {SORTS.map(([v, label]) => (
-                    <Chip key={v} label={label} selected={sort === v} onPress={() => setSort(v)} />
-                  ))}
-                </View>
-              ) : null}
+              {on.map((k) => (
+                <Chip key={k} selected label={filterLabel(filters, k)} onRemove={() => take(k)} />
+              ))}
             </View>
-          ) : null
+            {unknown ? <Text variant="caption">Left out: {unknown}.</Text> : null}
+          </View>
+        ) : null
       }
       detail={selected ? <TitleView key={selected} kind="movie" id={selected} embedded /> : null}
       placeholder="Pick a film to see it here."
@@ -174,8 +162,23 @@ export default function Movies() {
   );
 }
 
-const releaseText = (date?: string) =>
-  date ? new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const releaseText = (date?: string) => (date ? shortDay(date) : '');
+
+/** Opens the filter sheet. */
+function FilterButton({ on }: { on: number }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={() => router.push('/film-filter')}
+      accessibilityRole="button"
+      accessibilityLabel={on ? `Filter and sort, ${on} on` : 'Filter and sort'}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingLeft: 12, opacity: pressed ? 0.7 : 1 })}
+    >
+      <Icon name="filter" size={18} color={colors.textPrimary} />
+      <Text variant="label">Filter</Text>
+    </Pressable>
+  );
+}
 
 function FilmCard({
   film: f,
@@ -202,7 +205,7 @@ function FilmCard({
   const save = useSaveState(held ? undefined : write);
   const tick = tickOf(save, phase);
   const failed = tick === 'idle' && save === 'failed';
-  const facts = [year(f.release_date), runtimeText(f.runtime)].filter(Boolean).join(' · ');
+  const facts = [year(f.release_date), runtimeText(f.runtime), f.imdb_rating ? `IMDb ${f.imdb_rating.toFixed(1)}` : ''].filter(Boolean).join(' · ');
   const line = tick === 'idle' ? facts : savedText(save, tick, ['Watched', starText(write?.meta?.rating as number | null)].filter(Boolean).join(' '));
   return (
     <MediaCard

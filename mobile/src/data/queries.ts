@@ -79,12 +79,12 @@ export function useMyTitle(kind: Kind, id: string, enabled = true) {
   });
 }
 
-export function useWatchlist() {
-  return useQuery({
+export const watchlistQuery = () =>
+  queryOptions({
     queryKey: ['watchlist'],
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/me/watchlist', { params: { query: { limit: 200, sort: 'position_asc' } }, signal })),
   });
-}
+export const useWatchlist = () => useQuery(watchlistQuery());
 
 /**
  * What the watchlist is doing in a country: charting, streaming now and
@@ -92,11 +92,31 @@ export function useWatchlist() {
  * (every subscription service, each hit flagged on_my_services).
  */
 export function useWatchlistInsights(country: string, enabled = true, services: 'mine' | 'all' = 'mine') {
-  return useQuery({
+  return useQuery({ ...insightsQuery(country, services), enabled });
+}
+export const insightsQuery = (country: string, services: 'mine' | 'all' = 'mine') =>
+  queryOptions({
     queryKey: ['watchlist-insights', country, services],
-    enabled,
     queryFn: async ({ signal }) =>
       unwrap(await api.GET('/api/v1/me/watchlist/insights', { params: { query: { country, services } }, signal })),
+  });
+
+/** Your lists, the one changed last first. For a title, each also says whether it holds it. */
+export const useLists = (title?: { kind: Kind; id: string }) => useQuery(listsQuery(title));
+export const listsQuery = (title?: { kind: Kind; id: string }) =>
+  queryOptions({
+    queryKey: ['lists', title?.kind ?? '', title?.id ?? ''],
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/me/lists', { params: { query: title ? { tmdb_kind: title.kind, tmdb_id: title.id } : {} }, signal })),
+  });
+
+/** One of your lists with its titles, in order. */
+export function useList(id: number) {
+  return useQuery({
+    queryKey: ['list', id],
+    enabled: Number.isFinite(id),
+    retry: retryUnlessNotFound,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/me/lists/{id}', { params: { path: { id } }, signal })),
   });
 }
 
@@ -118,12 +138,12 @@ export function useWatch(id: number) {
 }
 
 /** Every show sorted into stages (watching, stalled, not started…). */
-export function useShowQueue() {
-  return useQuery({
+export const useShowQueue = () => useQuery(showQueueQuery());
+export const showQueueQuery = () =>
+  queryOptions({
     queryKey: ['shows'],
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/me/shows', { signal })),
   });
-}
 
 export function useShow(id: string) {
   return useQuery({
@@ -204,39 +224,6 @@ export function useInCinemas(country: string) {
     enabled: !!country,
     staleTime: 30 * 60_000,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/titles/in-cinemas/{country}', { params: { path: { country } }, signal })),
-  });
-}
-
-/** What a streaming service added in a country over the last 7 days (live from JustWatch). */
-export function useNewOnService(country: string, service: string) {
-  return useQuery({
-    queryKey: ['new-on-service', country, service],
-    enabled: !!country && !!service,
-    staleTime: 60 * 60_000,
-    queryFn: async ({ signal }) =>
-      unwrap(await api.GET('/api/v1/titles/new/{country}/{service}', { params: { path: { country, service } }, signal })),
-  });
-}
-
-/** Highly rated titles streamable in a country that weren't in its Top 10 lately. */
-export function useHiddenGems(country: string, limit = 40) {
-  return useQuery({
-    queryKey: ['hidden-gems', country, limit],
-    enabled: !!country,
-    staleTime: 60 * 60_000,
-    queryFn: async ({ signal }) =>
-      unwrap(await api.GET('/api/v1/discover/{country}/hidden-gems', { params: { path: { country }, query: { limit } }, signal })),
-  });
-}
-
-/** Titles charting in other countries that can't be streamed in this one. */
-export function useElsewhere(country: string, limit = 20) {
-  return useQuery({
-    queryKey: ['elsewhere', country, limit],
-    enabled: !!country,
-    staleTime: 60 * 60_000,
-    queryFn: async ({ signal }) =>
-      unwrap(await api.GET('/api/v1/discover/{country}/elsewhere', { params: { path: { country }, query: { limit } }, signal })),
   });
 }
 

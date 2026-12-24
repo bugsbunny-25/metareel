@@ -40,6 +40,8 @@ const undone = (err, what) => Object.assign(new Error(`${(err.message || 'Someth
 class Library {
   byKey = new SvelteMap()
   loaded = $state(false)
+  /** The first read failed (the shell says why); pages stop waiting for it. */
+  failed = $state(false)
   /** Goes up when a watch has been logged in this tab, so a page that lists watches can read them again. */
   logged = $state(0)
   /** Keys with a write on its way, for a pending cue on the control. */
@@ -53,6 +55,15 @@ class Library {
 
   async load() {
     const gen = userGeneration()
+    try {
+      await this.#read(gen)
+    } catch (err) {
+      if (gen === userGeneration()) this.failed = !this.loaded
+      throw err
+    }
+  }
+
+  async #read(gen) {
     const all = []
     for (let offset = 0; ; ) {
       const page = await api.myTitles(offset)
@@ -74,6 +85,7 @@ class Library {
       this.byKey.set(key, row)
     }
     this.loaded = true
+    this.failed = false
   }
 
   reset() {
@@ -84,6 +96,7 @@ class Library {
     this.#inflight.clear()
     this.#queue.clear()
     this.loaded = false
+    this.failed = false
   }
 
   #put(key, row) {

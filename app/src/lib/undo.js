@@ -56,12 +56,22 @@ export function undoable(text, undo) {
   return toast(text, 'ok', { ms: UNDO_MS, actions: [{ label: 'Undo', run }] })
 }
 
+// Several episodes go in one request, so an Undo of a whole run is all or nothing per 500.
+const AT_ONCE = 500
+async function deleteWatches(kind, id, ids) {
+  if (kind === 'tv' && ids.length > 1) {
+    for (let i = 0; i < ids.length; i += AT_ONCE) await api.unmarkEpisodes(id, { watch_ids: ids.slice(i, i + AT_ONCE).join(',') })
+    return
+  }
+  for (const w of ids) await api.deleteWatch(w).catch((err) => { if (err.status !== 404) throw err })
+}
+
 /** After a tick or a log. ids: the watches it stored; before: the server's previous_state. */
 export function watchedLine(text, kind, id, ids, before) {
   const act = acted(kind, id, before ?? null)
   if (!ids?.length) return toast(text)
   return undoable(text, async () => {
-    for (const w of ids) await api.deleteWatch(w).catch((err) => { if (err.status !== 404) throw err })
+    await deleteWatches(kind, id, ids)
     await library.refresh(kind, id)
     await putBack(act)
   })

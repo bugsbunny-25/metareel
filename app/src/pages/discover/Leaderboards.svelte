@@ -99,7 +99,7 @@
             <svelte:element this={href ? 'a' : 'span'} class="pic" {href} tabindex="-1" aria-hidden="true"><Poster path={it.poster_path ?? null} seed={it.tmdb_id ?? it.slug} title={it.name} width={42} radius={5} size="w92" /></svelte:element>
             <div class="txt">
               {#if href}<a class="name" {href}>{it.name}</a>{:else}<span class="name">{it.name}</span>{/if}
-              <span class="sub">{k === 'tv' ? 'Series' : 'Film'} · best No. {it.best_rank} · {it.days_on_charts} {it.days_on_charts === 1 ? 'day' : 'days'}{#if at.where === 'world'}{' · '}{it.countries.length} {it.countries.length === 1 ? 'country' : 'countries'}{:else if at.where === 'country'}{' · '}{it.providers.map(providerName).join(', ')}{/if}{#if t}{' · '}<span class="you">{titleState(k, t).text || 'In your library'}</span>{/if}</span>
+              <span class="sub">{k === 'tv' ? 'Show' : 'Film'} · best No. {it.best_rank} · {it.days_on_charts} {it.days_on_charts === 1 ? 'day' : 'days'}{#if at.where === 'world'}{' · '}{it.countries.length} {it.countries.length === 1 ? 'country' : 'countries'}{:else if at.where === 'country'}{' · '}{it.providers.map(providerName).join(', ')}{/if}{#if t}{' · '}<span class="you">{titleState(k, t).text || 'In your library'}</span>{/if}</span>
               <span class="bar" aria-hidden="true"><i style:width="{(it.points / top) * 100}%"></i></span>
             </div>
             <b class="pts num">{it.points}<span class="hint"> pts</span></b>

@@ -28,7 +28,7 @@
           <Poster path={it.poster_path ?? null} seed={it.tmdb_id} title={it.title} {width} radius={10} size="w342" kind={it.tmdb_kind} tmdbId={it.tmdb_id} />
           <span class="name">{it.title}</span>
           <span class="meta">
-            {it.tmdb_kind === 'tv' ? 'Series' : 'Film'}{#if it.release_date}{' · '}{it.release_date.slice(0, 4)}{/if}
+            {it.tmdb_kind === 'tv' ? 'Show' : 'Film'}{#if it.release_date}{' · '}{it.release_date.slice(0, 4)}{/if}
             {#if it.vote_count >= 20}<span class="score num"><RatingLogo source="tmdb" height={12} />{it.vote_average.toFixed(1)}</span>{/if}
           </span>
         </a>

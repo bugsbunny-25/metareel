@@ -214,6 +214,7 @@ type TMDBTitleDetails struct {
 	Genres           []string
 	OriginCountries  []string
 	OriginalLanguage string
+	ImdbID           string // tt1234567, "" when TMDB has none
 	// Credits are the title's cast and crew, fetched in the same request
 	// (append_to_response=credits, or aggregate_credits for TV) so personal
 	// People stats cover titles that never charted. nil when the response
@@ -259,6 +260,10 @@ func (c *TMDBClient) TitleDetails(ctx context.Context, kind, tmdbID string) (TMD
 			AirDate      string `json:"air_date"`
 			EpisodeCount int    `json:"episode_count"`
 		} `json:"seasons"`
+		ImdbID      string `json:"imdb_id"` // movies only
+		ExternalIDs struct {
+			ImdbID string `json:"imdb_id"`
+		} `json:"external_ids"` // appended for TV
 		// Appended credits: movies as credits {cast, crew}; TV as the show's
 		// created_by plus aggregate_credits (every season).
 		Credits          *tmdbMovieCredits         `json:"credits"`
@@ -267,7 +272,7 @@ func (c *TMDBClient) TitleDetails(ctx context.Context, kind, tmdbID string) (TMD
 	}
 	appends := "credits"
 	if kind == "tv" {
-		appends = "aggregate_credits"
+		appends = "aggregate_credits,external_ids"
 	}
 	// A long-running show's aggregate credits can be large; 8 MB is plenty.
 	resp, err := c.http.R().
@@ -292,7 +297,8 @@ func (c *TMDBClient) TitleDetails(ctx context.Context, kind, tmdbID string) (TMD
 		PosterPath: out.PosterPath, BackdropPath: out.BackdropPath, Runtime: out.Runtime,
 		NumberOfSeasons: out.NumberOfSeasons, NumberOfEpisodes: out.NumberOfEpisodes,
 		OriginalLanguage: out.OriginalLanguage, OriginCountries: out.OriginCountry,
-		Found: true,
+		ImdbID: out.ImdbID,
+		Found:  true,
 	}
 	for _, g := range out.Genres {
 		d.Genres = append(d.Genres, g.Name)
@@ -304,6 +310,7 @@ func (c *TMDBClient) TitleDetails(ctx context.Context, kind, tmdbID string) (TMD
 	}
 	if kind == "tv" {
 		d.Title, d.OriginalTitle, d.ReleaseDate = out.Name, out.OriginalName, out.FirstAirDate
+		d.ImdbID = out.ExternalIDs.ImdbID
 		if len(out.EpisodeRunTime) > 0 {
 			d.Runtime = out.EpisodeRunTime[0]
 		}

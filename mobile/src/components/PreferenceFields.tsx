@@ -1,21 +1,26 @@
 import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
+import { refreshAssistant } from '@/assistant/sync';
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
 import { Field } from '@/components/Field';
 import { LoadError } from '@/components/LoadError';
 import { ServiceLogo } from '@/components/ServiceLogo';
 import { Text } from '@/components/Text';
+import { Toggle } from '@/components/Toggle';
 import { updatePreferences } from '@/data/preferences';
 import { usePreferences, useRotation } from '@/data/queries';
 import { hasOwnScope, providerName, setScope, useChartReference } from '@/data/scope';
+import { hidesFrom, type SpoilerPrefs } from '@/data/spoilers';
 import { announce } from '@/lib/announce';
 import { currencyFor } from '@/lib/format';
 import { errorHaptic } from '@/lib/haptics';
 import { bounded } from '@/offline/settle';
+import { syncEpisodeReminders } from '@/notifications/reminders';
 import { queryClient } from '@/query/client';
 import { useTheme } from '@/theme';
+import { refreshWidgets } from '@/widgets/sync';
 
 type Preferences = NonNullable<ReturnType<typeof usePreferences>['data']>;
 
@@ -219,6 +224,44 @@ export function ScreenUnitPicker() {
   );
 }
 
+const SPOILERS = [
+  ['hide_spoilers', 'Hide pictures and descriptions', 'Guest stars too'],
+  ['hide_episode_names', 'Hide episode names', 'Shows “Episode 4” instead'],
+] as const;
+
+/** The two spoiler switches (data/spoilers.ts has the rule), kept with the account. `only`: just that one (setup). */
+export function SpoilerSwitches({ only, setup }: { only?: (typeof SPOILERS)[number][0]; setup?: boolean }) {
+  const prefs = usePreferences();
+  const { value, busy, error, save } = useSave(prefs.data);
+  if (!prefs.data) return stuck(prefs) ? <LoadError message="Couldn't load your spoiler settings." busy={prefs.isFetching} onRetry={() => prefs.refetch()} /> : <ActivityIndicator />;
+  const hides = hidesFrom(value as SpoilerPrefs);
+  return (
+    <View style={{ gap: 12 }}>
+      {SPOILERS.filter(([key]) => !only || key === only).map(([key, label, hint]) => (
+        <View key={key} style={styles.switch}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text>{setup ? 'Hide spoilers' : label}</Text>
+            <Text variant="muted">{setup ? 'Pictures and descriptions of episodes you haven’t watched' : hint}</Text>
+          </View>
+          <Toggle
+            value={key === 'hide_spoilers' ? hides.details : hides.names}
+            disabled={busy}
+            label={label}
+            onValueChange={async (on) => {
+              if (!(await save({ [key]: on })) || key !== 'hide_episode_names') return;
+              // These have episode names already written into them.
+              void syncEpisodeReminders({ force: true });
+              void refreshWidgets({ force: true });
+              void refreshAssistant({ force: true });
+            }}
+          />
+        </View>
+      ))}
+      <SaveError error={error} />
+    </View>
+  );
+}
+
 export const STALE_DAYS_DEFAULT = 30;
 export const STALE_DAYS_MIN = 7;
 export const STALE_DAYS_MAX = 365;
@@ -262,7 +305,7 @@ function StaleDaysForm({ saved }: { saved: number }) {
   return (
     <View style={{ gap: 8 }}>
       <Text variant="muted">
-        How long a show can sit untouched before it moves out of Continue watching, and how long a new series or season stays in New episodes.
+        How long a show can sit untouched before it moves out of Continue watching, and how long a new show or season stays in New episodes.
       </Text>
       <Field
         label="Days"
@@ -285,5 +328,6 @@ function StaleDaysForm({ saved }: { saved: number }) {
 }
 
 const styles = StyleSheet.create({
+  switch: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

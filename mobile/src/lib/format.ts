@@ -1,5 +1,7 @@
 // Formatting shared by the screens: images, episodes, money, dates, stars.
 
+import { fromUTC } from '@/log/zones';
+
 const TMDB_IMG = 'https://image.tmdb.org/t/p/';
 
 /** A TMDB poster/logo URL from a path ("/abc.jpg"); full URLs pass through. */
@@ -108,12 +110,26 @@ export function dayHeading(day: string, today = new Date()): string {
   const diff = Math.round((t.getTime() - date.getTime()) / 86_400_000);
   if (diff === 0) return 'Today';
   if (diff === 1) return 'Yesterday';
-  return date.toLocaleDateString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    ...(y !== today.getFullYear() ? { year: 'numeric' } : {}),
-  });
+  return weekdayDay(date, today);
+}
+
+/** "Sat 14 Nov", with the year when it isn't this one. */
+export function weekdayDay(date: Date, today = new Date()): string {
+  return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) });
+}
+
+/** A stored time (UTC) as a day here: shortDay for an instant. */
+export function shortDayOf(at?: string | number | null, zone?: string | null, today = new Date()): string {
+  const d = typeof at === 'number' ? new Date(at) : fromUTC(at ?? undefined);
+  if (!d || Number.isNaN(d.getTime())) return '';
+  const year = d.toLocaleDateString('en-GB', { year: 'numeric', ...(zone ? { timeZone: zone } : {}) }) === String(today.getFullYear()) ? {} : { year: 'numeric' as const };
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...year, ...(zone ? { timeZone: zone } : {}) });
+}
+
+/** One date format everywhere: "12 Dec", with the year when it isn't this one. */
+export function shortDay(day: string, today = new Date()): string {
+  const [y, m, d] = day.slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(y === today.getFullYear() ? {} : { year: 'numeric' }) });
 }
 
 /** 1..10 half-stars → "★★★½". */

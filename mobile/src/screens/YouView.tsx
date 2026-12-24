@@ -1,31 +1,39 @@
-import { router } from 'expo-router';
-import { type ComponentRef, useRef, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { type Href, Link, router } from 'expo-router';
+import { type ComponentRef, type ReactNode, useRef } from 'react';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useSignedIn } from '@/auth/session';
-import { Button } from '@/components/Button';
+import { EmptyPage } from '@/components/EmptyPage';
+import { Icon } from '@/components/Icon';
+import { LoadError } from '@/components/LoadError';
 import { PosterTile } from '@/components/Media';
-import { PressScale } from '@/components/PressScale';
+import { Poster } from '@/components/Poster';
+import { RollCounts } from '@/components/Roll';
+import { Skeleton } from '@/components/Skeleton';
 import { Text } from '@/components/Text';
 import { recentDistinct } from '@/data/collections';
-import { useAccount, useDetailedStats, useRecentWatches, useSavings, useShowQueue } from '@/data/queries';
-import { tabBodyScroll } from '@/layout/TabbedRoot';
+import { useAccount, useDetailedStats, useDiary, useSavings, useShowQueue, useStatsYear } from '@/data/queries';
+import { useLibrary } from '@/data/scope';
+import { planToPayOff, yearSentence } from '@/data/you';
+import { yearPicture } from '@/data/year-picture';
+import { usePosterTag } from '@/layout/PosterTransition';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { useTabScrollToTop } from '@/layout/tab-scroll';
+import { tabBodyScroll } from '@/layout/TabbedRoot';
 import { useWindowClass } from '@/layout/window-class';
-import { usePosterTag } from '@/layout/PosterTransition';
 import { titleHref } from '@/lib/actions';
-import { useToday } from '@/lib/today';
 import { useWhileFocused } from '@/lib/follow';
-import { formatMoney } from '@/lib/format';
+import { episodeCode, starText, tmdbKind } from '@/lib/format';
 import { usePullToRefresh } from '@/lib/refresh';
-import { BarList, BreakEven, Card, PlanBalance, SectionHead, shortDuration, StatTile } from '@/screens/stats-parts';
+import { useToday } from '@/lib/today';
+import { BreakEven, SectionHead } from '@/screens/stats-parts';
 import { useTheme } from '@/theme';
 
+const LATELY = 14;
+
 /**
- * You's first page: who you are, your statistics at a glance (streak, shows,
- * episodes, films), this year, whether your cinema plans pay off, your
- * genres, and your shows and films as posters. Collection has its own tab.
+ * You's first page: your year in one sentence, then only cards that lead somewhere (your year, a
+ * cinema plan still to pay off, shows you left behind, statistics), and what you watched lately.
  */
 export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
   const tag = usePosterTag();
@@ -34,29 +42,27 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   useTabScrollToTop('(you)', () => scrollRef.current?.scrollTo({ y: 0, animated: true }));
   const pad = useWindowClass() === 'compact' ? gutter.compact : 24;
+  // Four across the card: its padding and the gaps between them come off first.
+  const posterWidth = Math.min(96, Math.floor((useWindowDimensions().width - 2 * pad - 2 * 16 - 3 * 10) / 4));
   const session = useSignedIn();
   const account = useAccount();
+  const today = useToday();
+  const thisYear = Number(today.slice(0, 4));
   const stats = useDetailedStats('');
+  const year = useStatsYear(thisYear);
   const savings = useSavings();
   const queue = useShowQueue();
-  const films = useRecentWatches('movie', 60);
-  const pull = usePullToRefresh(() =>
-    Promise.all([stats.refetch(), savings.refetch(), queue.refetch(), films.refetch(), account.refetch()]),
-  );
-  const [width, setWidth] = useState(0);
+  const diary = useDiary();
+  const library = useLibrary().data;
+  const pull = usePullToRefresh(() => Promise.all([stats.refetch(), year.refetch(), savings.refetch(), queue.refetch(), diary.refetch(), account.refetch()]));
   // What you logged elsewhere rolls in when you're back to see it.
   const s = useWhileFocused(stats.data);
-  const today = useToday();
+  const plan = planToPayOff(useWhileFocused(savings.data)?.subscriptions ?? []);
   const name = account.data?.user?.username ?? session.user.username;
-  const since = account.data?.user?.created_at ? new Date(account.data.user.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '';
-
-  const myShows = [...(queue.data?.shows ?? [])]
-    .filter((x) => (x.watched_episodes ?? 0) > 0)
-    .sort((a, b) => (b.last_watched_at ?? '').localeCompare(a.last_watched_at ?? ''))
-    .slice(0, 12);
-  const myFilms = recentDistinct(films.data?.watches ?? [], 12);
-  const plans = (useWhileFocused(savings.data)?.subscriptions ?? []).filter((p) => p.active);
-  const tileW = Math.max(104, Math.min(150, Math.floor((width - 3 * 12) / 3.4)));
+  const picture = yearPicture(year.data, (t) => library?.get(`${t.tmdb_kind}:${t.tmdb_id}`)?.poster_path);
+  const behind = (queue.data?.shows ?? []).filter((x) => x.stage === 'stalled');
+  const lately = recentDistinct(diary.data?.pages.flatMap((p) => p.watches ?? []) ?? [], LATELY);
+  const failed = !s && (stats.isError || stats.fetchStatus === 'paused');
 
   return (
     <ScrollView
@@ -67,150 +73,117 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={colors.textMuted} />}
     >
       <View style={styles.column}>
-      <View style={styles.profile} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-        <View style={[styles.avatar, { backgroundColor: colors.bgElevated, borderColor: colors.accentYours }]}>
-          <Text variant="display" style={{ fontSize: 34 }}>
-            {name.slice(0, 1).toUpperCase()}
-          </Text>
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="display" numberOfLines={1}>
-            {name}
-          </Text>
-          <Text variant="muted" numberOfLines={1}>
-            {since ? `Watching since ${since}` : session.server.replace(/^https?:\/\//, '')}
-          </Text>
-        </View>
-      </View>
-
-      {today.slice(5, 7) === '12' && s?.this_year?.watches ? (
-        <Card title={`Your ${today.slice(0, 4)} in one picture`}>
-          <Text variant="muted">Your hours, films and episodes, ready to share.</Text>
-          <Button title="See your picture" onPress={() => router.push('/year')} />
-        </Card>
-      ) : null}
-
-      <SectionHead title="Statistics" onMore={() => router.push('/stats')} />
-      {stats.isPending ? <ActivityIndicator color={colors.textMuted} /> : null}
-      {s ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }} style={{ marginHorizontal: -gutter.compact }}>
-          <View style={{ width: gutter.compact - 10 }} />
-          <StatTile icon="flame" value={String(s.streak?.current ?? 0)} label="Day streak" onPress={() => router.push('/stats')} />
-          <StatTile value={(s.shows ?? 0).toLocaleString()} label="Shows" onPress={() => router.push({ pathname: '/stats', params: { kind: 'tv' } })} />
-          <StatTile
-            wide
-            value={(s.episodes ?? 0).toLocaleString()}
-            label="Watched episodes"
-            onPress={() => router.push({ pathname: '/stats', params: { kind: 'tv' } })}
-          />
-          <StatTile value={(s.films ?? 0).toLocaleString()} label="Movies" onPress={() => router.push({ pathname: '/stats', params: { kind: 'movie' } })} />
-          <View style={{ width: gutter.compact - 10 }} />
-        </ScrollView>
-      ) : null}
-
-      {s ? (
-        <>
-          <SectionHead title="This year" onMore={() => router.push('/year')} />
-          <View style={styles.tiles}>
-            <StatTile value={(s.this_year_episodes ?? 0).toLocaleString()} label="Episodes" />
-            <StatTile value={(s.this_year_movies ?? 0).toLocaleString()} label="Movies" />
-            <StatTile value={shortDuration(s.this_year?.minutes ?? 0)} label="Watch time" />
+        <View style={styles.profile}>
+          <View style={[styles.avatar, { backgroundColor: colors.bgElevated }]}>
+            <Text variant="display" style={{ fontSize: 28 }}>
+              {name.slice(0, 1).toUpperCase()}
+            </Text>
           </View>
-        </>
-      ) : null}
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="title" numberOfLines={1} accessibilityRole="header">
+              {name}
+            </Text>
+            {s ? <RollCounts text={yearSentence(s)} variant="muted" num /> : failed ? null : <Skeleton width={220} height={16} radius={4} />}
+          </View>
+        </View>
+        {failed ? <LoadError message="Couldn't load your numbers. They need a connection." busy={stats.isFetching} onRetry={() => stats.refetch()} /> : null}
 
-      {plans.length ? (
-        <>
-          <SectionHead title="Cinema plans" onMore={() => router.push('/subscriptions')} />
-          {plans.map((p) => {
-            const month = p.months?.[p.months.length - 1];
-            const need = p.break_even_watches ?? 0;
-            const done = month?.watches ?? 0;
-            const saved = p.saved_minor ?? 0;
-            return (
-              <PressScale
-                key={p.id}
-                onPress={() => router.push('/subscriptions')}
-                accessibilityRole="button"
-                style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
-              >
-                <Card
-                  title={p.plan}
-                  right={
-                    <Text variant="muted">
-                      {formatMoney(p.price_minor, p.currency)} / {p.period}
-                    </Text>
-                  }
-                >
-                  {need ? <BreakEven done={done} need={need} what={`films to break even this ${p.period}`} /> : null}
-                  <PlanBalance saved={saved} currency={p.currency} films={p.watches ?? 0} lost="Down" variant="muted" />
-                </Card>
-              </PressScale>
-            );
-          })}
-        </>
-      ) : null}
+        {picture ? (
+          <LinkCard title={`Your ${thisYear}`} href="/year">
+            <View style={styles.year}>
+              {picture.posters.map((p) => (
+                <Poster key={p} path={p} title="" width={posterWidth} />
+              ))}
+            </View>
+          </LinkCard>
+        ) : null}
 
-      {s?.genres?.length ? (
-        <>
-          <SectionHead title="Your genres" />
-          <BarList rows={s.genres.slice(0, 6).map((g) => ({ label: g.label ?? '', value: g.count ?? 0 }))} />
-        </>
-      ) : null}
+        {plan ? (
+          <LinkCard title="Cinema plan" href="/subscriptions">
+            <BreakEven done={plan.done} need={plan.need} what="films to break even" />
+          </LinkCard>
+        ) : null}
 
-      {myShows.length ? (
-        <>
-          <SectionHead title="My shows" onMore={() => router.push('/tv')} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }} style={{ marginHorizontal: -gutter.compact }}>
-            <View style={{ width: gutter.compact - 12 }} />
-            {myShows.map((x) => (
-              <PosterTile
-                key={x.tmdb_id}
-                width={tileW}
-                poster={x.poster_path}
-                title={x.title ?? ''}
-                kind="tv"
-                tmdbId={x.tmdb_id}
-                sharedTag={tag('shows', x.tmdb_id)}
-                percent={x.percent ?? 0}
-                href={titleHref({ kind: 'tv', id: x.tmdb_id ?? '', title: x.title, poster: x.poster_path, tag: tag('shows', x.tmdb_id) })}
-              />
-            ))}
-            <View style={{ width: gutter.compact - 12 }} />
-          </ScrollView>
-        </>
-      ) : null}
+        {behind.length ? (
+          <LinkCard title="Not watched in a while" href="/tv">
+            <View style={styles.behind}>
+              {behind.slice(0, 3).map((x) => (
+                <Poster key={x.tmdb_id} path={x.poster_path} title={x.title ?? ''} width={46} />
+              ))}
+              <Text variant="muted" style={{ flex: 1 }}>
+                Go on, or put on hold
+              </Text>
+            </View>
+          </LinkCard>
+        ) : null}
 
-      {myFilms.length ? (
-        <>
-          <SectionHead title="My movies" onMore={() => onOpen('diary')} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }} style={{ marginHorizontal: -gutter.compact }}>
-            <View style={{ width: gutter.compact - 12 }} />
-            {myFilms.map((w) => (
-              <PosterTile
-                key={w.id}
-                width={tileW}
-                poster={w.poster_path}
-                title={w.title ?? ''}
-                kind="movie"
-                tmdbId={w.tmdb_id}
-                sharedTag={tag('films', w.id)}
-                caption={w.rating ? '★'.repeat(Math.floor(w.rating / 2)) + (w.rating % 2 ? '½' : '') : null}
-                href={titleHref({ kind: 'movie', id: w.tmdb_id ?? '', title: w.title, poster: w.poster_path, tag: tag('films', w.id) })}
-              />
-            ))}
-            <View style={{ width: gutter.compact - 12 }} />
-          </ScrollView>
-        </>
-      ) : null}
+        <LinkCard title="Statistics" href="/stats">
+          <Text variant="muted">Genres, days, ratings, places</Text>
+        </LinkCard>
+
+        {lately.length ? (
+          <View style={{ gap: 8 }}>
+            <SectionHead title="Lately" onMore={() => onOpen('diary')} />
+            <FlatList
+              horizontal
+              data={lately}
+              keyExtractor={(w) => String(w.id)}
+              showsHorizontalScrollIndicator={false}
+              style={{ marginHorizontal: -pad }}
+              contentContainerStyle={{ gap: 12, paddingHorizontal: pad }}
+              renderItem={({ item: w }) => {
+                const t = { kind: tmdbKind(w.tmdb_kind), id: w.tmdb_id ?? '', title: w.title, poster: w.poster_path };
+                const shared = tag('lately', w.id);
+                return (
+                  <PosterTile
+                    width={112}
+                    poster={w.poster_path}
+                    title={w.title ?? ''}
+                    kind={t.kind}
+                    tmdbId={t.id}
+                    sharedTag={shared}
+                    line={w.subject_kind === 'episode' ? episodeCode(w.season_number, w.episode_number) : null}
+                    caption={w.subject_kind === 'episode' ? null : starText(w.rating) || null}
+                    href={titleHref({ ...t, tag: shared })}
+                  />
+                );
+              }}
+            />
+          </View>
+        ) : diary.isSuccess ? (
+          <EmptyPage heading="Nothing logged yet" text="What you watch shows up here, with your year in numbers." action={{ title: 'Find something to log', onPress: () => router.push({ pathname: '/search', params: { mode: 'log' } }) }} />
+        ) : null}
       </View>
     </ScrollView>
   );
 }
 
+/** A card that opens a page. */
+function LinkCard({ title, href, children }: { title: string; href: Href; children: ReactNode }) {
+  const { colors, radius } = useTheme();
+  return (
+    <Link href={href} asChild>
+      <Pressable accessibilityRole="link">
+        <View style={[styles.card, { backgroundColor: colors.bgSurface, borderRadius: radius.panel }]}>
+          <View style={styles.head}>
+            <Text variant="heading" style={{ flex: 1 }}>
+              {title}
+            </Text>
+            <Icon name="chevron" size={18} color={colors.accentYours} />
+          </View>
+          {children}
+        </View>
+      </Pressable>
+    </Link>
+  );
+}
+
 const styles = StyleSheet.create({
-  column: { gap: 16, width: '100%', maxWidth: 760, alignSelf: 'center' },
-  profile: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 4 },
-  avatar: { width: 72, height: 72, borderRadius: 36, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  column: { gap: 14, width: '100%', maxWidth: 760, alignSelf: 'center' },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 4 },
+  avatar: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
+  card: { padding: 16, gap: 10, borderCurve: 'continuous' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  year: { flexDirection: 'row', gap: 10 },
+  behind: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

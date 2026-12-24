@@ -5,10 +5,10 @@ import Animated from 'react-native-reanimated';
 import { ApiError } from '@/api/client';
 import { Button } from '@/components/Button';
 import { LoadError } from '@/components/LoadError';
+import { MoreButton } from '@/components/MoreButton';
 import { Roll } from '@/components/Roll';
 import { SaveLine } from '@/components/SaveLine';
 import { Panel } from '@/components/Screen';
-import { SeeAgain } from '@/components/SeeAgain';
 import { Settle } from '@/components/Skeleton';
 import { Text } from '@/components/Text';
 import { TitleStateLine } from '@/components/TitleStateLine';
@@ -102,16 +102,10 @@ export function TitleView({
       >
         {missing ? null : (
           <>
-            {yours.watched ? (
-              <SeeAgain target={{ kind, id, title }} state={yours}>
-                {kind === 'movie' ? <Button grow={art === null} title="Log again" onPress={() => openLog({ kind, id, title, poster })} /> : null}
-              </SeeAgain>
-            ) : (
-              <View style={styles.actions}>
-                {kind === 'movie' ? <Button grow title="Log" onPress={() => openLog({ kind, id, title, poster })} /> : null}
-                <WatchlistButton target={{ kind, id, title }} on={yours.onWatchlist} />
-              </View>
-            )}
+            <MoreButton target={{ kind, id, title, poster }} state={yours}>
+              {kind === 'movie' ? <Button grow={!yours.watched || art === null} title={yours.watched ? 'Log again' : 'Log'} onPress={() => openLog({ kind, id, title, poster })} /> : null}
+              {yours.watched ? null : <WatchlistButton target={{ kind, id, title }} on={yours.onWatchlist} />}
+            </MoreButton>
             <SaveLine item={titleWrite(outboxItems, 'watch', kind, id)} reason />
             <SaveLine item={titleWrite(outboxItems, 'watchlist', kind, id)} reason />
           </>
@@ -158,5 +152,4 @@ const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 4
 
 const styles = StyleSheet.create({
   watches: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
 });

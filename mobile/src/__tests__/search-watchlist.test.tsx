@@ -10,6 +10,7 @@ jest.mock('expo-haptics', () => ({ selectionAsync: () => Promise.resolve() }));
 jest.mock('@/auth/session', () => ({ api: { GET: jest.fn() }, currentSession: () => null, endpoint: () => '' }));
 jest.mock('@/screens/DiscoverRails', () => ({ DiscoverRails: () => null }));
 jest.mock('@/data/queries', () => ({
+  useList: () => ({ data: undefined }),
   useTitleSearch: () => ({
     data: {
       results: [
@@ -38,10 +39,11 @@ jest.mock('@/data/scope', () => ({
     ]),
   }),
 }));
-jest.mock('@/offline', () => ({ useOutbox: () => mockQueued, retryWrite: jest.fn(), outbox: { discard: jest.fn() } }));
+jest.mock('@/offline', () => ({ ...jest.requireActual<typeof import('@/offline/writes')>('@/offline/writes'), useOutbox: () => mockQueued, retryWrite: jest.fn(), outbox: { discard: jest.fn() } }));
 jest.mock('expo-router', () => ({ useIsFocused: () => true }));
 jest.mock('@/query/client', () => ({ queryClient: { getQueriesData: () => [] } }));
 jest.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: undefined, isFetching: false }) }));
+jest.mock('@/data/discover-queries', () => ({ usePeopleSearch: () => ({ data: undefined }), useRefreshDiscover: () => () => undefined }));
 jest.mock('@/components/TitleRow', () => {
   const { View, Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
@@ -112,7 +114,7 @@ describe('search results watchlist button', () => {
     expect(screen.getByText('Allen')).toBeOnTheScreen();
     expect(screen.queryByText('TMDB movie 1518204')).not.toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Add Allen to your watchlist' }));
-    expect(mockSetWatchlist).toHaveBeenLastCalledWith({ kind: 'movie', id: '1518204', title: 'Allen' }, true);
+    expect(mockSetWatchlist).toHaveBeenLastCalledWith({ kind: 'movie', id: '1518204', title: 'Allen', poster: '/allen.jpg' }, true);
   });
 
   it('keeps the placeholder when the linked title cannot be looked up', async () => {

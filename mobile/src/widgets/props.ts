@@ -1,4 +1,5 @@
 import type { paths } from '@/api/schema';
+import { HIDE_ALL, type Hides, nameAfterCode } from '@/data/spoilers';
 import { episodeCode, formatMoney } from '@/lib/format';
 
 // What the widgets show, worked out in the app from GET /me/glance (widget
@@ -58,10 +59,10 @@ function day(date: string | null | undefined): string {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-export function upNextProps(g: Glance): UpNextProps {
+export function upNextProps(g: Glance, hides: Hides = HIDE_ALL): UpNextProps {
   const items = (g.up_next ?? []).slice(0, 3).map((e) => ({
     title: e.show_title ?? '',
-    line: `${episodeCode(e.season_number, e.episode_number)}${e.name ? ` · ${e.name}` : ''}`,
+    line: `${episodeCode(e.season_number, e.episode_number)}${nameAfterCode(e, hides) ? ` · ${nameAfterCode(e, hides)}` : ''}`,
     show: e.tmdb_id,
     season: e.season_number,
     episode: e.episode_number,

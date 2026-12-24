@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
@@ -6,9 +6,9 @@ import { openLog, openTitle } from '@/lib/actions';
 import { SearchResults } from '@/screens/SearchResults';
 import { useTheme } from '@/theme';
 
-/** Search any title; ?mode=log opens the log sheet (or the show) on pick. */
+/** Looks up one title, over the tabs (Discover is the search tab); ?mode=log opens the log sheet (or the show) on pick, ?list= puts what you pick in that list and stays. */
 export default function Search() {
-  const { mode, q: initial } = useLocalSearchParams<{ mode?: string; q?: string }>();
+  const { mode, q: initial, list, listName } = useLocalSearchParams<{ mode?: string; q?: string; list?: string; listName?: string }>();
   const { colors, fonts, gutter } = useTheme();
   const [text, setText] = useState(initial ?? '');
   const [q, setQ] = useState(initial ?? '');
@@ -23,9 +23,10 @@ export default function Search() {
     else openTitle({ kind, id, title, poster });
   };
 
+  if (!mode && !list && initial === undefined) return <Redirect href="/find" />;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bgCanvas }}>
-      <Stack.Screen options={{ headerTitle: mode === 'log' ? 'Log a film' : 'Search' }} />
+      <Stack.Screen options={{ headerTitle: list ? `Add to ${listName}` : mode === 'log' ? 'Log a film' : 'Search' }} />
       <View style={{ padding: gutter.compact, paddingBottom: 8 }}>
         <TextInput
           autoFocus
@@ -42,6 +43,7 @@ export default function Search() {
       <SearchResults
         q={q}
         onPick={pick}
+        list={list ? { id: Number(list), name: listName ?? '' } : undefined}
         onClear={() => {
           setText('');
           setQ('');

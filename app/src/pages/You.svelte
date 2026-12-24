@@ -1,200 +1,169 @@
-<!-- You (#/you): who you are, your statistics at a glance (streak, shows, episodes, films) with a
-     way into the detailed statistics, this year, whether your cinema plans pay off, your genres,
-     and your shows and films as posters. Settings, your year in review, the library and the
-     watchlist are a click away from here. -->
+<!-- You (#/you): your year in one sentence, then only cards that lead somewhere (your year as a
+     story, a cinema plan still to pay off, shows you left behind) and what you watched lately.
+     Diary, Lists, Collection, Library and Statistics are the tabs above. -->
 <script>
   import Icon from '../components/Icon.svelte'
-  import BarList from '../components/BarList.svelte'
-  import Roll from '../components/Roll.svelte'
+  import Poster from '../components/Poster.svelte'
   import RollCounts from '../components/RollCounts.svelte'
-  import PosterShelf from '../components/PosterShelf.svelte'
+  import YouTabs from '../components/YouTabs.svelte'
   import { api } from '../lib/api.js'
   import { cached } from '../lib/cache.js'
+  import { daysUntil, nearDay } from '../lib/dates.js'
+  import { plural, splitDuration } from '../lib/duration.js'
+  import { library } from '../lib/library.svelte.js'
   import { session } from '../lib/session.svelte.js'
-  import { href } from '../lib/router.svelte.js'
   import { stars } from '../lib/rows.js'
-  import { shortDuration, plural } from '../lib/duration.js'
-  import { formatMoney } from '../lib/money.js'
+  import { epCode } from '../lib/shows.js'
+  import { currentDay } from '../lib/today.svelte.js'
+  import { inTurn } from '../lib/year-story.js'
 
-  let account = $state(null)
   let stats = $state(null)
+  let year = $state(null)
   let savings = $state(null)
   let queue = $state(null)
-  let films = $state([])
+  let lately = $state(null)
   let error = $state('')
+  const today = $derived(currentDay())
+  const thisYear = $derived(Number(today.slice(0, 4)))
 
   $effect(() => {
     // Each paints its last result first (lib/cache.js). The rest of the page still works
-    // without all but the stats, so their failures leave them out.
+    // without all but the numbers, so their failures leave them out.
+    const y = thisYear
     const stops = [
-      cached('me:stats-detailed:', (signal) => api.statsDetailed('', signal), { last: true, show: (d) => (stats = d), fail: (err, { cached }) => { if (!cached) error = err.message } }),
-      cached('me:account', (signal) => api.account(signal), { show: (a) => (account = a) }),
+      cached('me:stats-detailed:', (signal) => api.statsDetailed('', signal), { last: true, show: (d) => { stats = d; error = '' }, fail: (err, { cached }) => { if (!cached) error = err.message } }),
+      cached(`me:year:${y}`, (signal) => api.statsYear(y, signal), { last: true, show: (r) => (year = r) }),
       cached('me:subscription-savings', (signal) => api.subscriptionSavings(signal), { last: true, show: (d) => (savings = d) }),
       cached('me:show-queue', (signal) => api.showQueue(undefined, signal), { last: true, show: (q) => (queue = q) }),
-      cached('me:diary-films-60', (signal) => api.diary({ kind: 'movie', limit: 60 }, signal), { last: true, show: (r) => (films = r?.watches ?? []) }),
+      cached('me:lately', (signal) => api.diary({ limit: 60 }, signal), { last: true, show: (r) => (lately = r?.watches ?? []), fail: (_, { cached }) => { if (!cached) lately = [] } }),
     ]
     return () => stops.forEach((stop) => stop())
   })
 
-  const name = $derived(account?.user?.username ?? session.user.username)
-  const since = $derived(account?.user?.created_at ? new Date(account.user.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '')
-
-  const myShows = $derived(
-    [...(queue?.shows ?? [])]
-      .filter((x) => x.watched_episodes > 0)
-      .sort((a, b) => (b.last_watched_at ?? '').localeCompare(a.last_watched_at ?? ''))
-      .slice(0, 16)
-      .map((x) => ({ key: x.tmdb_id, kind: 'tv', href: `#/show/${x.tmdb_id}`, poster: x.poster_path, seed: x.tmdb_id, title: x.title ?? '', percent: x.percent ?? 0, caption: `${x.watched_episodes}/${x.aired_episodes}` })),
-  )
-  // The latest watch of each film; a rewatch doesn't repeat a poster.
-  const myFilms = $derived.by(() => {
-    const seen = new Set()
-    const out = []
-    for (const w of films) {
-      if (seen.has(w.tmdb_id)) continue
-      seen.add(w.tmdb_id)
-      out.push({ key: w.tmdb_id, kind: 'movie', href: `#/title/movie/${w.tmdb_id}`, poster: w.poster_path, seed: w.tmdb_id, title: w.title ?? '', caption: stars(w.rating) || null })
-      if (out.length === 16) break
-    }
-    return out
-  })
-  const plans = $derived((savings?.subscriptions ?? []).filter((p) => p.active))
   const s = $derived(stats)
-  const statsHref = (kind) => href('/you/stats', { kind })
+  const time = (minutes) => {
+    const { months, days, hours } = splitDuration(minutes)
+    const d = months * 30 + days
+    return [d ? plural(d, 'day') : '', hours || !d ? plural(hours, 'hour') : ''].filter(Boolean).join(' ')
+  }
+  const sentence = $derived.by(() => {
+    if (!s) return ''
+    const parts = [s.this_year_episodes ? plural(s.this_year_episodes, 'episode') : '', s.this_year_movies ? plural(s.this_year_movies, 'film') : ''].filter(Boolean)
+    if (!parts.length) return 'Nothing logged this year yet.'
+    if (s.this_year?.minutes >= 60) parts.push(time(s.this_year.minutes))
+    const streak = s.streak?.current ?? 0
+    return `This year: ${parts.join(', ')}.${streak >= 2 ? ` ${streak} days in a row.` : ''}`
+  })
+
+  // Your year: always, once something is logged in it. In January, before that, last year's.
+  const yearPosters = $derived([...new Set(inTurn(year?.most_watched ?? []).map((t) => library.get(t.tmdb_kind, t.tmdb_id)?.poster_path).filter(Boolean))].slice(0, 4))
+  const has = $derived(!!year?.totals?.watches)
+  const january = $derived(!!year && !has && today.slice(5, 7) === '01')
+  const december = $derived(today.slice(5, 7) === '12')
+
+  // A plan still to pay off this period.
+  const plan = $derived.by(() => {
+    for (const p of savings?.subscriptions ?? []) {
+      const need = p.break_even_watches ?? 0, done = p.months?.at(-1)?.watches ?? 0
+      if (p.active && need && done < need) {
+        const end = p.period === 'month' ? new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7), 0)).toISOString().slice(0, 10) : null
+        return { name: p.plan, need, done, left: end ? daysUntil(end, today) + 1 : null }
+      }
+    }
+    return null
+  })
+  const behind = $derived((queue?.shows ?? []).filter((x) => x.stage === 'stalled'))
+
+  // The latest watch of each title; a rewatch or the next episode doesn't repeat a poster.
+  const recent = $derived.by(() => {
+    const seen = new Set()
+    return (lately ?? []).filter((w) => { const k = `${w.tmdb_kind}:${w.tmdb_id}`; return !seen.has(k) && seen.add(k) }).slice(0, 14)
+  })
 </script>
 
+<YouTabs current="you" />
 <div class="page">
-  <header class="profile">
-    <span class="avatar" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
+  <header>
+    <span class="avatar" aria-hidden="true">{session.user.username.slice(0, 1).toUpperCase()}</span>
     <div class="who">
-      <h1>{name}</h1>
-      <p class="hint">{since ? `Watching since ${since}` : 'Your watching, in numbers'}</p>
+      <h1>{session.user.username}</h1>
+      {#if error}<p class="bad" role="alert">Your numbers didn’t load. {error}</p>
+      {:else}<p class="num">{#if sentence}<RollCounts text={sentence} />{:else}<span class="skeleton line" aria-label="Loading"></span>{/if}</p>{/if}
     </div>
-    <nav class="links" aria-label="Your pages">
-      <a class="btn-secondary" href="#/library">Library</a>
-      <a class="btn-secondary" href="#/watchlist">Watchlist</a>
-      <a class="btn-secondary" href="#/stats">Year in review</a>
-      <a class="btn-secondary gear" href="#/settings"><Icon name="gear" size={16} />Settings</a>
-    </nav>
+    <a class="btn-secondary" href="#/settings"><Icon name="gear" size={16} />Settings</a>
   </header>
 
-  {#if error}<p class="alert" role="alert">Couldn’t load your statistics: {error}</p>{/if}
-
-  <section aria-labelledby="st-h">
-    <a class="sh" href={statsHref('')}><h2 id="st-h">Statistics</h2><Icon name="chevron" size={20} /></a>
-    {#if !s && !error}
-      <div class="skeleton" style="height:104px" aria-busy="true" aria-label="Loading"></div>
-    {:else if s}
-      <div class="tiles">
-        <a class="tile" href={statsHref('')}><b class="num"><span class="flame"><Icon name="flame" size={24} /></span><Roll text={s.streak?.current ?? 0} /></b><span><RollCounts text="Day streak · best {s.streak?.longest ?? 0}" /></span></a>
-        <a class="tile" href={statsHref('tv')}><b class="num"><Roll text={(s.shows ?? 0).toLocaleString()} /></b><span>Shows</span></a>
-        <a class="tile" href={statsHref('tv')}><b class="num"><Roll text={(s.episodes ?? 0).toLocaleString()} /></b><span>Watched episodes</span></a>
-        <a class="tile" href={statsHref('movie')}><b class="num"><Roll text={(s.films ?? 0).toLocaleString()} /></b><span>Movies</span></a>
-        <a class="tile" href={statsHref('')}><b class="num"><RollCounts text={shortDuration(s.minutes ?? 0)} /></b><span>Time watching</span></a>
-      </div>
-    {/if}
-  </section>
-
-  {#if s}
-    <section aria-labelledby="yr-h">
-      <a class="sh" href="#/stats"><h2 id="yr-h">This year</h2><Icon name="chevron" size={20} /></a>
-      <div class="tiles three">
-        <div class="tile"><b class="num"><Roll text={(s.this_year_episodes ?? 0).toLocaleString()} /></b><span>Episodes</span></div>
-        <div class="tile"><b class="num"><Roll text={(s.this_year_movies ?? 0).toLocaleString()} /></b><span>Movies</span></div>
-        <div class="tile"><b class="num"><RollCounts text={shortDuration(s.this_year?.minutes ?? 0)} /></b><span>Watch time</span></div>
-      </div>
-    </section>
+  {#if has || january || plan || behind.length}
+    <div class="cards">
+      {#if has || january}
+        <a class="card" class:first={december} href="#/year/{january ? thisYear - 1 : thisYear}">
+          <h2>Your {january ? thisYear - 1 : thisYear}<Icon name="chevron" size={18} /></h2>
+          {#if yearPosters.length}<span class="mini" aria-hidden="true">{#each yearPosters as p (p)}<Poster path={p} title="" width={46} radius={6} size="w92" />{/each}</span>{/if}
+          <span class="hint">{december ? 'Your year as a story is ready' : 'The year as a story'}</span>
+        </a>
+      {/if}
+      {#if plan}
+        <a class="card" href="#/you/stats?kind=movie">
+          <h2>Cinema plan<Icon name="chevron" size={18} /></h2>
+          <b class="num"><RollCounts text="{plan.done} of {plan.need} films to break even" /></b>
+          <span class="bar" aria-hidden="true"><i style:width="{Math.max(2, (plan.done / plan.need) * 100)}%"></i></span>
+          <span class="hint">{plan.name}{#if plan.left}{' · '}{plural(plan.left, 'day')} left{/if}</span>
+        </a>
+      {/if}
+      {#if behind.length}
+        <a class="card" href="#/tv">
+          <h2>Not watched in a while<Icon name="chevron" size={18} /></h2>
+          <span class="mini" aria-hidden="true">{#each behind.slice(0, 4) as x (x.tmdb_id)}<Poster path={x.poster_path} seed={x.tmdb_id} title={x.title ?? ''} width={46} radius={6} size="w92" />{/each}</span>
+          <span class="hint">{plural(behind.length, 'show')}. Go on, or put on hold</span>
+        </a>
+      {/if}
+    </div>
   {/if}
 
-  <div class="two">
-    {#if plans.length}
-      <section aria-labelledby="pl-h">
-        <a class="sh" href={statsHref('movie')}><h2 id="pl-h">Cinema plans</h2><Icon name="chevron" size={20} /></a>
-        <div class="plans">
-          {#each plans as p (p.id)}
-            {@const month = p.months?.at(-1)}
-            {@const need = p.break_even_watches ?? 0}
-            {@const done = month?.watches ?? 0}
-            {@const saved = p.saved_minor ?? 0}
-            <article class="panel pad plan">
-              <div class="ph"><h3>{p.plan}</h3><span class="hint">{formatMoney(p.price_minor, p.currency)} / {p.period}</span></div>
-              {#if need}
-                <p class="be"><b class="num"><RollCounts text="{done} of {need}" /></b> films to break even this {p.period}{#if done >= need}<span class="paid"> · paid off</span>{/if}</p>
-                <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax={need} aria-valuenow={Math.min(done, need)} aria-label="Films this {p.period}"><i style:width="{Math.min(100, (done / need) * 100)}%"></i></span>
-              {/if}
-              <p class="hint">{saved >= 0 ? 'Saved' : 'Down'} <b class="num" class:up={saved >= 0} class:down={saved < 0}>{formatMoney(Math.abs(saved), p.currency)}</b> over {plural(p.watches ?? 0, 'covered film')}</p>
-            </article>
+  {#if lately === null || recent.length}
+    <section aria-labelledby="la-h">
+      <div class="sh"><h2 id="la-h">Lately</h2><a class="hint" href="#/diary">From your diary</a></div>
+      {#if lately === null}<div class="skeleton" style="height:250px" aria-busy="true" aria-label="Loading"></div>
+      {:else}
+        <ul class="rail" aria-label="Watched lately">
+          {#each recent as w (w.id)}
+            <li><a href={w.subject_kind === 'episode' ? `#/show/${w.tmdb_id}` : `#/title/movie/${w.tmdb_id}`} title={w.title}>
+              <Poster path={w.poster_path} seed={w.tmdb_id} title={w.title ?? ''} width={140} radius={10} size="w342" />
+              <span class="name">{w.title}</span>
+              <span class="cap num">{[w.subject_kind === 'episode' ? epCode(w.season_number, w.episode_number) : stars(w.rating), nearDay(w.watched_on, today)].filter(Boolean).join(' · ')}</span>
+            </a></li>
           {/each}
-        </div>
-      </section>
-    {/if}
-
-    {#if s?.genres?.length}
-      <section aria-labelledby="ge-h">
-        <div class="sh"><h2 id="ge-h">Your genres</h2></div>
-        <div class="panel pad"><BarList items={s.genres.slice(0, 8).map((g) => ({ label: g.label, value: g.count }))} /></div>
-      </section>
-    {/if}
-  </div>
-
-  {#if myShows.length}
-    <section aria-labelledby="ms-h">
-      <a class="sh" href="#/tv"><h2 id="ms-h">My shows</h2><Icon name="chevron" size={20} /></a>
-      <PosterShelf items={myShows} label="Shows you’ve watched, latest first" />
-    </section>
-  {/if}
-
-  {#if myFilms.length}
-    <section aria-labelledby="mf-h">
-      <a class="sh" href="#/diary?kind=movie"><h2 id="mf-h">My movies</h2><Icon name="chevron" size={20} /></a>
-      <PosterShelf items={myFilms} label="Films you’ve watched, latest first" />
+        </ul>
+      {/if}
     </section>
   {/if}
 </div>
 
 <style>
-  .page { padding: 20px var(--gutter) 48px; display: grid; gap: 26px; }
-  .profile { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; }
-  .avatar { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; border: 2px solid var(--accent-yours); background: var(--bg-elevated); font: 700 34px/1 var(--font-display); }
-  .who { flex: 1; min-width: 180px; }
-  h1 { margin: 0 0 2px; font: 700 32px/1.1 var(--font-display); letter-spacing: -0.02em; }
-  .who .hint { margin: 0; font-size: 14px; }
-  .links { display: flex; flex-wrap: wrap; gap: 8px; }
-  .links a { text-decoration: none; }
-  .gear { gap: 6px; }
-
-  section { display: grid; gap: 12px; min-width: 0; align-content: start; }
-  .sh { display: inline-flex; align-items: center; gap: 4px; justify-self: start; color: inherit; text-decoration: none; }
-  .sh h2 { margin: 0; font: 700 22px/1.2 var(--font-display); }
-  a.sh { color: var(--text-primary); }
-  a.sh :global(svg) { color: var(--accent-yours); }
-  a.sh:hover h2 { text-decoration: underline; text-underline-offset: 4px; }
-
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
-  .tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .tile { display: grid; gap: 4px; justify-items: center; padding: 16px; border-radius: 16px; background: var(--bg-surface); color: inherit; text-decoration: none; text-align: center; }
-  a.tile:hover { background: var(--bg-elevated); }
-  .tile b { display: inline-flex; align-items: center; gap: 4px; font: 700 30px/1.1 var(--font-sans); letter-spacing: -0.03em; }
-  .tile span { color: var(--text-muted); font-size: 13.5px; }
-  .flame { color: var(--accent-yours); display: inline-flex; }
-
-  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 26px; }
-  .plans { display: grid; gap: 12px; }
-  .plan { gap: 10px; }
-  .ph { display: flex; align-items: baseline; gap: 10px; }
-  .ph h3 { flex: 1; margin: 0; font: 700 17px/1.25 var(--font-display); }
-  .plan p { margin: 0; }
-  .be b { font-weight: 700; }
-  .paid, .up { color: var(--delta-up); }
-  .down { color: var(--delta-down); }
-  .bar { display: block; height: 8px; border-radius: 4px; background: var(--bg-elevated); overflow: hidden; }
-  .bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent-yours); }
-
-  @media (max-width: 600px) {
-    .tiles { grid-template-columns: 1fr 1fr; }
-    .tiles:not(.three) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-    .tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .tile b { font-size: 24px; }
-    .two { grid-template-columns: 1fr; }
-  }
+  .page { display: grid; gap: 24px; padding: 20px var(--gutter) 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+  .avatar { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--bg-elevated); font: 700 24px/1 var(--font-display); }
+  .who { flex: 1; min-width: 220px; }
+  h1 { margin: 0; font: 700 26px/1.2 var(--font-display); letter-spacing: -0.01em; }
+  p { margin: 2px 0 0; color: var(--text-muted); font-size: 15.5px; }
+  .line { display: inline-block; width: 300px; max-width: 100%; height: 14px; }
+  h2 { margin: 0; font: 700 20px/1.25 var(--font-display); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .card { display: grid; align-content: start; gap: 10px; padding: 18px; border-radius: 18px; background: var(--bg-surface); color: inherit; text-decoration: none; transition: background-color var(--dur-fast) var(--ease-out); }
+  .card:hover { background: var(--bg-elevated); }
+  .card.first { order: -1; }
+  .card h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .card h2 :global(svg) { color: var(--accent-yours); }
+  .mini { display: flex; gap: 8px; }
+  .bar { height: 5px; border-radius: 3px; background: var(--border-subtle); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent-yours); transition: width var(--dur-slow) var(--ease-out); }
+  section { min-width: 0; }
+  .sh { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+  .rail { display: flex; gap: 14px; margin: 0; padding: 6px 0 10px; list-style: none; overflow-x: auto; scrollbar-width: thin; }
+  .rail li { flex: none; width: 140px; }
+  .rail a { display: grid; gap: 4px; color: inherit; text-decoration: none; }
+  .rail :global(.poster) { transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .rail a:hover :global(.poster) { transform: translateY(-4px) scale(1.015); box-shadow: var(--shadow-art); }
+  .name { margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 15px/1.25 var(--font-display); }
+  .cap { color: var(--text-muted); font-size: 13px; }
 </style>

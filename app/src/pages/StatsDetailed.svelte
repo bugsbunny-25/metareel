@@ -1,9 +1,10 @@
 <!-- Detailed statistics (#/you/stats?kind=tv|movie), all time, from /me/stats/detailed: time spent,
      counts, rewatches, the titles you spent most time on, where your shows stand, what's left and
      when you'd catch up, upcoming watch time, this week and month, trends, the day of the week,
-     ratings, genres, actors and directors, and binges. Shows or Movies is remembered in this
+     ratings, genres, actors and directors, and binges. Shows or Films is remembered in this
      browser (the mobile app's "stats.kind"); a kind in the URL wins. -->
 <script>
+  import YouTabs from '../components/YouTabs.svelte'
   import EmptyPage from '../components/EmptyPage.svelte'
   import { search } from '../lib/search.svelte.js'
   import Icon from '../components/Icon.svelte'
@@ -18,7 +19,7 @@
   import { route, setQuery } from '../lib/router.svelte.js'
   import { remembered } from '../lib/remember.svelte.js'
   import { posterSrc, stars } from '../lib/rows.js'
-  import { dayLabel } from '../lib/dates.js'
+  import { axisDay, dayLabel } from '../lib/dates.js'
   import { shortDuration, hoursText, plural } from '../lib/duration.js'
   import { SKELETON_DELAY, after } from '../lib/motion.js'
 
@@ -64,11 +65,11 @@
 
   let period = $state('weeks')
   let measure = $state('time')
-  const noun = (n) => (tv ? (n === 1 ? 'episode' : 'episodes') : n === 1 ? 'movie' : 'movies')
+  const noun = (n) => (tv ? (n === 1 ? 'episode' : 'episodes') : n === 1 ? 'film' : 'films')
   const hrs = (min) => Math.round(((min ?? 0) / 60) * 10) / 10
   const MON = new Intl.DateTimeFormat(undefined, { month: 'short' })
   const monthOf = (ym) => MON.format(new Date(`${ym}-15T12:00:00`))
-  const label = (p) => (period === 'weeks' ? dayLabel(p.label) : period === 'months' ? `${monthOf(p.label)}${p.label.endsWith('-01') ? ` ’${p.label.slice(2, 4)}` : ''}` : p.label)
+  const label = (p) => (period === 'weeks' ? axisDay(p.label) : period === 'months' ? `${monthOf(p.label)}${p.label.endsWith('-01') ? ` ’${p.label.slice(2, 4)}` : ''}` : p.label)
   const point = (p, name) => {
     const value = measure === 'time' ? hrs(p.minutes) : p.watches
     return { label: name, value, title: `${name}: ${p.watches} ${noun(p.watches)} · ${hoursText(p.minutes)}` }
@@ -97,15 +98,16 @@
   const titleHref = (t) => (tv ? `#/show/${t.tmdb_id}` : `#/title/movie/${t.tmdb_id}`)
 </script>
 
+<YouTabs current="stats" />
 <div class="page">
   <header class="head">
-    <p class="crumb"><a href="#/you">You</a> /</p>
-    <h1>Detailed stats</h1>
-    <div class="tabs" role="tablist" aria-label="Shows or movies">
+    <h1>Statistics</h1>
+    <div class="tabs" role="tablist" aria-label="Shows or films">
       <button role="tab" aria-selected={kind === 'tv'} onclick={() => pick('tv')}>Shows</button>
-      <button role="tab" aria-selected={kind === 'movie'} onclick={() => pick('movie')}>Movies</button>
+      <button role="tab" aria-selected={kind === 'movie'} onclick={() => pick('movie')}>Films</button>
     </div>
     {#if slow}<span class="hint" aria-live="polite">Updating…</span>{/if}
+    <a class="btn-secondary year" href="#/stats">Year by year</a>
   </header>
 
   {#if error}<p class="alert" role="alert">Couldn’t load your statistics: {error}</p>{/if}
@@ -117,11 +119,11 @@
   {:else if s}
     <div class="grid" class:updating={slow} aria-busy={loading}>
       <section class="panel pad wide">
-        <h2>{tv ? 'Time spent watching series' : 'Time spent watching movies'}</h2>
+        <h2>{tv ? 'Time spent watching shows' : 'Time spent watching films'}</h2>
         <Duration minutes={s.minutes ?? 0} size={40} />
       </section>
 
-      <section class="panel pad"><h2>{tv ? 'Watched episodes' : 'Movies watched'}</h2><b class="big num">{((tv ? s.episodes : s.movies) ?? 0).toLocaleString()}</b></section>
+      <section class="panel pad"><h2>{tv ? 'Watched episodes' : 'Films watched'}</h2><b class="big num">{((tv ? s.episodes : s.movies) ?? 0).toLocaleString()}</b></section>
       <section class="panel pad"><h2>{tv ? 'Rewatched episodes' : 'Rewatches'}</h2><b class="big num">{(s.rewatches ?? 0).toLocaleString()}</b></section>
       <section class="panel pad"><h2>{tv ? 'Shows' : 'Films'}</h2><b class="big num">{((tv ? s.shows : s.films) ?? 0).toLocaleString()}</b></section>
       <section class="panel pad">
@@ -131,7 +133,7 @@
 
       {#if s.top_titles?.length}
         <section class="panel pad tall">
-          <h2>{tv ? 'Most-watched series' : 'Most-watched movies'}</h2>
+          <h2>{tv ? 'Most-watched shows' : 'Most-watched films'}</h2>
           <ol class="rank">
             {#each s.top_titles as t, i (t.tmdb_kind + t.tmdb_id)}
               <li>
@@ -162,7 +164,7 @@
       {#if tv && s.catch_up_date}
         <section class="panel pad">
           <h2>Catch-up date</h2>
-          <b class="date">{new Date(`${s.catch_up_date}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</b>
+          <b class="date">{dayLabel(s.catch_up_date)}</b>
           <span class="hint">At your pace of the last 8 weeks ({shortDuration(s.pace_minutes_per_week ?? 0)} a week)</span>
         </section>
       {/if}
@@ -197,7 +199,7 @@
           <h2>Trend</h2>
           <div class="seg" role="group" aria-label="Measure">
             <button aria-pressed={measure === 'time'} onclick={() => (measure = 'time')}>Watch time</button>
-            <button aria-pressed={measure === 'count'} onclick={() => (measure = 'count')}>{tv ? 'Episodes' : 'Movies'}</button>
+            <button aria-pressed={measure === 'count'} onclick={() => (measure = 'count')}>{tv ? 'Episodes' : 'Films'}</button>
           </div>
           <div class="seg" role="group" aria-label="Period">
             <button aria-pressed={period === 'weeks'} onclick={() => (period = 'weeks')}>Weeks</button>
@@ -205,12 +207,12 @@
             <button aria-pressed={period === 'years'} onclick={() => (period = 'years')}>Years</button>
           </div>
         </div>
-        <Columns items={trend} height={150} {unit} every={period === 'weeks' ? 2 : 1} highlight={trend.length - 1} label="{measure === 'time' ? 'Hours' : tv ? 'Episodes' : 'Movies'} per {period.slice(0, -1)}" />
+        <Columns items={trend} height={150} {unit} every={period === 'weeks' ? 2 : 1} highlight={trend.length - 1} label="{measure === 'time' ? 'Hours' : tv ? 'Episodes' : 'Films'} per {period.slice(0, -1)}" />
       </section>
 
       <section class="panel pad half">
         <h2>Day of the week</h2>
-        <Columns items={weekdays} height={110} {unit} label="{measure === 'time' ? 'Hours' : tv ? 'Episodes' : 'Movies'} by weekday" />
+        <Columns items={weekdays} height={110} {unit} label="{measure === 'time' ? 'Hours' : tv ? 'Episodes' : 'Films'} by weekday" />
       </section>
 
       <section class="panel pad half">
@@ -258,7 +260,7 @@
               <li>
                 <span class="no num">{i + 1}</span>
                 <Poster path={b.poster_path ?? null} seed={b.tmdb_id} title={b.title} kind="tv" tmdbId={b.tmdb_id} width={36} radius={4} size="w92" />
-                <span class="rb"><a href="#/show/{b.tmdb_id}">{b.title}</a><span class="hint">{new Date(`${b.day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })} · {hoursText(b.minutes)}</span></span>
+                <span class="rb"><a href="#/show/{b.tmdb_id}">{b.title}</a><span class="hint">{dayLabel(b.day)} · {hoursText(b.minutes)}</span></span>
                 <span class="val num">{b.episodes} ep.</span>
               </li>
             {/each}
@@ -272,10 +274,9 @@
 </div>
 
 <style>
+  .year { margin-left: auto; }
   .page { padding: 20px var(--gutter) 48px; display: grid; gap: 18px; }
   .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-  .crumb { margin: 0; color: var(--text-muted); font-size: 14px; }
-  .crumb a { color: inherit; }
   h1 { margin: 0 8px 0 0; font: 700 32px/1.1 var(--font-display); letter-spacing: -0.02em; }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-subtle); }
   .tabs button { height: 38px; padding: 0 18px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--text-muted); font: 700 14px/1 var(--font-sans); letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; }

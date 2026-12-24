@@ -34,7 +34,13 @@ app, an admin console, iOS and Android apps, and an API.
 - Who made it: cast, crew and person pages with their filmographies.
 
 **Your tracking**
-- A watchlist that tells you which titles are charting, streaming now or gone.
+- A watchlist that tells you which titles are charting, streaming now or gone,
+  and filters by length, genre, rating and where you can watch.
+- Your own lists, films and shows mixed, in the order you give them.
+- Spoilers hidden until you've watched: episode pictures and descriptions, and
+  names too if you want.
+- A short setup for a new account: where you watch, what you're watching and
+  how far you are.
 - A diary of every watch: when (to the minute, or just the year), where (cinema
   and screen, streaming service, disc, TV), how (IMAX, Dolby, 70mm, 3D…),
   rating, tags and notes. Rewatches are their own entries. A quick log takes
@@ -55,13 +61,16 @@ app, an admin console, iOS and Android apps, and an API.
   shelf of spines.
 
 **Discover**
-- New and upcoming releases per service, an episode calendar, leaderboards,
-  hidden gems, and which services are worth paying for this month.
+- One place, on the web and the phone, for what is new on your services, coming
+  up, climbing, well rated but off the charts, or big in other countries.
+- An episode calendar, leaderboards, and which services are worth paying for
+  this month.
 
 **Apps**
 - **Web app** at `/`: everything above, in a dark, artwork-led design.
 - **Mobile app** for iOS and Android: the same, plus home-screen widgets you
-  can tick an episode in, a share sheet, a picture of your year to share,
+  can tick an episode in, Siri and Shortcuts ("What's next in metareel?"),
+  Android app shortcuts and app functions, a share sheet, a picture of your year to share,
   notifications, offline logging and layouts for foldables and tablets.
   Android builds are attached to each
   [release](https://github.com/bugsbunny-25/metareel/releases); iOS ships

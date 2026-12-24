@@ -1,15 +1,15 @@
 // Where you stand with a title, in one place so every page says the same words. The phone's
 // copy is mobile/src/data/title-state.ts; change both together (docs/design/app-spec.html, Watched state).
 import { stars } from './rows.js'
+import { dayLabel, fromUTC, localDay } from './dates.js'
 
 const times = (n) => (n === 2 ? ' twice' : n > 2 ? ` ${n} times` : '')
 
 /** "12 Nov", with the year when it isn't this one. The server's times are UTC without a zone. */
 export function watchedDay(at, now = new Date()) {
   if (!at) return ''
-  const d = new Date(/Z|[+-]\d\d:?\d\d$/.test(at) ? at : `${at.replace(' ', 'T')}Z`)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+  const d = fromUTC(at)
+  return d ? dayLabel(localDay(d), localDay(now)) : ''
 }
 
 /**

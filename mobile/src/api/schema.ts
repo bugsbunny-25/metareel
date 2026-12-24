@@ -670,8 +670,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Titles ranked by chart points over a period
-         * @description Points per chart per day: rank 1 = 10 … rank 10 = 1. Omit country / provider to sum over all. period=week (default) is the 7 days ending on `date` (default: the current chart date); custom uses from/to (at most 366 days).
+         * Titles ranked by chart points, or by days at number 1, over a period
+         * @description Points per chart per day: rank 1 = 10 … rank 10 = 1. Omit country / provider to sum over all. `sort=days_at_number_1` ranks by the days a title was number 1 on some chart, and leaves out those that never were. period=week (default) is the 7 days ending on `date` (default: the current chart date); custom uses from/to (at most 366 days).
          */
         get: operations["getLeaderboard"];
         put?: never;
@@ -1578,6 +1578,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The lists you made
+         * @description Lists the user made themselves, films and shows mixed, the one changed last first. The watchlist is not one of them. With `tmdb_kind` and `tmdb_id` each says whether it contains that title.
+         */
+        get: operations["listUserLists"];
+        put?: never;
+        /**
+         * Make a list
+         * @description At most 200 lists of 1000 titles.
+         */
+        post: operations["createUserList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/lists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** One list with its titles in order */
+        get: operations["getUserList"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a list
+         * @description Permanent. The diary and the watchlist are not touched.
+         */
+        delete: operations["deleteUserList"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a list's name, note or numbering
+         * @description Fields left out are kept; an empty note clears it.
+         */
+        patch: operations["updateUserList"];
+        trace?: never;
+    };
+    "/api/v1/me/lists/{id}/titles/{kind}/{tmdb_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+                kind: "movie" | "tv";
+                /** @description TMDB ID (numeric) */
+                tmdb_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put a title on a list
+         * @description At the end unless `position` says where. A title already there stays where it is, so repeating the request is safe.
+         */
+        put: operations["addToUserList"];
+        post?: never;
+        /**
+         * Take a title off a list
+         * @description One that isn't on it is no error.
+         */
+        delete: operations["removeFromUserList"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/lists/{id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put a list in order
+         * @description Titles the list has and the request doesn't name keep their order after the named ones; names the list doesn't have are ignored.
+         */
+        put: operations["orderUserList"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/lists/{id}/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a list on the watchlist
+         * @description Every title of the list you haven't started and haven't given a status, in the list's order.
+         */
+        post: operations["watchlistUserList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/tags": {
         parameters: {
             query?: never;
@@ -1685,7 +1813,7 @@ export interface paths {
         post: operations["markEpisodes"];
         /**
          * Unmark episodes
-         * @description Deletes every watch of the episodes the scope selects, permanently. Unlike marking, this covers episodes whether or not they have aired.
+         * @description Deletes every watch of the episodes the scope selects, permanently. Unlike marking, this covers episodes whether or not they have aired. With `watch_ids` it deletes only those watches of the show and ignores the scope: the undo of a bulk mark.
          */
         delete: operations["unmarkEpisodes"];
         options?: never;
@@ -2462,7 +2590,7 @@ export interface paths {
         };
         /**
          * Download everything you entered
-         * @description Your own data only: every watch (the diary, with where, how, what it cost, tags and notes), your state per title (watchlist and its order, status, title rating, favourite), tags, cinema subscriptions with their billing runs and prices, the discs you own and your preferences. `json` is one document (PersonalExport); `csv` is a zip with one CSV per section (box-set parts in disc_parts.csv), the preferences as preferences.json and a README; `letterboxd` is a zip of CSVs in Letterboxd's import format (films only, notes left out: a diary with ratings, rewatches and tags, ratings without a watch, and the watchlist; split into parts under Letterboxd's 1 MB limit). Ratings are half-stars 1..10; amounts are minor units. Sent as an attachment; never cached.
+         * @description Your own data only: every watch (the diary, with where, how, what it cost, tags and notes), your state per title (watchlist and its order, status, title rating, favourite), tags, the lists you made, cinema subscriptions with their billing runs and prices, the discs you own and your preferences. `json` is one document (PersonalExport); `csv` is a zip with one CSV per section (box-set parts in disc_parts.csv), the preferences as preferences.json and a README; `letterboxd` is a zip of CSVs in Letterboxd's import format (films only, notes left out: a diary with ratings, rewatches and tags, ratings without a watch, and the watchlist; split into parts under Letterboxd's 1 MB limit). Ratings are half-stars 1..10; amounts are minor units. Sent as an attachment; never cached.
          */
         get: operations["exportMine"];
         put?: never;
@@ -3031,6 +3159,10 @@ export interface components {
             titles?: {
                 [key: string]: unknown;
             }[];
+            /** @description The lists you made, with their titles in order (name, note, numbered, titles) */
+            lists?: {
+                [key: string]: unknown;
+            }[];
             tags?: {
                 name?: string;
                 watches?: number;
@@ -3543,6 +3675,10 @@ export interface components {
             episode_type?: "standard" | "finale" | "mid_season" | null;
             /** @description Minutes */
             runtime?: number | null;
+            /** @description TMDB path of the episode's picture; absent when there is none. Only on the show page */
+            still_path?: string;
+            /** @description What happens in it; absent when unknown. Only on the show page */
+            overview?: string;
             /** @description How often this user has watched it */
             watch_count?: number;
             last_watched_at?: string | null;
@@ -3652,6 +3788,76 @@ export interface components {
             /** @example 2026-12-08 10:15:00 */
             updated_at?: string;
         };
+        TitleRef: {
+            /** @enum {string} */
+            tmdb_kind: "movie" | "tv";
+            tmdb_id: string;
+        };
+        CreateUserListInput: {
+            name: string;
+            note?: string;
+            /**
+             * @description Show the titles with their place
+             * @default true
+             */
+            numbered: boolean;
+            /** @description Its first titles, in order */
+            titles?: components["schemas"]["TitleRef"][];
+        };
+        UpdateUserListInput: {
+            name?: string;
+            note?: string;
+            numbered?: boolean;
+        };
+        UserListsResponse: {
+            lists: components["schemas"]["UserListSummary"][];
+        };
+        UserListResponse: {
+            list: components["schemas"]["UserListSummary"];
+            titles: components["schemas"]["UserListTitle"][];
+        };
+        UserListSummary: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            note?: string;
+            numbered: boolean;
+            title_count: number;
+            /** @description Films watched and shows with nothing aired left, from the diary */
+            seen_count: number;
+            /** @description Poster paths of its first three titles that have one */
+            posters: string[];
+            /** @description Only when the request named a title */
+            contains?: boolean;
+            created_at: string;
+            /** @description UTC; renamed, or its titles changed */
+            updated_at: string;
+        };
+        UserListTitle: {
+            /** @enum {string} */
+            tmdb_kind: "movie" | "tv";
+            tmdb_id: string;
+            title?: string;
+            release_date?: string;
+            poster_path?: string;
+            runtime?: number;
+            genres?: string[];
+            imdb_rating?: number;
+            status: components["schemas"]["TrackingStatus"];
+            /** @description Half-stars out of five */
+            rating?: number;
+            last_watched_at?: string;
+            watch_count: number;
+            /** @description Distinct episodes seen, specials included; 0 for a film */
+            episodes_watched: number;
+            /** @description Aired episodes seen, without specials; 0 for a film */
+            watched_episodes: number;
+            /** @description Without specials; 0 for a film */
+            aired_episodes: number;
+            /** @description A film watched once, or a show with nothing aired left */
+            seen: boolean;
+            added_at: string;
+        };
         Preferences: {
             /** @description ISO 3166-1 alpha-2; the country a new device opens on */
             country?: string;
@@ -3669,6 +3875,12 @@ export interface components {
             countries?: string[];
             /** @description Push a notification to the user's registered devices when a title on their watchlist arrives on one of `services` (any streaming service when none are listed) in `country`, included in a subscription, free or with ads. Needs `country` and a device (PUT /api/v1/me/devices); off unless true. */
             notify_watchlist_arrivals?: boolean;
+            /** @description Hide the picture, description and guest stars of episodes the user hasn't watched, on their own screens. On unless false. A wish for clients: no response leaves anything out. */
+            hide_spoilers?: boolean;
+            /** @description Also hide their names ("Episode 4"); off unless true */
+            hide_episode_names?: boolean;
+            /** @description The first-run setup was finished or skipped on any device */
+            setup_done?: boolean;
         };
         /** @description A phone registered for push notifications. Its token is never returned. */
         UserDevice: {
@@ -3917,6 +4129,10 @@ export interface components {
             release_date?: string;
             poster_path?: string;
             runtime?: number;
+            /** @description On list responses, when known */
+            genres?: string[];
+            /** @description On list responses, when known */
+            imdb_rating?: number;
         } | null;
         TrackedTitleResponse: {
             title?: components["schemas"]["TrackedTitleMeta"];
@@ -4401,6 +4617,8 @@ export interface components {
                 /** @description Chart × date entries */
                 appearances?: number;
                 best_rank?: number;
+                /** @description Distinct dates at number 1 on some chart */
+                days_at_number_1?: number;
                 countries?: string[];
                 providers?: string[];
                 /** @description FlixPatrol titles merged into this TMDB title */
@@ -5066,7 +5284,7 @@ export interface components {
              * @description A span's last day (#1 runs, spikes, Netflix weeks, report periods)
              */
             end_date?: string;
-            /** @example Debuted at #3 on netflix TV shows (US) */
+            /** @example Debuted at #3 on Netflix shows (US) */
             summary: string;
             /** @description chart_* events */
             chart?: {
@@ -7645,6 +7863,7 @@ export interface operations {
                 provider?: string;
                 category?: components["parameters"]["CategoryQuery"];
                 kind?: components["parameters"]["KindQuery"];
+                sort?: "points" | "days_at_number_1";
                 limit?: components["parameters"]["LimitQuery"];
                 /** @description Optional sections of each row: `ratings` adds the stored IMDb and Rotten Tomatoes ratings (TitleFacts.ratings) and, with feature chart_facts_complete, `ratings_status` on every row with a tmdb_id. */
                 include?: components["parameters"]["ChartIncludeParam"];
@@ -9279,6 +9498,265 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    listUserLists: {
+        parameters: {
+            query?: {
+                tmdb_kind?: "movie" | "tv";
+                tmdb_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserListsResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["TrackingUnauthorized"];
+        };
+    };
+    createUserList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserListInput"];
+            };
+        };
+        responses: {
+            /** @description The new list */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["TrackingCrossSite"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getUserList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserListResponse"];
+                };
+            };
+            401: components["responses"]["TrackingUnauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteUserList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["TrackingCrossSite"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateUserList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserListInput"];
+            };
+        };
+        responses: {
+            /** @description The list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["TrackingCrossSite"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addToUserList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+                kind: "movie" | "tv";
+                /** @description TMDB ID (numeric) */
+                tmdb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Its place, counted from 1, to undo a removal */
+                    position?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["TrackingCrossSite"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    removeFromUserList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+                kind: "movie" | "tv";
+                /** @description TMDB ID (numeric) */
+                tmdb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["TrackingCrossSite"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    orderUserList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    titles: components["schemas"]["TitleRef"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["TrackingCrossSite"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    watchlistUserList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The titles this put on the watchlist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        added: components["schemas"]["TitleRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["TrackingUnauthorized"];
+            403: components["responses"]["TrackingCrossSite"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     listWatchTags: {
         parameters: {
             query?: never;
@@ -9406,7 +9884,7 @@ export interface operations {
                     "application/json": components["schemas"]["ShowPage"] & {
                         /** @description How many episodes were newly marked */
                         marked?: number;
-                        /** @description The watches this stored. Delete each to undo it; DELETE on this path removes every watch of the episodes. */
+                        /** @description The watches this stored. Send them as watch_ids to DELETE on this path to undo it */
                         watch_ids?: number[];
                         previous_state?: components["schemas"]["PreviousTitleState"];
                     };
@@ -9427,6 +9905,8 @@ export interface operations {
                 /** @description Required for the episode and up_to scopes */
                 episode?: number;
                 include_specials?: boolean;
+                /** @description Up to 500 watch IDs, comma separated */
+                watch_ids?: string;
             };
             header?: never;
             path: {

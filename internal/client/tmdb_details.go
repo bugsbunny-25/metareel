@@ -321,6 +321,8 @@ type TMDBEpisode struct {
 	AirDate       string `json:"air_date"`     // YYYY-MM-DD, empty = TBA
 	EpisodeType   string `json:"episode_type"` // standard | finale | mid_season
 	Runtime       int    `json:"runtime"`      // minutes, 0 = unknown
+	StillPath     string `json:"still_path"`
+	Overview      string `json:"overview"`
 }
 
 // tmdbMaxAppends is how many sub-requests TMDB accepts in append_to_response.

@@ -15,7 +15,9 @@ const mockRefetch = jest.fn();
 
 jest.mock('@/data/preferences', () => ({ updatePreferences: (p: object) => mockUpdate(p) }));
 jest.mock('@/query/client', () => ({ queryClient: { invalidateQueries: (k: object) => mockInvalidate(k) } }));
-jest.mock('@/auth/session', () => ({ api: {} }));
+jest.mock('@/auth/session', () => ({ api: {}, currentAccount: () => null, currentSession: () => null, subscribeSession: () => () => undefined }));
+jest.mock('@/widgets/sync', () => ({ refreshWidgets: jest.fn() }));
+jest.mock('@/assistant/sync', () => ({ refreshAssistant: jest.fn() }));
 jest.mock('@/components/ServiceLogo', () => ({ ServiceLogo: () => null }));
 jest.mock('@/data/queries', () => ({
   usePreferences: () => ({ data: mockPrefs, isError: false, isFetching: false, fetchStatus: mockFetchStatus, refetch: mockRefetch }),

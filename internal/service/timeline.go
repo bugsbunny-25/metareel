@@ -391,14 +391,15 @@ func sortTimeline(events []TimelineEvent) {
 
 // --- charts ---------------------------------------------------------------------
 
-var categoryLabels = map[string]string{"movies": "movies", "tv_shows": "TV shows"}
+var categoryLabels = map[string]string{"movies": "films", "tv_shows": "shows"}
 
+// chartLabel names a chart in a sentence: "Prime Video films (US)".
 func chartLabel(country, provider, category string) string {
 	label := categoryLabels[category]
 	if label == "" {
 		label = category
 	}
-	return fmt.Sprintf("%s %s (%s)", provider, label, country)
+	return fmt.Sprintf("%s %s (%s)", providerName(provider), label, country)
 }
 
 func daysBetween(a, b string) int64 {

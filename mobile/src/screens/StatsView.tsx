@@ -10,7 +10,7 @@ import { CHROME_MAX_SCALE, Text } from '@/components/Text';
 import { useDetailedStats } from '@/data/queries';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { findTitle, openTitle } from '@/lib/actions';
-import { starText } from '@/lib/format';
+import { shortDay, starText } from '@/lib/format';
 import { ROLL_NUMBER } from '@/lib/motion';
 import { usePersisted } from '@/lib/persisted';
 import { RatingsChart } from '@/screens/diary-parts';
@@ -21,8 +21,7 @@ export type StatsKind = 'tv' | 'movie';
 
 const at = (day: string) => new Date(`${day}T12:00:00`);
 const shortMonth = (ym: string) => at(`${ym}-15`).toLocaleDateString(undefined, { month: 'short' });
-const shortDay = (d: string) => at(d).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' });
-const weekOf = (d: string) => `Week of ${at(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+const weekOf = (d: string) => `Week of ${shortDay(d)}`;
 
 /** A week's time in words: "45 minutes", "20 hours". */
 export function plainTime(minutes: number): string {
@@ -56,7 +55,7 @@ export function StatsView({ initial }: { initial?: StatsKind }) {
   // While the other kind loads, the old numbers stay: the words follow the numbers, not the tab.
   const shownKind = q.isPlaceholderData ? (kind === 'tv' ? 'movie' : 'tv') : kind;
   const tv = shownKind === 'tv';
-  const nounOf = (n: number) => (tv ? 'episode' : 'movie') + (n === 1 ? '' : 's');
+  const nounOf = (n: number) => (tv ? 'episode' : 'film') + (n === 1 ? '' : 's');
   const failed = (!s || q.isPlaceholderData) && (q.isError || q.fetchStatus === 'paused');
 
   const weeks = s?.trend?.weeks ?? [];
@@ -88,7 +87,7 @@ export function StatsView({ initial }: { initial?: StatsKind }) {
     <MiniSegment
       options={[
         ['time', 'Watch time'],
-        ['count', tv ? 'Episodes' : 'Movies'],
+        ['count', tv ? 'Episodes' : 'Films'],
       ]}
       value={measure}
       onChange={setMeasure}
@@ -102,7 +101,7 @@ export function StatsView({ initial }: { initial?: StatsKind }) {
           {(
             [
               ['tv', 'Shows'],
-              ['movie', 'Movies'],
+              ['movie', 'Films'],
             ] as [StatsKind, string][]
           ).map(([k, label]) => (
             <Pressable
@@ -134,10 +133,10 @@ export function StatsView({ initial }: { initial?: StatsKind }) {
         ) : !s.watches ? (
           <Stale stale={q.isPlaceholderData}>
             <EmptyPage
-              heading={tv ? 'No episodes logged yet' : 'No movies logged yet'}
-              text={`Your hours, ratings and favourites show here once you log ${tv ? 'an episode' : 'a movie'}.`}
+              heading={tv ? 'No episodes logged yet' : 'No films logged yet'}
+              text={`Your hours, ratings and favourites show here once you log ${tv ? 'an episode' : 'a film'}.`}
               art={shownKind}
-              action={{ title: tv ? 'Find a show' : 'Find a movie', onPress: findTitle }}
+              action={{ title: tv ? 'Find a show' : 'Find a film', onPress: findTitle }}
             />
           </Stale>
         ) : (
@@ -172,7 +171,7 @@ export function StatsView({ initial }: { initial?: StatsKind }) {
             {s.top_titles?.length
               ? line(
                   'top',
-                  tv ? 'Most-watched series' : 'Most-watched movies',
+                  tv ? 'Most-watched shows' : 'Most-watched films',
                   <RankList
                     rows={s.top_titles.map((t) => ({
                       key: `${t.tmdb_kind}-${t.tmdb_id}`,
@@ -194,7 +193,7 @@ export function StatsView({ initial }: { initial?: StatsKind }) {
                     {s.catch_up_date ? (
                       <View>
                         <Text variant="title" style={{ color: colors.accentYours }}>
-                          Caught up by {at(s.catch_up_date).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}
+                          Caught up by {shortDay(s.catch_up_date)}
                         </Text>
                         <Text variant="caption">At your pace of the last 8 weeks ({shortDuration(s.pace_minutes_per_week ?? 0)} a week)</Text>
                       </View>
@@ -252,9 +251,9 @@ export function StatsView({ initial }: { initial?: StatsKind }) {
               'All time',
               <>
                 <Duration minutes={s.minutes ?? 0} />
-                <Fact label={tv ? 'Episodes watched' : 'Movies watched'} value={(tv ? s.episodes : s.movies) ?? 0} />
+                <Fact label={tv ? 'Episodes watched' : 'Films watched'} value={(tv ? s.episodes : s.movies) ?? 0} />
                 <Fact label={tv ? 'Episodes rewatched' : 'Rewatches'} value={s.rewatches ?? 0} />
-                <Fact label={tv ? 'Different shows' : 'Different movies'} value={(tv ? s.shows : s.films) ?? 0} />
+                <Fact label={tv ? 'Different shows' : 'Different films'} value={(tv ? s.shows : s.films) ?? 0} />
                 <Fact label="Current streak" value={s.streak?.current ?? 0} note={s.streak?.current === 1 ? 'day' : 'days'} />
                 <Fact label="Longest streak" value={s.streak?.longest ?? 0} note={s.streak?.longest === 1 ? 'day' : 'days'} />
               </>,
@@ -323,7 +322,7 @@ export function StatsView({ initial }: { initial?: StatsKind }) {
                     rows={s.binges.map((b) => ({
                       key: `${b.tmdb_id}-${b.day}`,
                       title: b.title ?? '',
-                      detail: `${at(b.day ?? '').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })} · ${hours(b.minutes ?? 0)}`,
+                      detail: `${shortDay(b.day ?? '')} · ${hours(b.minutes ?? 0)}`,
                       value: `${b.episodes} ep.`,
                       onPress: () => openTitle({ kind: 'tv', id: b.tmdb_id ?? '', title: b.title }),
                     }))}

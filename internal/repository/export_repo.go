@@ -123,6 +123,28 @@ type ExportTag struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// ExportList is one of the user's own lists with its titles in order.
+type ExportList struct {
+	ID        int64             `json:"id"`
+	Name      string            `json:"name"`
+	Note      *string           `json:"note,omitempty"`
+	Numbered  bool              `json:"numbered"`
+	Titles    []ExportListTitle `json:"titles"`
+	CreatedAt string            `json:"created_at"`
+	UpdatedAt string            `json:"updated_at"`
+}
+
+// ExportListTitle is one title of an exported list.
+type ExportListTitle struct {
+	Position int64  `json:"position"`
+	TmdbKind string `json:"tmdb_kind"`
+	TmdbID   string `json:"tmdb_id"`
+	ImdbID   string `json:"imdb_id,omitempty"`
+	Title    string `json:"title"`
+	Year     int64  `json:"year,omitempty"`
+	AddedAt  string `json:"added_at"`
+}
+
 // ExportSubscription is a cinema plan with its billing runs and prices.
 type ExportSubscription struct {
 	ID         int64             `json:"id"`
@@ -287,6 +309,24 @@ func (r *ExportRepository) Tags(ctx context.Context, userID int64) ([]ExportTag,
 	out := make([]ExportTag, 0, len(rows))
 	for _, t := range rows {
 		out = append(out, ExportTag{Name: t.Name, Watches: t.Watches, CreatedAt: t.CreatedAt})
+	}
+	return out, nil
+}
+
+// Lists returns the lists the user made, oldest first.
+func (r *ExportRepository) Lists(ctx context.Context, userID int64) ([]ExportList, error) {
+	rows, err := r.q.ExportLists(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("export lists: %w", err)
+	}
+	out := make([]ExportList, 0, len(rows))
+	for _, l := range rows {
+		e := ExportList{ID: l.ID, Name: l.Name, Note: nullStringPtr(l.Note), Numbered: l.Numbered != 0,
+			CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt}
+		if err := json.Unmarshal([]byte(l.TitlesJson), &e.Titles); err != nil {
+			return nil, fmt.Errorf("export list %d titles: %w", l.ID, err)
+		}
+		out = append(out, e)
 	}
 	return out, nil
 }

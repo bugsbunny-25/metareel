@@ -1632,6 +1632,12 @@
    "url": "https://github.com/expo/expo"
   },
   {
+   "name": "expo-app-intents",
+   "version": "0.6.6",
+   "license": "MIT",
+   "url": "https://github.com/expo/expo"
+  },
+  {
    "name": "expo-application",
    "version": "59.0.0",
    "license": "MIT",

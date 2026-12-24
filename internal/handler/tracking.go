@@ -310,8 +310,21 @@ func (h *Handler) MarkEpisodes(c *echo.Context) error {
 }
 
 // UnmarkEpisodes: DELETE /api/v1/me/shows/{id}/watched?scope=&season=&episode=
-// Deletes every watch of the episodes the scope selects, permanently.
+// Deletes every watch of the episodes the scope selects, permanently; with
+// watch_ids=1,2,3 only those watches (the undo of a bulk mark).
 func (h *Handler) UnmarkEpisodes(c *echo.Context) error {
+	if v := c.QueryParam("watch_ids"); v != "" {
+		var ids []int64
+		for s := range strings.SplitSeq(v, ",") {
+			id, err := parseID(strings.TrimSpace(s), "watch id")
+			if err != nil {
+				return badRequest(c, err)
+			}
+			ids = append(ids, id)
+		}
+		out, err := h.Tracking.UnmarkWatches(c.Request().Context(), userID(c), c.Param("id"), ids, isTrue(c.QueryParam("include_specials")))
+		return h.writeTracking(c, http.StatusOK, out, err)
+	}
 	season, err := optionalInt64Ptr(c.QueryParam("season"), "season")
 	if err != nil {
 		return badRequest(c, err)

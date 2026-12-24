@@ -21,6 +21,9 @@ export function daysUntil(date: string, today = localDay()): number {
   return Math.round(ms / 86_400_000);
 }
 
+/** A date moved by whole days. */
+export const addDays = (date: string, days: number) => new Date(Date.parse(`${date.slice(0, 10)}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
 /** "Today", "Tomorrow", "3 days"… for a countdown badge. */
 export function countdownText(days: number): string {
   if (days <= 0) return 'Today';
@@ -122,6 +125,9 @@ export function hoursText(minutes: number): string {
   return h ? `${h}h${m ? ` ${String(m).padStart(2, '0')}m` : ''}` : `${m}m`;
 }
 
+/** "41 h", or "50 min" under an hour: a total nobody needs to the minute. */
+export const wholeHours = (minutes: number): string => (minutes < 60 ? `${Math.round(minutes)} min` : `${Math.round(minutes / 60)} h`);
+
 type Watch = components['schemas']['WatchEntry'];
 
 /** The latest watch of each title, newest first, up to n (a rewatch doesn't repeat a poster). */
@@ -145,27 +151,6 @@ export function diaryMonths(watches: Watch[]): Group<Watch>[] {
     (w) => w.watched_on!,
     monthGroup,
   );
-}
-
-export type FilmSort = 'added' | 'latest' | 'earliest';
-
-/**
- * To watch in the order picked: as added (the watchlist order moviesSplit
- * keeps), or by the film's main release date, newest or oldest first.
- * Undated films go last; ties keep the watchlist order.
- */
-export function sortToWatch(films: Tracked[], by: FilmSort): Tracked[] {
-  if (by === 'added') return films;
-  const dir = by === 'latest' ? -1 : 1;
-  return films
-    .map((f, i) => ({ f, i }))
-    .sort((a, b) => {
-      const x = a.f.release_date;
-      const y = b.f.release_date;
-      if (!x || !y) return !x && !y ? a.i - b.i : !x ? 1 : -1;
-      return x === y ? a.i - b.i : x < y ? -dir : dir;
-    })
-    .map(({ f }) => f);
 }
 
 /**

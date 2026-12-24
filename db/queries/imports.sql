@@ -79,7 +79,8 @@ ON CONFLICT(imdb_id) DO UPDATE SET
 -- Every IMDb ID metareel knows, for filtering the IMDb ratings dataset.
 SELECT imdb_id FROM tmdb_titles WHERE COALESCE(imdb_id, '') <> ''
 UNION SELECT imdb_id FROM title_ratings WHERE COALESCE(imdb_id, '') <> ''
-UNION SELECT imdb_id FROM mapping_evidence WHERE COALESCE(imdb_id, '') <> '';
+UNION SELECT imdb_id FROM mapping_evidence WHERE COALESCE(imdb_id, '') <> ''
+UNION SELECT imdb_id FROM tracked_titles WHERE COALESCE(imdb_id, '') <> '';
 
 -- name: GetIMDbRating :one
 SELECT * FROM imdb_ratings WHERE imdb_id = ?;

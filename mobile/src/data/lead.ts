@@ -5,6 +5,7 @@ import { HOLD_FILM_MS } from '@/lib/motion';
 import type { NowShowingSession } from '@/nowshowing';
 
 import { daysUntil, localDay, moviesSplit, onMyServices } from './collections';
+import { HIDE_ALL, type Hides, nameAfterCode } from './spoilers';
 
 type Show = components['schemas']['ShowQueueItem'];
 type Film = components['schemas']['TrackedTitleState'];
@@ -51,12 +52,14 @@ export function leadPicks({
   watchlist = [],
   streaming = [],
   today,
+  hides = HIDE_ALL,
 }: {
   now?: NowShowingSession | null;
   shows?: Show[];
   watchlist?: Film[];
   streaming?: Streaming;
   today: string;
+  hides?: Hides;
 }): Pick[] {
   const out = new Map<string, Pick>();
   const add = (p: Omit<Pick, 'key'>) => {
@@ -77,7 +80,7 @@ export function leadPicks({
       poster: s.poster_path,
       season: s.next_episode!.season_number ?? 0,
       episode: s.next_episode!.episode_number ?? 1,
-      episodeName: s.next_episode!.name,
+      episodeName: nameAfterCode(s.next_episode!, hides),
       ...(spare ? { spare } : {}),
     });
 

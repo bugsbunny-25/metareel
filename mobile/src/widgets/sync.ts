@@ -5,6 +5,7 @@ import { readWidgetProps } from 'widget-props';
 
 import { unwrap } from '@/api/client';
 import { api, currentSession, subscribeSession } from '@/auth/session';
+import { readHides } from '@/data/use-hides';
 import { tmdbImage } from '@/lib/format';
 
 import BreakEvenWidget from './BreakEvenWidget';
@@ -88,7 +89,7 @@ export function refreshWidgets(opts: { force?: boolean } = {}): Promise<void> {
       if (!session) return;
       await takeWidgetTicks();
       const g = unwrap(await api.GET('/api/v1/me/glance'));
-      const p = await withPosters(upNextProps(g), g);
+      const p = await withPosters(upNextProps(g, await readHides()), g);
       // Ticked while this was loading.
       await takeWidgetTicks();
       if (currentSession()?.sessionId !== session.sessionId || currentSession()?.server !== session.server) return;

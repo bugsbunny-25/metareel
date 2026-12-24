@@ -79,10 +79,10 @@ func TestTMDBTitleDetailsCredits(t *testing.T) {
 		case "/3/movie/2":
 			fmt.Fprint(w, `{"title": "No credits block"}`)
 		case "/3/tv/3":
-			if appends != "aggregate_credits" {
+			if appends != "aggregate_credits,external_ids" {
 				t.Errorf("tv append = %q", appends)
 			}
-			fmt.Fprint(w, `{"name": "BEEF", "first_air_date": "2023-04-06", "created_by": [{"id": 30, "name": "Lee Sung Jin"}],
+			fmt.Fprint(w, `{"name": "BEEF", "first_air_date": "2023-04-06", "external_ids": {"imdb_id": "tt14403178"}, "created_by": [{"id": 30, "name": "Lee Sung Jin"}],
 			  "aggregate_credits": {"cast": [{"id": 40, "name": "Steven Yeun", "order": 0, "total_episode_count": 10,
 			    "roles": [{"character": "Danny Cho", "episode_count": 10}]}], "crew": []}}`)
 		default:
@@ -110,5 +110,8 @@ func TestTMDBTitleDetailsCredits(t *testing.T) {
 	}
 	if len(tv.Credits.Cast) != 1 || tv.Credits.Cast[0].Episodes != 10 || len(tv.Credits.Crew) != 1 || tv.Credits.Crew[0].Job != "Creator" {
 		t.Fatalf("tv credits = %+v", tv.Credits)
+	}
+	if tv.ImdbID != "tt14403178" {
+		t.Errorf("tv imdb id = %q", tv.ImdbID)
 	}
 }

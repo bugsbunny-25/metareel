@@ -12,8 +12,12 @@
   import { prefs, updatePrefs } from '../lib/prefs.svelte.js'
   import { theme, setTheme } from '../lib/theme.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
-  import { fromUTC, sinceDay } from '../lib/dates.js'
+  import { dayLabel, fromUTC, localDay, sinceDay } from '../lib/dates.js'
   import { currencyFor } from '../lib/money.js'
+  import { SPOILERS, setSpoilerPref, spoilerPref } from '../lib/spoiler-prefs.svelte.js'
+  import { saveSetup } from '../lib/setup.js'
+  import { navigate } from '../lib/router.svelte.js'
+  import Switch from '../components/Switch.svelte'
   import CinemaPlans from '../components/CinemaPlans.svelte'
 
   let { onconfirm } = $props()
@@ -114,6 +118,11 @@
     }
   }
 
+  function setupAgain() {
+    saveSetup(session.user.username, { step: 'where', picked: [], again: true })
+    navigate('/setup')
+  }
+
   // Password
   let pw = $state({ current: '', next: '', again: '' })
   let pwBusy = $state(false)
@@ -178,7 +187,7 @@
     if (browser) return { name: os ? `${browser} on ${os}` : browser, kind: /iPhone|Android/.test(ua) ? 'phone' : 'computer' }
     return { name: ua.split(/[\s/(]/)[0] || 'Unknown device', kind: 'app' }
   }
-  const longDate = (ts) => fromUTC(ts)?.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) ?? ''
+  const longDate = (ts) => (fromUTC(ts) ? dayLabel(localDay(fromUTC(ts))) : '')
   /** Server messages are lower-case fragments; show them as sentences. */
   const sentence = (m) => (m ? m[0].toUpperCase() + m.slice(1) + (/[.!?]$/.test(m) ? '' : '.') : m)
   const THEMES = [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']]
@@ -278,6 +287,16 @@
 
   <CinemaPlans {onconfirm} />
 
+  <section class="panel pad" aria-labelledby="s-spoil">
+    <div class="sh"><h2 id="s-spoil">Spoilers</h2><span class="hint">For episodes you haven’t watched. Saved to your account, for the phone too.</span></div>
+    {#each SPOILERS as [key, label, hint], i (key)}
+      <div class="row sw" class:first={!i}>
+        <div class="lab"><b id="sp-{key}">{label}</b><span class="hint" id="sph-{key}">{hint}</span></div>
+        <Switch checked={spoilerPref(key)} disabled={!prefs.loaded} onchange={(on) => setSpoilerPref(key, on)} labelledby="sp-{key}" describedby="sph-{key}" />
+      </div>
+    {/each}
+  </section>
+
   <section class="panel pad" aria-labelledby="s-data">
     <div class="sh"><h2 id="s-data">Your data</h2><span class="hint">Yours to bring in and take out</span></div>
     <div class="row first">
@@ -295,6 +314,13 @@
           <span class="hint" id="x-{format}">{hint}</span>
         {/each}
       </div>
+    </div>
+  </section>
+
+  <section class="panel pad" aria-labelledby="s-setup">
+    <div class="row first">
+      <div class="lab"><h2 id="s-setup">Setup</h2><span class="hint">Where you watch, a few titles, how far you are. What you’ve logged stays.</span></div>
+      <div class="ctl"><button type="button" class="btn-secondary sm" onclick={setupAgain}>Run setup again</button></div>
     </div>
   </section>
 
@@ -375,6 +401,8 @@
   .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: 8px 24px; align-items: center; padding: 14px 0; border-top: 1px solid var(--border-subtle); }
   .grid .row:first-child { border-top: 0; padding-top: 4px; }
   .row.first { border-top: 0; padding: 0; }
+  .row.sw { grid-template-columns: minmax(0, 1fr) auto !important; }
+  .row.sw.first { padding-bottom: 14px; }
   .lab { display: grid; gap: 3px; }
   .lab b { font-size: 15px; }
   .ctl { display: grid; gap: 8px; justify-items: start; }

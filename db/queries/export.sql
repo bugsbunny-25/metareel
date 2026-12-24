@@ -52,6 +52,23 @@ FROM user_tags ut
 WHERE ut.user_id = sqlc.arg(user_id)
 ORDER BY ut.name COLLATE NOCASE;
 
+-- name: ExportLists :many
+SELECT l.id, l.name, l.note, l.numbered, l.created_at, l.updated_at,
+    CAST(COALESCE((SELECT json_group_array(json_object('position', x.position, 'tmdb_kind', x.tmdb_kind, 'tmdb_id', x.tmdb_id,
+        'imdb_id', x.imdb_id, 'title', x.title, 'year', x.year, 'added_at', x.added_at)) FROM (
+        SELECT ROW_NUMBER() OVER (ORDER BY lt.position, lt.added_at, lt.tmdb_kind, lt.tmdb_id) AS position,
+            lt.tmdb_kind, lt.tmdb_id, lt.added_at,
+            COALESCE(NULLIF(t.imdb_id, ''), tt.imdb_id, '') AS imdb_id,
+            COALESCE(NULLIF(t.title, ''), NULLIF(tt.title, ''), '') AS title,
+            COALESCE(CAST(substr(COALESCE(NULLIF(t.release_date, ''), NULLIF(tt.release_date, '')), 1, 4) AS INTEGER), tt.year, 0) AS year
+        FROM user_list_titles lt
+        LEFT JOIN tracked_titles tt ON tt.tmdb_kind = lt.tmdb_kind AND tt.tmdb_id = lt.tmdb_id
+        LEFT JOIN tmdb_titles t ON t.tmdb_kind = lt.tmdb_kind AND t.tmdb_id = lt.tmdb_id
+        WHERE lt.list_id = l.id ORDER BY 1) x), '[]') AS TEXT) AS titles_json
+FROM user_lists l
+WHERE l.user_id = sqlc.arg(user_id)
+ORDER BY l.created_at, l.id;
+
 -- name: ExportSubscriptions :many
 SELECT id, plan, chain, price_minor, currency, period, started_on, ended_on, note, created_at,
     CAST(COALESCE((SELECT json_group_array(json_object('started_on', x.started_on, 'ended_on', x.ended_on)) FROM (

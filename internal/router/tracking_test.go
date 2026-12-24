@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -89,12 +90,13 @@ func newTrackingEnv(t *testing.T) trackingEnv {
 
 	repo := repository.NewTrackingRepository(db)
 	titles := service.NewTrackedTitleService(log, stubTMDB{}, repo, repo)
+	tracking := service.NewTrackingService(log, repo, repo, titles)
 	e := echo.New()
 	Register(e, &handler.Handler{
 		APIKeys: keys, Sessions: sessions, Users: users,
 		Auth:     service.NewAuthService(keys, sessions),
-		Tracking: service.NewTrackingService(log, repo, repo, titles),
-		Export:   service.NewExportService(repository.NewExportRepository(db)),
+		Tracking: tracking, UserLists: service.NewListService(repository.NewListsRepository(db), nil, tracking),
+		Export: service.NewExportService(repository.NewExportRepository(db)),
 	}, &config.Config{})
 	return trackingEnv{e: e, apiKey: key.Key}
 }
@@ -756,5 +758,55 @@ func TestDiscImageTooLargeChunked(t *testing.T) {
 	a.e.ServeHTTP(rec, req)
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status %d %s, want 413", rec.Code, rec.Body)
+	}
+}
+
+// Lists over HTTP: every route needs a user, answers are never cached, and
+// one user's list is a 404 to another.
+func TestListRoutes(t *testing.T) {
+	a := newTrackingEnv(t)
+	if rec := a.do(http.MethodGet, "/api/v1/me/lists", "", map[string]string{"X-API-Key": a.apiKey}); rec.Code != http.StatusUnauthorized {
+		t.Errorf("api key = %d, want 401", rec.Code)
+	}
+	alice, bob := a.login(t, "alice"), a.login(t, "bob")
+	rec := a.do(http.MethodPost, "/api/v1/me/lists", `{"name":"Heists"}`, alice)
+	var made struct {
+		List struct {
+			ID int64 `json:"id"`
+		} `json:"list"`
+		Titles []any `json:"titles"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &made); err != nil || rec.Code != http.StatusCreated || made.Titles == nil {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	base := fmt.Sprintf("/api/v1/me/lists/%d", made.List.ID)
+	for _, step := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{http.MethodPut, base + "/titles/tv/1396", "", http.StatusOK},
+		{http.MethodPut, base + "/titles/movie/27205", `{"position":1}`, http.StatusOK},
+		{http.MethodPut, base + "/titles/person/1", "", http.StatusBadRequest},
+		{http.MethodPut, base + "/order", `{"titles":[{"tmdb_kind":"tv","tmdb_id":"1396"}]}`, http.StatusOK},
+		{http.MethodPatch, base, `{"numbered":false}`, http.StatusOK},
+		{http.MethodPatch, base, `{"name":" "}`, http.StatusBadRequest},
+		{http.MethodPost, base + "/watchlist", "", http.StatusOK},
+		{http.MethodDelete, base + "/titles/tv/1396", "", http.StatusNoContent},
+		{http.MethodGet, "/api/v1/me/lists?tmdb_kind=movie&tmdb_id=27205", "", http.StatusOK},
+		{http.MethodGet, "/api/v1/me/lists/x", "", http.StatusBadRequest},
+	} {
+		if rec := a.do(step.method, step.path, step.body, bob); step.want == http.StatusOK && strings.HasPrefix(step.path, base) && rec.Code != http.StatusNotFound {
+			t.Errorf("bob's %s %s = %d, want 404", step.method, step.path, rec.Code)
+		}
+		rec := a.do(step.method, step.path, step.body, alice)
+		if rec.Code != step.want {
+			t.Errorf("%s %s = %d %s, want %d", step.method, step.path, rec.Code, rec.Body, step.want)
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "private, no-store" {
+			t.Errorf("%s %s Cache-Control = %q", step.method, step.path, cc)
+		}
+	}
+	if rec := a.do(http.MethodDelete, base, "", alice); rec.Code != http.StatusNoContent {
+		t.Errorf("delete = %d", rec.Code)
 	}
 }

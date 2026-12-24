@@ -16,13 +16,12 @@
   import { compact } from '../lib/viz.js'
   import { canList, progressById, titleState } from '../lib/title-state.js'
   import { currentDay } from '../lib/today.svelte.js'
+  import { dayLabel } from '../lib/dates.js'
 
   let { id } = $props()
 
-  const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
-  const fmtShort = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  const fmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
   const longDate = (d) => fmt.format(new Date(d + 'T12:00:00Z'))
-  const shortDate = (d) => fmtShort.format(new Date(d + 'T12:00:00Z'))
 
   let p = $state(null)
   let error = $state('')
@@ -215,7 +214,7 @@
         <div class="seg" role="group" aria-label="Kind">
           <button aria-pressed={!kind} onclick={() => pick({ kind: '' })}>All</button>
           <button aria-pressed={kind === 'movie'} disabled={!kinds.movie} onclick={() => pick({ kind: 'movie' })}>Films <span class="num">{kinds.movie}</span></button>
-          <button aria-pressed={kind === 'tv'} disabled={!kinds.tv} onclick={() => pick({ kind: 'tv' })}>Series <span class="num">{kinds.tv}</span></button>
+          <button aria-pressed={kind === 'tv'} disabled={!kinds.tv} onclick={() => pick({ kind: 'tv' })}>Shows <span class="num">{kinds.tv}</span></button>
         </div>
         <div class="seg" role="group" aria-label="Sort">
           {#each SORTS as [s, l]}<button aria-pressed={sort === s} onclick={() => pick({ sort: s === 'new' ? '' : s })}>{l}</button>{/each}
@@ -232,9 +231,9 @@
             {#each soon.slice(0, 8) as f (f.kind + f.tmdb_id)}
               {@const t = library.get(f.kind, f.tmdb_id)}
               <li>
-                <span class="when num">{f.date ? shortDate(f.date) : 'Date TBA'}</span>
+                <span class="when num">{f.date ? dayLabel(f.date) : 'Date TBA'}</span>
                 <a class="name" href="#/title/{f.kind}/{f.tmdb_id}">{f.title}</a>
-                <span class="muted s-role">{f.kind === 'tv' ? 'Series' : 'Film'}{#if roleLine(f)}{' · '}{roleLine(f)}{/if}</span>
+                <span class="muted s-role">{f.kind === 'tv' ? 'Show' : 'Film'}{#if roleLine(f)}{' · '}{roleLine(f)}{/if}</span>
                 {#if canList(f.kind, t)}<Bookmark kind={f.kind} id={f.tmdb_id} title={f.title ?? f.name} poster={f.poster_path} size={28} />{:else}<span></span>{/if}
               </li>
             {/each}
@@ -251,14 +250,14 @@
             <li class="tile">
               <a class="art" href="#/title/{f.kind}/{f.tmdb_id}">
                 <Poster path={f.poster_path ?? null} seed={f.tmdb_id} title={f.title} kind={f.kind} tmdbId={f.tmdb_id} width={160} radius={10} size="w342" />
-                {#if upcoming(f)}<span class="badge soon">{f.date ? shortDate(f.date) : 'Announced'}</span>
+                {#if upcoming(f)}<span class="badge soon">{f.date ? dayLabel(f.date) : 'Announced'}</span>
                 {:else if c?.days}<span class="badge chart" title="{c.days} days in Top 10s, best No. {c.best_rank}">Top 10 · No. {c.best_rank}</span>{/if}
               </a>
               <div class="tt">
                 <a class="name" href="#/title/{f.kind}/{f.tmdb_id}">{f.title}</a>
                 {#if canList(f.kind, t)}<Bookmark kind={f.kind} id={f.tmdb_id} title={f.title ?? f.name} poster={f.poster_path} size={28} />{:else}<span></span>{/if}
               </div>
-              <p class="meta">{f.year ?? 'TBA'} · {f.kind === 'tv' ? 'Series' : 'Film'}{#if rated(f)}{' · '}<span title="TMDB {f.vote_average.toFixed(1)} from {f.vote_count.toLocaleString()} votes" class="tmdb"><RatingLogo source="tmdb" height={12} />{f.vote_average.toFixed(1)}</span>{/if}</p>
+              <p class="meta">{f.year ?? 'TBA'} · {f.kind === 'tv' ? 'Show' : 'Film'}{#if rated(f)}{' · '}<span title="TMDB {f.vote_average.toFixed(1)} from {f.vote_count.toLocaleString()} votes" class="tmdb"><RatingLogo source="tmdb" height={12} />{f.vote_average.toFixed(1)}</span>{/if}</p>
               {#if roleLine(f)}<p class="role">{roleLine(f)}</p>{/if}
               {#if yours.text}<p class="seen">{#if yours.watched}<Icon name="check" size={12} />{/if}{yours.text}</p>{/if}
             </li>

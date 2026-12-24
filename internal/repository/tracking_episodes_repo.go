@@ -18,6 +18,8 @@ type TrackedEpisode struct {
 	AirDate       *string `json:"air_date,omitempty"`
 	EpisodeType   *string `json:"episode_type,omitempty"`
 	Runtime       *int64  `json:"runtime,omitempty"`
+	StillPath     *string `json:"still_path,omitempty"`
+	Overview      *string `json:"overview,omitempty"`
 	// Filled by show reads.
 	WatchCount    int64   `json:"watch_count"`
 	LastWatchedAt *string `json:"last_watched_at,omitempty"`
@@ -44,7 +46,7 @@ func (r *TrackingRepository) SaveShowEpisodes(ctx context.Context, tmdbID string
 				TmdbID: tmdbID, SeasonNumber: season, EpisodeNumber: e.EpisodeNumber,
 				TmdbEpisodeID: toNullString(e.TmdbEpisodeID), Name: e.Name,
 				AirDate: toNullString(e.AirDate), EpisodeType: toNullString(e.EpisodeType),
-				Runtime: toNullInt64(e.Runtime),
+				Runtime: toNullInt64(e.Runtime), StillPath: toNullString(e.StillPath), Overview: toNullString(e.Overview),
 			}); err != nil {
 				return fmt.Errorf("cache episode S%dE%d of tv %s: %w", season, e.EpisodeNumber, tmdbID, err)
 			}
@@ -97,6 +99,7 @@ func (r *TrackingRepository) ShowEpisodes(ctx context.Context, userID int64, tmd
 			TmdbEpisodeID: nullStringPtr(row.TmdbEpisodeID), Name: row.Name,
 			AirDate: nullStringPtr(row.AirDate), EpisodeType: nullStringPtr(row.EpisodeType),
 			Runtime: nullInt64Ptr(row.Runtime), WatchCount: row.WatchCount,
+			StillPath: nullStringPtr(row.StillPath), Overview: nullStringPtr(row.Overview),
 		}
 		if row.LastWatchedAt != "" {
 			at := row.LastWatchedAt
@@ -210,6 +213,25 @@ func (r *TrackingRepository) MarkEpisodes(ctx context.Context, userID int64, tmd
 // UnmarkEpisodes deletes every watch of the episodes a scope selects and
 // refreshes the show's roll-up.
 func (r *TrackingRepository) UnmarkEpisodes(ctx context.Context, userID int64, tmdbID string, sc EpisodeScope) (int64, error) {
+	return r.deleteShowWatches(ctx, userID, tmdbID, func(q *sqlc.Queries) (int64, error) {
+		return q.DeleteEpisodeWatches(ctx, sqlc.DeleteEpisodeWatchesParams{
+			UserID: userID, TmdbID: tmdbID, Scope: sc.Scope,
+			SeasonNumber:    sql.NullInt64{Int64: sc.SeasonNumber, Valid: true},
+			EpisodeNumber:   sql.NullInt64{Int64: sc.EpisodeNumber, Valid: true},
+			IncludeSpecials: boolInt(sc.IncludeSpecials),
+		})
+	})
+}
+
+// DeleteShowWatches deletes the given watches of one show (ids of another
+// title or user are ignored) and refreshes the show's roll-up.
+func (r *TrackingRepository) DeleteShowWatches(ctx context.Context, userID int64, tmdbID string, ids []int64) (int64, error) {
+	return r.deleteShowWatches(ctx, userID, tmdbID, func(q *sqlc.Queries) (int64, error) {
+		return q.DeleteShowWatches(ctx, sqlc.DeleteShowWatchesParams{UserID: userID, TmdbID: tmdbID, Ids: ids})
+	})
+}
+
+func (r *TrackingRepository) deleteShowWatches(ctx context.Context, userID int64, tmdbID string, del func(*sqlc.Queries) (int64, error)) (int64, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("begin tx: %w", err)
@@ -217,12 +239,7 @@ func (r *TrackingRepository) UnmarkEpisodes(ctx context.Context, userID int64, t
 	defer func() { _ = tx.Rollback() }()
 	q := r.q.WithTx(tx)
 
-	n, err := q.DeleteEpisodeWatches(ctx, sqlc.DeleteEpisodeWatchesParams{
-		UserID: userID, TmdbID: tmdbID, Scope: sc.Scope,
-		SeasonNumber:    sql.NullInt64{Int64: sc.SeasonNumber, Valid: true},
-		EpisodeNumber:   sql.NullInt64{Int64: sc.EpisodeNumber, Valid: true},
-		IncludeSpecials: boolInt(sc.IncludeSpecials),
-	})
+	n, err := del(q)
 	if err != nil {
 		return 0, fmt.Errorf("unmark episodes of tv %s: %w", tmdbID, err)
 	}

@@ -12,7 +12,7 @@ cookies. An optional home-network address is used over plain HTTP only after
 
 | Path | What |
 |---|---|
-| `src/app/` | Routes (Expo Router): `sign-in`, `search` and the `log` sheet (full screen), and the tab shell `(tabs)/` (Tonight, TV, Movies, You, which also holds the Diary and the disc collection; Settings is behind You's gear; on iOS a system search tab, `(search)/find`, which sits with the other tabs, so in the iPhone Duo's side strip too; on Android a search button beside the tabs). Before anything is typed, search shows `src/screens/DiscoverRails.tsx`: the web's Discover, lean -- new on the service your Top 10 follows (last 7 days), hidden gems and popular elsewhere for your country. Each result has a bookmark that puts it on the watchlist or takes it off without opening it, filled when it is already there |
+| `src/app/` | Routes (Expo Router): `sign-in`, `search` and the `log` sheet (full screen), and the tab shell `(tabs)/` (Tonight, TV, Movies, You, which also holds the Diary and the disc collection; Settings is behind You's gear; search is the last tab, `(search)/find`: on iOS the system's search tab, so in the iPhone Duo's side strip too, on Android the round button beside the bar). Until you type it is Discover (`src/screens/DiscoverRails.tsx`; its full pages are `(search)/discover/[page]`), read through `src/data/discover-queries.ts` with the rules in `src/data/discover.ts`. `/search` over the tabs only looks one title up, to log it or to put it on a list. Small sheets (`film-filter`, `add-to-list`, `list-form`, `title-menu`) are form sheets built on `src/layout/SheetPage.tsx`; `setup` is first-run setup |
 | `src/app/(tabs)/_layout.tsx` | Android: one navigator for every window size, a bar floating over the content on compact windows and a rail on medium/expanded ones. Drawn by `src/layout/TabBar.tsx`; scroll views in the tabs pad their end with `useTabBarSpace` so the last item clears the bar |
 | `src/app/(tabs)/_layout.ios.tsx` | iOS: the system tab bar (`NativeTabs`), which iOS places itself (side strip on iPhone Duo, sidebar on iPad) |
 | `src/layout/root-header.tsx` | Tab-root titles and actions: native large-title bar and toolbar buttons on iOS, a title row on Android |
@@ -24,11 +24,16 @@ cookies. An optional home-network address is used over plain HTTP only after
 | `src/theme/` | `tokens.ts` (generated from `app/src/tokens.css`) and `useTheme()` (dark first) |
 | `src/notifications/` | New-episode reminders: `plan.ts` (pure: upcoming episodes → reminders), `reminders.ts` (permission, settings switch, keeping the OS schedule in step), `use-reminders.ts` (sync on launch/foreground, open the show on tap) |
 | `src/widgets/` | Home and lock screen widgets (`expo-widgets`): Up next and Break-even, SwiftUI on iOS and Compose on Android, fed from `GET /me/glance` by `sync.ts` |
+| `src/assistant/` | What Siri, Shortcuts and Android's app functions know and do: `words.ts` (pure: the snapshot and the spoken answers), `sync.ts` (writes it down whenever the widgets refresh, empties it on sign-out), `intents.ts` (queues what was said in the outbox), `native.ts` / `native.ios.ts` (the bridge) |
+| `app-intents/` | iOS: the six Siri and Shortcuts actions in Swift, compiled into the app by `expo-app-intents` |
+| `modules/shortcuts/` | Android: the shortcuts on the app's icon, and the same six actions as app functions (Android 16) |
 | `src/nowshowing/` | "Now showing": iOS Live Activity / Android ongoing notification for the film you're watching, ending with a pre-filled log |
 | `src/layout/window-class.ts` | Material window size classes (compact < 600 dp ≤ medium < 840 dp ≤ expanded) |
 | `src/layout/CollectionScreen.tsx` | The TV and Movies tabs: a pinned To watch / Upcoming switch, list cards or a poster grid (kept per tab and segment: To watch and Upcoming each remember their own), collapsible groups, a summary line; grouping in `src/data/collections.ts` |
 | `src/app/(tabs)/(you)/you.tsx`, `.../stats.tsx` | You: profile, statistics tiles, this year, cinema plans' break-even and savings, genres, your shows and films; Detailed stats (Shows / Movies) from `GET /me/stats/detailed` |
 | `src/log/` | The log sheet's form (`form.ts`: one form for new and edited watches, every field, tested), zones and sections |
+| `src/screens/ListView.tsx`, `src/data/lists.ts` | Your lists: reading, editing, dragging into order (`src/layout/DragList.tsx`) |
+| `src/data/spoilers.ts` | What an episode you haven't seen may show; every place that names one goes through it |
 | `src/layout/ListDetail.tsx` | List and detail side by side on medium/expanded windows (Diary, TV, Movies); on a half-open book foldable (Android, or iPhone Duo via UIKit's division region) the split sits on the fold |
 | `src/screens/` | Title, Show and Watch views, used as screens and in the detail pane |
 | `modules/widget-props/` | Reads an Android widget's contents back, so its ticks reach the app |
@@ -45,8 +50,8 @@ cookies. An optional home-network address is used over plain HTTP only after
   which place themselves on iPhone Duo and iPad. List and detail is a layout, not separate routes.
 - **A change of Android's display size restarts the app.** Handling it ourselves (`density` in
   `configChanges`) left text measured at the old scale.
-- **Only repeatable writes are queued offline:** logs (by `client_key`), episode ticks and watchlist changes, sent
-  in order. A 4xx other than 408 or 429 stops that write and offers Retry and Discard. Editing or
+- **Only repeatable writes are queued offline:** logs (by `client_key`), episode ticks, watchlist changes and titles
+  put in or taken out of a list, sent in order. Making, renaming and reordering a list need a connection. A 4xx other than 408 or 429 stops that write and offers Retry and Discard. Editing or
   deleting a saved watch needs a connection. The end time is taken at the tap.
 - **The home address never gets the token before it proves itself** (the probe above). On the home network the
   token then travels unencrypted: an accepted risk, off by default.
@@ -56,6 +61,10 @@ cookies. An optional home-network address is used over plain HTTP only after
   renamed import draws an error; `widgets-props.test.ts` checks), so each platform has its own file. The app
   takes a widget's ticks before it redraws it and before a sign-out blanks it, or they would be lost. A tick is
   named after its episode, so a press on a row that just changed does nothing.
+- **Assistants answer from what the app wrote down,** never from the server, so they work offline and with the app
+  closed. A tick or a log waits with the time it was said and goes through the outbox when the app next runs;
+  one said for another account is dropped. Until the preferences are known, episode names are left out.
+- **Renaming a type or parameter in `app-intents/` breaks the shortcuts people have made with it.**
 - **No crash reporting service.**
 
 ## Develop
@@ -110,6 +119,44 @@ icon (one fixed dark icon, plus the monochrome layer for themed icons), the
 notification icon, the light and dark splash images, and the favicons in
 `app/public` and `web/public`. Icons are native, so a dev build must be rebuilt
 to show a change.
+
+## Trying the assistants
+
+iOS: open the Shortcuts app, make a shortcut and search for metareel. Siri itself needs a real iPhone.
+
+Android: hold the app's icon for its shortcuts. The app functions can be called from a computer
+(Android 16 or later):
+
+```bash
+adb shell cmd app_function list-app-functions --package io.github.bugsbunny25.metareel
+adb shell "cmd app_function execute-app-function --package io.github.bugsbunny25.metareel \
+  --function 'expo.modules.shortcuts.BaseMetareelAppFunctionService#whatsNext' --parameters '{}'"
+```
+
+The others are `whatToWatch`, `markNextEpisodeWatched` (`{"show":"…"}`), `logFilm` (`{"film":"…"}`),
+`searchTitles` (`{"text":"…"}`) and `openList` (`{"list":"…"}`).
+
+### Gemini testers
+
+Gemini can call these only for an app in Google's Connected Apps preview, and before a production
+release only for testers you list. Nothing becomes public. Steps as of December 2026
+([Google's guide](https://developer.android.com/ai/appfunctions/create-manage-connected-apps)):
+
+1. [Apply for the preview](https://connected.google.com/console/help/?apply), then sign in to the
+   [Connected Console](https://connected.google.com/console) and accept its terms.
+2. The app must exist in Play Console with a store listing, and you need an `.aab` of it. EAS builds an APK
+   by default; a build profile with `"buildType": "app-bundle"` gives the bundle.
+3. Connected Console: Create app → Connected app → name and category → **Android MCP** → pick the Play app
+   (this can't be changed later).
+4. Fill in the app details: a 512×512 icon, a description under 30 words, at least three capabilities,
+   three example prompts (two starting with `@metareel`, one in plain words), and links to a privacy policy
+   and terms.
+5. Play Console: Testing → Internal testing → new release → upload the `.aab`. Check that it says app
+   functions were detected, then **Submit connected app and continue**. The release can stay a draft.
+6. Connected Console: Versions → make the version available to testers. Test your app → Add testers: an
+   email list of `@gmail.com` addresses with your own in it. Use the same list on the testing track.
+7. On a tester's phone, signed in to Gemini with that address and with exactly that version of the app
+   installed: type `@metareel what's next?`, or turn it on under Gemini's Settings → Connected Apps.
 
 ## Builds and releases
 

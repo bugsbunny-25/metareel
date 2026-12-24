@@ -10,6 +10,9 @@
       "@/assets/*": [
         "./assets/*"
       ],
+      "shortcuts": [
+        "./modules/shortcuts/src"
+      ],
       "widget-props": [
         "./modules/widget-props/src"
       ],

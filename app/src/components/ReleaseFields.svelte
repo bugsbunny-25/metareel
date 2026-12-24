@@ -155,7 +155,7 @@
         {#each hits.slice(0, 8) as h (h.tmdb_kind + h.tmdb_id)}
           <li><button type="button" disabled={has(h)} onclick={() => addTitle(h)}>
             <Poster path={h.poster_path} seed={h.tmdb_id} title={h.title} width={24} radius={3} size="w92" />
-            <span>{h.title}{h.year ? ` (${h.year})` : ''} <span class="muted">{h.tmdb_kind === 'tv' ? 'Series' : 'Film'}</span></span>
+            <span>{h.title}{h.year ? ` (${h.year})` : ''} <span class="muted">{h.tmdb_kind === 'tv' ? 'Show' : 'Film'}</span></span>
           </button></li>
         {/each}
       </ul>

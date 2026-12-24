@@ -33,8 +33,28 @@ const shortDay = fmt({ day: 'numeric', month: 'short' })
 export const monthLabel = (day) => monthYear.format(new Date(day + 'T12:00:00Z'))
 /** "Fri" for a YYYY-MM-DD. */
 export const weekdayLabel = (day) => weekday.format(new Date(day + 'T12:00:00Z'))
-/** "13 Nov" for a YYYY-MM-DD. */
-export const dayLabel = (day) => shortDay.format(new Date(day + 'T12:00:00Z'))
+// One date format everywhere (docs/design/app-spec.html, One name, one date, one logo): by your
+// language setting, "22 Dec" or "Dec 22", with the year when it isn't this one.
+const shortDayYear = fmt({ day: 'numeric', month: 'short', year: 'numeric' })
+const longDay = fmt({ weekday: 'long' })
+const at = (day) => new Date(day.slice(0, 10) + 'T12:00:00Z')
+
+/** "13 Nov" for a YYYY-MM-DD, "13 Nov 2024" when it isn't this year. */
+export const dayLabel = (day, today = localDay()) => (day.slice(0, 4) === today.slice(0, 4) ? shortDay : shortDayYear).format(at(day))
+/** "13 Nov", never with a year: chart axes, where the years are plain from the rest. */
+export const axisDay = (day) => shortDay.format(at(day))
+/** For something that has happened: "Today", "Yesterday", the weekday within the last week, else dayLabel. */
+export function nearDay(day, today = localDay()) {
+  const n = daysUntil(day.slice(0, 10), today)
+  if (n === 0) return 'Today'
+  if (n === -1) return 'Yesterday'
+  return n < 0 && n > -7 ? longDay.format(at(day)) : dayLabel(day, today)
+}
+/** nearDay inside a sentence: "today", "yesterday"; a weekday or month keeps its capital. */
+export function nearDayIn(day, today = localDay()) {
+  const s = nearDay(day, today)
+  return s === 'Today' || s === 'Yesterday' ? s.toLowerCase() : s
+}
 /** Local clock time of a UTC timestamp, e.g. "21:40". */
 export const clock = (ts) => {
   const d = fromUTC(ts)

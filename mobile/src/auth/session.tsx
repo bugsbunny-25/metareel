@@ -74,6 +74,11 @@ export const api = makeApi(apiFetch);
 
 /** The signed-in session, or null (for code outside React). */
 export const currentSession = current;
+/** Who is signed in, to compare before and after an await: the token changes, this doesn't. */
+export const currentAccount = () => {
+  const s = current();
+  return s ? `${s.server}#${s.user.id}` : undefined;
+};
 
 /** Hears every session change (sign-in, sign-out, home URL). */
 export function subscribeSession(l: () => void) {

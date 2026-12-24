@@ -11,22 +11,25 @@ import { Chip } from '@/components/Chip';
 import { TickMark, type TickState } from '@/components/Drawn';
 import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
+import { MoreButton } from '@/components/MoreButton';
 import { Roll, RollCounts } from '@/components/Roll';
 import { SaveLine } from '@/components/SaveLine';
 import { SeasonMap } from '@/components/SeasonMap';
 import { Settle, Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { Panel } from '@/components/Screen';
-import { SeeAgain } from '@/components/SeeAgain';
 import { Text } from '@/components/Text';
 import { TitleStateLine } from '@/components/TitleStateLine';
 import { WatchlistButton } from '@/components/WatchlistButton';
+import { gapBefore, offersGap } from '@/data/ahead';
 import { localDay } from '@/data/collections';
 import { seasonSquares } from '@/data/season-map';
 import { useMyTitle, usePreferences, useShow, useTitleOverview } from '@/data/queries';
 import { savedText } from '@/data/show-follow';
+import { episodeName, type Hides } from '@/data/spoilers';
+import { useHides } from '@/data/use-hides';
 import { offersWatchlist, titleState } from '@/data/title-state';
 import { offerRelog, markEpisode, openEpisode, openLog } from '@/lib/actions';
-import { episodeCode, year } from '@/lib/format';
+import { episodeCode, shortDay, year } from '@/lib/format';
 import { heroArt } from '@/lib/hero-art';
 import { duration, easeOut, useReduceMotion } from '@/lib/motion';
 import { episodeQueued, episodeWrite, titleWrite, useOutbox } from '@/offline';
@@ -97,6 +100,10 @@ export function ShowView({
     .filter((e) => (e.season_number ?? 0) > 0 && !(e.watch_count ?? 0) && outboxItems.some((i) => i.meta?.scope === 'episode' && episodeQueued([i], id, e.season_number, e.episode_number))).length;
   const percent = ticking && aired ? (((show.data?.progress?.watched_episodes ?? 0) + ticking) / aired) * 100 : (show.data?.progress?.percent ?? 0);
 
+  // Unticked episodes before the one ticked, which the floating line then offers to tick too.
+  const gapFor = (s: number, e: number) => (offersGap(id) ? gapBefore(seasons, s, e, today).filter((x) => !isQueued(x.season_number!, x.episode_number!)) : []);
+  const hides = useHides();
+
   const unmark = useMutation({
     mutationFn: async (e: { season: number; episode: number; count: number }) => {
       // The one watch is read first, so Undo can log it again.
@@ -158,20 +165,16 @@ export function ShowView({
         >
           {show.data ? (
             <>
-              {yours.watched && !next ? (
-                <SeeAgain target={{ kind: 'tv', id, title }} state={yours} />
-              ) : (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-                  {next ? (
-                    <Button
-                      grow
-                      title={`Log ${episodeCode(next.season_number, next.episode_number)}`}
-                      onPress={() => openLog({ kind: 'tv', id, title, poster, season: next.season_number, episode: next.episode_number })}
-                    />
-                  ) : null}
-                  {offersWatchlist(yours) ? <WatchlistButton target={{ kind: 'tv', id, title }} on={yours.onWatchlist} /> : null}
-                </View>
-              )}
+              <MoreButton target={{ kind: 'tv', id, title, poster }} state={yours}>
+                {next ? (
+                  <Button
+                    grow
+                    title={`Log ${episodeCode(next.season_number, next.episode_number)}`}
+                    onPress={() => openLog({ kind: 'tv', id, title, poster, season: next.season_number, episode: next.episode_number })}
+                  />
+                ) : null}
+                {offersWatchlist(yours) && !yours.watched ? <WatchlistButton target={{ kind: 'tv', id, title }} on={yours.onWatchlist} /> : null}
+              </MoreButton>
               <SaveLine item={titleWrite(outboxItems, 'watchlist', 'tv', id)} reason />
             </>
           ) : null}
@@ -232,7 +235,8 @@ export function ShowView({
                   today={today}
                   onOpen={() => (onOpenEpisode ? onOpenEpisode(e.season_number!, e.episode_number!) : openEpisode(id, e.season_number!, e.episode_number!))}
                   onUpTo={() => confirmUpTo(e.season_number!, e.episode_number!)}
-                  onMark={() => markEpisode(id, title, e.season_number!, e.episode_number!)}
+                  hides={hides}
+                  onMark={() => markEpisode(id, title, e.season_number!, e.episode_number!, 'episode', gapFor(e.season_number!, e.episode_number!))}
                   onUnmark={() => unmark.mutate({ season: e.season_number!, episode: e.episode_number!, count: e.watch_count ?? 0 })}
                 />
               ))}
@@ -262,6 +266,7 @@ function EpisodeLine({
   show,
   episode: e,
   today,
+  hides,
   onOpen,
   onUpTo,
   onMark,
@@ -270,6 +275,7 @@ function EpisodeLine({
   show: string;
   episode: Episode;
   today: string;
+  hides: Hides;
   onOpen: () => void;
   onUpTo: () => void;
   onMark: () => void;
@@ -291,7 +297,7 @@ function EpisodeLine({
   const state: TickState = watched ? 'saved' : pending ? (bulk ? 'queued' : 'saving') : 'idle';
   const code = episodeCode(e.season_number, e.episode_number);
   const line =
-    justNow && (watched || (pending && !bulk)) ? (watched || save !== 'waiting' ? 'Watched just now' : savedText(save, 'saving')) : aired ? (e.air_date ?? '') : e.air_date ? `Airs ${e.air_date}` : 'Not aired';
+    justNow && (watched || (pending && !bulk)) ? (watched || save !== 'waiting' ? 'Watched just now' : savedText(save, 'saving')) : aired ? shortDay(e.air_date!) : e.air_date ? `Airs ${shortDay(e.air_date)}` : 'Not aired';
   return (
     <View style={styles.episode}>
       <View style={{ flex: 1, gap: 2 }}>
@@ -310,7 +316,7 @@ function EpisodeLine({
             <Text variant="label" num style={{ color: colors.textMuted }}>
               {e.episode_number}.{' '}
             </Text>
-            {e.name}
+            {episodeName(e, hides)}
           </Text>
           {failed ? null : <Roll text={line} variant="caption" />}
         </Pressable>

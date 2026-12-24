@@ -15,11 +15,12 @@ import { Panel } from '@/components/Screen';
 import { Stale } from '@/components/Stale';
 import { Text } from '@/components/Text';
 import { useStackedLine } from '@/components/UndoRow';
-import { titleAvailabilityQuery, usePreferences } from '@/data/queries';
+import { titleAvailabilityQuery, usePreferences, useRotation } from '@/data/queries';
 import { providerName } from '@/data/scope';
+import { familyMap, mergeServices, type Service } from '@/data/services';
 import { useTop10Of } from '@/data/top10now';
 import { useWindowClass } from '@/layout/window-class';
-import { runtimeText, tmdbImage } from '@/lib/format';
+import { runtimeText, shortDay, tmdbImage } from '@/lib/format';
 import { breaksAWord } from '@/lib/line-breaks';
 import { duration, useReduceMotion } from '@/lib/motion';
 import { useHeroSize } from '@/screens/hero-size';
@@ -339,7 +340,6 @@ function Score({ label, value, logo, url }: { label: string; value: string; logo
  * up, dimmed, rather than collapsing to a loading line.
  */
 export function WhereToWatch({ overview, country, kind, id }: { overview?: Overview; country?: string; kind: 'movie' | 'tv'; id: string }) {
-  const { colors } = useTheme();
   const prefs = usePreferences();
   const options = [...new Set([country, ...(prefs.data?.countries ?? [])].filter((c): c is string => !!c))];
   const [picked, setPicked] = useState<string>();
@@ -364,29 +364,10 @@ export function WhereToWatch({ overview, country, kind, id }: { overview?: Overv
   };
   const streams: Provider[] = [...(avail?.flatrate ?? []), ...(avail?.free ?? []), ...(avail?.ads ?? [])];
   const buy: Provider[] = [...(avail?.rent ?? []), ...(avail?.buy ?? [])].filter((p, i, all) => all.findIndex((x) => x.provider_id === p.provider_id) === i);
+  const families = familyMap(useRotation(shown).data?.services);
   if (!streams.length && !buy.length && !switchable) return null;
-  const row = (list: Provider[]) => (
-    <View style={styles.providers}>
-      {list.map((p) => (
-        <Pressable
-          key={`${p.provider_id}-${p.monetization}`}
-          accessibilityRole={p.url || p.link ? 'link' : undefined}
-          accessibilityLabel={`${p.provider_name}${p.monetization === 'flatrate' ? '' : `, ${p.monetization}`}`}
-          onPress={() => (p.url || p.link ? void Linking.openURL((p.url || p.link)!) : undefined)}
-          style={styles.provider}
-        >
-          {p.logo_path ? (
-            <Image source={{ uri: tmdbImage(p.logo_path, 'w92')! }} style={[styles.logo, { borderColor: colors.posterHairline }]} />
-          ) : (
-            <View style={[styles.logo, { backgroundColor: colors.bgElevated }]} />
-          )}
-          <Text variant="caption" numberOfLines={3} style={styles.providerName}>
-            {p.provider_name}
-          </Text>
-        </Pressable>
-      ))}
-    </View>
-  );
+  // One entry a service, however many ways it is sold; the ones you pay for first.
+  const merge = (list: Provider[]) => mergeServices(list, { families, paid: prefs.data?.services });
   return (
     <Panel title={switchable ? 'Where to watch' : `Where to watch${country ? ` in ${country}` : ''}`}>
       {switchable && where ? <MiniSegment options={options.map((c) => [c, c] as [string, string])} value={where} onChange={pick} /> : null}
@@ -396,7 +377,7 @@ export function WhereToWatch({ overview, country, kind, id }: { overview?: Overv
         <Stale stale={pending}>
           <View style={{ gap: 12 }}>
           {streams.length ? (
-            row(streams)
+            <Services key={shown} services={merge(streams)} />
           ) : pending ? (
             <Text variant="muted">Loading…</Text>
           ) : (
@@ -405,7 +386,7 @@ export function WhereToWatch({ overview, country, kind, id }: { overview?: Overv
           {buy.length ? (
             <>
               <Text variant="caption">Rent or buy</Text>
-              {row(buy)}
+              <Services key={`buy-${shown}`} services={merge(buy)} />
             </>
           ) : null}
           </View>
@@ -442,27 +423,84 @@ function ChartStats({ stats: s }: { stats: NonNullable<Overview['stats']> }) {
   if (s.days_on_charts) facts.push(['Days charting', String(s.days_on_charts)]);
   if (s.longest_streak_days) facts.push(['Longest run', `${s.longest_streak_days} days`]);
   if (s.countries?.length) facts.push(['Countries', String(s.countries.length)]);
-  if (s.debut?.date) facts.push(['Debut', `${new Date(`${s.debut.date}T12:00:00`).toLocaleDateString()}${s.debut.country ? ` · ${s.debut.country}` : ''}`]);
+  if (s.debut?.date) facts.push(['Debut', `${shortDay(s.debut.date)}${s.debut.country ? ` · ${s.debut.country}` : ''}`]);
   if (!facts.length) return null;
   return <Facts rows={facts} />;
+}
+
+const openLink = (url: string | null) => (url ? void Linking.openURL(url) : undefined);
+
+/** Services by their logo, yours outlined. One sold in several ways opens to name them. */
+function Services({ services }: { services: Service[] }) {
+  const { colors } = useTheme();
+  const [open, setOpen] = useState<string | null>(null);
+  const ways = services.find((s) => s.name === open)?.ways;
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={styles.providers}>
+        {services.map((s) => {
+          const several = s.ways.length > 1;
+          return (
+            <Pressable
+              key={s.name}
+              accessibilityRole={several ? 'button' : s.link ? 'link' : undefined}
+              accessibilityState={several ? { expanded: open === s.name } : undefined}
+              accessibilityLabel={[s.name, s.mine ? 'one of your services' : '', several ? `${s.ways.length} ways` : ''].filter(Boolean).join(', ')}
+              onPress={() => (several ? setOpen(open === s.name ? null : s.name) : openLink(s.link))}
+              style={styles.provider}
+            >
+              {/* The outline is around the logo, not on it: a border would cut into the artwork. */}
+              <View style={[styles.logoRing, { borderColor: s.mine ? colors.accentYours : 'transparent' }]}>
+                {s.logo ? (
+                  <Image source={{ uri: tmdbImage(s.logo, 'w92')! }} style={[styles.logo, { borderColor: colors.posterHairline }]} />
+                ) : (
+                  <View style={[styles.logo, { backgroundColor: colors.bgElevated }]} />
+                )}
+              </View>
+              <Text variant="caption" numberOfLines={2} style={styles.providerName}>
+                {s.name}
+              </Text>
+              {several ? (
+                <Text variant="caption" num style={{ color: open === s.name ? colors.textPrimary : colors.textMuted }}>
+                  {s.ways.length} ways
+                </Text>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+      {ways ? (
+        <Animated.View key={open} entering={FadeIn.duration(duration.base)}>
+          {ways.map((w) => (
+            <Pressable key={w.name} accessibilityRole={w.link ? 'link' : undefined} onPress={() => openLink(w.link)} style={styles.way}>
+              <Text style={{ flex: 1 }}>{w.name}</Text>
+              {w.mine ? (
+                <Text variant="label" style={{ color: colors.accentYours }}>
+                  Yours
+                </Text>
+              ) : null}
+            </Pressable>
+          ))}
+        </Animated.View>
+      ) : null}
+    </View>
+  );
 }
 
 /** The facts and the synopsis. */
 export function About({ metadata: m, kind }: { metadata?: Metadata; kind: 'movie' | 'tv' }) {
   if (!m) return null;
-  const date = (d?: string | null) =>
-    d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const rows: [string, string][] = [];
   if (kind === 'tv') {
     if (m.status) rows.push(['Status', m.status]);
     if (m.networks?.length) rows.push([m.networks.length > 1 ? 'Networks' : 'Network', m.networks.join(', ')]);
-    if (m.release_date) rows.push(['First aired', date(m.release_date)]);
-    if (m.last_air_date) rows.push(['Last aired', date(m.last_air_date)]);
+    if (m.release_date) rows.push(['First aired', shortDay(m.release_date)]);
+    if (m.last_air_date) rows.push(['Last aired', shortDay(m.last_air_date)]);
     if (m.number_of_seasons) rows.push(['Seasons', String(m.number_of_seasons)]);
     if (m.number_of_episodes) rows.push(['Episodes', String(m.number_of_episodes)]);
     if (m.runtime) rows.push(['Episode length', runtimeText(m.runtime)]);
   } else {
-    if (m.release_date) rows.push(['Released', date(m.release_date)]);
+    if (m.release_date) rows.push(['Released', shortDay(m.release_date)]);
     if (m.runtime) rows.push(['Runtime', runtimeText(m.runtime)]);
     if (m.status && m.status !== 'Released') rows.push(['Status', m.status]);
   }
@@ -543,6 +581,8 @@ const styles = StyleSheet.create({
   providers: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   provider: { alignItems: 'center', gap: 4, width: 76 },
   providerName: { width: 76, textAlign: 'center' },
+  logoRing: { padding: 2, borderWidth: 2, borderRadius: 16, borderCurve: 'continuous' },
+  way: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   logo: { width: 48, height: 48, borderRadius: 12, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth },
   fact: { flexDirection: 'row', gap: 12, alignItems: 'baseline' },
 });

@@ -23,10 +23,11 @@
   import { library, libKey } from '../lib/library.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
-  import { ago, sinceDay, daysUntil, dayLabel, weekdayLabel, addDays, hm } from '../lib/dates.js'
+  import { ago, sinceDay, daysUntil, axisDay, dayLabel, weekdayLabel, addDays, hm } from '../lib/dates.js'
   import { currentDay } from '../lib/today.svelte.js'
   import { stars } from '../lib/rows.js'
   import { epCode, EPISODE_TYPE } from '../lib/shows.js'
+  import { episodeName } from '../lib/spoilers.js'
   import { remembered } from '../lib/remember.svelte.js'
   import { tabScroll } from '../lib/tab-scroll.js'
 
@@ -137,7 +138,7 @@
     const n = Math.ceil((upcoming?.days ?? days) / 7)
     const cols = Array.from({ length: n }, (_, i) => {
       const start = addDays(today, i * 7 + 1)
-      return { label: dayLabel(start), value: 0, title: '' }
+      return { label: axisDay(start), value: 0, title: '' }
     })
     for (const e of upcoming?.episodes ?? []) {
       const i = Math.floor((daysUntil(e.air_date, today) - 1) / 7)
@@ -220,7 +221,7 @@
                     </span>
                     <span class="bar" aria-hidden="true"><i style:width="{s.percent}%"></i></span>
                     <span class="name">{s.title}</span>
-                    <span class="meta">{ep ? ep.name || 'Untitled episode' : s.next_air_date ? `Next episode ${dayLabel(s.next_air_date)}` : 'Nothing aired to watch'}</span>
+                    <span class="meta">{ep ? episodeName(ep) : s.next_air_date ? `Next episode ${dayLabel(s.next_air_date)}` : 'Nothing aired to watch'}</span>
                   </a>
                 {/each}
               </div>
@@ -246,7 +247,7 @@
                   <div class="rbody">
                     <a class="name" href="#/show/{s.tmdb_id}">{s.title}</a>
                     {#if going}
-                      <a class="ep" href={nextHref(s)}><Roll line text={mark?.state === 'finished' ? 'All caught up' : epCode(ep.season_number, ep.episode_number)}>{#if mark?.state === 'finished'}All caught up{:else}<span class="code num">{epCode(ep.season_number, ep.episode_number)}</span>{' '}{ep.name || 'Untitled episode'}{#if EPISODE_TYPE[ep.episode_type]}{' '}<span class="badge">{EPISODE_TYPE[ep.episode_type]}</span>{/if}{/if}</Roll></a>
+                      <a class="ep" href={nextHref(s)}><Roll line text={mark?.state === 'finished' ? 'All caught up' : epCode(ep.season_number, ep.episode_number)}>{#if mark?.state === 'finished'}All caught up{:else}<span class="code num">{epCode(ep.season_number, ep.episode_number)}</span>{' '}{episodeName(ep)}{#if EPISODE_TYPE[ep.episode_type]}{' '}<span class="badge">{EPISODE_TYPE[ep.episode_type]}</span>{/if}{/if}</Roll></a>
                       <span class="hint">
                         {#if mark?.state === 'failed'}<SaveError why={mark.error} onretry={() => shows.tick(s)} />{' · '}{/if}<Roll text={s.remaining_episodes} /> left{#if s.minutes_left}{' · '}<span class="nb">{hm(s.minutes_left)}</span>{/if}{#if s.last_watched_at}{' · '}<span class:stale={key === 'stalled'}>last watched {sinceDay(s.last_watched_at)}</span>{/if}
                       </span>
@@ -323,7 +324,7 @@
                   <span class="corner right">{countdown(e.air_date)}</span>
                 </span>
                 <span class="name">{e.show_title}</span>
-                <span class="meta"><span class="code num">{epCode(e.season_number, e.episode_number)}</span>{' '}{e.name || 'TBA'}</span>
+                <span class="meta"><span class="code num">{epCode(e.season_number, e.episode_number)}</span>{' '}{e.name ? episodeName(e) : 'TBA'}</span>
               </a>
             {/each}
           </div>
@@ -343,7 +344,7 @@
                       <a class="name" href={epHref(e.tmdb_id, e.season_number, e.from)}>{e.show_title}</a>
                       <span class="hint">
                         <span class="code num">{e.count > 1 ? `S${e.season_number} E${e.from}–${e.to}` : epCode(e.season_number, e.from)}</span>
-                        {' '}{e.count > 1 ? `${e.count} episodes` : e.name}
+                        {' '}{e.count > 1 ? `${e.count} episodes` : episodeName(e)}
                       </span>
                     </div>
                     {#if e.from === 1}<span class="badge new">{e.season_number === 1 ? 'Series premiere' : 'Season premiere'}</span>{/if}

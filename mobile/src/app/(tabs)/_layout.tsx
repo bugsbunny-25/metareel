@@ -2,7 +2,7 @@ import { TabList, Tabs, TabSlot, TabTrigger } from 'expo-router/ui';
 
 import type { IconName } from '@/components/Icon';
 import { OutboxNotice } from '@/components/OutboxNotice';
-import { NavBar, NavItem } from '@/layout/TabBar';
+import { NavBar, NavItem, NavSearch } from '@/layout/TabBar';
 import { useWindowClass } from '@/layout/window-class';
 import { useTheme } from '@/theme';
 
@@ -34,6 +34,9 @@ export default function TabsLayout() {
               <NavItem rail={rail} tabName={t.name} label={t.label} icon={t.icon} />
             </TabTrigger>
           ))}
+          <TabTrigger name="(search)" href="/find" asChild>
+            <NavSearch rail={rail} />
+          </TabTrigger>
         </NavBar>
       </TabList>
       <TabSlot style={{ flex: 1 }} />

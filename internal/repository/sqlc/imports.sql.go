@@ -300,6 +300,7 @@ const listKnownIMDbIDs = `-- name: ListKnownIMDbIDs :many
 SELECT imdb_id FROM tmdb_titles WHERE COALESCE(imdb_id, '') <> ''
 UNION SELECT imdb_id FROM title_ratings WHERE COALESCE(imdb_id, '') <> ''
 UNION SELECT imdb_id FROM mapping_evidence WHERE COALESCE(imdb_id, '') <> ''
+UNION SELECT imdb_id FROM tracked_titles WHERE COALESCE(imdb_id, '') <> ''
 `
 
 // Every IMDb ID metareel knows, for filtering the IMDb ratings dataset.

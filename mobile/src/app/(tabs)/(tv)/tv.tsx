@@ -10,10 +10,12 @@ import { Text } from '@/components/Text';
 import { daysUntil, episodeBadge, type Group, hoursText, nextPerShow, tvToWatch, tvUpcoming } from '@/data/collections';
 import { useShowQueue, useUpcoming } from '@/data/queries';
 import { percentWith, savedText, showRules, tickOf } from '@/data/show-follow';
+import { nameAfterCode } from '@/data/spoilers';
+import { useHides } from '@/data/use-hides';
 import { CollectionScreen } from '@/layout/CollectionScreen';
 import { useTwoPane } from '@/layout/ListDetail';
 import { findTitle, markEpisode, openEpisode, openTitle } from '@/lib/actions';
-import { episodeCode, runtimeText } from '@/lib/format';
+import { episodeCode, runtimeText, shortDay } from '@/lib/format';
 import { type Phase, useFollow } from '@/lib/follow';
 import { duration } from '@/lib/motion';
 import { usePersisted } from '@/lib/persisted';
@@ -240,11 +242,12 @@ function ShowCard({ show: s, phase, selected, onOpen, onTick }: ShowProps & { on
   const { colors } = useTheme();
   const { ep, write, save, tick, percent } = useShowTick(s, phase);
   const code = episodeCode(ep.season_number, ep.episode_number);
+  const hides = useHides();
   const badge = episodeBadge(ep);
   const more = (s.remaining_episodes ?? 0) - 1;
   const done = phase === 'done';
   const failed = tick === 'idle' && save === 'failed';
-  const line = done ? 'Moving to Caught up' : tick !== 'idle' ? savedText(save, tick) : [ep.name, runtimeText(ep.runtime)].filter(Boolean).join(' · ');
+  const line = done ? 'Moving to Caught up' : tick !== 'idle' ? savedText(save, tick) : [nameAfterCode(ep, hides), runtimeText(ep.runtime)].filter(Boolean).join(' · ');
   return (
     <MediaCard
       poster={s.poster_path}
@@ -279,6 +282,7 @@ function ShowCard({ show: s, phase, selected, onOpen, onTick }: ShowProps & { on
 
 function EpisodeCard({ ep, today, selected, onOpen }: { ep: Episode; today: string; selected: boolean; onOpen: () => void }) {
   const { colors } = useTheme();
+  const hides = useHides();
   const badge = episodeBadge(ep);
   const days = daysUntil(ep.air_date ?? today, today);
   return (
@@ -289,7 +293,7 @@ function EpisodeCard({ ep, today, selected, onOpen }: { ep: Episode; today: stri
       tmdbId={ep.tmdb_id}
       selected={selected}
       onPress={onOpen}
-      accessibilityLabel={`${ep.show_title}, ${episodeCode(ep.season_number, ep.episode_number)}, ${new Date(`${ep.air_date}T12:00:00`).toLocaleDateString()}`}
+      accessibilityLabel={`${ep.show_title}, ${episodeCode(ep.season_number, ep.episode_number)}, ${shortDay(ep.air_date ?? today)}`}
       right={<Countdown days={days} />}
     >
       <Text variant="caption" numberOfLines={1} style={{ color: colors.accentYours, textTransform: 'uppercase', letterSpacing: 0.5 }}>
@@ -301,7 +305,7 @@ function EpisodeCard({ ep, today, selected, onOpen }: { ep: Episode; today: stri
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         {badge ? <Badge text={badge} /> : null}
         <Text variant="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-          {[ep.name || 'TBA', runtimeText(ep.runtime)].filter(Boolean).join(' · ')}
+          {[ep.name ? nameAfterCode(ep, hides) : 'TBA', runtimeText(ep.runtime)].filter(Boolean).join(' · ')}
         </Text>
       </View>
     </MediaCard>

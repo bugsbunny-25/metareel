@@ -16,6 +16,7 @@
   import { inCountry } from '../../lib/scope.svelte.js'
   import { servicesOf } from '../../lib/services.js'
   import { addDays, dayLabel, weekdayLabel } from '../../lib/dates.js'
+  import { episodeName } from '../../lib/spoilers.js'
   import { currentDay } from '../../lib/today.svelte.js'
 
   let { country, families } = $props()
@@ -72,7 +73,12 @@
     const range = e.length === 1 ? `E${e[0]}` : `E${e[0]}–E${e.at(-1)}`
     return `S${it.season_number} · ${range}`
   }
-  const epName = (it) => (it.episodes?.length === 1 && it.episodes[0].name && !/^Episode \d+$/.test(it.episodes[0].name) ? it.episodes[0].name : '')
+  // A single episode's name, when it has one and names aren't hidden (lib/spoilers.js).
+  const epName = (it) => {
+    if (it.episodes?.length !== 1) return ''
+    const n = episodeName(it.episodes[0])
+    return /^Episode \d+$/.test(n) ? '' : n
+  }
   const status = (it) => titleState('tv', library.get('tv', it.tmdb_id)).text
 
   const pick = (patch) => setQuery(patch, { replace: true })

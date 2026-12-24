@@ -17,6 +17,7 @@ import { useTitleStates } from '@/data/use-title-state';
 import { useTabBarSpace } from '@/layout/tab-bar-space';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { openTitle, titleHref } from '@/lib/actions';
+import { shortDay } from '@/lib/format';
 import { useTheme } from '@/theme';
 
 import { Face } from './cast-parts';
@@ -79,8 +80,8 @@ export function PersonView({ id }: { id: number }) {
 
   const life = [
     det?.known_for ?? p.known_for,
-    det?.birthday ? `Born ${longDate(det.birthday)}${det.deathday ? '' : ` (${age(det.birthday)})`}` : '',
-    det?.deathday ? `Died ${longDate(det.deathday)}${det.birthday ? ` (aged ${age(det.birthday, det.deathday)})` : ''}` : '',
+    det?.birthday ? `Born ${shortDay(det.birthday)}${det.deathday ? '' : ` (${age(det.birthday)})`}` : '',
+    det?.deathday ? `Died ${shortDay(det.deathday)}${det.birthday ? ` (aged ${age(det.birthday, det.deathday)})` : ''}` : '',
     det?.place_of_birth,
   ].filter(Boolean);
 
@@ -239,10 +240,6 @@ function SeasonRow({ s, state }: { s: Season; state: TitleState }) {
       </View>
     </Pressable>
   );
-}
-
-function longDate(d: string): string {
-  return new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function age(birth: string, until?: string | null): number {

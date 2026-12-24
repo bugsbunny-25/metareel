@@ -3,6 +3,7 @@
      details). The whole collection is loaded once; filters and sorting are instant.
      URL: ?format=uhd_bluray|bluray|...&sort=added|title|purchased|price&view=cases|shelf|list&q= -->
 <script>
+  import YouTabs from '../components/YouTabs.svelte'
   import EmptyPage from '../components/EmptyPage.svelte'
   import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
   import { listMotion } from '../lib/list-motion.svelte.js'
@@ -69,6 +70,7 @@
   const saved = (copy) => navigate(`/collection/${copy.id}`)
 </script>
 
+<YouTabs current="collection" />
 <div class="page">
   <header class="head">
     <h1>Collection</h1>

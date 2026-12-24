@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 
 import { apiRequest } from '@/api/client';
 import { apiFetch, currentSession, subscribeSession, waitForSession } from '@/auth/session';
+import { refreshAssistant } from '@/assistant/sync';
 import { announce } from '@/lib/announce';
 import { errorHaptic } from '@/lib/haptics';
 import { queryClient } from '@/query/client';
@@ -11,7 +12,7 @@ import { deviceTimeZone } from '@/lib/format';
 import { connectWidgetTicks, refreshWidgets } from '@/widgets/sync';
 
 import { classify, type FlushResult, Outbox, type OutboxItem, type OutboxKind, type OutboxOp } from './outbox';
-import { episodeQueued, settleEpisodes, settleWatch, settleWatchlist } from './settle';
+import { episodeQueued, settleEpisodes, settleList, settleWatch, settleWatchlist } from './settle';
 import { SessionTracker } from './session-tracker';
 import { SQLiteStore } from './sqlite-store';
 import { putBack, readReply, undo } from './undo';
@@ -19,8 +20,9 @@ import { episodeOp } from './writes';
 
 export type { OutboxItem, OutboxKind, OutboxOp };
 export { episodeQueued } from './settle';
+export { inListShown, listTitlesShown } from './lists';
 export { watchlistShown } from './watchlist';
-export { episodeWrite, titleWrite } from './writes';
+export { episodeWrite, listWrite, titleWrite } from './writes';
 
 const titleOf = (i: OutboxOp) => `${(i.meta?.tmdb_kind ?? i.meta?.kind) as string}:${(i.meta?.tmdb_id ?? i.meta?.id) as string}`;
 const sameTitle = (a: OutboxOp, b: OutboxOp) => titleOf(a) === titleOf(b);
@@ -28,6 +30,7 @@ const sameTitle = (a: OutboxOp, b: OutboxOp) => titleOf(a) === titleOf(b);
 async function settle(op: OutboxItem) {
   const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey });
   if (op.kind === 'watchlist') await settleWatchlist(op, invalidate);
+  if (op.kind === 'list') await settleList(op, invalidate);
   if (op.kind === 'watch') await settleWatch(op, invalidate);
   // Only the last of an Undo's writes: until then the title isn't back to what it was.
   if (op.kind === 'undo' && !outbox.items().some((i) => i.id > op.id && i.status === 'pending' && sameTitle(i, op))) await settleWatch(op, invalidate);
@@ -42,8 +45,8 @@ async function send(op: OutboxItem) {
     undo.notSent(op.id, false);
     throw e;
   }
-  // The watch it takes back is gone already: that is what was wanted.
-  if (op.kind === 'undo' && res.status === 404) return { status: 204 };
+  // The watch it takes back, or the title it takes out of a list, is gone already: that is what was wanted.
+  if ((op.kind === 'undo' || (op.kind === 'list' && op.method === 'DELETE')) && res.status === 404) return { status: 204 };
   if (res.ok) {
     let reply = null;
     if (op.kind === 'watch' || op.kind === 'episodes') {
@@ -107,8 +110,11 @@ function finished(r: FlushResult) {
     errorHaptic();
     announce("Didn't save. Retry is available.");
   }
-  // A log or a tick changes what the widgets show; a refused one no longer waits.
-  if ((r.sent || r.failed) && currentSession()) void refreshWidgets({ force: true });
+  // A log or a tick changes what the widgets show and Siri says; a refused one no longer waits.
+  if ((r.sent || r.failed) && currentSession()) {
+    void refreshWidgets({ force: true });
+    void refreshAssistant({ force: true });
+  }
 }
 
 /** Sends a refused write again (Retry on its row or on the floating line). */
@@ -134,6 +140,14 @@ undo.connect({ sending: outbox.sending, discard: (id) => outbox.discard(id), enq
 // Queued writes belong to the account that made them: when a different
 // user signs in, they are dropped; the same user gets them sent.
 const OWNER_KEY = 'outbox.owner';
+/** Whose queue it is, also while they are signed out. */
+export function outboxOwner(): string | null {
+  try {
+    return Storage.getItemSync(OWNER_KEY);
+  } catch {
+    return null;
+  }
+}
 const sessions = new SessionTracker();
 subscribeSession(() => {
   const s = currentSession();

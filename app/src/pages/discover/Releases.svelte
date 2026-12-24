@@ -77,7 +77,7 @@
   const perDay = $derived(at.when === 'new' && groups.length ? Math.round((list.length / at.days) * 10) / 10 : 0)
 
   const label = (it) => it.kind === 'tv' && it.season_title && it.season_title !== it.title ? `${it.title}: ${it.season_title}` : it.title
-  const meta = (it) => [it.kind === 'tv' ? 'Series' : 'Film', it.year, (it.genres ?? []).slice(0, 2).join(', ')].filter(Boolean).join(' · ')
+  const meta = (it) => [it.kind === 'tv' ? 'Show' : 'Film', it.year, (it.genres ?? []).slice(0, 2).join(', ')].filter(Boolean).join(' · ')
   const badge = (it) => (it.imdb_rating ? it.imdb_rating.toFixed(1) : it.tomatometer != null ? `${it.tomatometer}%` : '')
   const badgeLogo = (it) => (it.imdb_rating ? 'imdb' : it.tomatometer != null ? 'rt' : '')
   const pick = (patch) => setQuery(patch, { replace: true })

@@ -32,7 +32,7 @@ let mockShow: unknown;
 jest.mock('@/data/queries', () => ({
   useEpisode: () => ({ data: mockEpisode }),
   useShow: () => ({ data: mockShow, isPending: false }),
-  usePreferences: () => ({ data: undefined }),
+  usePreferences: () => ({ data: { hide_episode_names: false } }),
   useTitleOverview: () => ({ data: undefined }),
   useMyTitle: () => ({ data: undefined }),
 }));

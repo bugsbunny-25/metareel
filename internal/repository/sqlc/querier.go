@@ -10,6 +10,7 @@ import (
 )
 
 type Querier interface {
+	AddUserListTitle(ctx context.Context, arg AddUserListTitleParams) (int64, error)
 	AddVenueAlias(ctx context.Context, arg AddVenueAliasParams) (VenueAlias, error)
 	AddVenueRefIfFree(ctx context.Context, arg AddVenueRefIfFreeParams) (int64, error)
 	AddWatchEntryFormat(ctx context.Context, arg AddWatchEntryFormatParams) error
@@ -54,6 +55,8 @@ type Querier interface {
 	// CountUserImportItems is an import's progress, per kind and match status.
 	CountUserImportItems(ctx context.Context, importID int64) ([]CountUserImportItemsRow, error)
 	CountUserImportItemsFiltered(ctx context.Context, arg CountUserImportItemsFilteredParams) (int64, error)
+	CountUserListTitles(ctx context.Context, listID int64) (int64, error)
+	CountUserLists(ctx context.Context, userID int64) (int64, error)
 	CountUserTitles(ctx context.Context, arg CountUserTitlesParams) (int64, error)
 	// User accounts and their sign-in sessions.
 	CountUsers(ctx context.Context) (int64, error)
@@ -73,6 +76,7 @@ type Querier interface {
 	// Imports of a user's history from other trackers (TV Time, Suite): the
 	// staged import, its items (one per title) and the watches it wrote.
 	CreateUserImport(ctx context.Context, arg CreateUserImportParams) (int64, error)
+	CreateUserList(ctx context.Context, arg CreateUserListParams) (int64, error)
 	CreateVenue(ctx context.Context, arg CreateVenueParams) (int64, error)
 	CreateVenueScreen(ctx context.Context, arg CreateVenueScreenParams) (int64, error)
 	CreateWatchFormat(ctx context.Context, arg CreateWatchFormatParams) (WatchFormat, error)
@@ -110,6 +114,8 @@ type Querier interface {
 	DeleteSeasonEpisodes(ctx context.Context, arg DeleteSeasonEpisodesParams) error
 	DeleteSessionByHash(ctx context.Context, tokenHash string) (DeleteSessionByHashRow, error)
 	DeleteSessionByID(ctx context.Context, id int64) (string, error)
+	// DeleteShowWatches removes the given watches of one show, to undo a bulk mark.
+	DeleteShowWatches(ctx context.Context, arg DeleteShowWatchesParams) (int64, error)
 	// Receipts are kept by Expo for about a day; older tickets can't be checked.
 	DeleteStalePushTickets(ctx context.Context) (int64, error)
 	// Retention: drop logs of runs that started before the cutoff.
@@ -126,6 +132,8 @@ type Querier interface {
 	DeleteUser(ctx context.Context, username string) (int64, error)
 	DeleteUserDevice(ctx context.Context, arg DeleteUserDeviceParams) (int64, error)
 	DeleteUserImport(ctx context.Context, arg DeleteUserImportParams) (int64, error)
+	DeleteUserList(ctx context.Context, arg DeleteUserListParams) (int64, error)
+	DeleteUserListTitle(ctx context.Context, arg DeleteUserListTitleParams) (int64, error)
 	// DeleteUserSessionByID ends one session only if it belongs to user_id.
 	DeleteUserSessionByID(ctx context.Context, arg DeleteUserSessionByIDParams) (string, error)
 	DeleteUserSessions(ctx context.Context, arg DeleteUserSessionsParams) (int64, error)
@@ -155,6 +163,7 @@ type Querier interface {
 	// ExportDiscParts is the parts of the box sets the user owns a copy of.
 	ExportDiscParts(ctx context.Context, userID int64) ([]ExportDiscPartsRow, error)
 	ExportDiscs(ctx context.Context, userID int64) ([]ExportDiscsRow, error)
+	ExportLists(ctx context.Context, userID int64) ([]ExportListsRow, error)
 	ExportPreferences(ctx context.Context, userID int64) (string, error)
 	ExportSubscriptions(ctx context.Context, userID int64) ([]ExportSubscriptionsRow, error)
 	ExportTags(ctx context.Context, userID int64) ([]ExportTagsRow, error)
@@ -224,11 +233,12 @@ type Querier interface {
 	// tmdb_titles row of a charted title over the on-demand tracked_titles cache.
 	GetTitleSnapshot(ctx context.Context, arg GetTitleSnapshotParams) (GetTitleSnapshotRow, error)
 	GetTmdbTitle(ctx context.Context, arg GetTmdbTitleParams) (TmdbTitle, error)
-	GetTrackedEpisode(ctx context.Context, arg GetTrackedEpisodeParams) (TrackedEpisode, error)
+	GetTrackedEpisode(ctx context.Context, arg GetTrackedEpisodeParams) (GetTrackedEpisodeRow, error)
 	GetTrackedEpisodesFetchedAt(ctx context.Context, tmdbID string) (string, error)
 	GetUserByUsername(ctx context.Context, username string) (User, error)
 	GetUserImport(ctx context.Context, arg GetUserImportParams) (UserImport, error)
 	GetUserImportItem(ctx context.Context, arg GetUserImportItemParams) (UserImportItem, error)
+	GetUserList(ctx context.Context, arg GetUserListParams) (GetUserListRow, error)
 	GetUserPreferences(ctx context.Context, userID int64) (GetUserPreferencesRow, error)
 	GetUserTitle(ctx context.Context, arg GetUserTitleParams) (GetUserTitleRow, error)
 	GetVenue(ctx context.Context, id int64) (Venue, error)
@@ -244,6 +254,7 @@ type Querier interface {
 	// HasLegacySessions reports whether any session still has a token digest
 	// from before the sha256: format (PBKDF2, no prefix).
 	HasLegacySessions(ctx context.Context) (bool, error)
+	HasUserListTitle(ctx context.Context, arg HasUserListTitleParams) (int64, error)
 	InsertCinemaSubscriptionPeriod(ctx context.Context, arg InsertCinemaSubscriptionPeriodParams) error
 	InsertCinemaSubscriptionPrice(ctx context.Context, arg InsertCinemaSubscriptionPriceParams) error
 	InsertCredit(ctx context.Context, arg InsertCreditParams) error
@@ -610,7 +621,7 @@ type Querier interface {
 	ListTop10ByProvider(ctx context.Context, arg ListTop10ByProviderParams) ([]ListTop10ByProviderRow, error)
 	// ListTrackedTitlesToRefresh lists the cached titles that are not in
 	// tmdb_titles (charted titles get their metadata and credits there), those
-	// without genres, artwork or credits first (cached before those were stored), then
+	// without genres, artwork, an IMDb ID or credits first (cached before those were stored), then
 	// the oldest.
 	ListTrackedTitlesToRefresh(ctx context.Context) ([]ListTrackedTitlesToRefreshRow, error)
 	// Report rows of Netflix originals not linked to a Netflix Top 10 title.
@@ -625,6 +636,14 @@ type Querier interface {
 	ListUserImportItemsToCommit(ctx context.Context, arg ListUserImportItemsToCommitParams) ([]UserImportItem, error)
 	ListUserImportItemsToMatch(ctx context.Context, arg ListUserImportItemsToMatchParams) ([]UserImportItem, error)
 	ListUserImports(ctx context.Context, userID int64) ([]UserImport, error)
+	ListUserListOrder(ctx context.Context, listID int64) ([]ListUserListOrderRow, error)
+	// ListUserListTitles is the titles of one list, or of all the user's lists
+	// when list_id is 0, in the user's order, with what the user has seen of each.
+	// Episode counts leave specials out.
+	ListUserListTitles(ctx context.Context, arg ListUserListTitlesParams) ([]ListUserListTitlesRow, error)
+	// Custom lists. Every statement is scoped by user_id, directly or through the
+	// list it touches.
+	ListUserLists(ctx context.Context, userID int64) ([]ListUserListsRow, error)
 	ListUserTags(ctx context.Context, userID int64) ([]ListUserTagsRow, error)
 	// ListUserTitles lists a user's tracked titles with their display metadata.
 	// An empty status lists every tracked title. The sort key is passed through a
@@ -665,6 +684,9 @@ type Querier interface {
 	ListWebhooks(ctx context.Context) ([]Webhook, error)
 	// Also classify inactive rows before the next maintenance run.
 	LookupEndedSession(ctx context.Context, hash string) (LookupEndedSessionRow, error)
+	// MakeRoomInUserList moves the titles from a position on one down, so a title
+	// can go back where it was.
+	MakeRoomInUserList(ctx context.Context, arg MakeRoomInUserListParams) error
 	MarkTmdbOffersFetched(ctx context.Context, arg MarkTmdbOffersFetchedParams) error
 	// Records a Wikidata lookup (found or not), creating the row if needed.
 	MarkTmdbTitleWikidataFetched(ctx context.Context, arg MarkTmdbTitleWikidataFetchedParams) error
@@ -693,6 +715,7 @@ type Querier interface {
 	MoviesWatchedAt(ctx context.Context, arg MoviesWatchedAtParams) ([]string, error)
 	// NextActiveUserImport is the oldest import with background work left.
 	NextActiveUserImport(ctx context.Context) (UserImport, error)
+	NextUserListPosition(ctx context.Context, listID int64) (int64, error)
 	NextWatchlistPosition(ctx context.Context, userID int64) (int64, error)
 	PruneEndedSessions(ctx context.Context, retention string) error
 	// People left without any credit, charted or tracked (their titles'
@@ -781,6 +804,7 @@ type Querier interface {
 	SetTrackedTitleCreditsFetched(ctx context.Context, arg SetTrackedTitleCreditsFetchedParams) error
 	SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) (int64, error)
 	SetUserImportStatus(ctx context.Context, arg SetUserImportStatusParams) error
+	SetUserListTitlePosition(ctx context.Context, arg SetUserListTitlePositionParams) error
 	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) (int64, error)
 	SetUserRole(ctx context.Context, arg SetUserRoleParams) (int64, error)
 	// SetUserTitleState creates or updates the parts of a user's title state that
@@ -859,6 +883,7 @@ type Querier interface {
 	TitleMappingStats(ctx context.Context) (TitleMappingStatsRow, error)
 	TouchAPIKey(ctx context.Context, id int64) error
 	TouchSession(ctx context.Context, id int64) error
+	TouchUserList(ctx context.Context, arg TouchUserListParams) (int64, error)
 	// Unmatched titles per country they charted in, from a date on.
 	UnmatchedTitlesByCountry(ctx context.Context, since string) ([]UnmatchedTitlesByCountryRow, error)
 	// UpNext is the next aired, unwatched episode of each show the user is part
@@ -872,6 +897,7 @@ type Querier interface {
 	UpdateNetflixSeasonMapping(ctx context.Context, arg UpdateNetflixSeasonMappingParams) error
 	UpdateRankingSeason(ctx context.Context, arg UpdateRankingSeasonParams) error
 	UpdateTaskSchedule(ctx context.Context, arg UpdateTaskScheduleParams) (TaskSchedule, error)
+	UpdateUserList(ctx context.Context, arg UpdateUserListParams) (int64, error)
 	UpdateUserPreferencesIfMatch(ctx context.Context, arg UpdateUserPreferencesIfMatchParams) (int64, error)
 	UpdateVenue(ctx context.Context, arg UpdateVenueParams) (int64, error)
 	UpdateVenueScreen(ctx context.Context, arg UpdateVenueScreenParams) (int64, error)
