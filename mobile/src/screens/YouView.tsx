@@ -3,6 +3,7 @@ import { type ComponentRef, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useSignedIn } from '@/auth/session';
+import { Button } from '@/components/Button';
 import { PosterTile } from '@/components/Media';
 import { PressScale } from '@/components/PressScale';
 import { Text } from '@/components/Text';
@@ -14,6 +15,7 @@ import { useTabScrollToTop } from '@/layout/tab-scroll';
 import { useWindowClass } from '@/layout/window-class';
 import { usePosterTag } from '@/layout/PosterTransition';
 import { titleHref } from '@/lib/actions';
+import { useToday } from '@/lib/today';
 import { useWhileFocused } from '@/lib/follow';
 import { formatMoney } from '@/lib/format';
 import { usePullToRefresh } from '@/lib/refresh';
@@ -44,6 +46,7 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
   const [width, setWidth] = useState(0);
   // What you logged elsewhere rolls in when you're back to see it.
   const s = useWhileFocused(stats.data);
+  const today = useToday();
   const name = account.data?.user?.username ?? session.user.username;
   const since = account.data?.user?.created_at ? new Date(account.data.user.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '';
 
@@ -80,6 +83,13 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
         </View>
       </View>
 
+      {today.slice(5, 7) === '12' && s?.this_year?.watches ? (
+        <Card title={`Your ${today.slice(0, 4)} in one picture`}>
+          <Text variant="muted">Your hours, films and episodes, ready to share.</Text>
+          <Button title="See your picture" onPress={() => router.push('/year')} />
+        </Card>
+      ) : null}
+
       <SectionHead title="Statistics" onMore={() => router.push('/stats')} />
       {stats.isPending ? <ActivityIndicator color={colors.textMuted} /> : null}
       {s ? (
@@ -100,7 +110,7 @@ export function YouView({ onOpen }: { onOpen: (page: 'diary') => void }) {
 
       {s ? (
         <>
-          <SectionHead title="This year" />
+          <SectionHead title="This year" onMore={() => router.push('/year')} />
           <View style={styles.tiles}>
             <StatTile value={(s.this_year_episodes ?? 0).toLocaleString()} label="Episodes" />
             <StatTile value={(s.this_year_movies ?? 0).toLocaleString()} label="Movies" />

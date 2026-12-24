@@ -325,6 +325,15 @@ export function useStatsSummary(from?: string) {
   });
 }
 
+/** The look back over one year. */
+export function useStatsYear(year: number, enabled = true) {
+  return useQuery({
+    queryKey: ['stats', 'year', year],
+    enabled,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/me/stats/year', { params: { query: { year } }, signal })),
+  });
+}
+
 /** One episode's details and your watches of it. */
 export function useEpisode(show: string, season: number, episode: number) {
   return useQuery({

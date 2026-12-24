@@ -9,6 +9,7 @@ export type LibraryState = {
   status?: string | null;
   rating?: number | null;
   last_watched_at?: string | null;
+  poster_path?: string | null;
   episodes_watched?: number;
 };
 

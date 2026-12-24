@@ -91,3 +91,17 @@ Phone only: `Hero` in `mobile/src/screens/title-parts.tsx`, for films and shows 
   About; the card, which has the room, still lists them.
 - **The buttons stay on the first screen of a 320 × 568 phone:** the artwork is at most 30% of the window's height
   and a name takes at most three lines, in a smaller size if it must.
+
+## N5 Your year, as a picture to share
+
+Phone only: `mobile/src/components/YearPicture.tsx` draws it, `YearView.tsx` shows and shares it.
+
+- **What can be on it is a short list** in `mobile/src/data/year-picture.ts`: hours, films, episodes, longest streak,
+  the most watched title and up to four posters. Prices, places and notes never reach the drawing.
+- **It is always drawn at one size and always dark,** whatever the phone, theme or text size; the preview is that
+  drawing scaled. The saved file is 1080 × 1920 or 1080 × 1080.
+- **Shows and films get a poster in turn,** starting with the most watched, or a show's episodes push out every film.
+- **"Share picture" waits for the posters,** and your name is off again each time the page opens.
+- "This year" on You opens it all year; in December You also has a card for it. In January, with nothing logged yet,
+  it shows last year.
+- It uses `react-native-view-shot`, so it needs a new build of the app, not only an update.

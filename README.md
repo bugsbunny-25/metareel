@@ -61,8 +61,8 @@ app, an admin console, iOS and Android apps, and an API.
 **Apps**
 - **Web app** at `/`: everything above, in a dark, artwork-led design.
 - **Mobile app** for iOS and Android: the same, plus home-screen widgets, a
-  share sheet, notifications, offline logging and layouts for foldables and
-  tablets. Android builds are attached to each
+  share sheet, a picture of your year to share, notifications, offline logging
+  and layouts for foldables and tablets. Android builds are attached to each
   [release](https://github.com/bugsbunny-25/metareel/releases); iOS ships
   through TestFlight.
 - **Admin console** at `/admin`: data health, title mapping fixes, schedules,
