@@ -1323,10 +1323,11 @@ paths:
   /api/v1/leaderboards:
     get:
       operationId: getLeaderboard
-      summary: Titles ranked by chart points over a period
+      summary: Titles ranked by chart points, or by days at number 1, over a period
       description: >
         Points per chart per day: rank 1 = 10 … rank 10 = 1. Omit country /
-        provider to sum over all. period=week (default) is the 7 days ending
+        provider to sum over all. `sort=days_at_number_1` ranks by the days a
+        title was number 1 on some chart, and leaves out those that never were. period=week (default) is the 7 days ending
         on `date` (default: the current chart date); custom uses from/to (at
         most 366 days).
       parameters:
@@ -1342,6 +1343,9 @@ paths:
           schema: { type: string }
         - $ref: "#/components/parameters/CategoryQuery"
         - $ref: "#/components/parameters/KindQuery"
+        - name: sort
+          in: query
+          schema: { type: string, enum: [points, days_at_number_1], default: points }
         - $ref: "#/components/parameters/LimitQuery"
         - $ref: "#/components/parameters/ChartIncludeParam"
         - $ref: "#/components/parameters/LanguageParam"
@@ -2896,6 +2900,220 @@ paths:
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /api/v1/me/lists:
+    get:
+      operationId: listUserLists
+      tags: [Tracking]
+      summary: The lists you made
+      description: >
+        Lists the user made themselves, films and shows mixed, the one changed
+        last first. The watchlist is not one of them. With `tmdb_kind` and
+        `tmdb_id` each says whether it contains that title.
+      security:
+        - BearerSession: []
+        - SessionCookie: []
+      parameters:
+        - { name: tmdb_kind, in: query, required: false, schema: { type: string, enum: [movie, tv] } }
+        - { name: tmdb_id, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: The lists
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserListsResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+    post:
+      operationId: createUserList
+      tags: [Tracking]
+      summary: Make a list
+      description: >
+        At most 200 lists of 1000 titles.
+      security:
+        - BearerSession: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateUserListInput" }
+      responses:
+        "201":
+          description: The new list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserListResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/TrackingCrossSite" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/me/lists/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 }, description: List ID }
+    get:
+      operationId: getUserList
+      tags: [Tracking]
+      summary: One list with its titles in order
+      security:
+        - BearerSession: []
+        - SessionCookie: []
+      responses:
+        "200":
+          description: The list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserListResponse" }
+        "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: updateUserList
+      tags: [Tracking]
+      summary: Change a list's name, note or numbering
+      description: >
+        Fields left out are kept; an empty note clears it.
+      security:
+        - BearerSession: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateUserListInput" }
+      responses:
+        "200":
+          description: The list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserListResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/TrackingCrossSite" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteUserList
+      tags: [Tracking]
+      summary: Delete a list
+      description: >
+        Permanent. The diary and the watchlist are not touched.
+      security:
+        - BearerSession: []
+        - SessionCookie: []
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/TrackingCrossSite" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/me/lists/{id}/titles/{kind}/{tmdb_id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 }, description: List ID }
+      - { name: kind, in: path, required: true, schema: { type: string, enum: [movie, tv] } }
+      - { name: tmdb_id, in: path, required: true, schema: { type: string }, description: "TMDB ID (numeric)" }
+    put:
+      operationId: addToUserList
+      tags: [Tracking]
+      summary: Put a title on a list
+      description: >
+        At the end unless `position` says where. A title already there stays
+        where it is, so repeating the request is safe.
+      security:
+        - BearerSession: []
+        - SessionCookie: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: 
+              type: object
+              properties:
+                position: { type: integer, minimum: 1, description: "Its place, counted from 1, to undo a removal" }
+      responses:
+        "200":
+          description: The list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserListResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/TrackingCrossSite" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: removeFromUserList
+      tags: [Tracking]
+      summary: Take a title off a list
+      description: >
+        One that isn't on it is no error.
+      security:
+        - BearerSession: []
+        - SessionCookie: []
+      responses:
+        "204": { description: Removed }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/TrackingCrossSite" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/me/lists/{id}/order:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 }, description: List ID }
+    put:
+      operationId: orderUserList
+      tags: [Tracking]
+      summary: Put a list in order
+      description: >
+        Titles the list has and the request doesn't name keep their order after
+        the named ones; names the list doesn't have are ignored.
+      security:
+        - BearerSession: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: 
+              type: object
+              required: [titles]
+              properties:
+                titles: { type: array, minItems: 1, maxItems: 1000, items: { $ref: "#/components/schemas/TitleRef" } }
+      responses:
+        "200":
+          description: The list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserListResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/TrackingCrossSite" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/me/lists/{id}/watchlist:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 }, description: List ID }
+    post:
+      operationId: watchlistUserList
+      tags: [Tracking]
+      summary: Put a list on the watchlist
+      description: >
+        Every title of the list you haven't started and haven't given a status,
+        in the list's order.
+      security:
+        - BearerSession: []
+        - SessionCookie: []
+      responses:
+        "200":
+          description: The titles this put on the watchlist
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [added]
+                properties:
+                  added: { type: array, items: { $ref: "#/components/schemas/TitleRef" } }
+        "401": { $ref: "#/components/responses/TrackingUnauthorized" }
+        "403": { $ref: "#/components/responses/TrackingCrossSite" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /api/v1/me/tags:
     get:
       operationId: listWatchTags
@@ -3020,7 +3238,7 @@ paths:
                       watch_ids:
                         type: array
                         items: { type: integer, format: int64 }
-                        description: The watches this stored. Delete each to undo it; DELETE on this path removes every watch of the episodes.
+                        description: The watches this stored. Send them as watch_ids to DELETE on this path to undo it
                       previous_state: { $ref: "#/components/schemas/PreviousTitleState" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/TrackingUnauthorized" }
@@ -3033,6 +3251,8 @@ paths:
       description: >
         Deletes every watch of the episodes the scope selects, permanently.
         Unlike marking, this covers episodes whether or not they have aired.
+        With `watch_ids` it deletes only those watches of the show and ignores
+        the scope: the undo of a bulk mark.
       security:
         - BearerSession: []
         - SessionCookie: []
@@ -3041,6 +3261,7 @@ paths:
         - { name: season, in: query, required: false, schema: { type: integer }, description: Required for every scope but all }
         - { name: episode, in: query, required: false, schema: { type: integer }, description: Required for the episode and up_to scopes }
         - { name: include_specials, in: query, required: false, schema: { type: boolean, default: false } }
+        - { name: watch_ids, in: query, required: false, schema: { type: string }, description: "Up to 500 watch IDs, comma separated" }
       responses:
         "200":
           description: How many watches were removed, with the show's new progress
@@ -4411,7 +4632,7 @@ paths:
       description: >
         Your own data only: every watch (the diary, with where, how, what it
         cost, tags and notes), your state per title (watchlist and its order,
-        status, title rating, favourite), tags, cinema subscriptions with
+        status, title rating, favourite), tags, the lists you made, cinema subscriptions with
         their billing runs and prices, the discs you own and your
         preferences. `json` is one document (PersonalExport); `csv` is a zip
         with one CSV per section (box-set parts in disc_parts.csv), the
@@ -5467,6 +5688,10 @@ components:
           type: array
           description: Your state per title (status, rating, favorite, watchlist_position, watchlist_note, watch_count)
           items: { type: object, additionalProperties: true }
+        lists:
+          type: array
+          description: The lists you made, with their titles in order (name, note, numbered, titles)
+          items: { type: object, additionalProperties: true }
         tags:
           type: array
           items:
@@ -5932,6 +6157,8 @@ components:
         air_date: { type: string, nullable: true, description: "YYYY-MM-DD; null means TBA, which counts as not aired" }
         episode_type: { type: string, nullable: true, enum: [standard, finale, mid_season] }
         runtime: { type: integer, nullable: true, description: Minutes }
+        still_path: { type: string, description: "TMDB path of the episode's picture; absent when there is none. Only on the show page" }
+        overview: { type: string, description: "What happens in it; absent when unknown. Only on the show page" }
         watch_count: { type: integer, description: How often this user has watched it }
         last_watched_at: { type: string, nullable: true }
     ShowSeason:
@@ -6030,6 +6257,72 @@ components:
       properties:
         preferences: { $ref: "#/components/schemas/Preferences" }
         updated_at: { type: string, example: "2026-12-08 10:15:00" }
+    TitleRef:
+      type: object
+      required: [tmdb_kind, tmdb_id]
+      properties:
+        tmdb_kind: { type: string, enum: [movie, tv] }
+        tmdb_id: { type: string }
+    CreateUserListInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 100 }
+        note: { type: string, maxLength: 1000 }
+        numbered: { type: boolean, default: true, description: Show the titles with their place }
+        titles: { type: array, maxItems: 1000, items: { $ref: "#/components/schemas/TitleRef" }, description: "Its first titles, in order" }
+    UpdateUserListInput:
+      type: object
+      properties:
+        name: { type: string, maxLength: 100 }
+        note: { type: string, maxLength: 1000 }
+        numbered: { type: boolean }
+    UserListsResponse:
+      type: object
+      required: [lists]
+      properties:
+        lists: { type: array, items: { $ref: "#/components/schemas/UserListSummary" } }
+    UserListResponse:
+      type: object
+      required: [list, titles]
+      properties:
+        list: { $ref: "#/components/schemas/UserListSummary" }
+        titles: { type: array, items: { $ref: "#/components/schemas/UserListTitle" } }
+    UserListSummary:
+      type: object
+      required: [id, name, numbered, title_count, seen_count, posters, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        note: { type: string }
+        numbered: { type: boolean }
+        title_count: { type: integer }
+        seen_count: { type: integer, description: "Films watched and shows with nothing aired left, from the diary" }
+        posters: { type: array, items: { type: string }, description: Poster paths of its first three titles that have one }
+        contains: { type: boolean, description: Only when the request named a title }
+        created_at: { type: string }
+        updated_at: { type: string, description: "UTC; renamed, or its titles changed" }
+    UserListTitle:
+      type: object
+      required: [tmdb_kind, tmdb_id, status, watch_count, episodes_watched, watched_episodes, aired_episodes, seen, added_at]
+      properties:
+        tmdb_kind: { type: string, enum: [movie, tv] }
+        tmdb_id: { type: string }
+        title: { type: string }
+        release_date: { type: string }
+        poster_path: { type: string }
+        runtime: { type: integer }
+        genres: { type: array, items: { type: string } }
+        imdb_rating: { type: number }
+        status: { $ref: "#/components/schemas/TrackingStatus" }
+        rating: { type: integer, minimum: 1, maximum: 10, description: Half-stars out of five }
+        last_watched_at: { type: string }
+        watch_count: { type: integer }
+        episodes_watched: { type: integer, description: "Distinct episodes seen, specials included; 0 for a film" }
+        watched_episodes: { type: integer, description: "Aired episodes seen, without specials; 0 for a film" }
+        aired_episodes: { type: integer, description: "Without specials; 0 for a film" }
+        seen: { type: boolean, description: "A film watched once, or a show with nothing aired left" }
+        added_at: { type: string }
     Preferences:
       type: object
       properties:
@@ -6059,6 +6352,14 @@ components:
             service when none are listed) in `country`, included in a
             subscription, free or with ads. Needs `country` and a device
             (PUT /api/v1/me/devices); off unless true.
+        hide_spoilers:
+          type: boolean
+          description: >
+            Hide the picture, description and guest stars of episodes the user
+            hasn't watched, on their own screens. On unless false. A wish for
+            clients: no response leaves anything out.
+        hide_episode_names: { type: boolean, description: 'Also hide their names ("Episode 4"); off unless true' }
+        setup_done: { type: boolean, description: The first-run setup was finished or skipped on any device }
     UserDevice:
       type: object
       description: A phone registered for push notifications. Its token is never returned.
@@ -6290,6 +6591,8 @@ components:
         release_date: { type: string }
         poster_path: { type: string }
         runtime: { type: integer }
+        genres: { type: array, items: { type: string }, description: "On list responses, when known" }
+        imdb_rating: { type: number, description: "On list responses, when known" }
     TrackedTitleResponse:
       type: object
       properties:
@@ -6850,6 +7153,7 @@ components:
                   days_on_charts: { type: integer }
                   appearances: { type: integer, description: Chart × date entries }
                   best_rank: { type: integer }
+                  days_at_number_1: { type: integer, description: Distinct dates at number 1 on some chart }
                   countries: { type: array, items: { type: string } }
                   providers: { type: array, items: { type: string } }
                   slugs: { type: array, items: { type: string }, description: FlixPatrol titles merged into this TMDB title }
@@ -7459,7 +7763,7 @@ components:
             rating_changed, pageview_spike, netflix_top10_week, netflix_engagement, season_premiere, release, netflix_premiere]
         date: { type: string, format: date, description: "UTC; a span's first day" }
         end_date: { type: string, format: date, description: "A span's last day (#1 runs, spikes, Netflix weeks, report periods)" }
-        summary: { type: string, example: "Debuted at #3 on netflix TV shows (US)" }
+        summary: { type: string, example: "Debuted at #3 on Netflix shows (US)" }
         chart:
           type: object
           description: chart_* events

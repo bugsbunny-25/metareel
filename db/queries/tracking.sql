@@ -7,12 +7,12 @@
 INSERT INTO tracked_titles (
     tmdb_kind, tmdb_id, title, original_title, release_date, year,
     poster_path, runtime, number_of_seasons, number_of_episodes,
-    genres, origin_countries, original_language, backdrop_path, fetched_at
+    genres, origin_countries, original_language, backdrop_path, imdb_id, fetched_at
 ) VALUES (
     sqlc.arg(tmdb_kind), sqlc.arg(tmdb_id), sqlc.arg(title), sqlc.arg(original_title),
     sqlc.narg(release_date), sqlc.narg(year), sqlc.narg(poster_path), sqlc.narg(runtime),
     sqlc.narg(number_of_seasons), sqlc.narg(number_of_episodes),
-    sqlc.narg(genres), sqlc.narg(origin_countries), sqlc.narg(original_language), sqlc.arg(backdrop_path), CURRENT_TIMESTAMP
+    sqlc.narg(genres), sqlc.narg(origin_countries), sqlc.narg(original_language), sqlc.arg(backdrop_path), sqlc.arg(imdb_id), CURRENT_TIMESTAMP
 )
 ON CONFLICT(tmdb_kind, tmdb_id) DO UPDATE SET
     title = excluded.title,
@@ -27,18 +27,19 @@ ON CONFLICT(tmdb_kind, tmdb_id) DO UPDATE SET
     origin_countries = excluded.origin_countries,
     original_language = excluded.original_language,
     backdrop_path = excluded.backdrop_path,
+    imdb_id = excluded.imdb_id,
     fetched_at = CURRENT_TIMESTAMP;
 
 -- ListTrackedTitlesToRefresh lists the cached titles that are not in
 -- tmdb_titles (charted titles get their metadata and credits there), those
--- without genres, artwork or credits first (cached before those were stored), then
+-- without genres, artwork, an IMDb ID or credits first (cached before those were stored), then
 -- the oldest.
 -- name: ListTrackedTitlesToRefresh :many
-SELECT c.tmdb_kind, c.tmdb_id, CAST(c.genres IS NULL OR c.backdrop_path IS NULL AS INTEGER) AS missing_metadata,
+SELECT c.tmdb_kind, c.tmdb_id, CAST(c.genres IS NULL OR c.backdrop_path IS NULL OR c.imdb_id IS NULL AS INTEGER) AS missing_metadata,
        CAST(c.credits_fetched_at IS NULL AS INTEGER) AS missing_credits
 FROM tracked_titles c
 WHERE NOT EXISTS (SELECT 1 FROM tmdb_titles t WHERE t.tmdb_kind = c.tmdb_kind AND t.tmdb_id = c.tmdb_id)
-ORDER BY (c.genres IS NULL OR c.backdrop_path IS NULL OR c.credits_fetched_at IS NULL) DESC, c.fetched_at, c.tmdb_kind, c.tmdb_id;
+ORDER BY (c.genres IS NULL OR c.backdrop_path IS NULL OR c.imdb_id IS NULL OR c.credits_fetched_at IS NULL) DESC, c.fetched_at, c.tmdb_kind, c.tmdb_id;
 
 -- name: DeleteTrackedTitleCredits :exec
 DELETE FROM tracked_title_credits WHERE tmdb_kind = sqlc.arg(tmdb_kind) AND tmdb_id = sqlc.arg(tmdb_id);
@@ -59,6 +60,7 @@ SET fetched_at = CURRENT_TIMESTAMP,
     genres = COALESCE(genres, '[]'),
     origin_countries = COALESCE(origin_countries, '[]'),
     backdrop_path = COALESCE(backdrop_path, ''),
+    imdb_id = COALESCE(imdb_id, ''),
     credits_fetched_at = COALESCE(credits_fetched_at, CURRENT_TIMESTAMP)
 WHERE tmdb_kind = sqlc.arg(tmdb_kind) AND tmdb_id = sqlc.arg(tmdb_id);
 
@@ -188,10 +190,13 @@ SELECT
     CAST(COALESCE(NULLIF(t.title, ''), NULLIF(c.title, ''), '') AS TEXT) AS title,
     CAST(COALESCE(NULLIF(t.release_date, ''), NULLIF(c.release_date, ''), '') AS TEXT) AS release_date,
     CAST(COALESCE(t.poster_path, c.poster_path, '') AS TEXT) AS poster_path,
-    CAST(COALESCE(t.runtime, c.runtime, 0) AS INTEGER) AS runtime
+    CAST(COALESCE(t.runtime, c.runtime, 0) AS INTEGER) AS runtime,
+    CAST(COALESCE(t.genres, c.genres, '') AS TEXT) AS genres,
+    i.average_rating AS imdb_rating
 FROM user_titles u, (SELECT CAST(sqlc.arg(sort) AS TEXT) AS sort_key) o
 LEFT JOIN tmdb_titles t ON t.tmdb_kind = u.tmdb_kind AND t.tmdb_id = u.tmdb_id
 LEFT JOIN tracked_titles c ON c.tmdb_kind = u.tmdb_kind AND c.tmdb_id = u.tmdb_id
+LEFT JOIN imdb_ratings i ON i.imdb_id = COALESCE(NULLIF(t.imdb_id, ''), NULLIF(c.imdb_id, ''))
 WHERE u.user_id = sqlc.arg(user_id)
   AND (CAST(sqlc.arg(status) AS TEXT) = '' OR u.status = sqlc.arg(status))
   AND (CAST(sqlc.arg(tmdb_kind) AS TEXT) = '' OR u.tmdb_kind = sqlc.arg(tmdb_kind))
@@ -291,6 +296,12 @@ WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);
 
 -- name: DeleteWatchEntry :execrows
 DELETE FROM watch_entries WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);
+
+-- DeleteShowWatches removes the given watches of one show, to undo a bulk mark.
+-- name: DeleteShowWatches :execrows
+DELETE FROM watch_entries
+WHERE user_id = sqlc.arg(user_id) AND tmdb_kind = 'tv' AND tmdb_id = sqlc.arg(tmdb_id)
+  AND id IN (sqlc.slice(ids));
 
 -- RenumberWatches stamps each of one title's watches with its chronological
 -- ordinal: per episode for a show, per title for a movie, ordered by ended_at

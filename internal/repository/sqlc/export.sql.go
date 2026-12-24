@@ -177,6 +177,65 @@ func (q *Queries) ExportDiscs(ctx context.Context, userID int64) ([]ExportDiscsR
 	return items, nil
 }
 
+const exportLists = `-- name: ExportLists :many
+SELECT l.id, l.name, l.note, l.numbered, l.created_at, l.updated_at,
+    CAST(COALESCE((SELECT json_group_array(json_object('position', x.position, 'tmdb_kind', x.tmdb_kind, 'tmdb_id', x.tmdb_id,
+        'imdb_id', x.imdb_id, 'title', x.title, 'year', x.year, 'added_at', x.added_at)) FROM (
+        SELECT ROW_NUMBER() OVER (ORDER BY lt.position, lt.added_at, lt.tmdb_kind, lt.tmdb_id) AS position,
+            lt.tmdb_kind, lt.tmdb_id, lt.added_at,
+            COALESCE(NULLIF(t.imdb_id, ''), tt.imdb_id, '') AS imdb_id,
+            COALESCE(NULLIF(t.title, ''), NULLIF(tt.title, ''), '') AS title,
+            COALESCE(CAST(substr(COALESCE(NULLIF(t.release_date, ''), NULLIF(tt.release_date, '')), 1, 4) AS INTEGER), tt.year, 0) AS year
+        FROM user_list_titles lt
+        LEFT JOIN tracked_titles tt ON tt.tmdb_kind = lt.tmdb_kind AND tt.tmdb_id = lt.tmdb_id
+        LEFT JOIN tmdb_titles t ON t.tmdb_kind = lt.tmdb_kind AND t.tmdb_id = lt.tmdb_id
+        WHERE lt.list_id = l.id ORDER BY 1) x), '[]') AS TEXT) AS titles_json
+FROM user_lists l
+WHERE l.user_id = ?1
+ORDER BY l.created_at, l.id
+`
+
+type ExportListsRow struct {
+	ID         int64          `json:"id"`
+	Name       string         `json:"name"`
+	Note       sql.NullString `json:"note"`
+	Numbered   int64          `json:"numbered"`
+	CreatedAt  string         `json:"created_at"`
+	UpdatedAt  string         `json:"updated_at"`
+	TitlesJson string         `json:"titles_json"`
+}
+
+func (q *Queries) ExportLists(ctx context.Context, userID int64) ([]ExportListsRow, error) {
+	rows, err := q.db.QueryContext(ctx, exportLists, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportListsRow{}
+	for rows.Next() {
+		var i ExportListsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Note,
+			&i.Numbered,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TitlesJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportPreferences = `-- name: ExportPreferences :one
 SELECT CAST(COALESCE((SELECT data FROM user_preferences WHERE user_id = ?1), '{}') AS TEXT) AS data
 `

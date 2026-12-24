@@ -444,7 +444,7 @@ func (s *AnalyticsService) RatingsVsPopularity(ctx context.Context, q AnalyticsQ
 	if err != nil {
 		return nil, err
 	}
-	board := aggregateLeaderboard(rows, f.kind, 300)
+	board := aggregateLeaderboard(rows, f.kind, false, 300)
 	out := &RatingsVsPopularityResponse{AnalyticsEcho: f.echo(), AcclaimedUnderwatched: []RatedTitle{}, PopularPoorlyRated: []RatedTitle{}, Items: []RatedTitle{}}
 	var imdbIDs []string
 	for _, e := range board {
@@ -580,7 +580,7 @@ func (s *AnalyticsService) Genres(ctx context.Context, q AnalyticsQuery) (*Genre
 	if err != nil {
 		return nil, err
 	}
-	board := aggregateLeaderboard(rows, f.kind, math.MaxInt32)
+	board := aggregateLeaderboard(rows, f.kind, false, math.MaxInt32)
 	var refs []repository.TmdbRef
 	for _, e := range board {
 		if e.TmdbID != nil {

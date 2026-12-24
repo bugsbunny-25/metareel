@@ -193,6 +193,16 @@ func Register(e *echo.Echo, h *handler.Handler, cfg *config.Config) {
 	me.POST("/imports/:id/commit", h.CommitImport)
 	me.POST("/imports/:id/retry", h.RetryImport)
 	me.POST("/imports/:id/undo", h.UndoImport)
+	// Lists the user makes themselves; the watchlist is not one of them.
+	me.GET("/lists", h.ListLists)
+	me.POST("/lists", h.CreateList)
+	me.GET("/lists/:id", h.GetList)
+	me.PATCH("/lists/:id", h.UpdateList)
+	me.DELETE("/lists/:id", h.DeleteList)
+	me.PUT("/lists/:id/titles/:kind/:tmdb_id", h.AddListTitle)
+	me.DELETE("/lists/:id/titles/:kind/:tmdb_id", h.RemoveListTitle)
+	me.PUT("/lists/:id/order", h.ReorderList)
+	me.POST("/lists/:id/watchlist", h.WatchlistList)
 	// Physical media: the user's copies, the shared releases they are copies
 	// of (with box-set parts and pictures), and barcode lookups.
 	me.GET("/discs", h.ListDiscs)

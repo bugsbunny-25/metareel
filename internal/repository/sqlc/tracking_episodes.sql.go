@@ -85,9 +85,20 @@ type GetTrackedEpisodeParams struct {
 	EpisodeNumber int64  `json:"episode_number"`
 }
 
-func (q *Queries) GetTrackedEpisode(ctx context.Context, arg GetTrackedEpisodeParams) (TrackedEpisode, error) {
+type GetTrackedEpisodeRow struct {
+	TmdbID        string         `json:"tmdb_id"`
+	SeasonNumber  int64          `json:"season_number"`
+	EpisodeNumber int64          `json:"episode_number"`
+	TmdbEpisodeID sql.NullString `json:"tmdb_episode_id"`
+	Name          string         `json:"name"`
+	AirDate       sql.NullString `json:"air_date"`
+	EpisodeType   sql.NullString `json:"episode_type"`
+	Runtime       sql.NullInt64  `json:"runtime"`
+}
+
+func (q *Queries) GetTrackedEpisode(ctx context.Context, arg GetTrackedEpisodeParams) (GetTrackedEpisodeRow, error) {
 	row := q.db.QueryRowContext(ctx, getTrackedEpisode, arg.TmdbID, arg.SeasonNumber, arg.EpisodeNumber)
-	var i TrackedEpisode
+	var i GetTrackedEpisodeRow
 	err := row.Scan(
 		&i.TmdbID,
 		&i.SeasonNumber,
@@ -205,6 +216,7 @@ func (q *Queries) ListMarkableEpisodes(ctx context.Context, arg ListMarkableEpis
 
 const listShowEpisodes = `-- name: ListShowEpisodes :many
 SELECT e.season_number, e.episode_number, e.tmdb_episode_id, e.name, e.air_date, e.episode_type, e.runtime,
+    e.still_path, e.overview,
     CAST(COALESCE((SELECT COUNT(*) FROM watch_entries w
                    WHERE w.user_id = ?1 AND w.tmdb_kind = 'tv'
                      AND w.tmdb_id = e.tmdb_id AND w.season_number = e.season_number
@@ -233,6 +245,8 @@ type ListShowEpisodesRow struct {
 	AirDate       sql.NullString `json:"air_date"`
 	EpisodeType   sql.NullString `json:"episode_type"`
 	Runtime       sql.NullInt64  `json:"runtime"`
+	StillPath     sql.NullString `json:"still_path"`
+	Overview      sql.NullString `json:"overview"`
 	WatchCount    int64          `json:"watch_count"`
 	LastWatchedAt string         `json:"last_watched_at"`
 }
@@ -256,6 +270,8 @@ func (q *Queries) ListShowEpisodes(ctx context.Context, arg ListShowEpisodesPara
 			&i.AirDate,
 			&i.EpisodeType,
 			&i.Runtime,
+			&i.StillPath,
+			&i.Overview,
 			&i.WatchCount,
 			&i.LastWatchedAt,
 		); err != nil {
@@ -679,17 +695,21 @@ func (q *Queries) UpNext(ctx context.Context, arg UpNextParams) ([]UpNextRow, er
 const upsertTrackedEpisode = `-- name: UpsertTrackedEpisode :exec
 
 INSERT INTO tracked_episodes (
-    tmdb_id, season_number, episode_number, tmdb_episode_id, name, air_date, episode_type, runtime
+    tmdb_id, season_number, episode_number, tmdb_episode_id, name, air_date, episode_type, runtime,
+    still_path, overview
 ) VALUES (
     ?1, ?2, ?3, ?4,
-    ?5, ?6, ?7, ?8
+    ?5, ?6, ?7, ?8,
+    ?9, ?10
 )
 ON CONFLICT(tmdb_id, season_number, episode_number) DO UPDATE SET
     tmdb_episode_id = excluded.tmdb_episode_id,
     name = excluded.name,
     air_date = excluded.air_date,
     episode_type = excluded.episode_type,
-    runtime = excluded.runtime
+    runtime = excluded.runtime,
+    still_path = excluded.still_path,
+    overview = excluded.overview
 `
 
 type UpsertTrackedEpisodeParams struct {
@@ -701,6 +721,8 @@ type UpsertTrackedEpisodeParams struct {
 	AirDate       sql.NullString `json:"air_date"`
 	EpisodeType   sql.NullString `json:"episode_type"`
 	Runtime       sql.NullInt64  `json:"runtime"`
+	StillPath     sql.NullString `json:"still_path"`
+	Overview      sql.NullString `json:"overview"`
 }
 
 // Episode tracking: the cached episodes of tracked shows, a user's progress
@@ -716,6 +738,8 @@ func (q *Queries) UpsertTrackedEpisode(ctx context.Context, arg UpsertTrackedEpi
 		arg.AirDate,
 		arg.EpisodeType,
 		arg.Runtime,
+		arg.StillPath,
+		arg.Overview,
 	)
 	return err
 }

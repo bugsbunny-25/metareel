@@ -91,6 +91,39 @@ func (q *Queries) DeleteEmptyUserTitle(ctx context.Context, arg DeleteEmptyUserT
 	return result.RowsAffected()
 }
 
+const deleteShowWatches = `-- name: DeleteShowWatches :execrows
+DELETE FROM watch_entries
+WHERE user_id = ?1 AND tmdb_kind = 'tv' AND tmdb_id = ?2
+  AND id IN (/*SLICE:ids*/?)
+`
+
+type DeleteShowWatchesParams struct {
+	UserID int64   `json:"user_id"`
+	TmdbID string  `json:"tmdb_id"`
+	Ids    []int64 `json:"ids"`
+}
+
+// DeleteShowWatches removes the given watches of one show, to undo a bulk mark.
+func (q *Queries) DeleteShowWatches(ctx context.Context, arg DeleteShowWatchesParams) (int64, error) {
+	query := deleteShowWatches
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.UserID)
+	queryParams = append(queryParams, arg.TmdbID)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	result, err := q.db.ExecContext(ctx, query, queryParams...)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteTrackedTitleCredits = `-- name: DeleteTrackedTitleCredits :exec
 DELETE FROM tracked_title_credits WHERE tmdb_kind = ?1 AND tmdb_id = ?2
 `
@@ -668,11 +701,11 @@ func (q *Queries) ListTagsForWatchEntries(ctx context.Context, arg ListTagsForWa
 }
 
 const listTrackedTitlesToRefresh = `-- name: ListTrackedTitlesToRefresh :many
-SELECT c.tmdb_kind, c.tmdb_id, CAST(c.genres IS NULL OR c.backdrop_path IS NULL AS INTEGER) AS missing_metadata,
+SELECT c.tmdb_kind, c.tmdb_id, CAST(c.genres IS NULL OR c.backdrop_path IS NULL OR c.imdb_id IS NULL AS INTEGER) AS missing_metadata,
        CAST(c.credits_fetched_at IS NULL AS INTEGER) AS missing_credits
 FROM tracked_titles c
 WHERE NOT EXISTS (SELECT 1 FROM tmdb_titles t WHERE t.tmdb_kind = c.tmdb_kind AND t.tmdb_id = c.tmdb_id)
-ORDER BY (c.genres IS NULL OR c.backdrop_path IS NULL OR c.credits_fetched_at IS NULL) DESC, c.fetched_at, c.tmdb_kind, c.tmdb_id
+ORDER BY (c.genres IS NULL OR c.backdrop_path IS NULL OR c.imdb_id IS NULL OR c.credits_fetched_at IS NULL) DESC, c.fetched_at, c.tmdb_kind, c.tmdb_id
 `
 
 type ListTrackedTitlesToRefreshRow struct {
@@ -684,7 +717,7 @@ type ListTrackedTitlesToRefreshRow struct {
 
 // ListTrackedTitlesToRefresh lists the cached titles that are not in
 // tmdb_titles (charted titles get their metadata and credits there), those
-// without genres, artwork or credits first (cached before those were stored), then
+// without genres, artwork, an IMDb ID or credits first (cached before those were stored), then
 // the oldest.
 func (q *Queries) ListTrackedTitlesToRefresh(ctx context.Context) ([]ListTrackedTitlesToRefreshRow, error) {
 	rows, err := q.db.QueryContext(ctx, listTrackedTitlesToRefresh)
@@ -767,10 +800,13 @@ SELECT
     CAST(COALESCE(NULLIF(t.title, ''), NULLIF(c.title, ''), '') AS TEXT) AS title,
     CAST(COALESCE(NULLIF(t.release_date, ''), NULLIF(c.release_date, ''), '') AS TEXT) AS release_date,
     CAST(COALESCE(t.poster_path, c.poster_path, '') AS TEXT) AS poster_path,
-    CAST(COALESCE(t.runtime, c.runtime, 0) AS INTEGER) AS runtime
+    CAST(COALESCE(t.runtime, c.runtime, 0) AS INTEGER) AS runtime,
+    CAST(COALESCE(t.genres, c.genres, '') AS TEXT) AS genres,
+    i.average_rating AS imdb_rating
 FROM user_titles u, (SELECT CAST(?1 AS TEXT) AS sort_key) o
 LEFT JOIN tmdb_titles t ON t.tmdb_kind = u.tmdb_kind AND t.tmdb_id = u.tmdb_id
 LEFT JOIN tracked_titles c ON c.tmdb_kind = u.tmdb_kind AND c.tmdb_id = u.tmdb_id
+LEFT JOIN imdb_ratings i ON i.imdb_id = COALESCE(NULLIF(t.imdb_id, ''), NULLIF(c.imdb_id, ''))
 WHERE u.user_id = ?2
   AND (CAST(?3 AS TEXT) = '' OR u.status = ?3)
   AND (CAST(?4 AS TEXT) = '' OR u.tmdb_kind = ?4)
@@ -795,23 +831,25 @@ type ListUserTitlesParams struct {
 }
 
 type ListUserTitlesRow struct {
-	TmdbKind          string         `json:"tmdb_kind"`
-	TmdbID            string         `json:"tmdb_id"`
-	Status            string         `json:"status"`
-	Rating            sql.NullInt64  `json:"rating"`
-	Favorite          int64          `json:"favorite"`
-	WatchlistPosition sql.NullInt64  `json:"watchlist_position"`
-	WatchlistNote     sql.NullString `json:"watchlist_note"`
-	FirstWatchedAt    sql.NullString `json:"first_watched_at"`
-	LastWatchedAt     sql.NullString `json:"last_watched_at"`
-	WatchCount        int64          `json:"watch_count"`
-	EpisodesWatched   int64          `json:"episodes_watched"`
-	CreatedAt         string         `json:"created_at"`
-	UpdatedAt         string         `json:"updated_at"`
-	Title             string         `json:"title"`
-	ReleaseDate       string         `json:"release_date"`
-	PosterPath        string         `json:"poster_path"`
-	Runtime           int64          `json:"runtime"`
+	TmdbKind          string          `json:"tmdb_kind"`
+	TmdbID            string          `json:"tmdb_id"`
+	Status            string          `json:"status"`
+	Rating            sql.NullInt64   `json:"rating"`
+	Favorite          int64           `json:"favorite"`
+	WatchlistPosition sql.NullInt64   `json:"watchlist_position"`
+	WatchlistNote     sql.NullString  `json:"watchlist_note"`
+	FirstWatchedAt    sql.NullString  `json:"first_watched_at"`
+	LastWatchedAt     sql.NullString  `json:"last_watched_at"`
+	WatchCount        int64           `json:"watch_count"`
+	EpisodesWatched   int64           `json:"episodes_watched"`
+	CreatedAt         string          `json:"created_at"`
+	UpdatedAt         string          `json:"updated_at"`
+	Title             string          `json:"title"`
+	ReleaseDate       string          `json:"release_date"`
+	PosterPath        string          `json:"poster_path"`
+	Runtime           int64           `json:"runtime"`
+	Genres            string          `json:"genres"`
+	ImdbRating        sql.NullFloat64 `json:"imdb_rating"`
 }
 
 // ListUserTitles lists a user's tracked titles with their display metadata.
@@ -852,6 +890,8 @@ func (q *Queries) ListUserTitles(ctx context.Context, arg ListUserTitlesParams) 
 			&i.ReleaseDate,
 			&i.PosterPath,
 			&i.Runtime,
+			&i.Genres,
+			&i.ImdbRating,
 		); err != nil {
 			return nil, err
 		}
@@ -1023,6 +1063,7 @@ SET fetched_at = CURRENT_TIMESTAMP,
     genres = COALESCE(genres, '[]'),
     origin_countries = COALESCE(origin_countries, '[]'),
     backdrop_path = COALESCE(backdrop_path, ''),
+    imdb_id = COALESCE(imdb_id, ''),
     credits_fetched_at = COALESCE(credits_fetched_at, CURRENT_TIMESTAMP)
 WHERE tmdb_kind = ?1 AND tmdb_id = ?2
 `
@@ -1346,12 +1387,12 @@ const upsertTrackedTitle = `-- name: UpsertTrackedTitle :exec
 INSERT INTO tracked_titles (
     tmdb_kind, tmdb_id, title, original_title, release_date, year,
     poster_path, runtime, number_of_seasons, number_of_episodes,
-    genres, origin_countries, original_language, backdrop_path, fetched_at
+    genres, origin_countries, original_language, backdrop_path, imdb_id, fetched_at
 ) VALUES (
     ?1, ?2, ?3, ?4,
     ?5, ?6, ?7, ?8,
     ?9, ?10,
-    ?11, ?12, ?13, ?14, CURRENT_TIMESTAMP
+    ?11, ?12, ?13, ?14, ?15, CURRENT_TIMESTAMP
 )
 ON CONFLICT(tmdb_kind, tmdb_id) DO UPDATE SET
     title = excluded.title,
@@ -1366,6 +1407,7 @@ ON CONFLICT(tmdb_kind, tmdb_id) DO UPDATE SET
     origin_countries = excluded.origin_countries,
     original_language = excluded.original_language,
     backdrop_path = excluded.backdrop_path,
+    imdb_id = excluded.imdb_id,
     fetched_at = CURRENT_TIMESTAMP
 `
 
@@ -1384,6 +1426,7 @@ type UpsertTrackedTitleParams struct {
 	OriginCountries  sql.NullString `json:"origin_countries"`
 	OriginalLanguage sql.NullString `json:"original_language"`
 	BackdropPath     sql.NullString `json:"backdrop_path"`
+	ImdbID           sql.NullString `json:"imdb_id"`
 }
 
 // User tracking: watchlist and statuses (user_titles), the watch log
@@ -1406,6 +1449,7 @@ func (q *Queries) UpsertTrackedTitle(ctx context.Context, arg UpsertTrackedTitle
 		arg.OriginCountries,
 		arg.OriginalLanguage,
 		arg.BackdropPath,
+		arg.ImdbID,
 	)
 	return err
 }

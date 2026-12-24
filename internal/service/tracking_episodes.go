@@ -142,6 +142,29 @@ func (s *TrackingService) UnmarkEpisodes(ctx context.Context, userID int64, tmdb
 	return s.showPayload(ctx, userID, tmdbID, includeSpecials, map[string]any{"removed": removed})
 }
 
+// maxUnmarkIDs bounds one request; ids travel in the query string.
+const maxUnmarkIDs = 500
+
+// UnmarkWatches deletes the given watches of a show at once: the undo of a
+// bulk mark, which returned their ids. Ids that are gone, or belong to another
+// title or user, are ignored, so a repeated undo is safe.
+func (s *TrackingService) UnmarkWatches(ctx context.Context, userID int64, tmdbID string, ids []int64, includeSpecials bool) (map[string]any, error) {
+	if err := ValidateRef("tv", tmdbID); err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 || len(ids) > maxUnmarkIDs {
+		return nil, &ValidationError{Message: fmt.Sprintf("watch_ids must name 1 to %d watches", maxUnmarkIDs)}
+	}
+	removed, err := s.write.DeleteShowWatches(ctx, userID, tmdbID, ids)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.advanceShowStatus(ctx, userID, tmdbID, includeSpecials); err != nil {
+		return nil, err
+	}
+	return s.showPayload(ctx, userID, tmdbID, includeSpecials, map[string]any{"removed": removed})
+}
+
 // GetShow returns a show with the user's progress through it: its seasons and
 // episodes, how often each was watched, and the overall counts.
 func (s *TrackingService) GetShow(ctx context.Context, userID int64, tmdbID string, includeSpecials bool) (map[string]any, error) {

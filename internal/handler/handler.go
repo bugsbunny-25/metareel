@@ -54,6 +54,7 @@ type Handler struct {
 	Webhooks       *service.WebhookService
 	Tracking       *service.TrackingService
 	Imports        *service.ImportService
+	UserLists      *service.ListService
 	Discs          *service.DiscService
 	Push           *service.PushService
 	Lists          *service.TitleListsService

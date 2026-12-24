@@ -590,6 +590,8 @@ type TrackedEpisode struct {
 	AirDate       sql.NullString `json:"air_date"`
 	EpisodeType   sql.NullString `json:"episode_type"`
 	Runtime       sql.NullInt64  `json:"runtime"`
+	StillPath     sql.NullString `json:"still_path"`
+	Overview      sql.NullString `json:"overview"`
 }
 
 type TrackedTitle struct {
@@ -610,6 +612,7 @@ type TrackedTitle struct {
 	OriginalLanguage  sql.NullString `json:"original_language"`
 	CreditsFetchedAt  sql.NullString `json:"credits_fetched_at"`
 	BackdropPath      sql.NullString `json:"backdrop_path"`
+	ImdbID            sql.NullString `json:"imdb_id"`
 }
 
 type TrackedTitleCredit struct {
@@ -681,6 +684,24 @@ type UserImportItem struct {
 	Result         sql.NullString `json:"result"`
 	PrevState      sql.NullString `json:"prev_state"`
 	CommittedAt    sql.NullString `json:"committed_at"`
+}
+
+type UserList struct {
+	ID        int64          `json:"id"`
+	UserID    int64          `json:"user_id"`
+	Name      string         `json:"name"`
+	Note      sql.NullString `json:"note"`
+	Numbered  int64          `json:"numbered"`
+	CreatedAt string         `json:"created_at"`
+	UpdatedAt string         `json:"updated_at"`
+}
+
+type UserListTitle struct {
+	ListID   int64  `json:"list_id"`
+	TmdbKind string `json:"tmdb_kind"`
+	TmdbID   string `json:"tmdb_id"`
+	Position int64  `json:"position"`
+	AddedAt  string `json:"added_at"`
 }
 
 type UserPreference struct {

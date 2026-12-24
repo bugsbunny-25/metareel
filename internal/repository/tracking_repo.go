@@ -52,6 +52,7 @@ type TrackedTitle struct {
 	Genres           []string // stored as a JSON array, [] when none
 	OriginCountries  []string
 	OriginalLanguage string
+	ImdbID           string
 	// Credits are the cast and key crew to store with the title (already
 	// filtered); nil keeps the stored ones and leaves credits_fetched_at
 	// alone, an empty value stores none and marks them fetched.
@@ -67,7 +68,7 @@ type TrackedCredits struct {
 type TrackedTitleRef struct {
 	Kind            string
 	ID              string
-	MissingMetadata bool // cached before genres, countries, language or the backdrop were stored
+	MissingMetadata bool // cached before genres, countries, language, the backdrop or the IMDb ID were stored
 	MissingCredits  bool // cached before credits were stored
 }
 
@@ -126,6 +127,7 @@ func (r *TrackingRepository) SaveTrackedTitle(ctx context.Context, t TrackedTitl
 		OriginCountries:  jsonString(nonNilList(t.OriginCountries)),
 		OriginalLanguage: nullIfEmpty(t.OriginalLanguage),
 		BackdropPath:     sql.NullString{String: t.BackdropPath, Valid: true}, // '' when none; NULL is backfilled
+		ImdbID:           sql.NullString{String: t.ImdbID, Valid: true},
 	})
 	if err != nil {
 		return fmt.Errorf("cache tracked title %s/%s: %w", t.Kind, t.ID, err)
@@ -244,6 +246,9 @@ type UserTitle struct {
 	ReleaseDate string `json:"release_date,omitempty"`
 	PosterPath  string `json:"poster_path,omitempty"`
 	Runtime     int    `json:"runtime,omitempty"`
+	// Genres and ImdbRating are left out when unknown.
+	Genres     []string `json:"genres,omitempty"`
+	ImdbRating *float64 `json:"imdb_rating,omitempty"`
 }
 
 // UserTitle returns the user's state for a title, or nil when they have none.
@@ -365,9 +370,23 @@ func (r *TrackingRepository) ListUserTitles(ctx context.Context, userID int64, f
 			ReleaseDate:       row.ReleaseDate,
 			PosterPath:        row.PosterPath,
 			Runtime:           int(row.Runtime),
+			Genres:            titleGenres(row.Genres),
+			ImdbRating:        nullFloatPtr(row.ImdbRating),
 		})
 	}
 	return out, total, nil
+}
+
+// titleGenres reads a stored JSON array of genre names.
+func titleGenres(s string) []string {
+	if s == "" {
+		return nil
+	}
+	out, err := jsonStrings(s)
+	if err != nil {
+		return nil
+	}
+	return out
 }
 
 // PreviousTitleState is where a title stood just before a watch moved its

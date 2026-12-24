@@ -298,6 +298,7 @@ type getLeaderboardIn struct {
 	Provider string `json:"provider,omitempty" jsonschema:"FlixPatrol provider slug; default every provider."`
 	Category string `json:"category,omitempty" jsonschema:"movies or tv_shows; default both."`
 	Kind     string `json:"kind,omitempty" jsonschema:"movie or tv_show (the title's TMDB kind); default both."`
+	Sort     string `json:"sort,omitempty" jsonschema:"points (default) or days_at_number_1."`
 	Limit    int    `json:"limit,omitempty" jsonschema:"Most titles (default 50, max 200)."`
 	chartFacts
 }
@@ -332,7 +333,7 @@ func (s *Server) getLeaderboard(ctx context.Context, in getLeaderboardIn) (*serv
 		category = ""
 	}
 	out, err := s.deps.Charts.Leaderboard(ctx, service.LeaderboardQuery{Period: period, Date: date, From: from, To: to,
-		Country: in.Country, Provider: in.Provider, Category: category, Kind: in.Kind, Limit: limit})
+		Country: in.Country, Provider: in.Provider, Category: category, Kind: in.Kind, Sort: in.Sort, Limit: limit})
 	if err != nil {
 		return nil, err
 	}

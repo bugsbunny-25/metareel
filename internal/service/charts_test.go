@@ -98,6 +98,14 @@ func TestLeaderboardMergesTmdbTitles(t *testing.T) {
 	if err != nil || len(day.Items) != 3 || day.Items[0].Slug != "b" {
 		t.Fatalf("day = %+v err=%v", day, err)
 	}
+	// b was #1 twice, a once; c and d never.
+	longest, err := charts.Leaderboard(context.Background(), LeaderboardQuery{Period: "week", Country: "US", Sort: "days_at_number_1"})
+	if err != nil || len(longest.Items) != 2 || longest.Items[0].Slug != "b" || longest.Items[0].DaysAtNo1 != 2 || longest.Items[1].DaysAtNo1 != 1 {
+		t.Fatalf("longest = %+v err=%v", longest, err)
+	}
+	if _, err := charts.Leaderboard(context.Background(), LeaderboardQuery{Sort: "name"}); err == nil {
+		t.Fatal("bad sort accepted")
+	}
 	if _, err := charts.Leaderboard(context.Background(), LeaderboardQuery{Period: "year"}); err == nil {
 		t.Fatal("bad period accepted")
 	}

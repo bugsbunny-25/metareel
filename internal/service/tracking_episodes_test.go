@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/bugsbunny-25/metareel/internal/client"
@@ -458,5 +460,22 @@ func TestMarkEpisodesRejectsBadScopes(t *testing.T) {
 				t.Fatalf("err = %v, want a ValidationError", err)
 			}
 		})
+	}
+}
+
+func TestShowEpisodesCarryTheirPictureAndDescription(t *testing.T) {
+	s, _, alice, _ := newTrackingEnv(t)
+	page, err := s.GetShow(context.Background(), alice, "1396", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(page)
+	for _, want := range []string{`"still_path":"/pilot.jpg"`, `"overview":"A teacher starts over."`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("show page has no %s", want)
+		}
+	}
+	if n := strings.Count(string(b), "still_path"); n != 1 {
+		t.Errorf("still_path appears %d times, want it left out where there is none", n)
 	}
 }

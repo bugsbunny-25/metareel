@@ -4,17 +4,21 @@
 
 -- name: UpsertTrackedEpisode :exec
 INSERT INTO tracked_episodes (
-    tmdb_id, season_number, episode_number, tmdb_episode_id, name, air_date, episode_type, runtime
+    tmdb_id, season_number, episode_number, tmdb_episode_id, name, air_date, episode_type, runtime,
+    still_path, overview
 ) VALUES (
     sqlc.arg(tmdb_id), sqlc.arg(season_number), sqlc.arg(episode_number), sqlc.narg(tmdb_episode_id),
-    sqlc.arg(name), sqlc.narg(air_date), sqlc.narg(episode_type), sqlc.narg(runtime)
+    sqlc.arg(name), sqlc.narg(air_date), sqlc.narg(episode_type), sqlc.narg(runtime),
+    sqlc.narg(still_path), sqlc.narg(overview)
 )
 ON CONFLICT(tmdb_id, season_number, episode_number) DO UPDATE SET
     tmdb_episode_id = excluded.tmdb_episode_id,
     name = excluded.name,
     air_date = excluded.air_date,
     episode_type = excluded.episode_type,
-    runtime = excluded.runtime;
+    runtime = excluded.runtime,
+    still_path = excluded.still_path,
+    overview = excluded.overview;
 
 -- name: DeleteTrackedSeason :exec
 DELETE FROM tracked_episodes
@@ -40,6 +44,7 @@ WHERE tmdb_id = sqlc.arg(tmdb_id)
 -- each, for the show page.
 -- name: ListShowEpisodes :many
 SELECT e.season_number, e.episode_number, e.tmdb_episode_id, e.name, e.air_date, e.episode_type, e.runtime,
+    e.still_path, e.overview,
     CAST(COALESCE((SELECT COUNT(*) FROM watch_entries w
                    WHERE w.user_id = sqlc.arg(user_id) AND w.tmdb_kind = 'tv'
                      AND w.tmdb_id = e.tmdb_id AND w.season_number = e.season_number

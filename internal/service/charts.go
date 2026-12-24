@@ -425,6 +425,7 @@ type LeaderboardQuery struct {
 	Provider string     // "" = every provider
 	Category string     // "" = both
 	Kind     string     // "" | movie | tv_show
+	Sort     string     // "" | points | days_at_number_1
 	Limit    int
 }
 
@@ -434,6 +435,7 @@ type LeaderboardEntry struct {
 	DaysOnCharts int64    `json:"days_on_charts"` // distinct dates
 	Appearances  int64    `json:"appearances"`    // chart × date entries
 	BestRank     int64    `json:"best_rank"`
+	DaysAtNo1    int64    `json:"days_at_number_1"` // distinct dates at #1 on some chart
 	Countries    []string `json:"countries"`
 	Providers    []string `json:"providers"`
 	ChartTitle
@@ -471,6 +473,14 @@ func (s *ChartsService) Leaderboard(ctx context.Context, q LeaderboardQuery) (*L
 	if err != nil {
 		return nil, err
 	}
+	byDaysAtNo1 := false
+	switch q.Sort {
+	case "", "points":
+	case "days_at_number_1":
+		byDaysAtNo1 = true
+	default:
+		return nil, &ValidationError{Message: "invalid sort, expected points or days_at_number_1"}
+	}
 	limit := q.Limit
 	if limit <= 0 || limit > 200 {
 		limit = 50
@@ -505,16 +515,17 @@ func (s *ChartsService) Leaderboard(ctx context.Context, q LeaderboardQuery) (*L
 	}
 	out := &LeaderboardResponse{Period: period, From: repository.FormatDate(from), To: repository.FormatDate(to),
 		Country: optStr(country), Provider: optStr(provider), Category: optStr(category), Kind: optStr(kind)}
-	out.Items = aggregateLeaderboard(rows, kind, limit)
+	out.Items = aggregateLeaderboard(rows, kind, byDaysAtNo1, limit)
 	return out, nil
 }
 
 // aggregateLeaderboard sums points per title; titles mapped to the same TMDB
-// title are one entry.
-func aggregateLeaderboard(rows []repository.ChartEntryRow, kind string, limit int) []LeaderboardEntry {
+// title are one entry. byDaysAtNo1 ranks by days at #1 (then points) and leaves out titles that never were.
+func aggregateLeaderboard(rows []repository.ChartEntryRow, kind string, byDaysAtNo1 bool, limit int) []LeaderboardEntry {
 	type acc struct {
 		entry     LeaderboardEntry
 		dates     map[string]bool
+		topDates  map[string]bool
 		countries map[string]bool
 		providers map[string]bool
 		slugs     map[string]bool
@@ -532,7 +543,7 @@ func aggregateLeaderboard(rows []repository.ChartEntryRow, kind string, limit in
 		a := byKey[key]
 		if a == nil {
 			a = &acc{entry: LeaderboardEntry{ChartTitle: chartTitle(r), BestRank: r.Rank},
-				dates: map[string]bool{}, countries: map[string]bool{}, providers: map[string]bool{}, slugs: map[string]bool{}}
+				dates: map[string]bool{}, topDates: map[string]bool{}, countries: map[string]bool{}, providers: map[string]bool{}, slugs: map[string]bool{}}
 			byKey[key] = a
 			order = append(order, key)
 		}
@@ -542,6 +553,9 @@ func aggregateLeaderboard(rows []repository.ChartEntryRow, kind string, limit in
 			a.entry.BestRank = r.Rank
 		}
 		a.dates[r.Date] = true
+		if r.Rank == 1 {
+			a.topDates[r.Date] = true
+		}
 		a.countries[r.Country] = true
 		a.providers[r.Provider] = true
 		a.slugs[r.Slug] = true
@@ -549,11 +563,17 @@ func aggregateLeaderboard(rows []repository.ChartEntryRow, kind string, limit in
 	items := make([]LeaderboardEntry, 0, len(order))
 	for _, k := range order {
 		a := byKey[k]
-		a.entry.DaysOnCharts = int64(len(a.dates))
+		if byDaysAtNo1 && len(a.topDates) == 0 {
+			continue
+		}
+		a.entry.DaysOnCharts, a.entry.DaysAtNo1 = int64(len(a.dates)), int64(len(a.topDates))
 		a.entry.Countries, a.entry.Providers, a.entry.Slugs = sortedKeys(a.countries), sortedKeys(a.providers), sortedKeys(a.slugs)
 		items = append(items, a.entry)
 	}
 	sort.SliceStable(items, func(i, j int) bool {
+		if byDaysAtNo1 && items[i].DaysAtNo1 != items[j].DaysAtNo1 {
+			return items[i].DaysAtNo1 > items[j].DaysAtNo1
+		}
 		if items[i].Points != items[j].Points {
 			return items[i].Points > items[j].Points
 		}

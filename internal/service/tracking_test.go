@@ -110,7 +110,7 @@ func newTrackingEnvDB(t *testing.T) (*TrackingService, *fakeTitleSource, int64, 
 	src.episodes = map[string]map[int][]client.TMDBEpisode{"1396": {
 		0: {{ID: 900, SeasonNumber: 0, EpisodeNumber: 1, Name: "Special", AirDate: "2008-01-01", Runtime: 20}},
 		1: {
-			{ID: 901, SeasonNumber: 1, EpisodeNumber: 1, Name: "Pilot", AirDate: "2008-01-20", Runtime: 58},
+			{ID: 901, SeasonNumber: 1, EpisodeNumber: 1, Name: "Pilot", AirDate: "2008-01-20", Runtime: 58, StillPath: "/pilot.jpg", Overview: "A teacher starts over."},
 			{ID: 902, SeasonNumber: 1, EpisodeNumber: 2, Name: "Cat in the Bag", AirDate: "2008-01-27", Runtime: 48},
 			{ID: 903, SeasonNumber: 1, EpisodeNumber: 3, Name: "Bag Polka", AirDate: "2008-02-10", Runtime: 48},
 		},

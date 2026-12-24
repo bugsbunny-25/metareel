@@ -29,7 +29,7 @@ const (
 const letterboxdMaxBytes = 950_000
 
 // PersonalExport is everything one user entered: watches (the diary), their
-// state per title (watchlist, status, rating, favourite), tags, cinema
+// state per title (watchlist, status, rating, favourite), tags, lists, cinema
 // subscriptions and discs. Ratings are half-stars, 1..10 (5 stars); amounts
 // are in minor units of their currency (cents).
 type PersonalExport struct {
@@ -41,6 +41,7 @@ type PersonalExport struct {
 	Watches       []repository.ExportWatch        `json:"watches"`
 	Titles        []repository.ExportTitle        `json:"titles"`
 	Tags          []repository.ExportTag          `json:"tags"`
+	Lists         []repository.ExportList         `json:"lists"`
 	Subscriptions []repository.ExportSubscription `json:"subscriptions"`
 	Discs         []repository.ExportDisc         `json:"discs"`
 }
@@ -82,6 +83,9 @@ func (s *ExportService) Collect(ctx context.Context, userID int64, username stri
 			return err
 		}
 		if e.Tags, err = r.Tags(ctx, userID); err != nil {
+			return err
+		}
+		if e.Lists, err = r.Lists(ctx, userID); err != nil {
 			return err
 		}
 		if e.Subscriptions, err = r.Subscriptions(ctx, userID); err != nil {
@@ -186,6 +190,8 @@ titles.csv         your state per title: status (watchlist, watching,
                    favourite, watchlist position and note.
 watchlist.csv      the titles on your watchlist, in your order.
 tags.csv           your tags and how many watches carry each.
+lists.csv          the lists you made, one row per title in the list's order;
+                   an empty list has one row without a title.
 subscriptions.csv  cinema plans; periods and prices are JSON lists.
 discs.csv          the discs you own, with the release each is a copy of;
                    titles is a JSON list of the TMDB titles on it, discs and
@@ -230,6 +236,8 @@ func (e *PersonalExport) writeCSVZip(w io.Writer) error {
 		{"disc_parts.csv", []string{"box_release_id", "position", "release_id", "title", "edition", "media_format", "packaging",
 			"slipcover", "barcode", "region", "country", "studio", "label", "release_date", "titles", "discs",
 			"special_features", "notes"}, nil},
+		{"lists.csv", []string{"list_id", "list", "list_note", "numbered", "position", "tmdb_kind", "tmdb_id", "imdb_id", "title", "year",
+			"added_at", "list_created_at", "list_updated_at"}, nil},
 	}
 	for _, x := range e.Watches {
 		files[0].rows = append(files[0].rows, []string{strconv.FormatInt(x.ID, 10), x.SubjectKind, x.TmdbKind, x.TmdbID, x.ImdbID, x.Title,
@@ -276,6 +284,18 @@ func (e *PersonalExport) writeCSVZip(w io.Writer) error {
 				strconv.FormatInt(p.ReleaseID, 10), p.Title, p.Edition, p.MediaFormat, p.Packaging, yesNo(p.Slipcover), optS(p.Barcode),
 				p.Region, optS(p.Country), p.Studio, optS(p.Label), optS(p.ReleaseDate), rawJSON(p.Titles), string(p.Discs),
 				string(p.SpecialFeatures), optS(p.Notes)})
+		}
+	}
+	for _, l := range e.Lists {
+		row := func(t repository.ExportListTitle, position string) []string {
+			return []string{strconv.FormatInt(l.ID, 10), l.Name, optS(l.Note), yesNo(l.Numbered), position, t.TmdbKind, t.TmdbID, t.ImdbID,
+				t.Title, year(t.Year), t.AddedAt, l.CreatedAt, l.UpdatedAt}
+		}
+		if len(l.Titles) == 0 {
+			files[7].rows = append(files[7].rows, row(repository.ExportListTitle{}, ""))
+		}
+		for _, t := range l.Titles {
+			files[7].rows = append(files[7].rows, row(t, strconv.FormatInt(t.Position, 10)))
 		}
 	}
 	if err := addZipFile(zw, "README.txt", e.ExportedAt, []byte(csvReadme)); err != nil {

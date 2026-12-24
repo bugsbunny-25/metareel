@@ -45,6 +45,8 @@ func seedExportUsers(t *testing.T) *ExportService {
 			(4, 1, 'episode', 'tv', '1396', '2026-05-01 21:00:00', '2026-05-01', 'minute', NULL, 0, 0, NULL, 'streaming', NULL, NULL, NULL, NULL)`,
 		`UPDATE watch_entries SET season_number = 1, episode_number = 1 WHERE id = 4`,
 		`INSERT INTO watch_entry_tags (entry_id, tag_id) VALUES (1, 1), (3, 2)`,
+		`INSERT INTO user_lists (id, user_id, name, note, numbered) VALUES (1, 1, 'Bank holiday', '=1+1', 0), (2, 2, 'MALLORY list', 'MALLORY', 1), (3, 1, 'Empty', NULL, 1)`,
+		`INSERT INTO user_list_titles (list_id, tmdb_kind, tmdb_id, position) VALUES (1, 'movie', '603', 2), (1, 'tv', '1396', 1), (2, 'movie', '999001', 1)`,
 		`INSERT INTO disc_releases (id, title, media_format, barcode) VALUES (1, 'Fight Club 4K', 'uhd_bluray', '0001'), (2, 'MALLORY release', 'dvd', '0002')`,
 		`INSERT INTO disc_release_titles (release_id, position, tmdb_kind, tmdb_id) VALUES (1, 0, 'movie', '550'), (2, 0, 'movie', '999001')`,
 		`INSERT INTO disc_copies (user_id, release_id, retailer, notes) VALUES (1, 1, 'HMV', NULL), (2, 2, 'MALLORY shop', 'MALLORY')`,
@@ -128,7 +130,7 @@ func TestExportOnlyTheCallersData(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &doc); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"watches", "titles", "tags", "subscriptions", "discs"} {
+	for _, k := range []string{"watches", "titles", "tags", "subscriptions", "discs", "lists"} {
 		if l, ok := doc[k].([]any); !ok || len(l) != 0 {
 			t.Errorf("%s = %v, want []", k, doc[k])
 		}
@@ -147,6 +149,10 @@ func TestExportJSONContent(t *testing.T) {
 	}
 	if string(e.Preferences) != `{"country":"GB"}` {
 		t.Errorf("preferences = %s", e.Preferences)
+	}
+	if len(e.Lists) != 2 || e.Lists[0].Name != "Bank holiday" || e.Lists[0].Numbered || len(e.Lists[0].Titles) != 2 ||
+		e.Lists[0].Titles[0].Title != "Breaking Bad" || e.Lists[0].Titles[1].Position != 2 || len(e.Lists[1].Titles) != 0 {
+		t.Errorf("lists = %+v", e.Lists)
 	}
 	if got := ExportFilename(e, ExportCSV); got != "metareel-alice-2026-12-10-csv.zip" {
 		t.Errorf("filename = %s", got)
@@ -173,6 +179,9 @@ func TestExportCSVZip(t *testing.T) {
 	}
 	if !strings.Contains(files["watchlist.csv"], "The Matrix") || strings.Contains(files["watchlist.csv"], "Fight") {
 		t.Errorf("watchlist.csv = %s", files["watchlist.csv"])
+	}
+	if l := files["lists.csv"]; strings.Count(l, "\n") != 4 || !strings.Contains(l, "'=1+1") || strings.Index(l, "Breaking Bad") > strings.Index(l, "The Matrix") {
+		t.Errorf("lists.csv = %s", l)
 	}
 	if !strings.Contains(files["watches.csv"], `"Fight ""Club"""`) {
 		t.Errorf("titles with quotes are not CSV-escaped:\n%s", files["watches.csv"])

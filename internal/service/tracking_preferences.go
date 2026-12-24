@@ -42,6 +42,14 @@ type Preferences struct {
 	// Countries are ISO 3166-1 codes in the user's order (at most 20): a
 	// title page charts its Top 10 run in the first of them it charted in.
 	Countries []string `json:"countries,omitempty"`
+	// HideSpoilers: the user's own screens hide the picture, description and
+	// guest stars of an episode they haven't watched. On unless set to false.
+	// The clients do the hiding; no response leaves anything out.
+	HideSpoilers *bool `json:"hide_spoilers,omitempty"`
+	// HideEpisodeNames also hides the names ("Episode 4"). Off unless true.
+	HideEpisodeNames *bool `json:"hide_episode_names,omitempty"`
+	// SetupDone: the first-run setup was finished or skipped, on any device.
+	SetupDone *bool `json:"setup_done,omitempty"`
 }
 
 const maxPreferredServices = 20
@@ -204,7 +212,8 @@ func (s *TrackingService) PatchPreferences(ctx context.Context, userID int64, pa
 
 // preferenceKeys are the JSON keys of Preferences.
 var preferenceKeys = map[string]bool{"country": true, "provider": true, "currency": true, "screen_unit": true,
-	"stale_days": true, "services": true, "notify_watchlist_arrivals": true, "countries": true}
+	"stale_days": true, "services": true, "notify_watchlist_arrivals": true, "countries": true,
+	"hide_spoilers": true, "hide_episode_names": true, "setup_done": true}
 
 func jsonFieldError(err error) string {
 	var te *json.UnmarshalTypeError
@@ -225,7 +234,8 @@ func validPreferences(in Preferences) (string, error) {
 		return nil
 	}
 	p := Preferences{Country: upper(in.Country), Currency: upper(in.Currency), Provider: trimmedPtr(in.Provider),
-		ScreenUnit: trimmedPtr(in.ScreenUnit), StaleDays: in.StaleDays, NotifyWatchlistArrivals: in.NotifyWatchlistArrivals}
+		ScreenUnit: trimmedPtr(in.ScreenUnit), StaleDays: in.StaleDays, NotifyWatchlistArrivals: in.NotifyWatchlistArrivals,
+		HideSpoilers: in.HideSpoilers, HideEpisodeNames: in.HideEpisodeNames, SetupDone: in.SetupDone}
 	if len(in.Services) > maxPreferredServices {
 		return "", &ValidationError{Message: "at most 20 services"}
 	}
