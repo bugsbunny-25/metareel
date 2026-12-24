@@ -212,8 +212,7 @@ TMDB titles (`tmdb_titles`) are the hub of one mapping: `titles.kind` +
 (`netflix_titles.kind` stays Netflix's list, which can differ). Each TMDB
 title is the only home of external IDs: IMDb, Wikidata, RT, Metacritic,
 Letterboxd, `netflix_id` (Wikidata P1874 / Tudum) and `justwatch_id`; titles
-and Netflix titles read them through their mapping (the old per-title
-columns are kept as `legacy_*`, unread). Each ID has a
+and Netflix titles read them through their mapping. Each ID has a
 `*_source` column (`manual` > `tmdb` > `wikidata` > `match` > `netflix`), and every write
 goes through one query (`saveTmdbIDs` → `SaveTmdbIDs`) that only replaces an
 ID from the same or a weaker source: TMDB details, Wikidata, matching
@@ -1729,7 +1728,7 @@ ratings are described with their services above:
 | Table | Purpose |
 |---|---|
 | `chart_snapshots` | One row per stored chart (date × country × provider × category): entry count, content `signature`, `scraped_at`, `changed_at` |
-| `titles` (new columns) | `match_status` (pending / matched / unmatched / manual), `match_source`, `matched_name/year`, `match_attempts`, `next_match_at`, `fp_*` (FlixPatrol title page); `legacy_*` = its former ID / RT backoff columns (unread) |
+| `titles` (new columns) | `match_status` (pending / matched / unmatched / manual), `match_source`, `matched_name/year`, `match_attempts`, `next_match_at`, `fp_*` (FlixPatrol title page) |
 | `tmdb_titles` | TMDB metadata per TMDB title + every external ID (IMDb, Wikidata, RT, Metacritic, Letterboxd, `netflix_id`, `justwatch_id`), each with a `*_source` (manual / tmdb / wikidata / match / netflix); RT search backoff (`rt_attempts`, `next_rt_at`); `certifications` (JSON country to rating: movies' theatrical certification first, TV content ratings) and `logo_path` (English logo, else the original language's), migration 44, filled by the next details refresh |
 | `mapping_refs` (view) | The mapping reference: one row per chart title (a FlixPatrol title paired with its linked Netflix title when both map to the same TMDB title, or a Netflix title on its own; unmapped ones too) with TMDB kind / ID / title, IMDb, Wikidata, RT slug, Metacritic and Letterboxd slugs, JustWatch ID, Netflix ID, FlixPatrol slug / kind and Netflix title / kind. Derived, never written (`GET /admin/mapping-refs`, "Export reference" in the UI) |
 | `title_links` | Netflix title ↔ FlixPatrol title that are the same title; linked titles share one TMDB mapping |
@@ -1778,8 +1777,6 @@ erDiagram
         TEXT name
         TEXT kind "movie | tv_show"
         TEXT tmdb_id "computed from mapping_evidence"
-        TEXT legacy_imdb_id "unread; IDs live on tmdb_titles"
-        TEXT legacy_rt_url "unread; IDs live on tmdb_titles"
         DATETIME created_at
         DATETIME updated_at
     }

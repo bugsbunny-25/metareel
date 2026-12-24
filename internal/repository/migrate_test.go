@@ -162,3 +162,53 @@ func TestMigration15NetflixIDsAndRefs(t *testing.T) {
 	}
 	check("1", "801/netflix")
 }
+
+// TestMigration51DropsLegacyIDs checks 000051 drops the titles' former ID
+// columns, keeps the rows, and goes down and up again.
+func TestMigration51DropsLegacyIDs(t *testing.T) {
+	db, err := Open("file:" + filepath.Join(t.TempDir(), "m.db") + "?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := goose.SetDialect("sqlite3"); err != nil {
+		t.Fatal(err)
+	}
+	goose.SetLogger(goose.NopLogger())
+	const dir = "../../db/migrations"
+	if err := goose.UpTo(db, dir, 50); err != nil {
+		t.Fatalf("migrate to 50: %v", err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO titles (id, slug, name, kind, tmdb_id, legacy_imdb_id) VALUES (1, 'one', 'One', 'movie', '1', 'tt1')`,
+		`INSERT INTO netflix_titles (id, show_title, kind, tmdb_kind, tmdb_id, title_id, legacy_imdb_id) VALUES (1, 'One', 'movie', 'movie', '1', 1, 'tt1')`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("seed %q: %v", stmt, err)
+		}
+	}
+	check := func(step string, columns int) {
+		t.Helper()
+		var got, rows int
+		if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM pragma_table_info('titles') WHERE name LIKE 'legacy%')
+			+ (SELECT COUNT(*) FROM pragma_table_info('netflix_titles') WHERE name LIKE 'legacy%'),
+			(SELECT COUNT(*) FROM titles t JOIN netflix_titles n ON n.title_id = t.id WHERE t.tmdb_id = '1' AND n.tmdb_id = '1')`).Scan(&got, &rows); err != nil {
+			t.Fatal(err)
+		}
+		if got != columns || rows != 1 {
+			t.Fatalf("%s: %d legacy columns (want %d), %d rows (want 1)", step, got, columns, rows)
+		}
+	}
+	if err := goose.UpTo(db, dir, 51); err != nil {
+		t.Fatalf("migrate to 51: %v", err)
+	}
+	check("up", 0)
+	if err := goose.DownTo(db, dir, 50); err != nil {
+		t.Fatalf("migrate down: %v", err)
+	}
+	check("down", 7)
+	if err := goose.UpTo(db, dir, 51); err != nil {
+		t.Fatalf("migrate up again: %v", err)
+	}
+	check("up again", 0)
+}

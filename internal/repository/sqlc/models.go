@@ -260,7 +260,6 @@ type NetflixTitle struct {
 	ShowTitle          string         `json:"show_title"`
 	Kind               string         `json:"kind"`
 	TmdbID             sql.NullString `json:"tmdb_id"`
-	LegacyImdbID       sql.NullString `json:"legacy_imdb_id"`
 	TitleID            sql.NullInt64  `json:"title_id"`
 	MatchStatus        string         `json:"match_status"`
 	MatchSource        sql.NullString `json:"match_source"`
@@ -402,31 +401,25 @@ type TaskScheduleTarget struct {
 }
 
 type Title struct {
-	ID                int64          `json:"id"`
-	Slug              string         `json:"slug"`
-	Name              string         `json:"name"`
-	Kind              string         `json:"kind"`
-	TmdbID            sql.NullString `json:"tmdb_id"`
-	LegacyImdbID      sql.NullString `json:"legacy_imdb_id"`
-	LegacyRtUrl       sql.NullString `json:"legacy_rt_url"`
-	CreatedAt         time.Time      `json:"created_at"`
-	UpdatedAt         time.Time      `json:"updated_at"`
-	MatchStatus       string         `json:"match_status"`
-	MatchSource       sql.NullString `json:"match_source"`
-	MatchedName       sql.NullString `json:"matched_name"`
-	MatchedYear       sql.NullInt64  `json:"matched_year"`
-	MatchAttempts     int64          `json:"match_attempts"`
-	MatchAttemptedAt  sql.NullTime   `json:"match_attempted_at"`
-	NextMatchAt       sql.NullTime   `json:"next_match_at"`
-	LegacyRtAttempts  int64          `json:"legacy_rt_attempts"`
-	LegacyNextRtAt    sql.NullTime   `json:"legacy_next_rt_at"`
-	LegacyJustwatchID sql.NullString `json:"legacy_justwatch_id"`
-	LegacyWikidataID  sql.NullString `json:"legacy_wikidata_id"`
-	FpName            sql.NullString `json:"fp_name"`
-	FpKind            sql.NullString `json:"fp_kind"`
-	FpPremiereDate    sql.NullString `json:"fp_premiere_date"`
-	FpCountry         sql.NullString `json:"fp_country"`
-	FpFetchedAt       sql.NullTime   `json:"fp_fetched_at"`
+	ID               int64          `json:"id"`
+	Slug             string         `json:"slug"`
+	Name             string         `json:"name"`
+	Kind             string         `json:"kind"`
+	TmdbID           sql.NullString `json:"tmdb_id"`
+	CreatedAt        time.Time      `json:"created_at"`
+	UpdatedAt        time.Time      `json:"updated_at"`
+	MatchStatus      string         `json:"match_status"`
+	MatchSource      sql.NullString `json:"match_source"`
+	MatchedName      sql.NullString `json:"matched_name"`
+	MatchedYear      sql.NullInt64  `json:"matched_year"`
+	MatchAttempts    int64          `json:"match_attempts"`
+	MatchAttemptedAt sql.NullTime   `json:"match_attempted_at"`
+	NextMatchAt      sql.NullTime   `json:"next_match_at"`
+	FpName           sql.NullString `json:"fp_name"`
+	FpKind           sql.NullString `json:"fp_kind"`
+	FpPremiereDate   sql.NullString `json:"fp_premiere_date"`
+	FpCountry        sql.NullString `json:"fp_country"`
+	FpFetchedAt      sql.NullTime   `json:"fp_fetched_at"`
 }
 
 type TitleLink struct {
