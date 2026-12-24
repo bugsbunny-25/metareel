@@ -22,7 +22,7 @@
     {
       "repo": "callstack/react-native-testing-library",
       "ref": "main",
-      "commit": "e2d987e3a7bdd16ce906efb9173b415ab06fcaa1",
+      "commit": "da5101c0ae1e3663dcce7f2588bdee90ca06278b",
       "exclude": [],
       "skills": {
         "react-native-testing": {
@@ -34,7 +34,7 @@
     {
       "repo": "expo/skills",
       "ref": "main",
-      "commit": "6ec5639dbb9c75b2e5ee89ff7f0b2c1c0bae9f1f",
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
       "exclude": [
         "agents/",
         "references/webgpu-three.md",
@@ -83,6 +83,10 @@
         "expo-module": {
           "path": "plugins/expo/skills/expo-module",
           "hash": "e5fedce593eb4fbe3c3c5acb46f2e904fd06b74980eff6f22c55d147df72354e"
+        },
+        "expo-migrate-module": {
+          "path": "plugins/expo-experiments/skills/expo-migrate-module",
+          "hash": "0ce821be9d95b4360cca5f68db4ed6396a720baa9a18c24a3e030205dd83b3de"
         },
         "eas-app-stores": {
           "path": "plugins/expo/skills/eas-app-stores",
