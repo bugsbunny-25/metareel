@@ -19,9 +19,10 @@ jest.mock('@/components/Top10Graph', () => ({ Top10Graph: () => null }));
 jest.mock('@/screens/cast-parts', () => ({ CastAndCrew: () => null }));
 jest.mock('@/screens/title-parts', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
-  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, Hero: ({ title, children }: { title: string; children?: React.ReactNode }) => (
+  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, Hero: ({ title, status, children }: { title: string; status?: React.ReactNode; children?: React.ReactNode }) => (
       <>
         <Text>{title}</Text>
+        {status}
         {children}
       </>
     ) };

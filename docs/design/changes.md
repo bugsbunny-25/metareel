@@ -79,3 +79,15 @@ one sentence, at most one button, up to three posters.
   the row comes in (`useFirstArrival`), waiting while another screen covers the page. On the web the message fades and
   its space closes. A first load, another tab or a cleared filter just shows.
 - iOS's search tab has no "Clear the search": the system field has its own.
+
+## N6 Film and show pages open on artwork
+
+Phone only: `Hero` in `mobile/src/screens/title-parts.tsx`, for films and shows alike.
+
+- **The artwork's space is held from the first frame,** filled with the poster's colour, so nothing moves when the
+  artwork is in, and an artwork that never loads doesn't leave a hole. Only a title known to have none gets the card.
+- **The poster starts where the fade is nearly solid,** so words beside it are readable however tall they get.
+- **Beside the poster: name, facts and where you stand.** The buttons are under both. Network and genres are left to
+  About; the card, which has the room, still lists them.
+- **The buttons stay on the first screen of a 320 × 568 phone:** the artwork is at most 30% of the window's height
+  and a name takes at most three lines, in a smaller size if it must.

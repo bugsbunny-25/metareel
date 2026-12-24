@@ -16,9 +16,10 @@ jest.mock('@/screens/cast-parts', () => ({ CastAndCrew: () => null }));
 jest.mock('@/screens/title-parts', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
-  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, DetailSkeleton: ({ testID }: { testID?: string }) => <View testID={testID} />, Hero: ({ title, children }: { title: string; children?: ReactNode }) => (
+  return { About: () => null, Charting: () => null, Scores: () => null, WhereToWatch: () => null, DetailSkeleton: ({ testID }: { testID?: string }) => <View testID={testID} />, Hero: ({ title, status, children }: { title: string; status?: ReactNode; children?: ReactNode }) => (
       <>
         <Text>{title}</Text>
+        {status}
         {children}
       </>
     ) };

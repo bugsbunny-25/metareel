@@ -29,7 +29,7 @@ import { CastAndCrew } from './cast-parts';
 import { About, Charting, DetailSkeleton, Hero, Scores, WhereToWatch } from './title-parts';
 
 /**
- * A film: an artwork-tinted hero, scores, your watches, where to watch here,
+ * A film: its artwork, name and buttons, scores, your watches, where to watch here,
  * its charts and the facts. Shows use ShowView, which adds the episodes.
  */
 export function TitleView({
@@ -62,6 +62,8 @@ export function TitleView({
   const snap = mine.data?.title;
   const state = mine.data?.state;
   const title = m?.title ?? snap?.title ?? initialTitle ?? '';
+  // Not known until the details are in; a page that can't load them has none.
+  const art = m?.backdrop_path || (overview.isPending && overview.fetchStatus !== 'paused' ? undefined : null);
   const poster = m?.poster_path ?? snap?.poster_path ?? initialPoster;
   const yours = titleState(kind, id, state, outboxItems);
   // A first watch logged from here opens its own panel, and what is below slides
@@ -86,6 +88,10 @@ export function TitleView({
       contentContainerStyle={{ padding: gutter.compact, paddingTop: detail.paddingTop ?? gutter.compact, gap: 16, paddingBottom: 40 + barSpace }}
     >
       <Hero
+        art={art}
+        bleed={gutter.compact}
+        above={detail.paddingTop ?? gutter.compact}
+        status={missing ? null : <TitleStateLine state={yours} />}
         kind={kind}
         tmdbId={id}
         sharedTag={sharedTag}
@@ -99,10 +105,9 @@ export function TitleView({
       >
         {missing ? null : (
           <>
-            <TitleStateLine state={yours} />
             {yours.watched ? (
               <SeeAgain target={{ kind, id, title }} state={yours}>
-                {kind === 'movie' ? <Button grow title="Log again" onPress={() => openLog({ kind, id, title, poster })} /> : null}
+                {kind === 'movie' ? <Button grow={art === null} title="Log again" onPress={() => openLog({ kind, id, title, poster })} /> : null}
               </SeeAgain>
             ) : (
               <View style={styles.actions}>

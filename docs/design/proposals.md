@@ -1,6 +1,6 @@
 # Approved design changes
 
-Each is approved and separate. Build them in this order, after Follow-through and Undo: N6, N5, N7, N9.
+Each is approved and separate. Build them in this order, after Follow-through and Undo: N5, N7, N9.
 N10 (accessibility) is part of Follow-through, not a later extra. Read only the one you're building,
 and remove it when it ships. The look stays Screening Room.
 
@@ -12,15 +12,6 @@ and remove it when it ships. The look stays Screening Room.
 - Each change is spoken once ("Watched", "Didn't save, retry available")
 - When a row leaves, focus goes to the next row's tick, not the top of the page
 - Rolling lines never clip at the largest text size; targets, Retry and Undo included, are 44 pt
-
-## N6 Film and show pages open on artwork
-
-- Artwork fades into the background colour; text never sits on a bright part
-- The poster stays, so the current poster move from list to page keeps working
-- With no artwork, the tinted card returns
-- Actions stay above the fold on the smallest supported phone
-- Motion: The artwork fades in once loaded, in space
-  already reserved.
 
 ## N5 Your year, as a picture to share
 

@@ -80,6 +80,7 @@ export function ShowView({
   const overview = useTitleOverview('tv', id, country);
   const mine = useMyTitle('tv', id);
   const m = overview.data?.metadata;
+  const art = m?.backdrop_path || (overview.isPending && overview.fetchStatus !== 'paused' ? undefined : null);
   const poster = m?.poster_path ?? show.data?.title?.poster_path ?? initialPoster;
   const first = year(m?.release_date ?? show.data?.title?.release_date);
   const years = first ? (m?.status === 'Ended' || m?.status === 'Canceled' ? `${first}–${year(m.last_air_date) || ''}` : `${first}–`) : '';
@@ -131,6 +132,9 @@ export function ShowView({
       {/* One Hero from the first frame on: a remount when the show loads would end the poster's move. */}
       {show.data || (!failed && (initialTitle || initialPoster)) ? (
         <Hero
+          art={art}
+          bleed={gutter.compact}
+          above={detail.paddingTop ?? gutter.compact}
           kind="tv"
           tmdbId={id}
           sharedTag={sharedTag}
@@ -141,14 +145,20 @@ export function ShowView({
           lines={[m?.networks?.[0] ?? '', (m?.genres ?? []).slice(0, 3).join(', ')]}
           logo={m?.logo_path}
           certification={country ? m?.certifications?.[country] : undefined}
+          status={
+            show.data ? (
+              <>
+                {yours.started ? null : (
+                  <RollCounts variant="muted" num text={`${show.data.progress?.watched_episodes ?? 0} of ${aired} aired episodes`} />
+                )}
+                <TitleStateLine state={yours} />
+                <Progress percent={percent} />
+              </>
+            ) : null
+          }
         >
           {show.data ? (
             <>
-              {yours.started ? null : (
-                <RollCounts variant="muted" num text={`${show.data.progress?.watched_episodes ?? 0} of ${aired} aired episodes`} />
-              )}
-              <TitleStateLine state={yours} />
-              <Progress percent={percent} />
               {yours.watched && !next ? (
                 <SeeAgain target={{ kind: 'tv', id, title }} state={yours} />
               ) : (
@@ -174,7 +184,7 @@ export function ShowView({
           style={{ gap: 16 }}
           skeleton={
         <SkeletonGroup testID="show-loading" style={{ gap: 16 }}>
-          {show.data || initialTitle || initialPoster ? null : <HeroSkeleton />}
+          {show.data || initialTitle || initialPoster ? null : <HeroSkeleton above={detail.paddingTop ?? gutter.compact} />}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Skeleton width={96} height={36} radius={18} />
             <Skeleton width={96} height={36} radius={18} />
