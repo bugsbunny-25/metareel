@@ -1,6 +1,6 @@
-// Runs after every npm install: works around two gaps in Expo SDK 59's Swift Package Manager support.
+// Runs after every npm install: works around three gaps in Expo SDK 59's Swift Package Manager support.
 // With each SDK update, try `npx expo prebuild --platform ios --clean` without them (README, "Develop"),
-// and delete this file and "postinstall" when both are fixed.
+// and delete this file and "postinstall" when all are fixed.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 // 1. expo-widgets and expo-app-intents ask for prebuilt headers of @expo/ui that aren't published ("no
@@ -20,11 +20,17 @@ const target = [
     "const targetName = marker?.targetName ?? (projects.length === 1 ? path.basename(projects[0], '.xcodeproj') : null);",
   ],
 ];
+// 3. Some expo-location files use Core Location without importing it. Xcode 27 lets that pass, Xcode 26
+//    (GitHub's macos-latest) doesn't: "cannot find type 'CLLocation' in scope".
+const coreLocation = [['import ExpoModulesCore\n', 'import CoreLocation\nimport ExpoModulesCore\n']];
 
 const patches = {
   'expo-widgets/Package.swift': headers,
   'expo-app-intents/Package.swift': headers,
   'expo/scripts/spm/app-target.js': target,
+  'expo-location/ios/Convertibles+CLLocation.swift': coreLocation,
+  'expo-location/ios/LocationAccuracy.swift': coreLocation,
+  'expo-location/ios/LocationUtils.swift': coreLocation,
 };
 
 for (const [name, swaps] of Object.entries(patches)) {
