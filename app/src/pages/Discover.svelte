@@ -2,7 +2,8 @@
      the country (and, where a tab is per service, the service) picked beside the heading. The rotation
      response is loaded here and shared by the tabs that use it (Episode calendar, Hidden gems,
      Popular elsewhere: its services group offers into the service you'd pay for; Which services
-     to pay for: the advice itself); the other tabs don't fetch it. Each tab keeps its own filters in the query; switching tabs clears them. -->
+     to pay for: the advice itself); the other tabs don't fetch it. The tabs sit in four groups (lib/discover-pages.js); a group
+     opens on the page you last used in it. Each tab keeps its own filters in the query; switching tabs clears them. -->
 <script>
   import Gems from './discover/Gems.svelte'
   import Elsewhere from './discover/Elsewhere.svelte'
@@ -15,9 +16,13 @@
   import Patterns from './discover/Patterns.svelte'
   import People from './discover/People.svelte'
   import ScopePicker from '../components/ScopePicker.svelte'
+  import Tabs from '../components/Tabs.svelte'
   import '../discover.css'
   import { api } from '../lib/api.js'
+  import { GROUPS, groupOf, pageOf } from '../lib/discover-pages.js'
   import { Held } from '../lib/held.svelte.js'
+  import { HeldPage } from '../lib/hold-page.svelte.js'
+  import { remembered } from '../lib/remember.svelte.js'
   import { scope, inCountry, providerName } from '../lib/scope.svelte.js'
   import { prefs } from '../lib/prefs.svelte.js'
   import { route, setQuery } from '../lib/router.svelte.js'
@@ -25,10 +30,13 @@
 
   let { onlog } = $props()
 
-  const TABS = [['new', 'New & upcoming'], ['calendar', 'Episode calendar'], ['gems', 'Hidden gems'], ['elsewhere', 'Popular elsewhere'],
-    ['leaderboard', 'Leaderboards'], ['people', 'People'], ['netflix', 'Netflix Top 10'], ['trends', 'Trends'], ['patterns', 'Patterns'],
-    ['services', 'Which services to pay for']]
-  const tab = $derived(TABS.some(([t]) => t === route.query.tab) ? route.query.tab : 'new')
+  const tab = $derived(pageOf(route.query.tab))
+  const group = $derived(groupOf(tab))
+  // The page last used in each group.
+  const last = Object.fromEntries(GROUPS.map((g) => [g.id, remembered(`discover.${g.id}`, g.pages[0][0], g.pages.map(([id]) => id))]))
+  $effect(() => { last[group.id].value = tab })
+  let body = $state(null)
+  const page = new HeldPage(() => tab, () => body)
   // Every tab's own query keys, cleared on a tab switch.
   const TAB_KEYS = ['slots', 'days', 'kind', 'rating', 'seen', 'service', 'when', 'only', 'period', 'where', 'cat', 'nf', 'week', 'range', 'svc', 'role']
   const SUBS = {
@@ -71,13 +79,14 @@
       </div>
       <ScopePicker label="Discover" />
     </div>
-    <div class="tabs" role="tablist" aria-label="Discover">
-      {#each TABS as [t, label]}
-        <button role="tab" aria-selected={tab === t} onclick={() => choose(t)}>{label}</button>
-      {/each}
-    </div>
+    <Tabs label="Discover" items={GROUPS.map((g) => [g.id, g.label])} value={group.id} onpick={(id) => id !== group.id && choose(last[id].value)} controls="discover-page" />
+    {#if group.pages.length > 1}
+      <Tabs look="pills" label={group.label} items={group.pages} value={tab} onpick={choose} controls="discover-page" />
+    {/if}
   </header>
 
+  {#if page.held}<div class="ghost held" class:dim={page.dim} inert aria-hidden="true" {@attach page.ghost}></div>{/if}
+  <div class="body" id="discover-page" role="tabpanel" aria-label={group.pages.find(([id]) => id === tab)[1]} hidden={page.held} bind:this={body}>
   {#if tab === 'new'}
     <Releases country={scope.country} provider={scope.provider} />
   {:else if tab === 'calendar'}
@@ -99,6 +108,7 @@
   {:else}
     <Services {advice} {slots} {days} />
   {/if}
+  </div>
 </div>
 
 <style>
@@ -107,13 +117,6 @@
   .title { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; }
   h1 { margin: 0; font: 700 32px/1.1 var(--font-display); letter-spacing: -0.02em; }
   .sub { margin: 4px 0 0; color: var(--text-muted); font-size: 15px; }
-  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-  .tabs button { flex: none; height: 36px; padding: 0 16px; white-space: nowrap; border: 0; border-radius: 18px; background: var(--bg-surface); color: var(--text-muted); font: 600 14px/1 var(--font-sans); cursor: pointer; }
-  .tabs button:hover { color: var(--text-primary); }
-  .tabs button[aria-selected='true'] { background: var(--accent-primary); color: var(--accent-on); }
-  /* Ten tabs: one scrolling row on phones instead of four wrapped ones. */
-  @media (max-width: 640px) {
-    .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); }
-    .tabs::-webkit-scrollbar { display: none; }
-  }
+  .body { display: grid; gap: 20px; min-width: 0; }
+  .body[hidden] { display: none; }
 </style>

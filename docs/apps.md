@@ -85,24 +85,25 @@ Kino Lorber… with logos) and edition; a TV channel. Picture and sound
 (3D, resolution, HDR, audio, languages, aspect ratios, screen size) are
 optional and folded away. A watch at a cinema is entered and filed in the
 cinema's time zone. Discover (`#/discover`, for the top bar's country) has
-ten tabs: new & upcoming on the top bar's service (`/titles/new` and
+ten pages in four groups. Watch next: new & upcoming on the top bar's service (`/titles/new` and
 `/titles/upcoming`, by day), the episode calendar (`/calendar/:country`,
-your shows marked), leaderboards (`/leaderboards` for the service, the
-country or the world), people (`/analytics/people`: actors, directors,
-writers, creators, composers or cinematographers ranked by their titles'
-Top 10 points, each linking to the person's page), the Netflix Top 10 (global
-and country weeks with views, and the all-time most popular), trends
-(`/analytics/genres`, `decay`, `release-lag`, `origins`), patterns
-(`/analytics/ratings-vs-popularity`, `release-patterns`, `release-windows`,
-`spread-lag`, `country-similarity`: do critics and charts agree, weekly versus
-all-at-once seasons, theaters to home, how titles spread between countries
-and which countries watch alike), hidden gems (the best 200 from `/discover/:country/hidden-gems`,
-filtered in the browser by kind, IMDb rating and service, hiding what you've
-seen, with per-service and genre tallies), popular elsewhere (where each
-title charts abroad and any rent or buy offers here) and which services to
+your shows marked), hidden gems and popular elsewhere. Charts: leaderboards (`/leaderboards` for the service, the
+country or the world) and the Netflix Top 10 (global
+and country weeks with views, and the all-time most popular). People
+(`/analytics/people`): actors, directors, writers, creators, composers or
+cinematographers ranked by their titles' Top 10 points, each linking to the
+person's page. Insights: trends (`/analytics/genres`, `decay`, `release-lag`,
+`origins`), patterns (`/analytics/ratings-vs-popularity`, `release-patterns`,
+`release-windows`, `spread-lag`, `country-similarity`: do critics and charts
+agree, weekly versus all-at-once seasons, theaters to home, how titles spread
+between countries and which countries watch alike) and which services to
 pay for (`/rotation` with the services you pay for, a preference, so the
 advice is keep, pause or add; each score broken into chart points, shows with
-new episodes, arrivals and top-rated titles). Offers are grouped into the
+new episodes, arrivals and top-rated titles). A group opens on the page you
+last used in it. Hidden gems are the best 200 from `/discover/:country/hidden-gems`,
+filtered in the browser by kind, IMDb rating and service, hiding what you've
+seen, with per-service and genre tallies; popular elsewhere says where each
+title charts abroad and any rent or buy offers here. Offers are grouped into the
 service you'd pay for using the provider ids the rotation lists per service.
 Settings (`#/settings`, from the account menu) holds the
 account (sign out), preferences saved to the account (default charts for a new

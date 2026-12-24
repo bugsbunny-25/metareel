@@ -1,4 +1,8 @@
-# Tonight opens with one answer (N1)
+# Design changes built from proposals.md
+
+What was decided while building each, and why. Read the section for the part you're changing.
+
+## N1 Tonight opens with one answer
 
 Phone only. One card at the top says what to watch, and why it was picked. Built in
 `mobile/src/data/lead.ts` (the picks) and `mobile/src/components/LeadCard.tsx`.
@@ -21,3 +25,18 @@ Phone only. One card at the top says what to watch, and why it was picked. Built
 - A show can be on the card and in Up next at once. Taking it out of Up next would move the page.
 - **Use `ArtworkFade` for text on artwork.** It is a gradient style; an SVG keeps its first height when its
   box grows.
+
+## N2 Discover in four groups
+
+Web only. The groups are in `app/src/lib/discover-pages.js`, the tabs in `app/src/components/Tabs.svelte`.
+
+- **Addresses didn't change:** a page is still its `?tab=`, and the bare address is New & upcoming. The group
+  follows from the page, so old links open in the right one.
+- **A group opens on the page last used in it,** remembered per browser. The Discover link in the top bar
+  still opens New & upcoming.
+- **Groups are underlined, the pages under them are pills,** so the two rows read as two levels. People is one
+  page, so it has no second row.
+- **The arrow keys, Home and End open the tab they move to,** in both rows.
+- **The old page stays as a picture until the new one has something to show** (`HeldPage`,
+  `app/src/lib/hold-page.svelte.js`). A live old page would react to the new address. After 3 seconds the new page
+  shows anyway, with its own loading blocks.

@@ -1,18 +1,8 @@
 # Approved design changes
 
-Each is approved and separate. Build them in this order, after Follow-through and Undo: N2, N4, N3, N8, N6, N5, N7, N9.
+Each is approved and separate. Build them in this order, after Follow-through and Undo: N4, N3, N8, N6, N5, N7, N9.
 N10 (accessibility) is part of Follow-through, not a later extra. Read only the one you're building,
 and remove it when it ships. The look stays Screening Room.
-
-## N2 Discover: ten tabs become four
-
-- Four groups by the question they answer
-- Every existing page and address keeps working
-- The last page used in each group is remembered
-- Arrow keys move between groups
-- Motion: The underline moves to the new group. Pages swap with P10.
-- The groups: Watch next (New and upcoming, Episode calendar, Hidden gems, Popular elsewhere), Charts
-  (Leaderboards, Netflix Top 10), People, Insights (Trends, Patterns, Which services to pay for)
 
 ## N4 A map of the seasons on the phone
 
