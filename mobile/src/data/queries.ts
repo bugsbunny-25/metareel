@@ -348,6 +348,8 @@ export function useEpisode(show: string, season: number, episode: number) {
 export function useDetailedStats(kind: '' | 'tv' | 'movie') {
   return useQuery({
     queryKey: ['stats', 'detailed', kind],
+    // The other kind's numbers stay until these are here (isPlaceholderData).
+    placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/me/stats/detailed', { params: { query: { kind } }, signal })),
   });

@@ -105,3 +105,15 @@ Phone only: `mobile/src/components/YearPicture.tsx` draws it, `YearView.tsx` sho
 - "This year" on You opens it all year; in December You also has a card for it. In January, with nothing logged yet,
   it shows last year.
 - It uses `react-native-view-shot`, so it needs a new build of the app, not only an update.
+
+## N7 Stats: one headline, then detail
+
+Phone only: `mobile/src/screens/StatsView.tsx`, with the lines in `mobile/src/components/OpenLine.tsx`.
+
+- **The headline is the week the orange bar stands for:** this week, or the one you tapped. A tap shows at once; other
+  changes roll. The tapped week stays when you switch between Shows and Movies.
+- **Every panel of the old page is one line,** the drawn ones first. Lines open independently and stay open across the
+  tabs. "All time" holds the totals and streaks, "Months and years" the rest of the trend, and the catch-up date sits
+  under "Time left to watch". A line with nothing behind it isn't shown.
+- **While the other tab loads, the old numbers stay and the words describe them,** not the tab (P10).
+- **A panel is built only while it's open,** and opens once its height is known.

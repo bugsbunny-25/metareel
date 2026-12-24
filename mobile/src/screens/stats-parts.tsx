@@ -193,18 +193,25 @@ export function BarList({ rows, format = localeNumber }: { rows: { label: string
   );
 }
 
-/** Vertical bars with labels under them; tapping one shows its value. */
+/**
+ * Vertical bars with labels under them; tapping one shows its value above
+ * them, or tells the page (`picked`, `onPick`), which then shows it itself.
+ */
 export function BarChart({
   bars,
   format,
   height = 140,
   resetKey,
+  picked: chosen,
+  onPick,
 }: {
-  bars: { label: string; value: number }[];
+  bars: { label: string; /** Spoken instead of a short label. */ name?: string; value: number }[];
   format: (n: number) => string;
   height?: number;
   /** Change to clear the tapped selection without unmounting the bars (so bar heights animate). */
   resetKey?: string;
+  picked?: number;
+  onPick?: (index: number) => void;
 }) {
   const { colors } = useTheme();
   const reduced = useReduceMotion();
@@ -221,7 +228,7 @@ export function BarChart({
   const [changed, setChanged] = useState(false);
   if (!changed && bars.length !== firstCount) setChanged(true);
   const max = Math.max(1, ...bars.map((b) => b.value));
-  const shown = picked ?? bars.findLastIndex((b) => b.value > 0);
+  const shown = chosen ?? picked ?? bars.findLastIndex((b) => b.value > 0);
   const transition = reduced
     ? null
     : {
@@ -230,27 +237,32 @@ export function BarChart({
         transitionTimingFunction: easeOut,
       };
   const slide = reduced ? null : { ...transition, transitionProperty: ['left' as const, 'width' as const] };
+  const sparse = bars.length > 8;
   const slot = 100 / Math.max(1, bars.length);
   return (
     <View style={{ gap: 6 }}>
-      <Roll
-        key={taps}
-        text={shown >= 0 && bars[shown] ? `${bars[shown].label}: ${format(bars[shown].value)}` : 'Tap a bar for details'}
-        by={ROLL_NUMBER}
-        variant="caption"
-        num
-      />
+      {onPick ? null : (
+        <Roll
+          key={taps}
+          text={shown >= 0 && bars[shown] ? `${bars[shown].label}: ${format(bars[shown].value)}` : 'Tap a bar for details'}
+          by={ROLL_NUMBER}
+          variant="caption"
+          num
+        />
+      )}
       <View style={[styles.chart, { height }]}>
         {bars.map((b, i) => (
           // Keyed from the newest, which stays at the right when a period has more or fewer bars.
           <Animated.View key={bars.length - i} entering={changed ? fadeIn : undefined} style={[styles.chartSlot, { left: `${i * slot}%`, width: `${slot}%` }, slide]}>
             <Pressable
               onPress={() => {
+                if (onPick) return onPick(i);
                 setPicked(i);
                 setTaps(taps + 1);
               }}
               accessibilityRole="button"
-              accessibilityLabel={`${b.label}: ${format(b.value)}`}
+              accessibilityLabel={`${b.name ?? b.label}: ${format(b.value)}`}
+              accessibilityState={onPick ? { selected: i === shown } : undefined}
               style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.75 : 1 })}
             >
               <Animated.View
@@ -269,11 +281,19 @@ export function BarChart({
         ))}
       </View>
       <View style={styles.chartLabels}>
-        {bars.map((b, i) => (
-          <Text key={`${b.label}-l${i}`} variant="caption" numberOfLines={1} style={{ flex: 1, textAlign: 'center', fontSize: 10.5 }}>
-            {bars.length > 8 && i % 2 === 1 ? '' : b.label}
-          </Text>
-        ))}
+        {bars.map((b, i) =>
+          // Many bars: every other one has a label, in the width of two.
+          sparse && i % 2 ? null : (
+            <Text
+              key={`${b.label}-l${i}`}
+              variant="caption"
+              numberOfLines={1}
+              style={{ flex: sparse && i < bars.length - 1 ? 2 : 1, textAlign: sparse ? 'left' : 'center', fontSize: 10.5 }}
+            >
+              {b.label}
+            </Text>
+          ),
+        )}
       </View>
     </View>
   );
@@ -406,7 +426,7 @@ const styles = StyleSheet.create({
   chart: { marginHorizontal: -2 },
   chartSlot: { position: 'absolute', top: 0, bottom: 0, paddingHorizontal: 2 },
   chartFill: { position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: 4, borderCurve: 'continuous' },
-  chartLabels: { flexDirection: 'row', gap: 4 },
+  chartLabels: { flexDirection: 'row' },
   rank: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, borderRadius: 8, borderCurve: 'continuous', paddingHorizontal: 4, marginHorizontal: -4 },
   face: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden' },
   mini: { flexDirection: 'row', borderRadius: 10, borderCurve: 'continuous', padding: 3 },
