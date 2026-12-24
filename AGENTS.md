@@ -44,9 +44,17 @@ them in place. This file, `mobile/AGENTS.md` and the project skills win over the
 `docs/design/app-spec.html` is the only design spec: every screen of all three apps, its rules and its
 motion. Before you change what a user sees or how it moves, run `make design-spec` for the list and
 `make design-spec S=M04` for one screen; don't read the file itself (10 MB of pictures). Motion rules
-and the parts to build with are in `docs/motion.md`. A new design needs the user's approval first. When
-a screen changes, or the user corrects the result, edit the spec in the same change. The repo is
-public: sample data only, nothing from anyone's library.
+and the parts to build with are in `docs/motion.md`. The repo is public: sample data only, nothing from
+anyone's library.
+
+Every screen change, in this order:
+
+1. Update the design spec first, marked "Proposed, not approved yet".
+2. Show it to the user and wait for their approval. Write no code for it before that.
+3. Implement it, and remove the mark in the same change.
+
+If the user corrects the result, correct the spec too. A bug fix that brings a screen back to what the
+spec already shows needs no approval.
 
 ## Learning
 
