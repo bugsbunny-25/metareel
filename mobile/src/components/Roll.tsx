@@ -73,8 +73,11 @@ export function Roll({
     const t = setTimeout(() => setS((x) => (x.n === s.n ? { ...x, old: null } : x)), CLEAR_MS);
     return () => clearTimeout(t);
   }, [s.old, s.n]);
+  // Turning an iPhone squeezes the page for a moment, and iOS then keeps drawing text in here cut to that
+  // width ("Watc…"), though it's laid out in full. A new Text for the new window is drawn afresh.
+  const { width: windowWidth } = useWindowDimensions();
   const draw = (t: string) => (
-    <Text {...rest}>{look ? look(t) : t}</Text>
+    <Text key={windowWidth} {...rest}>{look ? look(t) : t}</Text>
   );
   return (
     <View style={[styles.clip, center && styles.center, containerStyle, s.old ? { minWidth: s.oldWidth } : null]} onLayout={(e) => setWidth(Math.ceil(e.nativeEvent.layout.width))}>

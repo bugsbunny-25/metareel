@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useQueries } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import Animated, { FadeIn, type SharedValue, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
@@ -248,17 +248,24 @@ const TITLE_MIN = 18;
  * Over artwork (`short`) it also steps down to take three lines at most, so
  * the buttons under it stay on the first screen. With the phone's text enlarged,
  * a word that still doesn't fit goes on down until it does, never drawn smaller
- * than TITLE_MIN is at the normal text size.
+ * than TITLE_MIN is at the normal text size. When its column changes (the phone
+ * was turned) it's fitted again from the top.
  */
 function HeroTitle({ title, short }: { title: string; short: boolean }) {
   const [size, setSize] = useState(TITLE_MAX);
   const { fontScale } = useWindowDimensions();
   const wordMin = Math.min(TITLE_MIN, Math.ceil(TITLE_MIN / fontScale));
+  const column = useRef(0);
   return (
     <Text
       variant="display"
       accessibilityRole="header"
       style={size === TITLE_MAX ? undefined : { fontSize: size, lineHeight: Math.round(size * 1.2) }}
+      onLayout={(e) => {
+        const width = Math.round(e.nativeEvent.layout.width);
+        if (column.current && column.current !== width) setSize(TITLE_MAX);
+        column.current = width;
+      }}
       onTextLayout={(e) => {
         const lines = e.nativeEvent.lines.map((l) => l.text);
         const min = breaksAWord(lines) ? wordMin : short && lines.length > 3 ? TITLE_MIN : TITLE_MAX;

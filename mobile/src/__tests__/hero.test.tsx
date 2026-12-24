@@ -60,6 +60,18 @@ describe('Hero', () => {
     dims.mockRestore();
   });
 
+  it('fits the name again from its full size when the phone is turned', async () => {
+    const layout = (width: number) => fireEvent(screen.getByText('Heat'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 36 } } });
+    await render(hero('/b.jpg'));
+    await layout(251);
+    await fireEvent(screen.getByText('Heat'), 'textLayout', { nativeEvent: { lines: [{ text: 'Hea' }, { text: 't' }] } });
+    expect(screen.getByText('Heat')).toHaveStyle({ fontSize: 28 });
+    await layout(251);
+    expect(screen.getByText('Heat')).toHaveStyle({ fontSize: 28 });
+    await layout(560);
+    expect(screen.getByText('Heat')).not.toHaveStyle({ fontSize: 28 });
+  });
+
   it('keeps the facts on one line, and lets them wrap with enlarged text rather than cutting them', async () => {
     const dims = jest.spyOn(jest.requireActual('react-native'), 'useWindowDimensions');
     dims.mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
