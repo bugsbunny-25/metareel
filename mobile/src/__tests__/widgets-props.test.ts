@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { breakEvenProps, newTicks, upNextProps } from '@/widgets/props';
 
 describe('upNextProps', () => {
@@ -53,4 +56,15 @@ describe('breakEvenProps', () => {
   it('is empty without a plan', () => {
     expect(breakEvenProps({ subscription: null }).state).toBe('empty');
   });
+});
+
+// A widget runs on its own in a runtime that knows the components by their own
+// names: one imported under another draws nothing.
+it('no widget renames a component', () => {
+  for (const dir of ['widgets', 'nowshowing']) {
+    for (const f of readdirSync(join(__dirname, '..', dir)).filter((n) => n.endsWith('.tsx'))) {
+      const imports = readFileSync(join(__dirname, '..', dir, f), 'utf8').match(/import \{[^}]*\} from '@expo\/ui[^']*'/g) ?? [];
+      expect([f, imports.filter((i) => / as /.test(i))]).toEqual([f, []]);
+    }
+  }
 });
