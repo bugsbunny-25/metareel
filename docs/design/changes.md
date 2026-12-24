@@ -89,6 +89,8 @@ Phone only: `Hero` in `mobile/src/screens/title-parts.tsx`, for films and shows 
 - **The poster starts where the fade is nearly solid,** so words beside it are readable however tall they get.
 - **Beside the poster: name, facts and where you stand.** The buttons are under both. Network and genres are left to
   About; the card, which has the room, still lists them.
+- **A title that never charted has artwork too:** the catalogue doesn't know it, so it comes from `/me/titles`
+  (`backdrop_path`). The nightly tracked-titles job fills it in for titles tracked before this.
 - **The buttons stay on the first screen of a 320 × 568 phone:** the artwork is at most 30% of the window's height
   and a name takes at most three lines, in a smaller size if it must.
 
@@ -132,5 +134,5 @@ Phone only: `mobile/src/screens/StatsView.tsx`, with the lines in `mobile/src/co
 - **Each tick is named after its episode,** so a press on a row that has just changed does nothing.
 - Ticks need a wide widget: iOS's medium size, or three cells on Android. Smaller ones look as before.
 - **In widget code never import a component under another name:** the widget's process knows only the real ones, and
-  draws an error instead. No test shows it; look at the widget.
+  draws an error instead (`widgets-props.test.ts` checks the imports). So Break-even has a file per platform too.
 - Android can only read a widget back through `mobile/modules/widget-props`, so it needs a new build of the app.

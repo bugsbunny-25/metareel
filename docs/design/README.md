@@ -6,10 +6,10 @@ look is in [docs/apps.md](../apps.md), the motion rules in [docs/motion.md](../m
 | Order | Work | Status | Read |
 | --- | --- | --- | --- |
 | 1 | Watched titles say so everywhere | Built; phone seen on the Android emulator with order 2 | [watched-state.md](watched-state.md) |
-| 2 | Follow-through motion, with accessibility (N10) | Built; iPhone and assistive tech not checked on a device | [follow-through.md](follow-through.md) |
-| 3 | Undo | Built; iPhone and screen readers not checked on a device | [undo.md](undo.md) |
-| 4 | N1 Tonight's lead card, N2 Discover's groups, N3 watch ticket, N4 season map, N5 year picture, N6 artwork on film and show pages, N7 stats headline, N8 empty pages, N9 widget tick | Built; phone parts not checked on an iPhone | [changes.md](changes.md) |
-| 5 | The checks by hand on an iPhone and an Android phone (N10) | Not done | [proposals.md](proposals.md) |
+| 2 | Follow-through motion, with accessibility (N10) | Built; seen on simulators with TalkBack, not on real phones (order 5) | [follow-through.md](follow-through.md) |
+| 3 | Undo | Built; not checked on real phones (order 5) | [undo.md](undo.md) |
+| 4 | N1 Tonight's lead card, N2 Discover's groups, N3 watch ticket, N4 season map, N5 year picture, N6 artwork on film and show pages, N7 stats headline, N8 empty pages, N9 widget tick | Built; seen on the iPhone simulator except N2, N8 and the iOS widget | [changes.md](changes.md) |
+| 5 | The checks by hand on an iPhone and an Android phone (N10) | Done on an Android emulator; real phones and VoiceOver left | [proposals.md](proposals.md) |
 
 ## The visual spec
 

@@ -261,7 +261,7 @@ function ShowCard({ show: s, phase, selected, onOpen, onTick }: ShowProps & { on
       <Text variant="caption" numberOfLines={1} style={{ color: colors.accentYours, textTransform: 'uppercase', letterSpacing: 0.5 }}>
         {s.title}
       </Text>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 6 }}>
         <Roll text={done ? 'All caught up' : code} variant="title" num />
         <Roll text={more > 0 && !done ? `+${more}` : ''} variant="muted" num />
       </View>

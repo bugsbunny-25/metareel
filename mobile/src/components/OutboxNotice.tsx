@@ -14,7 +14,7 @@ import { useUndoLine } from '@/offline/undo';
 import { useTheme } from '@/theme';
 
 import { Text } from './Text';
-import { UndoRow } from './UndoRow';
+import { UndoRow, useStackedLine } from './UndoRow';
 
 /** The height of iOS's own tab bar, above the home indicator. */
 const IOS_TAB_BAR = 49;
@@ -46,6 +46,7 @@ export function OutboxNotice() {
   const overdue = useOverdue(pending.length ? Math.min(...pending.map((i) => i.createdAt)) : undefined);
   const waiting = pending.length > 0 && (overdue || pending.some((i) => i.attempts > 0));
   const line = useUndoLine();
+  const stacked = useStackedLine();
   const shown = waiting || failed.length > 0 || !!line;
 
   // Said once, when it starts to wait. A refusal is announced as it happens (offline/index.ts).
@@ -70,8 +71,8 @@ export function OutboxNotice() {
         style={[styles.box, surface]}
       >
         {first ? (
-          <View style={styles.row}>
-            <Text variant="label" numberOfLines={2} style={styles.text}>
+          <View key={stacked ? 'stacked' : 'row'} style={stacked ? styles.stacked : styles.row}>
+            <Text variant="label" numberOfLines={stacked ? 3 : 2} style={stacked ? styles.wide : styles.text}>
               <Text variant="label" style={{ color: colors.deltaDown }}>
                 ! Didn&apos;t save
               </Text>{' '}
@@ -109,6 +110,8 @@ const styles = StyleSheet.create({
   box: { width: '100%', maxWidth: 480, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1, paddingHorizontal: 14, boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4)' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 46 },
   text: { flex: 1, paddingVertical: 8 },
+  stacked: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, paddingBottom: 6 },
+  wide: { width: '100%', paddingTop: 8 },
   action: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   link: { textDecorationLine: 'underline' },
 });

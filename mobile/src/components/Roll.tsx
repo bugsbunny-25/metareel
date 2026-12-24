@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { type StyleProp, StyleSheet, type TextProps, View, type ViewStyle } from 'react-native';
+import { type StyleProp, StyleSheet, type TextProps, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { duration, easeOutWorklet, ROLL_LINE, ROLL_NUMBER, ROLL_OUT_MS, useReduceMotion } from '@/lib/motion';
@@ -118,14 +118,18 @@ export function RollSwap<T>({ id, item, look = '', children }: { id: string; ite
   );
 }
 
+/** A space between words at the default text size. */
+const SPACE = 3.5;
+
 /**
  * A line of words and numbers ("5 shows · 40 episodes · 20h 05m") in which
  * only what changed rolls. Read out as one line.
  */
 export function RollCounts({ text, style, word, ...rest }: TextLook & { text: string; /** How one word looks when it isn't like the rest (a bold count). */ word?: (index: number) => TextLook | undefined }) {
   const words = text.split(' ');
+  const { fontScale } = useWindowDimensions();
   return (
-    <View style={styles.line} accessible accessibilityLabel={text}>
+    <View style={[styles.line, { columnGap: SPACE * fontScale }]} accessible accessibilityLabel={text}>
       {words.map((w, i) => (
         <Roll key={i} text={w} by={ROLL_NUMBER} style={style} {...rest} {...word?.(i)} />
       ))}
@@ -139,5 +143,5 @@ const styles = StyleSheet.create({
   oldBottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   swap: { justifyContent: 'flex-end' },
   center: { alignItems: 'center' },
-  line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 3.5 },
+  line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' },
 });

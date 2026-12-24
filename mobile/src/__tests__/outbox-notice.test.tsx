@@ -168,3 +168,15 @@ describe('Undo on the floating line', () => {
     expect(button()).toBeOnTheScreen();
   });
 });
+
+it('at large text the words keep the whole width and the buttons go under them', async () => {
+  const size = jest.spyOn(jest.requireActual<typeof import('react-native')>('react-native'), 'useWindowDimensions');
+  mockItems = [item(1, { status: 'failed' })];
+  size.mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 3.1 });
+  const view = await render(<OutboxNotice />, { wrapper });
+  expect(screen.getByText(/Didn.t save Severance/)).toHaveStyle({ width: '100%' });
+  size.mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
+  await view.rerender(<OutboxNotice />);
+  expect(screen.getByText(/Didn.t save Severance/)).toHaveStyle({ flex: 1 });
+  size.mockRestore();
+});

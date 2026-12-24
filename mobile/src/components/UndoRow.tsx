@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { selectionHaptic } from '@/lib/haptics';
 import { undo, type UndoLine } from '@/offline/undo';
@@ -9,6 +9,9 @@ import { Text } from './Text';
 
 /** How long Undo is offered. */
 export const UNDO_MS = 6000;
+
+/** Above this text size a floating line's words take its whole width, with the buttons under them. */
+export const useStackedLine = () => useWindowDimensions().fontScale > 1.3;
 
 /** Whether VoiceOver or TalkBack is on. */
 function useScreenReader() {
@@ -33,6 +36,7 @@ function useScreenReader() {
 export function UndoRow({ line }: { line: UndoLine }) {
   const { colors } = useTheme();
   const reader = useScreenReader();
+  const stacked = useStackedLine();
   const [focused, setFocused] = useState(false);
   const left = useRef(UNDO_MS);
   const held = reader || focused;
@@ -46,8 +50,8 @@ export function UndoRow({ line }: { line: UndoLine }) {
     };
   }, [held, line.id]);
   return (
-    <View style={styles.row}>
-      <Text variant="label" numberOfLines={2} style={styles.text}>
+    <View key={stacked ? 'stacked' : 'row'} style={stacked ? styles.stacked : styles.row}>
+      <Text variant="label" numberOfLines={2} style={stacked ? styles.wide : styles.text}>
         {line.text}
       </Text>
       <Pressable
@@ -79,6 +83,8 @@ export function UndoRow({ line }: { line: UndoLine }) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 46 },
   text: { flex: 1, paddingVertical: 8 },
+  stacked: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, paddingBottom: 6 },
+  wide: { width: '100%', paddingTop: 8 },
   action: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   link: { textDecorationLine: 'underline' },
 });
