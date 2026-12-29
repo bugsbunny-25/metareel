@@ -104,7 +104,7 @@ Recheck the npm overrides with each SDK upgrade.
 - `react-dom` follows Expo's exact React version to keep the peer versions in sync.
 - `openapi-typescript` still declares a TypeScript 5 peer. API generation uses the same TypeScript 6 as Expo.
 - The React Native Jest preset pulls in an older `test-exclude` with the callback-based glob API. Version 7 works with the patched `glob` and `minimatch` releases.
-- `react-native-svg` pulls in `css-select` with an older selector parser. Keep `css-what` at 8.1 or later until the upstream range includes the fixes.
+- `react-native-svg` pulls in `css-select` with an older selector parser and `domutils`, both with open advisories. Keep `css-what` at 8.1 and `domutils` at 4.1.2 or later until the upstream ranges include the fixes.
 - `simple-plist` (Expo's config plugins) and `jsdom` (Jest) ask for `plist` 3 and `parse5` 7, which have open advisories. Drop both overrides when their ranges allow the fixed versions.
 
 Sign in to a local test server (development builds accept `http://`): run
@@ -201,7 +201,8 @@ Then:
   `appVersionSource: local`.
 - Merges to `main` publish the JS to the EAS Update `preview` channel.
 - `eas build --local` builds on this Mac with the same profiles when the
-  monthly EAS quota runs out.
+  monthly EAS quota runs out. It needs EAS CLI 28.4 or later, the first that
+  builds Swift package projects without CocoaPods (`eas.json` requires it).
 
 The APK and the JS bundle are public: they contain no server address and no
 secrets.

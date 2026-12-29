@@ -505,7 +505,7 @@
   },
   {
    "name": "@expo/fingerprint",
-   "version": "0.23.0",
+   "version": "0.23.1",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -655,7 +655,7 @@
   },
   {
    "name": "@isaacs/nonrecursive-glob-match",
-   "version": "1.1.9",
+   "version": "1.1.14",
    "license": "BlueOak-1.0.0",
    "url": "https://github.com/isaacs/nonrecursive-glob-match"
   },
@@ -925,31 +925,31 @@
   },
   {
    "name": "@tanstack/query-async-storage-persister",
-   "version": "5.108.9",
+   "version": "5.109.0",
    "license": "MIT",
    "url": "https://github.com/TanStack/query"
   },
   {
    "name": "@tanstack/query-core",
-   "version": "5.108.9",
+   "version": "5.109.0",
    "license": "MIT",
    "url": "https://github.com/TanStack/query"
   },
   {
    "name": "@tanstack/query-persist-client-core",
-   "version": "5.108.9",
+   "version": "5.109.0",
    "license": "MIT",
    "url": "https://github.com/TanStack/query"
   },
   {
    "name": "@tanstack/react-query",
-   "version": "5.108.9",
+   "version": "5.109.0",
    "license": "MIT",
    "url": "https://github.com/TanStack/query"
   },
   {
    "name": "@tanstack/react-query-persist-client",
-   "version": "5.108.9",
+   "version": "5.109.0",
    "license": "MIT",
    "url": "https://github.com/TanStack/query"
   },
@@ -1213,7 +1213,7 @@
   },
   {
    "name": "babel-preset-expo",
-   "version": "59.0.5",
+   "version": "59.0.6",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1531,7 +1531,7 @@
   },
   {
    "name": "dom-serializer",
-   "version": "2.0.0",
+   "version": "3.2.0",
    "license": "MIT",
    "url": "https://github.com/cheeriojs/dom-serializer"
   },
@@ -1542,14 +1542,26 @@
    "url": "https://github.com/fb55/domelementtype"
   },
   {
+   "name": "domelementtype",
+   "version": "3.0.0",
+   "license": "BSD-2-Clause",
+   "url": "https://github.com/fb55/domelementtype"
+  },
+  {
    "name": "domhandler",
    "version": "5.0.3",
    "license": "BSD-2-Clause",
    "url": "https://github.com/fb55/domhandler"
   },
   {
+   "name": "domhandler",
+   "version": "6.0.1",
+   "license": "BSD-2-Clause",
+   "url": "https://github.com/fb55/domhandler"
+  },
+  {
    "name": "domutils",
-   "version": "3.2.2",
+   "version": "4.1.2",
    "license": "BSD-2-Clause",
    "url": "https://github.com/fb55/domutils"
   },
@@ -1585,7 +1597,7 @@
   },
   {
    "name": "entities",
-   "version": "4.5.0",
+   "version": "9.0.0",
    "license": "BSD-2-Clause",
    "url": "https://github.com/fb55/entities"
   },
@@ -1627,7 +1639,7 @@
   },
   {
    "name": "expo",
-   "version": "59.0.6",
+   "version": "59.0.7",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -1783,7 +1795,7 @@
   },
   {
    "name": "expo-modules-autolinking",
-   "version": "59.0.6",
+   "version": "59.0.7",
    "license": "MIT",
    "url": "https://github.com/expo/expo"
   },
@@ -2347,7 +2359,7 @@
   },
   {
    "name": "minimatch",
-   "version": "11.0.21",
+   "version": "11.0.30",
    "license": "BlueOak-1.0.0",
    "url": "https://github.com/isaacs/minimatch"
   },
@@ -2629,7 +2641,7 @@
   },
   {
    "name": "react-native-gesture-handler",
-   "version": "3.5.1",
+   "version": "3.5.2",
    "license": "MIT",
    "url": "https://github.com/software-mansion/react-native-gesture-handler"
   },
