@@ -2,6 +2,7 @@
      poster) under the format's band, in the case's proportions. Steelbooks lose the band
      (they have none) and get a metal edge; a slipcover is a small tag. -->
 <script>
+  import { fromAction } from 'svelte/attachments'
   import { sessionImage } from '../lib/session-image.js'
   import { caseOf, coverOf, label } from '../lib/discs.js'
   import { posterSrc } from '../lib/rows.js'
@@ -14,11 +15,11 @@
   let failed = $state(null)
 </script>
 
-<span class="case" class:steel style:width="{width}px" style:--ratio={look.ratio} style:--band={look.band} style:--band-text={look.text}>
+<span class={['case', { steel }]} style:width="{width}px" style:--ratio={look.ratio} style:--band={look.band} style:--band-text={look.text}>
   {#if look.mark && !steel}<span class="band">{look.mark}</span>{/if}
   <span class="art">
     {#if src && src !== failed}
-      <img use:sessionImage={src} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onerror={() => (failed = src)} class:poster={!cover?.src} />
+      <img {@attach fromAction(sessionImage, () => src)} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onerror={() => (failed = src)} class={{ poster: !cover?.src }} />
     {:else}
       <span class="ph">{release.title}</span>
     {/if}

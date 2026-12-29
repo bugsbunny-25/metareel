@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from 'svelte/attachments'
   import { listMappings, syncMappings, listMappingRefs } from '../lib/api.js'
   import { route, setQuery, intParam } from '../lib/router.svelte.js'
   import { dateOnly, links, downloadCSV, ID_SOURCES } from '../lib/format.js'
@@ -120,9 +121,9 @@
       <input class="input" type="search" placeholder="Title, slug, Netflix name, TMDB or IMDb ID" value={q} oninput={onSearch} aria-label="Search" />
     </div>
     <div class="segmented" role="group" aria-label="TMDB kind">
-      <button class:active={kind === ''} onclick={() => set({ kind: '' })}>All</button>
-      <button class:active={kind === 'movie'} onclick={() => set({ kind: 'movie' })}>Movies</button>
-      <button class:active={kind === 'tv'} onclick={() => set({ kind: 'tv' })}>TV</button>
+      <button class={{ active: kind === '' }} onclick={() => set({ kind: '' })}>All</button>
+      <button class={{ active: kind === 'movie' }} onclick={() => set({ kind: 'movie' })}>Movies</button>
+      <button class={{ active: kind === 'tv' }} onclick={() => set({ kind: 'tv' })}>TV</button>
     </div>
     <select class="select" value={flag} onchange={(e) => set({ flag: e.currentTarget.value })} aria-label="Filter">
       <option value="">Everything</option>
@@ -144,7 +145,7 @@
   {#if error}<div class="alert alert-error"><Icon name="alert" />{error}</div>{/if}
 
   <div class="card">
-    <div class="table-wrap held" class:stale={list.stale} use:easeHeight={motion.size}>
+    <div class={['table-wrap held', { stale: list.stale }]} {@attach fromAction(easeHeight, () => motion.size)}>
       <table class="table">
         <thead>
           <tr>
@@ -159,10 +160,9 @@
         </thead>
         <tbody>
           {#each data.items as e (e.tmdb_kind + e.tmdb_id)}
-            {@const key = `${e.tmdb_kind}:${e.tmdb_id}`}
+            {const key = $derived(`${e.tmdb_kind}:${e.tmdb_id}`)}
             <tr
-              class="clickable"
-              class:selected={open === key}
+              class={['clickable', { selected: open === key }]}
               animate:settle={motion.play}
               in:arrive={motion.play}
               out:leave={motion.play}

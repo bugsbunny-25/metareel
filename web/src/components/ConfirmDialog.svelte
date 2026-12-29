@@ -13,7 +13,7 @@
     {#snippet footer()}
       <button class="btn" onclick={() => settle(false)}>Cancel</button>
       <!-- svelte-ignore a11y_autofocus -->
-      <button class="btn" class:btn-primary={!p.danger} class:btn-danger={p.danger} autofocus onclick={() => settle(true)}>{p.confirmLabel}</button>
+      <button class={['btn', { 'btn-primary': !p.danger, 'btn-danger': p.danger }]} autofocus onclick={() => settle(true)}>{p.confirmLabel}</button>
     {/snippet}
   </Modal>
 {/if}

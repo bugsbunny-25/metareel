@@ -5,6 +5,7 @@ import { waitForSession } from './session-request.js'
 // a session check cannot start a batch of authenticated downloads.
 export function sessionImage(node, initial) {
   let observer
+  let shown
   let version = 0
   const image = node.tagName === 'IMG'
 
@@ -16,6 +17,9 @@ export function sessionImage(node, initial) {
   }
 
   function update(url) {
+    // An attachment updates whenever what it read changes, also to the same URL: keep that picture.
+    if (url === shown) return
+    shown = url
     clear()
     const current = version
     const show = () => {

@@ -54,9 +54,7 @@
 
 <div class="rating">
   <div
-    class="stars"
-    class:previewing
-    class:marking={preview !== null}
+    class={['stars', { previewing, marking: preview !== null }]}
     role="slider"
     tabindex="0"
     aria-label={label}
@@ -71,9 +69,7 @@
   >
     {#each [1, 2, 3, 4, 5] as i}
       <span
-        class="star"
-        class:pop-a={popStar === i && popSeq % 2 === 1}
-        class:pop-b={popStar === i && popSeq % 2 === 0 && popSeq > 0}
+        class={['star', { 'pop-a': popStar === i && popSeq % 2 === 1, 'pop-b': popStar === i && popSeq % 2 === 0 && popSeq > 0 }]}
         onanimationend={() => { if (popStar === i) popStar = null }}
         aria-hidden="true"
       >
@@ -82,7 +78,7 @@
       </span>
     {/each}
   </div>
-  <span class="val" class:previewing>{shown ? `${shown / 2}` : 'Unrated'}</span>
+  <span class={['val', { previewing }]}>{shown ? `${shown / 2}` : 'Unrated'}</span>
   {#if value}<button type="button" class="clear" onclick={() => set(null)}>Clear</button>{/if}
 </div>
 

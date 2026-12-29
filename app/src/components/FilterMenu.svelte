@@ -28,8 +28,8 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <details bind:this={details} {onkeydown} ontoggle={(e) => (open = e.currentTarget.open)}>
-  <summary class:on>{label}<span class="car" aria-hidden="true"></span></summary>
-  <div class="pop" class:right={align === 'right'} role="group" aria-label={label}>
+  <summary class={{ on }}>{label}<span class="car" aria-hidden="true"></span></summary>
+  <div class={['pop', { right: align === 'right' }]} role="group" aria-label={label}>
     {#each options as [v, l] (v)}
       <button type="button" aria-pressed={picked(v)} onclick={() => pick(v)}><span class="ck">{#if picked(v)}<Mark name="check" size={14} on live />{/if}</span>{l}</button>
     {:else}<p class="hint">Nothing to pick yet</p>{/each}

@@ -58,7 +58,7 @@
       {/each}
     </svg>
     {#if hover !== null}
-      {@const row = data[hover]}
+      {const row = $derived(data[hover])}
       <div class="chart-tip" style="left:{Math.min(Math.max(x(hover), 80), width - 80)}px;top:{pad.t + 4}px;transform:translate(-50%, 0)">
         <div class="tip-title">{row.title ?? formatLabel(row.label)}</div>
         {#each series as s (s.key)}

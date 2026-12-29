@@ -99,12 +99,12 @@
   {#if !report}
     {#if !error}<Delayed><div class="skeleton" style="height:200px" aria-busy="true" aria-label="Loading"></div></Delayed>{/if}
   {:else}
-    {@const tm = report.title_match_status}
-    {@const nm = report.netflix_title_match_status}
-    {@const ns = report.netflix_season_mapping ?? {}}
-    {@const fpShare = share((tm.matched ?? 0) + (tm.manual ?? 0), total(tm))}
-    {@const nfShare = share((nm.matched ?? 0) + (nm.manual ?? 0), total(nm))}
-    {@const seasonShare = share(total(ns) - (ns.unmapped ?? 0), total(ns))}
+    {const tm = $derived(report.title_match_status)}
+    {const nm = $derived(report.netflix_title_match_status)}
+    {const ns = $derived(report.netflix_season_mapping ?? {})}
+    {const fpShare = $derived(share((tm.matched ?? 0) + (tm.manual ?? 0), total(tm)))}
+    {const nfShare = $derived(share((nm.matched ?? 0) + (nm.manual ?? 0), total(nm)))}
+    {const seasonShare = $derived(share(total(ns) - (ns.unmapped ?? 0), total(ns)))}
     <div class="grid grid-stats">
       <Kpi label="FlixPatrol titles matched" value={fpShare ?? '—'} unit={fpShare === null ? '' : '%'} info={define('Match status')} href={href('/titles', { match: 'unmatched', sort: '-rankings' })} meter={fpShare} meterColor="var(--c1)" tone={fpShare !== null && fpShare < 60 ? 'warning' : ''}>
         {#snippet foot()}{number(tm.unmatched ?? 0)} without a match · {number(tm.pending ?? 0)} waiting{/snippet}
@@ -185,8 +185,8 @@
             <thead><tr><th>Chart</th><th>Latest date</th><th>Last scraped</th><th>Missing (last {report.gap_window_days} days)</th></tr></thead>
             <tbody>
               {#each report.chart_freshness ?? [] as c (c.country + c.provider)}
-                {@const gap = report.chart_gaps.find((g) => g.country === c.country && g.provider === c.provider)}
-                {@const stale = report.stale_charts.find((g) => g.country === c.country && g.provider === c.provider)}
+                {const gap = $derived(report.chart_gaps.find((g) => g.country === c.country && g.provider === c.provider))}
+                {const stale = $derived(report.stale_charts.find((g) => g.country === c.country && g.provider === c.provider))}
                 <tr>
                   <td class="nowrap">{providerLabel(c.provider)} · {countryName(c.country)}</td>
                   <td class="nowrap">{dateOnly(c.latest_date)} {#if stale}<span class="badge badge-warning" title="Next chart overdue by {stale.overdue_hours}h">stale</span>{/if}</td>

@@ -256,13 +256,11 @@
   <!-- On their own, without the menu. -->
   <main>{#if page === 'setup'}<LazyPage name="setup" />{:else}{#key route.path}<LazyPage name="year" year={+yearMatch[1]} />{/key}{/if}</main>
 {:else}
-  <header class="bar" class:scrolled>
+  <header class={['bar', { scrolled }]}>
     <a class="brand" href="#/">metareel</a>
     <nav class="primary" aria-label="Primary" bind:this={nav}>
       <span
-        class="nav-pill"
-        class:visible={pill.visible}
-        class:ready={pillReady}
+        class={['nav-pill', { visible: pill.visible, ready: pillReady }]}
         style:transform="translateX({pill.left}px)"
         style:width="{pill.width}px"
         aria-hidden="true"
@@ -275,7 +273,7 @@
       </button>
       <button class="icon-btn" type="button" onclick={onToggleTheme} aria-label="Switch to {theme.effective === 'light' ? 'dark' : 'light'} mode" title="Switch to {theme.effective === 'light' ? 'dark' : 'light'} mode">
         {#key theme.effective}
-          <span class="theme-glyph" class:spin={themeSpin} aria-hidden="true">{theme.effective === 'light' ? '☾' : '☀'}</span>
+          <span class={['theme-glyph', { spin: themeSpin }]} aria-hidden="true">{theme.effective === 'light' ? '☾' : '☀'}</span>
         {/key}
       </button>
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -360,7 +358,7 @@
 <!-- Pointer or focus on a toast keeps it up (WCAG 2.2.1); it fades in, and leaves at once. -->
 <div class="toasts" role="status" aria-live="polite" onpointerenter={() => holdToasts('pointer')} onpointerleave={() => releaseToasts('pointer')} onfocusin={() => holdToasts('focus')} onfocusout={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) releaseToasts('focus') }}>
   {#each toasts.items as t (t.id)}
-    <div class="toast" class:error={t.kind === 'error'}><p>{t.text}</p>{#each t.actions as a (a.label)}<button type="button" onclick={() => act(t, a)}>{a.label}</button>{/each}</div>
+    <div class={['toast', { error: t.kind === 'error' }]}><p>{t.text}</p>{#each t.actions as a (a.label)}<button type="button" onclick={() => act(t, a)}>{a.label}</button>{/each}</div>
   {/each}
 </div>
 

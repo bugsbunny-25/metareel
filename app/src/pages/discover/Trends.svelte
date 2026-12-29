@@ -67,14 +67,14 @@
 </div>
 
 <section class="d-kpis" aria-label="Trends at a glance">
-  <div class="d-kpi held" class:dim={panels.genres.dim}><span class="k-label">Top genre</span><b class="small">{genres?.items?.[0]?.genre ?? '–'}</b><span class="k-sub">{genres?.items?.[0] ? `${pct(genres.items[0].share)} of Top 10 points` : genres ? 'no data' : 'loading…'}</span></div>
-  <div class="d-kpi held" class:dim={panels.decay.dim}><span class="k-label">Half gone by</span><b class="num">{halfDay != null ? `day ${halfDay}` : '–'}</b><span class="k-sub">{decay?.debuts ? `of ${decay.debuts} debuts` : decay ? 'no debuts' : 'loading…'}</span></div>
-  <div class="d-kpi held" class:dim={panels.lag.dim}><span class="k-label">Release to the charts</span><b class="num">{lag?.summary?.titles ? `${Math.round(lag.summary.median_days)} days` : '–'}</b><span class="k-sub">{lag?.summary?.titles ? `median over ${lag.summary.titles} titles` : lag ? 'no data' : 'loading…'}</span></div>
-  <div class="d-kpi yours held" class:dim={panels.origins.dim}><span class="k-label">{providerName(provider)} originals</span><b class="num">{mine ? pct(mine.origins?.original?.share) : '–'}</b><span class="k-sub">{mine ? 'of its Top 10 points' : origins ? `no ${providerName(provider)} chart here` : 'loading…'}</span></div>
+  <div class={['d-kpi held', { dim: panels.genres.dim }]}><span class="k-label">Top genre</span><b class="small">{genres?.items?.[0]?.genre ?? '–'}</b><span class="k-sub">{genres?.items?.[0] ? `${pct(genres.items[0].share)} of Top 10 points` : genres ? 'no data' : 'loading…'}</span></div>
+  <div class={['d-kpi held', { dim: panels.decay.dim }]}><span class="k-label">Half gone by</span><b class="num">{halfDay != null ? `day ${halfDay}` : '–'}</b><span class="k-sub">{decay?.debuts ? `of ${decay.debuts} debuts` : decay ? 'no debuts' : 'loading…'}</span></div>
+  <div class={['d-kpi held', { dim: panels.lag.dim }]}><span class="k-label">Release to the charts</span><b class="num">{lag?.summary?.titles ? `${Math.round(lag.summary.median_days)} days` : '–'}</b><span class="k-sub">{lag?.summary?.titles ? `median over ${lag.summary.titles} titles` : lag ? 'no data' : 'loading…'}</span></div>
+  <div class={['d-kpi yours held', { dim: panels.origins.dim }]}><span class="k-label">{providerName(provider)} originals</span><b class="num">{mine ? pct(mine.origins?.original?.share) : '–'}</b><span class="k-sub">{mine ? 'of its Top 10 points' : origins ? `no ${providerName(provider)} chart here` : 'loading…'}</span></div>
 </section>
 
 <div class="grid">
-  <section class="panel pad held" class:dim={panels.genres.dim} aria-busy={panels.genres.busy}>
+  <section class={['panel pad held', { dim: panels.genres.dim }]} aria-busy={panels.genres.busy}>
     <h2>Genres in the Top 10</h2>
     <p class="hint">Share of Top 10 points in {inCountry(atOf(panels.genres).country)}{onService(panels.genres)}{genres?.from ? `, ${dayLabel(genres.from)} – ${dayLabel(genres.to)}` : ''}. A title counts for each of its genres.</p>
     {#if failed(genres)}<p class="hint bad">Didn’t load: {genres.failed}</p>
@@ -83,7 +83,7 @@
     {:else}<p class="hint">No chart points in this range.</p>{/if}
   </section>
 
-  <section class="panel pad held" class:dim={panels.decay.dim} aria-busy={panels.decay.busy}>
+  <section class={['panel pad held', { dim: panels.decay.dim }]} aria-busy={panels.decay.busy}>
     <h2>How long hits last</h2>
     <p class="hint">Share of titles that debuted{onService(panels.decay)} still in a Top 10, by days since their debut.</p>
     {#if failed(decay)}<p class="hint bad">Didn’t load: {decay.failed}</p>
@@ -102,7 +102,7 @@
     {:else}<p class="hint">No debuts in this range.</p>{/if}
   </section>
 
-  <section class="panel pad held" class:dim={panels.lag.dim} aria-busy={panels.lag.busy}>
+  <section class={['panel pad held', { dim: panels.lag.dim }]} aria-busy={panels.lag.busy}>
     <h2>From release to the charts</h2>
     <p class="hint">Median days from a title’s release to its first day in a Top 10 in {inCountry(atOf(panels.lag).country)}, per service. Fewer is faster.</p>
     {#if failed(lag)}<p class="hint bad">Didn’t load: {lag.failed}</p>
@@ -111,7 +111,7 @@
     {:else}<p class="hint">Too few titles in this range.</p>{/if}
   </section>
 
-  <section class="panel pad held" class:dim={panels.origins.dim} aria-busy={panels.origins.busy}>
+  <section class={['panel pad held', { dim: panels.origins.dim }]} aria-busy={panels.origins.busy}>
     <h2>Originals or licensed</h2>
     <p class="hint">What each service’s Top 10 points in {inCountry(atOf(panels.origins).country)} came from.</p>
     {#if failed(origins)}<p class="hint bad">Didn’t load: {origins.failed}</p>
@@ -120,7 +120,7 @@
       <ul class="legend" aria-hidden="true">{#each ORIGINS as [k, l]}<li><i class="o-{k}"></i>{l}</li>{/each}</ul>
       <ol class="stack">
         {#each originRows as p (p.provider)}
-          <li class:cur={p.provider === provider}>
+          <li class={{ cur: p.provider === provider }}>
             <span class="lab">{providerName(p.provider)}</span>
             <span class="bar" role="img" aria-label="{providerName(p.provider)}: {ORIGINS.map(([k, l]) => `${l} ${pct(p.origins?.[k]?.share)}`).join(', ')}">
               {#each ORIGINS as [k]}<i class="o-{k}" style:width={pct(p.origins?.[k]?.share)}></i>{/each}

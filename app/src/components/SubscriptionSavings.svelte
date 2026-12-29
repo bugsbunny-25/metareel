@@ -38,14 +38,14 @@
   <section class="panel pad" aria-labelledby="sav-h">
     <div class="ph"><h2 id="sav-h">Cinema subscriptions</h2><span class="hint">All time · covered tickets at face value against what the plan cost</span></div>
     {#each subs as s (s.id)}
-      {@const ahead = s.saved_minor >= 0}
+      {const ahead = $derived(s.saved_minor >= 0)}
       <article class="plan">
         <div class="top">
           <div>
-            <p class="name">{s.plan} <span class="pill" class:on={s.active}>{s.active ? 'Active' : 'Ended'}</span></p>
+            <p class="name">{s.plan} <span class={['pill', { on: s.active }]}>{s.active ? 'Active' : 'Ended'}</span></p>
             <p class="hint">{money(s.price_minor, s.currency)} a {s.period}{#if (s.prices?.length ?? 0) > 1}{' '}now ({s.prices.length - 1} price {s.prices.length === 2 ? 'change' : 'changes'}){/if} · {s.bills} {s.bills === 1 ? 'bill' : 'bills'} since {s.started_on}{#if (s.periods?.length ?? 0) > 1}{' '}over {s.periods.length} runs, gaps not billed{/if}</p>
           </div>
-          <div class="verdict" class:ahead class:behind={!ahead}>
+          <div class={['verdict', { ahead, behind: !ahead }]}>
             <b class="num">{money(Math.abs(s.saved_minor), s.currency)}</b>
             <span>{ahead ? 'saved' : 'more than buying tickets'}</span>
           </div>
@@ -59,7 +59,7 @@
           <div><dt>You average</dt><dd class="num">{s.watches_per_period.toFixed(1)} a {s.period}</dd></div>
         </dl>
         {#if s.months.length > 1}
-          {@const max = scale(s)}
+          {const max = $derived(scale(s))}
           <div class="bars" role="img" aria-label="Value of covered tickets against plan cost, month by month">
             {#each s.months as m (m.month)}
               <div class="mo" title="{m.month}: {m.watches} watches worth {money(m.value_minor, s.currency)}, cost {money(m.cost_minor, s.currency)} ({money(m.net_minor, s.currency, true)})">

@@ -3,6 +3,7 @@
      band at the top and the title running up it. Thickness follows the number of discs; a
      box set is a wide block. -->
 <script>
+  import { fromAction } from 'svelte/attachments'
   import { sessionImage } from '../lib/session-image.js'
   import { caseOf, coverOf, imageOf, isBoxSet } from '../lib/discs.js'
   import { posterSrc } from '../lib/rows.js'
@@ -17,11 +18,11 @@
   const width = $derived(Math.round(height * (box ? 0.2 + Math.min(release.parts.length || release.disc_count, 8) * 0.025 : 0.085 + Math.min(Math.max(release.disc_count - 1, 0), 3) * 0.02)))
 </script>
 
-<span class="spine" class:box style:height="{height * (look.ratio < 0.75 ? 1.1 : 1)}px" style:width="{width}px" style:--band={look.band} style:--band-text={look.text}>
+<span class={['spine', { box }]} style:height="{height * (look.ratio < 0.75 ? 1.1 : 1)}px" style:width="{width}px" style:--band={look.band} style:--band-text={look.text}>
   {#if spine}
-    <img class="photo" use:sessionImage={spine.thumb_url} alt="" loading="lazy" />
+    <img class="photo" {@attach fromAction(sessionImage, () => spine.thumb_url)} alt="" loading="lazy" />
   {:else}
-    {#if art}<span class="tint" use:sessionImage={art}></span>{/if}
+    {#if art}<span class="tint" {@attach fromAction(sessionImage, () => art)}></span>{/if}
     <span class="band" aria-hidden="true">{look.mark ? look.mark.replace('ULTRA HD', 'UHD').replace('BLU-RAY', 'BD') : ''}</span>
     <span class="title">{release.title}</span>
   {/if}

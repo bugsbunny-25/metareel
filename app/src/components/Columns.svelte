@@ -14,7 +14,7 @@
     {#each items as d, i (items.length - i)}
       <div class="col" title={d.title ?? `${d.label}: ${d.value}${unit}`}>
         {#if i === peak && d.value > 0}<span class="peak num">{d.value}{unit}</span>{/if}
-        <i class:hl={i === highlight} class:zero={!d.value} style:height="{d.value ? Math.max(3, (d.value / max) * (height - 18)) : 2}px"></i>
+        <i class={{ hl: i === highlight, zero: !d.value }} style:height="{d.value ? Math.max(3, (d.value / max) * (height - 18)) : 2}px"></i>
       </div>
     {/each}
   </div>

@@ -3,6 +3,7 @@
      a date, for when the plan's price changes). Watches logged at its chain are marked "covered by"
      it, and Stats weighs what it cost against what those tickets were worth. -->
 <script>
+  import { fromAction } from 'svelte/attachments'
   import { api } from '../lib/api.js'
   import { prefs } from '../lib/prefs.svelte.js'
   import { scope } from '../lib/scope.svelte.js'
@@ -159,11 +160,11 @@
     <div class="skeleton" style="height:60px" aria-busy="true" aria-label="Loading"></div>
   {:else}
     {#if subs.length}
-      <ul class="plans" use:easeHeight={motion.size}>
+      <ul class="plans" {@attach fromAction(easeHeight, () => motion.size)}>
         {#each subs as s (s.id)}
-          {@const active = !s.ended_on || s.ended_on >= today}
-          {@const runs = runsOf(s)}
-          {@const before = was(s)}
+          {const active = $derived(!s.ended_on || s.ended_on >= today)}
+          {const runs = $derived(runsOf(s))}
+          {const before = $derived(was(s))}
           <li in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
             <div class="pl">
               <b>{s.plan}</b>
@@ -172,7 +173,7 @@
                 <span class="hint runs">{runs.length} runs: {#each runs as r, i}{i ? ', ' : ''}{r.started_on} – {r.ended_on ?? 'now'}{/each}</span>
               {/if}
             </div>
-            <span class="pill" class:on={active}>{active ? 'Active' : 'Ended'}</span>
+            <span class={['pill', { on: active }]}>{active ? 'Active' : 'Ended'}</span>
             <div class="acts">
               <button type="button" class="btn-secondary sm" onclick={() => edit(s)}>Edit</button>
               {#if active && !s.ended_on}<button type="button" class="btn-secondary sm" onclick={() => end(s)}>End today</button>{/if}

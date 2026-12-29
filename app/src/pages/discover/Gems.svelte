@@ -96,8 +96,8 @@
       {#if list.length}
         <ul class="grid">
           {#each list.slice(0, shown) as it (it.kind + it.tmdb_id)}
-            {@const t = library.get(it.kind, it.tmdb_id)}
-            <li class="tile" class:mine={!!t}>
+            {const t = $derived(library.get(it.kind, it.tmdb_id))}
+            <li class={['tile', { mine: !!t }]}>
               <a class="art" href="#/title/{it.kind}/{it.tmdb_id}">
                 <Poster path={it.poster_path ?? null} seed={it.tmdb_id} title={it.title} kind={it.kind} tmdbId={it.tmdb_id} width={170} radius={10} size="w342" />
                 <span class="score num" title="IMDb {it.imdb_rating} from {it.imdb_votes?.toLocaleString()} votes"><RatingLogo source="imdb" dark height={13} />{it.imdb_rating?.toFixed(1)}</span>
@@ -108,7 +108,7 @@
               </div>
               <p class="meta">{it.year ?? ''}{it.year ? ' · ' : ''}{it.kind === 'tv' ? 'Show' : 'Film'}{#if it.genres?.length}{' · '}{it.genres.slice(0, 2).join(', ')}{/if}</p>
               <p class="svc">
-                {#each it.services.slice(0, 2) as s}<span class="chip" class:yours={yours.has(s)}>{s}</span>{/each}
+                {#each it.services.slice(0, 2) as s}<span class={['chip', { yours: yours.has(s) }]}>{s}</span>{/each}
                 {#if it.services.length > 2}<span class="more">+{it.services.length - 2}</span>{/if}
               </p>
               {#if seen(it)}<p class="note seen"><Icon name="check" size={12} />Seen</p>
@@ -130,11 +130,11 @@
         <p class="hint">Gems per service, with the filters above. Pick one to narrow the list.</p>
         <ol class="svc-list">
           {#if yours.size}
-            <li><button class:on={service === '__yours'} onclick={() => pick({ service: service === '__yours' ? '' : '__yours' })}><span>Your services</span><b class="num">{onYours}</b></button></li>
+            <li><button class={{ on: service === '__yours' }} onclick={() => pick({ service: service === '__yours' ? '' : '__yours' })}><span>Your services</span><b class="num">{onYours}</b></button></li>
           {/if}
           {#each byService as [name, n] (name)}
             <li>
-              <button class:on={service === name} class:yours={yours.has(name)} onclick={() => pick({ service: service === name ? '' : name })}>
+              <button class={{ on: service === name, yours: yours.has(name) }} onclick={() => pick({ service: service === name ? '' : name })}>
                 <span>{name}</span><i style:width="{(n / (byService[0]?.[1] || 1)) * 100}%" aria-hidden="true"></i><b class="num">{n}</b>
               </button>
             </li>

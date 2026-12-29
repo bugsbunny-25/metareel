@@ -25,10 +25,10 @@
   const tintCss = $derived(color ? `color-mix(in srgb, ${color} 40%, transparent)` : tint ? `rgb(${tint.join(' ')} / 0.4)` : 'transparent')
 </script>
 
-<header class="hero" class:art={!!src} style:--tint={tintCss}>
+<header class={['hero', { art: !!src }]} style:--tint={tintCss}>
   {#if src}
     <div class="bg" aria-hidden="true">
-      {#key src}<img {src} srcset={big} sizes="100vw" alt="" class:on={loaded === src} onload={() => (loaded = src)} out:fade={{ duration: duration('slow') }} {@attach fadeIn} />{/key}
+      {#key src}<img {src} srcset={big} sizes="100vw" alt="" class={{ on: loaded === src }} onload={() => (loaded = src)} out:fade={{ duration: duration('slow') }} {@attach fadeIn} />{/key}
       <div class="shade"></div>
     </div>
   {/if}

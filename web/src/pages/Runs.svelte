@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from 'svelte/attachments'
   import PageHeader from '../components/PageHeader.svelte'
   import { define } from '../lib/glossary.js'
   import { listRuns, listSchedules, listTaskTypes, getStats } from '../lib/api.js'
@@ -105,7 +106,7 @@
   <div class="toolbar">
     <div class="segmented" role="group" aria-label="Status">
       {#each [['', 'All'], ['started', 'Running'], ['succeeded', 'Succeeded'], ['partial', 'Partial'], ['failed', 'Failed']] as [value, label] (value)}
-        <button class:active={status === value} onclick={() => set({ status: value })}>{label}</button>
+        <button class={{ active: status === value }} onclick={() => set({ status: value })}>{label}</button>
       {/each}
     </div>
     <select class="select" value={schedule} onchange={(e) => set({ schedule: e.currentTarget.value })} aria-label="Schedule">
@@ -125,7 +126,7 @@
   {#if error}<RefreshError what="the job runs" {error} had={list.key === queryKey} at={list.at} onretry={() => tick++} busy={loading} style="margin-bottom:16px" />{/if}
 
   <div class="card">
-    <div class="table-wrap held" class:stale={list.stale} use:easeHeight={motion.size}>
+    <div class={['table-wrap held', { stale: list.stale }]} {@attach fromAction(easeHeight, () => motion.size)}>
       <table class="table">
         <thead>
           <tr><th>Run</th><th>Schedule</th><th>Status</th><th>Charts</th><th>Attempt</th><th>Started</th><th class="right">Duration</th><th>Error</th></tr>
@@ -133,8 +134,7 @@
         <tbody>
           {#each data.items as r (r.id)}
             <tr
-              class="clickable"
-              class:selected={openId === r.id}
+              class={['clickable', { selected: openId === r.id }]}
               animate:settle={motion.play}
               in:arrive={motion.play}
               out:leave={motion.play}

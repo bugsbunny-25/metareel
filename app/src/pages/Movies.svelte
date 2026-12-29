@@ -22,6 +22,7 @@
   import { currentDay } from '../lib/today.svelte.js'
   import { api } from '../lib/api.js'
   import { SvelteMap } from 'svelte/reactivity'
+  import { fromAction } from 'svelte/attachments'
   import { Held } from '../lib/held.svelte.js'
   import { listMotion } from '../lib/list-motion.svelte.js'
   import { arrive, leave, settle, fold, unfold, easeHeight, wait, LOG_HOLD } from '../lib/motion.js'
@@ -161,7 +162,7 @@
     {:else if !shown.length}
       <EmptyPage heading="None on your services" text="No film on your watchlist is streaming on them in {countryName(scope.country)} right now." action={{ label: 'Show every film', onclick: () => (onMine.value = 'off') }} />
     {:else if view.value === 'grid'}
-      <div class="tiles held" class:dim={filtering && insights.dim} aria-busy={filtering && insights.busy} use:easeHeight={waiting.size}>
+      <div class={['tiles held', { dim: filtering && insights.dim }]} aria-busy={filtering && insights.busy} {@attach fromAction(easeHeight, () => waiting.size)}>
         {#each shown as t (t.tmdb_id)}
           <a class="ptile" href="#/title/movie/{t.tmdb_id}" in:arrive={waiting.play} out:leave={waiting.play} animate:settle={waiting.play}>
             <span class="pwrap"><Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind="movie" tmdbId={t.tmdb_id} width={150} radius={10} size="w342" /></span>
@@ -171,16 +172,16 @@
         {/each}
       </div>
     {:else}
-      <ul class="rows held" class:dim={filtering && insights.dim} aria-busy={filtering && insights.busy} use:easeHeight={waiting.size}>
+      <ul class={['rows held', { dim: filtering && insights.dim }]} aria-busy={filtering && insights.busy} {@attach fromAction(easeHeight, () => waiting.size)}>
         {#each shown as t (t.tmdb_id)}
-          {@const mark = sent.get(t.tmdb_id)}
+          {const mark = $derived(sent.get(t.tmdb_id))}
           <li in:arrive={waiting.play} out:leave={waiting.play} animate:settle={waiting.play}>
             <a class="art" href="#/title/movie/{t.tmdb_id}" tabindex="-1" aria-hidden="true"><Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind="movie" tmdbId={t.tmdb_id} width={56} radius={6} size="w185" /></a>
             <div class="rbody">
               <a class="name" href="#/title/movie/{t.tmdb_id}">{t.title}</a>
               <span class="hint">{meta(t)}{#if t.watchlist_note}{' · '}<i>{t.watchlist_note}</i>{/if}</span>
             </div>
-            <button class="btn-secondary sm log" class:done={!!mark} class:pending-write={mark?.saving} data-act="log" aria-disabled={!!mark} onclick={() => log(t)} aria-label={mark ? `${t.title}: watched` : `Log ${t.title}`}><Mark name="check" on={!!mark} live={!!mark} size={14} /><span class="label"><Roll text={mark ? stars(mark.rating) || 'Watched' : 'Log'} /></span></button>
+            <button class={['btn-secondary sm log', { done: !!mark, 'pending-write': mark?.saving }]} data-act="log" aria-disabled={!!mark} onclick={() => log(t)} aria-label={mark ? `${t.title}: watched` : `Log ${t.title}`}><Mark name="check" on={!!mark} live={!!mark} size={14} /><span class="label"><Roll text={mark ? stars(mark.rating) || 'Watched' : 'Log'} /></span></button>
             <TitleMenu {t} onlog={() => log(t)} />
           </li>
         {/each}
@@ -193,7 +194,7 @@
       <section class="month" aria-labelledby="mo-{m.key}" in:unfold={coming.play} out:fold={coming.play}>
         <h2 id="mo-{m.key}" class="pillhead">{m.title}</h2>
         {#if view.value === 'grid'}
-          <div class="tiles" use:easeHeight={{ ...coming.size, n: m.items.length }}>
+          <div class="tiles" {@attach fromAction(easeHeight, () => ({ ...coming.size, n: m.items.length }))}>
             {#each m.items as t (t.tmdb_id)}
               <a class="ptile" href="#/title/movie/{t.tmdb_id}" in:arrive={coming.play} out:leave={coming.play} animate:settle={coming.play}>
                 <span class="pwrap">
@@ -206,7 +207,7 @@
             {/each}
           </div>
         {:else}
-          <ul class="rows" use:easeHeight={{ ...coming.size, n: m.items.length }}>
+          <ul class="rows" {@attach fromAction(easeHeight, () => ({ ...coming.size, n: m.items.length }))}>
             {#each m.items as t (t.tmdb_id)}
               <li in:arrive={coming.play} out:leave={coming.play} animate:settle={coming.play}>
                 <a class="art" href="#/title/movie/{t.tmdb_id}" tabindex="-1" aria-hidden="true"><Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} kind="movie" tmdbId={t.tmdb_id} width={56} radius={6} size="w185" /></a>

@@ -10,6 +10,7 @@
   import Roll from '../components/Roll.svelte'
   import Poster from '../components/Poster.svelte'
   import { tick } from 'svelte'
+  import { fromAction } from 'svelte/attachments'
   import { api } from '../lib/api.js'
   import { navigate } from '../lib/router.svelte.js'
   import { toast } from '../lib/toast.svelte.js'
@@ -183,7 +184,7 @@
       <div class="gallery">
         <div class="frame">
           {#if main}
-            <button class="big" onclick={() => (lightbox = main)} aria-label="Open the {label('kind', main.kind)} picture"><img use:sessionImage={main.url} alt="{label('kind', main.kind)} of {r.title}" /></button>
+            <button class="big" onclick={() => (lightbox = main)} aria-label="Open the {label('kind', main.kind)} picture"><img {@attach fromAction(sessionImage, () => main.url)} alt="{label('kind', main.kind)} of {r.title}" /></button>
           {:else}
             <DiscCase release={r} width={300} eager />
           {/if}
@@ -192,8 +193,8 @@
           <ul class="thumbs" aria-label="Pictures">
             {#each images as im (im.id)}
               <li>
-                <button class:on={main?.id === im.id} onclick={() => (shown = im.id)} title="{label('kind', im.kind)}{im.partTitle ? ` · ${im.partTitle}` : ''}">
-                  <img use:sessionImage={im.thumb_url} alt="" loading="lazy" />
+                <button class={{ on: main?.id === im.id }} onclick={() => (shown = im.id)} title="{label('kind', im.kind)}{im.partTitle ? ` · ${im.partTitle}` : ''}">
+                  <img {@attach fromAction(sessionImage, () => im.thumb_url)} alt="" loading="lazy" />
                   <span>{label('kind', im.kind)}</span>
                 </button>
               </li>
@@ -233,7 +234,7 @@
         {/if}
 
         <dl class="facts">
-          {#each facts(r) as [k, v]}<div><dt>{k}</dt><dd class:num={k === 'Barcode'}>{v}</dd></div>{/each}
+          {#each facts(r) as [k, v]}<div><dt>{k}</dt><dd class={{ num: k === 'Barcode' }}>{v}</dd></div>{/each}
         </dl>
         {#if r.notes}<p class="notes">{r.notes}</p>{/if}
 
@@ -287,7 +288,7 @@
 {#if lightbox}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="lightbox" onclick={() => (lightbox = null)}>
-    <img use:sessionImage={lightbox.url} alt="{label('kind', lightbox.kind)} of {r.title}" />
+    <img {@attach fromAction(sessionImage, () => lightbox.url)} alt="{label('kind', lightbox.kind)} of {r.title}" />
     <div class="lb-bar" onclick={(e) => e.stopPropagation()}>
       <span>{label('kind', lightbox.kind)}{lightbox.partTitle ? ` · ${lightbox.partTitle}` : ''} · {lightbox.width}×{lightbox.height}</span>
       <select value={lightbox.kind} onchange={(e) => { setKind(lightbox, e.currentTarget.value); lightbox = null }} aria-label="Picture of">{#each IMAGE_KINDS as [v, l]}<option value={v}>{l}</option>{/each}</select>

@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from 'svelte/attachments'
   import { listNetflixTitles, runJob } from '../lib/api.js'
   import { route, setQuery, intParam, href } from '../lib/router.svelte.js'
   import { dateOnly, dateTime, links, downloadCSV } from '../lib/format.js'
@@ -113,9 +114,9 @@
       <input bind:this={searchInput} class="input" type="search" placeholder="Search show title or TMDB ID  ( / )" value={q} oninput={onSearch} />
     </div>
     <div class="segmented" role="group" aria-label="Kind">
-      <button class:active={kind === ''} onclick={() => set({ kind: '' })}>All</button>
-      <button class:active={kind === 'movie'} onclick={() => set({ kind: 'movie' })}>Films</button>
-      <button class:active={kind === 'tv_show'} onclick={() => set({ kind: 'tv_show' })}>TV</button>
+      <button class={{ active: kind === '' }} onclick={() => set({ kind: '' })}>All</button>
+      <button class={{ active: kind === 'movie' }} onclick={() => set({ kind: 'movie' })}>Films</button>
+      <button class={{ active: kind === 'tv_show' }} onclick={() => set({ kind: 'tv_show' })}>TV</button>
     </div>
     <select class="select" value={missing} onchange={(e) => set({ missing: e.currentTarget.value })} aria-label="Mapping filter">
       <option value="">Any mapping</option>
@@ -150,7 +151,7 @@
   {#if error}<div class="alert alert-error"><Icon name="alert" />{error}</div>{/if}
 
   <div class="card">
-    <div class="table-wrap held" class:stale={list.stale} use:easeHeight={motion.size}>
+    <div class={['table-wrap held', { stale: list.stale }]} {@attach fromAction(easeHeight, () => motion.size)}>
       <table class="table">
         <thead>
           <tr>
@@ -169,8 +170,7 @@
         <tbody>
           {#each data.items as t (t.id)}
             <tr
-              class="clickable"
-              class:selected={openId === t.id}
+              class={['clickable', { selected: openId === t.id }]}
               animate:settle={motion.play}
               in:arrive={motion.play}
               out:leave={motion.play}

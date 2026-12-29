@@ -51,7 +51,7 @@
       <button role="tab" aria-selected={cat === 'movies'} onclick={() => setQuery({ cat: 'movies' })}>Films</button>
     </div>
     <ChartDatePicker country={scope.country} provider={scope.provider} value={date} shown={data?.date} onchange={(d) => setQuery({ date: d })} />
-    {#if chart}<span class="scope held" class:dim={charts.dim}>{providerName(data.provider)} · {inCountry(data.country)} · {dayLabel(chart.date)}</span>{/if}
+    {#if chart}<span class={['scope held', { dim: charts.dim }]}>{providerName(data.provider)} · {inCountry(data.country)} · {dayLabel(chart.date)}</span>{/if}
   </header>
 
   {#if charts.error}
@@ -61,7 +61,7 @@
   {:else if !chart}
     <EmptyPage heading={date && !charts.busy ? `No chart on ${dayLabel(date)}` : 'No chart yet'} text={date && !charts.busy ? `There is no ${providerName(data.provider)} ${cat === 'tv' ? 'shows' : 'films'} chart in ${inCountry(data.country)} for it.` : `metareel is still collecting the ${providerName(data.provider)} ${cat === 'tv' ? 'shows' : 'films'} chart in ${inCountry(data.country)}.`} action={date && !charts.busy ? { label: 'Show the latest chart', onclick: () => setQuery({ date: '' }) } : null} />
   {:else}
-    <div class="t10-wrap held" class:dim={charts.dim} aria-busy={charts.busy}>
+    <div class={['t10-wrap held', { dim: charts.dim }]} aria-busy={charts.busy}>
       <table class="t10">
         <caption class="sr">{cat === 'tv' ? 'Shows' : 'Films'}: {providerName(data.provider)} Top 10 in {inCountry(data.country)} on {chart.date}</caption>
         <thead>

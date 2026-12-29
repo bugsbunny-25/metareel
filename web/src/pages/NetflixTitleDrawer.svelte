@@ -191,7 +191,7 @@
   {:else if title}
     <div class="tabs" role="tablist">
       {#each tabs as [key, label] (key)}
-        <button class="tab" role="tab" aria-selected={tab === key} class:active={tab === key} onclick={() => (tab = key)}>
+        <button class={['tab', { active: tab === key }]} role="tab" aria-selected={tab === key} onclick={() => (tab = key)}>
           {label}{#if key === 'seasons' && title.seasons_unmapped} <span class="badge badge-warning">{title.seasons_unmapped}</span>{/if}
         </button>
       {/each}
@@ -241,8 +241,8 @@
         <div class="field">
           <span class="field-label">TMDB kind</span>
           <div class="segmented" role="group" aria-label="TMDB kind">
-            <button class:active={form.tmdb_kind === 'movie'} onclick={() => (form.tmdb_kind = 'movie')}>Movie</button>
-            <button class:active={form.tmdb_kind === 'tv'} onclick={() => (form.tmdb_kind = 'tv')}>TV show</button>
+            <button class={{ active: form.tmdb_kind === 'movie' }} onclick={() => (form.tmdb_kind = 'movie')}>Movie</button>
+            <button class={{ active: form.tmdb_kind === 'tv' }} onclick={() => (form.tmdb_kind = 'tv')}>TV show</button>
           </div>
         </div>
         <label class="field">
@@ -273,8 +273,8 @@
       <div class="section-title" style="margin-top:24px">Find matches</div>
       <div class="row" style="flex-wrap:wrap">
         <div class="segmented" role="group" aria-label="Search kind">
-          <button class:active={search.kind === 'movie'} onclick={() => (search.kind = 'movie')}>Movies</button>
-          <button class:active={search.kind === 'tv_show'} onclick={() => (search.kind = 'tv_show')}>TV</button>
+          <button class={{ active: search.kind === 'movie' }} onclick={() => (search.kind = 'movie')}>Movies</button>
+          <button class={{ active: search.kind === 'tv_show' }} onclick={() => (search.kind = 'tv_show')}>TV</button>
         </div>
         <input class="input grow" bind:value={search.name} placeholder="Title" aria-label="Search title" onkeydown={(e) => e.key === 'Enter' && findCandidates()} />
         <input class="input" style="width:80px" bind:value={search.year} placeholder="Year" aria-label="Year" inputmode="numeric" title="Optional; needed for the Rotten Tomatoes search" />

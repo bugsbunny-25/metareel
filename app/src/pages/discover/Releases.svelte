@@ -105,7 +105,7 @@
 {:else if !data}
   <div class="skeleton" style="height:520px" aria-busy="true" aria-label="Loading"></div>
 {:else}
-<div class="d-held held" class:dim={held.dim} aria-busy={held.busy}>
+<div class={['d-held held', { dim: held.dim }]} aria-busy={held.busy}>
   <section class="d-kpis" aria-label="{at.when === 'new' ? 'New' : 'Coming'} on {svc} at a glance">
     {#if at.when === 'new'}
       <div class="d-kpi"><span class="k-label">Added in {at.days} days</span><b class="num">{list.length}</b><span class="k-sub">{perDay} a day on {svc} in {inCountry(at.country)}</span></div>

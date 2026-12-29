@@ -117,7 +117,7 @@
   {:else if s && !s.minutes && !(tv ? s.episodes : s.movies)}
     <EmptyPage heading={tv ? 'No episodes logged yet' : 'No films logged yet'} text="Your hours, favourites and ratings show here once you log one." art={kind} action={{ label: tv ? 'Find a show' : 'Find a film', onclick: () => (search.open = true) }} />
   {:else if s}
-    <div class="grid" class:updating={slow} aria-busy={loading}>
+    <div class={['grid', { updating: slow }]} aria-busy={loading}>
       <section class="panel pad wide">
         <h2>{tv ? 'Time spent watching shows' : 'Time spent watching films'}</h2>
         <Duration minutes={s.minutes ?? 0} size={40} />

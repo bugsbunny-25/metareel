@@ -110,7 +110,7 @@
   {:else if entry}
     <div class="tabs" role="tablist">
       {#each TABS as [key, label] (key)}
-        <button class="tab" role="tab" aria-selected={tab === key} class:active={tab === key} onclick={() => (tab = key)}>{label}</button>
+        <button class={['tab', { active: tab === key }]} role="tab" aria-selected={tab === key} onclick={() => (tab = key)}>{label}</button>
       {/each}
     </div>
 
@@ -158,13 +158,13 @@
       <div class="section-title" style="margin-top:24px">Move everything to another TMDB title</div>
       <div class="row" style="flex-wrap:wrap">
         <div class="segmented" role="group" aria-label="Identify the target by">
-          <button class:active={remap.by === 'tmdb'} onclick={() => (remap.by = 'tmdb')}>TMDB ID</button>
-          <button class:active={remap.by === 'imdb'} onclick={() => (remap.by = 'imdb')}>IMDb ID</button>
-          <button class:active={remap.by === 'wikidata'} onclick={() => (remap.by = 'wikidata')}>Wikidata ID</button>
+          <button class={{ active: remap.by === 'tmdb' }} onclick={() => (remap.by = 'tmdb')}>TMDB ID</button>
+          <button class={{ active: remap.by === 'imdb' }} onclick={() => (remap.by = 'imdb')}>IMDb ID</button>
+          <button class={{ active: remap.by === 'wikidata' }} onclick={() => (remap.by = 'wikidata')}>Wikidata ID</button>
         </div>
         <div class="segmented" role="group" aria-label="TMDB kind">
-          <button class:active={remap.kind === 'movie'} onclick={() => (remap.kind = 'movie')}>Movie</button>
-          <button class:active={remap.kind === 'tv'} onclick={() => (remap.kind = 'tv')}>TV show</button>
+          <button class={{ active: remap.kind === 'movie' }} onclick={() => (remap.kind = 'movie')}>Movie</button>
+          <button class={{ active: remap.kind === 'tv' }} onclick={() => (remap.kind = 'tv')}>TV show</button>
         </div>
       </div>
       <div class="row" style="margin-top:8px">

@@ -43,6 +43,17 @@ test('startup holds data, upload and image loads for one cookie check', async ()
   image.destroy()
 })
 
+test('an image keeps its picture when a refresh gives it the same URL', () => {
+  const node = { tagName: 'IMG', removeAttribute: vi.fn() }
+  const image = sessionImage(node, '/logos/imax.svg')
+  node.removeAttribute.mockClear()
+  image.update('/logos/imax.svg')
+  expect(node.removeAttribute).not.toHaveBeenCalled()
+  image.update('/logos/dolby.svg')
+  expect(node.removeAttribute).toHaveBeenCalledWith('src')
+  expect(node.src).toBe('/logos/dolby.svg')
+})
+
 test('foreground events share a check after five minutes and unsubscribe cleanly', async () => {
   vi.useFakeTimers()
   vi.stubGlobal('document', new EventTarget())

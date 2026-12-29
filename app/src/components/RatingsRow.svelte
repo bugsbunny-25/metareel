@@ -12,7 +12,7 @@
 {#if failed}
   <p class="hint">Ratings didn’t load.</p>
 {:else if any}
-  <dl class:stale={r?.stale} aria-label="Ratings">
+  <dl class={{ stale: r?.stale }} aria-label="Ratings">
     {#if r?.imdb?.rating != null}<div><dt><RatingLogo source="imdb" height={16} /></dt><dd class="num" title={r.imdb.votes ? `${compact(r.imdb.votes)} votes` : undefined}>{r.imdb.rating.toFixed(1)}</dd></div>{/if}
     {#if rt.critics_score != null}<div><dt><RatingLogo source="rt" rotten={rt.critics_score < 60} certified={!!rt.certified_fresh} height={18} title="Tomatometer{rt.certified_fresh ? ', Certified Fresh' : ''}" /></dt><dd class="num">{rt.critics_score}%</dd></div>{/if}
     {#if rt.audience_score != null}<div><dt><RatingLogo source="rt-audience" rotten={rt.audience_score < 60} height={18} title="Popcornmeter (audience score)" /></dt><dd class="num">{rt.audience_score}%</dd></div>{/if}

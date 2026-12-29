@@ -156,7 +156,7 @@
   {:else if title}
     <div class="tabs" role="tablist">
       {#each TABS as [key, label] (key)}
-        <button class="tab" role="tab" aria-selected={tab === key} class:active={tab === key} onclick={() => (tab = key)}>{label}</button>
+        <button class={['tab', { active: tab === key }]} role="tab" aria-selected={tab === key} onclick={() => (tab = key)}>{label}</button>
       {/each}
     </div>
 

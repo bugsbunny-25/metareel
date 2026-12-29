@@ -140,13 +140,13 @@
   {:else if ready && !d.year.totals?.watches}
     <EmptyPage heading="Nothing logged in {year}" text="Your year fills in as you log films and episodes." action={{ label: 'Back to You', href: '#/you' }} />
   {:else if page}
-    <ol class="steps" aria-label="Page {at + 1} of {pages.length}">{#each pages as p, i (p.id)}<li class:on={i <= at}><i></i></li>{/each}</ol>
+    <ol class="steps" aria-label="Page {at + 1} of {pages.length}">{#each pages as p, i (p.id)}<li class={{ on: i <= at }}><i></i></li>{/each}</ol>
     <div class="stage" aria-live="polite">
       {#key page.id}
-        <section class="page" class:share={page.id === 'share'}>
+        <section class={['page', { share: page.id === 'share' }]}>
           <div class="words" in:rollIn={{ up: dir, by: 28 }} out:rollOut={{ up: dir, by: 28 }}>
             <p class="kicker">{page.kicker}</p>
-            <h1 class:long={page.big.join('').length > 16}>{#each page.big as line (line)}<span>{line}</span>{/each}</h1>
+            <h1 class={{ long: page.big.join('').length > 16 }}>{#each page.big as line (line)}<span>{line}</span>{/each}</h1>
             {#if page.sub}<p class="sub">{page.sub}</p>{/if}
             {#if page.href}<a class="open" href={page.href}>Open its page</a>{/if}
             {#if page.id === 'share'}
@@ -160,9 +160,9 @@
             {/if}
           </div>
           {#if page.id === 'share' && facts}
-            <canvas bind:this={canvas} class:drawn width={SHAPES[shape].width * 3} height={SHAPES[shape].height * 3} style:aspect-ratio="{SHAPES[shape].width} / {SHAPES[shape].height}" aria-label="{named ? `${session.user.username}’s ` : ''}{year} in metareel. {facts.hours} {facts.hoursLabel}. {facts.numbers.map((n) => `${n.value} ${n.label}`).join('. ')}.{facts.most ? ` Most watched: ${facts.most}.` : ''}" in:fade={{ duration: duration('slow') }} out:fade={{ duration: duration('fast') }}></canvas>
+            <canvas bind:this={canvas} class={{ drawn }} width={SHAPES[shape].width * 3} height={SHAPES[shape].height * 3} style:aspect-ratio="{SHAPES[shape].width} / {SHAPES[shape].height}" aria-label="{named ? `${session.user.username}’s ` : ''}{year} in metareel. {facts.hours} {facts.hoursLabel}. {facts.numbers.map((n) => `${n.value} ${n.label}`).join('. ')}.{facts.most ? ` Most watched: ${facts.most}.` : ''}" in:fade={{ duration: duration('slow') }} out:fade={{ duration: duration('fast') }}></canvas>
           {:else if page.posters.length}
-            <div class="posters" class:one={page.posters.length === 1} aria-hidden="true" in:fade={{ duration: duration('slow') }} out:fade={{ duration: duration('fast') }}>
+            <div class={['posters', { one: page.posters.length === 1 }]} aria-hidden="true" in:fade={{ duration: duration('slow') }} out:fade={{ duration: duration('fast') }}>
               {#each page.posters as p (p)}<span><Poster path={p} title="" width={page.posters.length === 1 ? 300 : 220} radius={14} size="w500" /></span>{/each}
             </div>
           {/if}

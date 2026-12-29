@@ -21,7 +21,7 @@
 <li class="tile">
   <svelte:element this={href ? 'a' : 'div'} class="art" {href}>
     <Poster path={poster} seed={tmdbId ?? title} {title} {kind} {tmdbId} width={170} radius={10} size="w342" />
-    {#if badge}<span class="badge {badgeTone}" class:logo={!!badgeLogo}>{#if badgeLogo}<RatingLogo source={badgeLogo} rotten={badgeRotten} dark height={13} />{/if}{badge}</span>{/if}
+    {#if badge}<span class={[`badge ${badgeTone}`, { logo: !!badgeLogo }]}>{#if badgeLogo}<RatingLogo source={badgeLogo} rotten={badgeRotten} dark height={13} />{/if}{badge}</span>{/if}
     {#if yours.started}<span class="seen" role="img" aria-label={yours.text} title={yours.text}><Icon name="check" size={12} /></span>{/if}
   </svelte:element>
   <div class="tt">

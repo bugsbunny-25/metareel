@@ -121,9 +121,9 @@
             <h3>{dayHead(d)} <span class="hint num">{items.length} {items.length === 1 ? 'show' : 'shows'}</span></h3>
             <ul class="rows">
               {#each items as it (`${it.tmdb_id}:${it.season_number}`)}
-                {@const st = status(it)}
-                {@const t = library.get('tv', it.tmdb_id)}
-                <li class:mine={!!st}>
+                {const st = $derived(status(it))}
+                {const t = $derived(library.get('tv', it.tmdb_id))}
+                <li class={{ mine: !!st }}>
                   <a class="pic" href="#/title/tv/{it.tmdb_id}" tabindex="-1" aria-hidden="true"><Poster path={it.poster_path} seed={it.tmdb_id} title={it.title} kind="tv" tmdbId={it.tmdb_id} width={46} radius={6} size="w92" /></a>
                   <div class="txt">
                     <a class="name" href="#/title/tv/{it.tmdb_id}">{it.title}</a>
@@ -135,7 +135,7 @@
                       {#if epName(it)}<span class="muted">“{epName(it)}”</span>{/if}
                     </span>
                     <span class="svc">
-                      {#each it.services.slice(0, 3) as s}<span class="d-chip" class:yours={yours.has(s)}>{s}</span>{/each}
+                      {#each it.services.slice(0, 3) as s}<span class={['d-chip', { yours: yours.has(s) }]}>{s}</span>{/each}
                       {#if st}<span class="st"><Icon name="check" size={12} />{st}</span>{/if}
                     </span>
                   </div>

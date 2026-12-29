@@ -143,7 +143,7 @@ export function handOffFocus(node, act = '', doc = document) {
 }
 
 /**
- * `use:easeHeight={n}`: a list whose number of rows changes grows or shrinks to its new height
+ * `{@attach fromAction(easeHeight, () => motion.size)}`: a list whose number of rows changes grows or shrinks to its new height
  * with its rows, so what follows it on the page moves with them. Pass { n, play }.
  */
 export function easeHeight(node, params) {

@@ -31,7 +31,7 @@
   }
 </script>
 
-<span class="roll" class:line class:wrap>{#key text}<span class="r" in:rollIn={move} out:rollOut={move} onoutrostart={lift}>{#if children}{@render children()}{:else}{text}{/if}</span>{/key}</span>
+<span class={['roll', { line, wrap }]}>{#key text}<span class="r" in:rollIn={move} out:rollOut={move} onoutrostart={lift}>{#if children}{@render children()}{:else}{text}{/if}</span>{/key}</span>
 
 <style>
   .roll { position: relative; display: inline-block; min-width: 0; max-width: 100%; }

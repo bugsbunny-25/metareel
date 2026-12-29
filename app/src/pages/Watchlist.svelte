@@ -8,6 +8,7 @@
      The charts column only shows while you filter or sort by charts. In a narrow window the row of
      filters is one button that opens a sheet. -->
 <script>
+  import { fromAction } from 'svelte/attachments'
   import EmptyPage from '../components/EmptyPage.svelte'
   import FilterMenu from '../components/FilterMenu.svelte'
   import Poster from '../components/Poster.svelte'
@@ -138,7 +139,7 @@
     <EmptyPage heading="Nothing matches all of that" text={limiting ? `Without “${filterLabel(f, limiting.key)}” there ${limiting.n === 1 ? 'is' : 'are'} ${limiting.n}.` : 'No title on your watchlist fits these filters.'}
       action={limiting ? { label: `Take off ${filterLabel(f, limiting.key)}`, onclick: () => setQuery(queryFor(without(f, limiting.key))) } : { label: 'Clear all', onclick: clear }} />
   {:else}
-    <div class="table-wrap held" class:dim use:easeHeight={motion.size}>
+    <div class={['table-wrap held', { dim }]} {@attach fromAction(easeHeight, () => motion.size)}>
       <table class="list">
         <caption class="sr">Your watchlist, {rows.length} titles</caption>
         <thead>
@@ -146,7 +147,7 @@
         </thead>
         <tbody>
           {#each rows as r (r.kind + r.t.tmdb_id)}
-            {@const t = r.t}
+            {const t = $derived(r.t)}
             <tr in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
               <td class="title">
                 <a class="cell" href="#/title/{t.tmdb_kind}/{t.tmdb_id}">
@@ -159,19 +160,19 @@
                 </a>
               </td>
               {#if byCharts}
-                <td class="charts" class:none={!r.charting}>
+                <td class={['charts', { none: !r.charting }]}>
                   {#if r.charting}
                     <span class="rank num">No.&nbsp;{r.charting.best_rank}</span>
                     <span class="sub">{providerName(r.charting.provider)} {r.charting.category === 'tv_shows' ? 'shows' : 'films'} · {nearDay(r.charting.ranked_on)}</span>
                   {:else}<span class="muted">–</span>{/if}
                 </td>
               {/if}
-              <td class="imdb num" class:none={r.imdb == null}>{#if r.imdb != null}IMDb {r.imdb.toFixed(1)}{:else}<span class="muted">–</span>{/if}</td>
+              <td class={['imdb num', { none: r.imdb == null }]}>{#if r.imdb != null}IMDb {r.imdb.toFixed(1)}{:else}<span class="muted">–</span>{/if}</td>
               <td class="where">
                 {#if r.services.length}
                   <span class="providers">
                     {#each r.services.slice(0, 4) as s (s.name)}
-                      <span class="logo" class:mine={s.mine} title={ways(s)}>
+                      <span class={['logo', { mine: s.mine }]} title={ways(s)}>
                         <ProviderLogo name={s.name} logo={s.logo} link={s.link} size={30} />
                         {#if s.mine}<span class="sr">(one of your services)</span>{/if}
                       </span>
@@ -206,7 +207,7 @@
   <div class="sbox">
     <header><h2 id="wf-h">Filter</h2>{#if active.length}<button type="button" class="clear" onclick={clear}>Clear all</button>{/if}</header>
     {#snippet group(title, options, value, onpick, multi = false)}
-      <fieldset><legend>{title}</legend><div class="opts">{#each options as [v, l] (v)}{@const on = multi ? value.includes(v) : value === v}<button type="button" aria-pressed={on} onclick={() => onpick(multi ? (on ? value.filter((x) => x !== v) : [...value, v]) : v)}>{l}</button>{/each}</div></fieldset>
+      <fieldset><legend>{title}</legend><div class="opts">{#each options as [v, l] (v)}{const on = $derived(multi ? value.includes(v) : value === v)}<button type="button" aria-pressed={on} onclick={() => onpick(multi ? (on ? value.filter((x) => x !== v) : [...value, v]) : v)}>{l}</button>{/each}</div></fieldset>
     {/snippet}
     {@render group('Show', KINDS, f.kind, (kind) => set({ kind }))}
     {@render group('Length', LENGTHS, f.length, (length) => set({ length }))}

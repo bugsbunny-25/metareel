@@ -29,8 +29,8 @@
     <dd><IdCell roll value={`${tmdbKind}/${tmdbId}`} url={links.tmdb(tmdbKind, tmdbId)} />
       {#if mappingHref}<a class="small" style="margin-left:6px" href={mappingHref}>TMDB mapping</a>{/if}</dd>
     {#each ROWS as r (r.key)}
-      {@const value = ids?.[r.field]}
-      {@const src = value ? ids.sources?.[r.key] : ''}
+      {const value = $derived(ids?.[r.field])}
+      {const src = $derived(value ? ids.sources?.[r.key] : '')}
       <dt>{r.label}</dt>
       <dd>
         <IdCell roll {value} url={r.url?.(value)} label="Unknown" />

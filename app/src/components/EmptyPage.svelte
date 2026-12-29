@@ -17,7 +17,7 @@
 
 <section class="empty-page" out:fold={{ play: arrives }}>
   {#if fan.length}
-    <div class="fan" class:three={fan.length === 3} aria-hidden="true">
+    <div class={['fan', { three: fan.length === 3 }]} aria-hidden="true">
       {#each fan as p (p.path)}<span><Poster path={p.path} title={p.title} width={92} radius={8} size="w185" /></span>{/each}
     </div>
   {/if}

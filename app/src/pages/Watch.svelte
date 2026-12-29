@@ -155,7 +155,7 @@
               <Roll text={value.map((f) => f.slug).join()} line wrap play={nonce > 0}><span class="badges">{#each value as f (f.slug)}<span class="fmt"><FormatBadge format={f} height={16} />{#if style === 'named' && f.logo_url}<span>{f.label}</span>{/if}</span>{/each}</span></Roll>
             </dd>
           {:else}
-            <dd class:accent={style === 'accent'} aria-label={aria}><Roll text={value} line wrap play={nonce > 0} /></dd>
+            <dd class={{ accent: style === 'accent' }} aria-label={aria}><Roll text={value} line wrap play={nonce > 0} /></dd>
           {/if}
         </div>
       {/each}

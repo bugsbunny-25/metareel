@@ -96,7 +96,7 @@
   {#if has || january || plan || behind.length}
     <div class="cards">
       {#if has || january}
-        <a class="card" class:first={december} href="#/year/{january ? thisYear - 1 : thisYear}">
+        <a class={['card', { first: december }]} href="#/year/{january ? thisYear - 1 : thisYear}">
           <h2>Your {january ? thisYear - 1 : thisYear}<Icon name="chevron" size={18} /></h2>
           {#if yearPosters.length}<span class="mini" aria-hidden="true">{#each yearPosters as p (p)}<Poster path={p} title="" width={46} radius={6} size="w92" />{/each}</span>{/if}
           <span class="hint">{december ? 'Your year as a story is ready' : 'The year as a story'}</span>

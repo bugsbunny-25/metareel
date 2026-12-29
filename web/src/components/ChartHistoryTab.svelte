@@ -46,7 +46,7 @@
       <thead><tr><th>Chart</th><th class="right">Days</th><th class="right">Best</th><th>First</th><th>Last</th><th class="right">Last rank</th>{#if tv}<th title="Seasons charting on this chart (latest last)">Seasons</th>{/if}</tr></thead>
       <tbody>
         {#each data.charts as c (key(c))}
-          <tr class="clickable" class:selected={chartKey === key(c)} onclick={() => (chartKey = key(c))}>
+          <tr class={['clickable', { selected: chartKey === key(c) }]} onclick={() => (chartKey = key(c))}>
             <td>{providerLabel(c.provider)} · {countryName(c.country)} <span class="muted small">({c.category === 'movies' ? 'Movies' : 'TV'})</span></td>
             <td class="right">{c.days_in_top10}</td>
             <td class="right">#{c.best_rank}</td>

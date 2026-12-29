@@ -162,10 +162,10 @@
     </div>
     <div class="toolbar">
       <div class="segmented" role="group" aria-label="Log level">
-        <button class:active={level === ''} onclick={() => (level = '')}>All</button>
-        <button class:active={level === 'info'} onclick={() => (level = 'info')}>Info+</button>
-        <button class:active={level === 'warn'} onclick={() => (level = 'warn')}>Warn+ {counts.warn ? `(${counts.warn})` : ''}</button>
-        <button class:active={level === 'error'} onclick={() => (level = 'error')}>Errors {counts.error ? `(${counts.error})` : ''}</button>
+        <button class={{ active: level === '' }} onclick={() => (level = '')}>All</button>
+        <button class={{ active: level === 'info' }} onclick={() => (level = 'info')}>Info+</button>
+        <button class={{ active: level === 'warn' }} onclick={() => (level = 'warn')}>Warn+ {counts.warn ? `(${counts.warn})` : ''}</button>
+        <button class={{ active: level === 'error' }} onclick={() => (level = 'error')}>Errors {counts.error ? `(${counts.error})` : ''}</button>
       </div>
       <div class="search grow">
         <span class="icon"><Icon name="search" size={14} /></span>
