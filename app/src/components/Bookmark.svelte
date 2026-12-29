@@ -12,7 +12,7 @@
   const saving = $derived(library.pending.has(libKey(kind, id)))
 </script>
 
-<button class="mark" class:pending-write={saving} style:--size="{size}px" type="button" aria-pressed={on} aria-busy={saving} aria-label="{on ? 'Remove from' : 'Add to'} watchlist: {title}" title={saving ? 'Saving…' : on ? 'On your watchlist' : 'Add to watchlist'} onclick={() => bookmark(kind, id, { title, poster_path: poster })}>
+<button class={['mark', { 'pending-write': saving }]} style:--size="{size}px" type="button" aria-pressed={on} aria-busy={saving} aria-label="{on ? 'Remove from' : 'Add to'} watchlist: {title}" title={saving ? 'Saving…' : on ? 'On your watchlist' : 'Add to watchlist'} onclick={() => bookmark(kind, id, { title, poster_path: poster })}>
   <Mark name="bookmark" {on} live={saving} size={icon} />
 </button>
 

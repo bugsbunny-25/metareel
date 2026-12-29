@@ -4,6 +4,7 @@
      Every change shows at once and is sent in turn; when the last one is answered the list is read
      again, so what's on screen is what was stored. -->
 <script>
+  import { fromAction } from 'svelte/attachments'
   import EmptyPage from '../components/EmptyPage.svelte'
   import Icon from '../components/Icon.svelte'
   import Poster from '../components/Poster.svelte'
@@ -249,7 +250,7 @@
         </div>
         <div class="acts">
           <button type="button" class="btn-primary" aria-expanded={adding} onclick={() => { adding = !adding; q = '' }}>{adding ? 'Done adding' : 'Add titles'}</button>
-          {#if titles.length}<button type="button" class="btn-secondary" class:on={unseen} aria-pressed={unseen} onclick={() => (unseen = !unseen)}>Not seen</button>{/if}
+          {#if titles.length}<button type="button" class={['btn-secondary', { on: unseen }]} aria-pressed={unseen} onclick={() => (unseen = !unseen)}>Not seen</button>{/if}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <details class="menu" bind:this={menu} ontoggle={(e) => (menuOpen = e.currentTarget.open)} onkeydown={(e) => { if (e.key === 'Escape' && menu.open) { shut(); menu.querySelector('summary').focus() } }}>
             <summary class="btn-secondary" aria-label="Options for {list.name}"><Icon name="more" size={18} /></summary>
@@ -275,7 +276,7 @@
         {:else if hits}
           <ul class="hits">
             {#each hits as h (h.tmdb_kind + h.tmdb_id)}
-              {@const on = inList.has(key(h))}
+              {const on = $derived(inList.has(key(h)))}
               <li>
                 <Poster path={h.poster_path} seed={h.tmdb_id} title={h.title ?? ''} width={34} radius={4} size="w92" />
                 <span class="ht"><b>{h.title}</b><span class="hint">{h.tmdb_kind === 'tv' ? 'Show' : 'Film'}{#if h.release_date}{' · '}{h.release_date.slice(0, 4)}{/if}</span></span>
@@ -294,10 +295,10 @@
       <EmptyPage heading="You’ve seen all of it" text="Every title in this list is in your diary." action={{ label: 'Show everything', onclick: () => (unseen = false) }} />
     {:else}
       {#if !unseen && titles.length > 1}<p class="sr" id="lt-how">Arrow keys move a title in the list.</p>{/if}
-      <ol class="grid" use:easeHeight={motion.size}>
+      <ol class="grid" {@attach fromAction(easeHeight, () => motion.size)}>
         {#each shown as t, i (key(t))}
-          {@const st = stateOf(t)}
-          <li class:lifted={dragging === key(t)} in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}
+          {const st = $derived(stateOf(t))}
+          <li class={{ lifted: dragging === key(t) }} in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}
             draggable={!unseen} ondragstart={(e) => dragstart(e, t)} ondragover={(e) => dragover(e, t)} ondrop={(e) => { e.preventDefault(); dropped = true }} ondragend={dragend}>
             <a id="lt-{key(t)}" href="#/title/{t.tmdb_kind}/{t.tmdb_id}" draggable="false" aria-describedby={!unseen && titles.length > 1 ? 'lt-how' : undefined} onkeydown={(e) => onkey(e, t)}>
               <Poster path={t.poster_path} seed={t.tmdb_id} title={t.title ?? ''} width={168} radius={10} size="w342" />

@@ -20,6 +20,7 @@
   import { markWatched, epCode, EPISODE_TYPE } from '../lib/shows.js'
   import { detailsHidden, episodeName } from '../lib/spoilers.js'
   import { fade } from 'svelte/transition'
+  import { fromAction } from 'svelte/attachments'
   import { watchedLine } from '../lib/undo.js'
   import { arrive, duration, easeHeight, settle, wait, TICK_HOLD } from '../lib/motion.js'
   import { listMotion } from '../lib/list-motion.svelte.js'
@@ -108,7 +109,7 @@
     <div class="skeleton" style="height:420px" aria-busy="true" aria-label="Loading"></div>
   {:else if e}
     <!-- Without a still (often the case before an episode airs) the header is compact, with the show's poster. -->
-    <header class="hero" class:bare={!still}>
+    <header class={['hero', { bare: !still }]}>
       {#if still}{#key still}<img src="https://image.tmdb.org/t/p/w1280{still}" alt="" in:fade={{ duration: duration('base') }} />{/key}<div class="scrim"></div>{:else}<a href="#/show/{show}" tabindex="-1" aria-hidden="true"><Poster path={data.show?.poster_path ?? null} seed={show} {title} width={96} radius={8} size="w185" /></a>{/if}
       <div class="htext">
         <a class="show" href="#/show/{show}">{title} ›</a>
@@ -129,7 +130,7 @@
         <div class="actions">
           {#if aired}
             <button class="btn-primary" onclick={log}><Icon name="plus" size={16} />Log</button>
-            <button class="btn-secondary" class:seen={watches.length > 0} class:pending-write={mark === 'saving'} aria-disabled={times > 0} aria-busy={mark === 'saving'} onclick={markIt}>
+            <button class={['btn-secondary', { seen: watches.length > 0, 'pending-write': mark === 'saving' }]} aria-disabled={times > 0} aria-busy={mark === 'saving'} onclick={markIt}>
               <Mark name="check" on={times > 0} live={mark === 'saving'} /><Roll text={times ? `Watched ${times}×` : 'Mark watched'} back={mark === 'failed'} />
             </button>
             {#if mark === 'failed'}<SaveError {why} onretry={markIt} />{/if}
@@ -170,7 +171,7 @@
       <aside class="side">
         <section class="panel pad">
           <h2>Your watches</h2>
-            <ul class="watches" use:easeHeight={lines.size}>
+            <ul class="watches" {@attach fromAction(easeHeight, () => lines.size)}>
               {#each watches as w (w.id)}
                 <li in:arrive={lines.play} animate:settle={lines.play}>
                   <a href="#/watch/{w.id}">{watchedText(w)}</a>

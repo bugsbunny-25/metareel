@@ -47,7 +47,7 @@
 {:else}
   <ul class="history">
     {#each events as e (e.id)}
-      {@const a = ACTIONS[e.action] ?? [e.action, '', '']}
+      {const a = $derived(ACTIONS[e.action] ?? [e.action, '', ''])}
       <li>
         <div class="row small">
           <span class="badge {a[1]}" title={a[2]}>{a[0]}</span>

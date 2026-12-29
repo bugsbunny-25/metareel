@@ -7,6 +7,7 @@
   import EmptyPage from '../components/EmptyPage.svelte'
   import { search } from '../lib/search.svelte.js'
   import { untrack } from 'svelte'
+  import { fromAction } from 'svelte/attachments'
   import { arrive, easeHeight, fold, leave, settle, unfold } from '../lib/motion.js'
   import { listMotion } from '../lib/list-motion.svelte.js'
   import { ShowQueue } from '../lib/show-queue.svelte.js'
@@ -207,14 +208,14 @@
       {#if view.value === 'grid'}
         <!-- The grid keeps the stages: one heading and poster grid per stage. -->
         {#each STAGES as [key, name, hint]}
-          {@const list = byStage[key]}
+          {const list = $derived(byStage[key])}
           {#if list.length}
             <section class="stage" aria-labelledby="sg-{key}" in:unfold={motion[key].play} out:fold={motion[key].play}>
               <div class="sh"><h2 id="sg-{key}">{name}</h2><span class="n num"><Roll text={list.length} /></span><span class="hint">{typeof hint === 'function' ? hint(queue.stale_days ?? 30) : hint}</span></div>
-              <div class="tiles" use:easeHeight={motion[key].size}>
+              <div class="tiles" {@attach fromAction(easeHeight, () => motion[key].size)}>
                 {#each list as s (s.tmdb_id)}
-                  {@const ep = s.next_episode}
-                  <a class="ptile" href={nextHref(s)} class:stalled={s.stage === 'stalled'} in:arrive={motion[key].play} out:leave={motion[key].play} animate:settle={motion[key].play}>
+                  {const ep = $derived(s.next_episode)}
+                  <a class={['ptile', { stalled: s.stage === 'stalled' }]} href={nextHref(s)} in:arrive={motion[key].play} out:leave={motion[key].play} animate:settle={motion[key].play}>
                     <span class="pwrap">
                       <Poster path={s.poster_path} seed={s.tmdb_id} title={s.title} kind="tv" tmdbId={s.tmdb_id} width={150} radius={10} size="w342" />
                       {#if ep}<span class="corner num"><Roll text={epCode(ep.season_number, ep.episode_number)} /></span>{/if}
@@ -231,25 +232,25 @@
       {:else}
       <!-- The list: one row per show in every stage, with that stage's actions. -->
       {#each STAGES as [key, name, hint]}
-        {@const list = byStage[key]}
+        {const list = $derived(byStage[key])}
         {#if list.length}
           <section class="stage" aria-labelledby="st-{key}" in:unfold={motion[key].play} out:fold={motion[key].play}>
             <div class="sh"><h2 id="st-{key}">{name}</h2><span class="n num"><Roll text={list.length} /></span><span class="hint">{typeof hint === 'function' ? hint(queue.stale_days ?? 30) : hint}</span></div>
-            <ul class="rows" use:easeHeight={motion[key].size}>
+            <ul class="rows" {@attach fromAction(easeHeight, () => motion[key].size)}>
               {#each list as s (s.tmdb_id)}
-                {@const ep = s.next_episode}
-                {@const t = library.get('tv', s.tmdb_id)}
-                {@const mark = shows.mark(s)}
-                {@const ticked = shows.ticked(s)}
-                {@const going = (key === 'new_episodes' || key === 'watching' || key === 'stalled') && ep}
-                <li class:stalled={key === 'stalled'} in:arrive={motion[key].play} out:leave={motion[key].play} animate:settle={motion[key].play}>
+                {const ep = $derived(s.next_episode)}
+                {const t = $derived(library.get('tv', s.tmdb_id))}
+                {const mark = $derived(shows.mark(s))}
+                {const ticked = $derived(shows.ticked(s))}
+                {const going = $derived((key === 'new_episodes' || key === 'watching' || key === 'stalled') && ep)}
+                <li class={{ stalled: key === 'stalled' }} in:arrive={motion[key].play} out:leave={motion[key].play} animate:settle={motion[key].play}>
                   <a class="art" href={going ? nextHref(s) : `#/show/${s.tmdb_id}`} tabindex="-1" aria-hidden="true"><Poster path={s.poster_path} seed={s.tmdb_id} title={s.title} kind="tv" tmdbId={s.tmdb_id} width={44} radius={5} size="w92" /></a>
                   <div class="rbody">
                     <a class="name" href="#/show/{s.tmdb_id}">{s.title}</a>
                     {#if going}
                       <a class="ep" href={nextHref(s)}><Roll line text={mark?.state === 'finished' ? 'All caught up' : epCode(ep.season_number, ep.episode_number)}>{#if mark?.state === 'finished'}All caught up{:else}<span class="code num">{epCode(ep.season_number, ep.episode_number)}</span>{' '}{episodeName(ep)}{#if EPISODE_TYPE[ep.episode_type]}{' '}<span class="badge">{EPISODE_TYPE[ep.episode_type]}</span>{/if}{/if}</Roll></a>
                       <span class="hint">
-                        {#if mark?.state === 'failed'}<SaveError why={mark.error} onretry={() => shows.tick(s)} />{' · '}{/if}<Roll text={s.remaining_episodes} /> left{#if s.minutes_left}{' · '}<span class="nb">{hm(s.minutes_left)}</span>{/if}{#if s.last_watched_at}{' · '}<span class:stale={key === 'stalled'}>last watched {sinceDay(s.last_watched_at)}</span>{/if}
+                        {#if mark?.state === 'failed'}<SaveError why={mark.error} onretry={() => shows.tick(s)} />{' · '}{/if}<Roll text={s.remaining_episodes} /> left{#if s.minutes_left}{' · '}<span class="nb">{hm(s.minutes_left)}</span>{/if}{#if s.last_watched_at}{' · '}<span class={{ stale: key === 'stalled' }}>last watched {sinceDay(s.last_watched_at)}</span>{/if}
                       </span>
                     {:else if key === 'not_started'}
                       <span class="hint">
@@ -274,13 +275,13 @@
                   </span>
                   <div class="racts">
                     {#if going}
-                      <button class="btn-primary sm" class:on={ticked} class:pending-write={shows.saving(s)} data-act="watched" aria-busy={shows.saving(s)} aria-disabled={ticked || shows.stale} onclick={() => shows.tick(s)} title="Mark {epCode(ep.season_number, ep.episode_number)} watched, just now">
+                      <button class={['btn-primary sm', { on: ticked, 'pending-write': shows.saving(s) }]} data-act="watched" aria-busy={shows.saving(s)} aria-disabled={ticked || shows.stale} onclick={() => shows.tick(s)} title="Mark {epCode(ep.season_number, ep.episode_number)} watched, just now">
                         <Mark name="check" size={15} on={ticked} live={ticked} />Watched{#if mark?.rating && ticked}{' '}{stars(mark.rating)}{/if}
                       </button>
                       <button class="btn-secondary sm" onclick={() => logIt(s)}>Log…</button>
                     {:else if key === 'not_started'}
                       {#if ep}
-                        <button class="btn-secondary sm" class:on={ticked} class:pending-write={shows.saving(s)} data-act="watched" aria-busy={shows.saving(s)} aria-disabled={ticked || shows.stale} onclick={() => shows.tick(s)}>
+                        <button class={['btn-secondary sm', { on: ticked, 'pending-write': shows.saving(s) }]} data-act="watched" aria-busy={shows.saving(s)} aria-disabled={ticked || shows.stale} onclick={() => shows.tick(s)}>
                           <Mark name="check" size={14} on={ticked} live={ticked} />Watched {epCode(ep.season_number, ep.episode_number)}
                         </button>
                       {/if}
@@ -310,7 +311,7 @@
       </div>
       {#if !upcoming}
         <div class="skeleton" style="height:160px" aria-busy="true" aria-label="Loading"></div>
-      {:else}<div class="held ahead" class:dim={ahead.dim} aria-busy={ahead.busy}>
+      {:else}<div class={['held ahead', { dim: ahead.dim }]} aria-busy={ahead.busy}>
       {#if !upcoming.episodes.length}
         <EmptyPage heading="Nothing on the way" text="New episodes of your shows in the next {upcoming.days === 365 ? 'year' : `${upcoming.days} days`} show here, with a countdown." art="tv" action={{ label: 'Find a show', onclick: () => (search.open = true) }} />
       {:else}

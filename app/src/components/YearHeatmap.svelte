@@ -39,14 +39,14 @@
     {#each months as m}<text x={LEFT + m.col * (CELL + GAP)} y="10" class="lab">{m.label}</text>{/each}
     {#each [['Mon', 0], ['Wed', 2], ['Fri', 4]] as [l, r]}<text x="0" y={TOP + r * (CELL + GAP) + 10} class="lab">{l}</text>{/each}
     {#each grid as c (c.day)}
-      {@const label = `${dayLabel(c.day)}: ${c.n === 0 ? 'nothing logged' : `${c.n} watch${c.n === 1 ? '' : 'es'}${c.minutes ? `, ${Math.round(c.minutes / 6) / 10} h` : ''}`}`}
-      {@const pick = onpick && c.n > 0}
+      {const label = $derived(`${dayLabel(c.day)}: ${c.n === 0 ? 'nothing logged' : `${c.n} watch${c.n === 1 ? '' : 'es'}${c.minutes ? `, ${Math.round(c.minutes / 6) / 10} h` : ''}`}`)}
+      {const pick = $derived(onpick && c.n > 0)}
       <!-- Days with watches are buttons: they filter the diary to that day. The colour changes
            over 320 ms when a watch is logged on it or deleted. -->
       <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
       <rect
         x={LEFT + c.col * (CELL + GAP)} y={TOP + c.row * (CELL + GAP)} width={CELL} height={CELL} rx="3"
-        class="l{level(c.n)}" class:pick role={pick ? 'button' : undefined} tabindex={pick ? 0 : undefined} aria-label={pick ? `${label}. Show this day` : undefined}
+        class={[`l${level(c.n)}`, { pick }]} role={pick ? 'button' : undefined} tabindex={pick ? 0 : undefined} aria-label={pick ? `${label}. Show this day` : undefined}
         onclick={pick ? () => onpick(c.day) : undefined}
         onkeydown={pick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onpick(c.day) } } : undefined}
       ><title>{label}</title></rect>

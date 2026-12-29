@@ -25,7 +25,7 @@
   const meta = $derived(r.kind === 'tv' ? (r.season ? `TV · Season ${r.season}` : 'TV') : 'Film')
 </script>
 
-<tr class:mine>
+<tr class={{ mine }}>
   <td class="move"><span class="chg {r.move.type}" aria-hidden="true">{change}</span><span class="sr">{moveLabel(r.move, r.prev)}</span></td>
   <td class="rank">
     <span class="pair">
@@ -46,10 +46,10 @@
       </span>
     </svelte:element>
   </td>
-  <td class="trend hn" class:hl={mine}><Spark ranks={entry.hist} width={76} height={22} label="Rank over the last 14 days" /></td>
+  <td class={['trend hn', { hl: mine }]}><Spark ranks={entry.hist} width={76} height={22} label="Rank over the last 14 days" /></td>
   <td class="num right hn">{r.days}</td>
-  <td class="num right hn" class:stale={r.stale}>{score('imdb')?.value ?? '–'}</td>
-  <td class="num right hn" class:stale={r.stale}>{score('rt') ? `${score('rt').value}%` : '–'}</td>
+  <td class={['num right hn', { stale: r.stale }]}>{score('imdb')?.value ?? '–'}</td>
+  <td class={['num right hn', { stale: r.stale }]}>{score('rt') ? `${score('rt').value}%` : '–'}</td>
   <td class="origin hn" title={r.origin ? `${r.origin.owner} · ${r.origin.reason}` : 'No TMDB metadata yet'}>
     {#if r.origin?.key === 'original'}<span class="pill strong">{owner(r.origin.owner) || 'Service'} original</span>
     {:else if r.origin?.key === 'licensed'}<span class="pill">Licensed{r.origin.owner ? ` · ${owner(r.origin.owner)}` : ''}</span>
@@ -64,7 +64,7 @@
         </span>
       {/if}
       {#if r.href && offersWatchlist(yours)}
-        <button class="round" class:on={onList} class:pending-write={saving} aria-pressed={onList} aria-busy={saving} title={saving ? 'Saving…' : onList ? 'On your watchlist' : 'Add to watchlist'}
+        <button class={['round', { on: onList, 'pending-write': saving }]} aria-pressed={onList} aria-busy={saving} title={saving ? 'Saving…' : onList ? 'On your watchlist' : 'Add to watchlist'}
           aria-label="{onList ? 'Remove' : 'Add'} {r.name} {onList ? 'from' : 'to'} watchlist" onclick={() => onwatchlist(entry)}>
           <Mark name="bookmark" on={onList} live={saving} size={15} />
         </button>

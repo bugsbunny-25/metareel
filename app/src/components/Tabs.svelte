@@ -48,7 +48,7 @@
     <button role="tab" aria-selected={value === id} aria-controls={controls} tabindex={value === id ? 0 : -1} onclick={() => onpick(id)} onkeydown={(e) => key(e, i)}>{text}</button>
   {/each}
   {#if look === 'line'}
-    <span class="under" class:ready style:transform="translateX({line.left}px)" style:width="{line.width}px" aria-hidden="true"></span>
+    <span class={['under', { ready }]} style:transform="translateX({line.left}px)" style:width="{line.width}px" aria-hidden="true"></span>
   {/if}
 </div>
 

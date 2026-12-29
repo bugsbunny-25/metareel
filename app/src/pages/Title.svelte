@@ -214,15 +214,15 @@
       {/if}
       <h1>{m.title}</h1>
       <p class="meta">{facts || (kind === 'tv' ? 'Show' : 'Film')}</p>
-      {#if stateText}<p class="state" class:pending-write={!!sent}>{#if watched}<Mark name="check" size={15} on live={!!sent} />{/if}<Roll text={stateText} back={refused} /></p>{/if}
+      {#if stateText}<p class={['state', { 'pending-write': !!sent }]}>{#if watched}<Mark name="check" size={15} on live={!!sent} />{/if}<Roll text={stateText} back={refused} /></p>{/if}
       <div class="actions">
         {#if next}
-          <button class="btn-primary" class:pending-write={shows.saving(progress)} type="button" aria-busy={shows.saving(progress)} aria-disabled={shows.ticked(progress) || shows.stale} title="Mark it watched, just now" onclick={() => shows.tick(progress)}><Mark name="check" on={shows.ticked(progress)} live={shows.ticked(progress)} />Watched <Roll text={epCode(next.season_number, next.episode_number)} /></button>
+          <button class={['btn-primary', { 'pending-write': shows.saving(progress) }]} type="button" aria-busy={shows.saving(progress)} aria-disabled={shows.ticked(progress) || shows.stale} title="Mark it watched, just now" onclick={() => shows.tick(progress)}><Mark name="check" on={shows.ticked(progress)} live={shows.ticked(progress)} />Watched <Roll text={epCode(next.season_number, next.episode_number)} /></button>
         {:else}
           <button class="btn-primary" type="button" onclick={log}><Icon name="plus" size={17} /><Roll text={watched ? 'Log again' : 'Log a watch'} back={refused} /></button>
         {/if}
         {#if offersWatchlist(yours) && !watched}
-          <button class="btn-secondary" class:pending-write={watchlistPending} type="button" aria-pressed={yours.onWatchlist} aria-busy={watchlistPending} title={watchlistPending ? 'Saving…' : undefined} onclick={toggleWatchlist}>
+          <button class={['btn-secondary', { 'pending-write': watchlistPending }]} type="button" aria-pressed={yours.onWatchlist} aria-busy={watchlistPending} title={watchlistPending ? 'Saving…' : undefined} onclick={toggleWatchlist}>
             <Mark name="bookmark" on={yours.onWatchlist} live={watchlistPending} /><Roll text={yours.onWatchlist ? 'On watchlist' : 'Add to watchlist'} back={!yours.onWatchlist} />
           </button>
         {/if}
@@ -371,7 +371,7 @@
             <div class="panel-h"><h2>Current positions</h2></div>
             <table class="tbl">
               <thead><tr><th scope="col">Country</th><th scope="col">Service</th><th scope="col" class="right">Rank</th></tr></thead>
-              <tbody>{#each positions as p}<tr><td>{countryName(p.country)}</td><td class="muted">{providerName(p.provider)}</td><td class="right"><span class="rk num" class:one={p.rank === 1}>{p.rank}</span></td></tr>{/each}</tbody>
+              <tbody>{#each positions as p}<tr><td>{countryName(p.country)}</td><td class="muted">{providerName(p.provider)}</td><td class="right"><span class={['rk num', { one: p.rank === 1 }]}>{p.rank}</span></td></tr>{/each}</tbody>
             </table>
           </section>
         {/if}

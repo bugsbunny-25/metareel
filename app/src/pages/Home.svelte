@@ -4,6 +4,7 @@
      The first two show together, once the show queue, your library and the services your watchlist
      is on are in; rails and tables that load on their own hold their height while they do. -->
 <script>
+  import { fromAction } from 'svelte/attachments'
   import EmptyPage from '../components/EmptyPage.svelte'
   import Poster from '../components/Poster.svelte'
   import Icon from '../components/Icon.svelte'
@@ -192,19 +193,19 @@
   {#if upNext.length}
     <section class="upnext" aria-labelledby="un-h" in:unfold={nextMotion.play} out:fold={nextMotion.play}>
       <div class="block-head"><h2 id="un-h">Up next</h2><a class="more yours" href="#/tv">All your shows</a></div>
-      <ul use:easeHeight={nextMotion.size}>
+      <ul {@attach fromAction(easeHeight, () => nextMotion.size)}>
         {#each upNext as s (s.tmdb_id)}
-          {@const ep = s.next_episode}
-          {@const mark = shows.mark(s)}
-          {@const ticked = shows.ticked(s)}
-          {@const done = mark?.state === 'finished'}
+          {const ep = $derived(s.next_episode)}
+          {const mark = $derived(shows.mark(s))}
+          {const ticked = $derived(shows.ticked(s))}
+          {const done = $derived(mark?.state === 'finished')}
           <li in:arrive={nextMotion.play} out:leave={nextMotion.play} animate:settle={nextMotion.play}>
             <a class="un-art" href="#/episode/{s.tmdb_id}/{ep.season_number}/{ep.episode_number}" tabindex="-1" aria-hidden="true"><Poster path={s.poster_path} seed={s.tmdb_id} title={s.title} kind="tv" tmdbId={s.tmdb_id} width={52} radius={6} size="w185" /></a>
             <div class="un-text"><a class="un-body" href="#/episode/{s.tmdb_id}/{ep.season_number}/{ep.episode_number}">
               <b>{s.title}</b>
               <Roll line text={done ? 'All caught up' : epCode(ep.season_number, ep.episode_number)}>{#if done}All caught up{:else}<span class="code num">{epCode(ep.season_number, ep.episode_number)}</span>{' '}{episodeName(ep)}{/if}</Roll>
             </a>{#if mark?.state === 'failed'}<SaveError why={mark.error} onretry={() => shows.tick(s)} />{/if}</div>
-            <button class="tick" class:on={ticked} class:pending-write={shows.saving(s)} data-act="watched" aria-busy={shows.saving(s)} aria-disabled={ticked || shows.stale} aria-label="Mark {s.title} {epCode(ep.season_number, ep.episode_number)} watched" title="Watched, just now" onclick={() => shows.tick(s)}><Mark name="check" on={ticked} live={ticked} /></button>
+            <button class={['tick', { on: ticked, 'pending-write': shows.saving(s) }]} data-act="watched" aria-busy={shows.saving(s)} aria-disabled={ticked || shows.stale} aria-label="Mark {s.title} {epCode(ep.season_number, ep.episode_number)} watched" title="Watched, just now" onclick={() => shows.tick(s)}><Mark name="check" on={ticked} live={ticked} /></button>
           </li>
         {/each}
       </ul>
@@ -266,7 +267,7 @@
       <span class="hint">{providerName(data.provider)} · {dayLabel(data.charts.date)}</span>
       <a class="more" href="#/discover?cat={tab}{date ? `&date=${date}` : ''}">Full chart and trends</a>
     </div>
-    <ol class="top-rail held" class:dim>
+    <ol class={['top-rail held', { dim }]}>
       {#each rail as e (e.item.rank)}
         <li>
           <Numeral value={e.item.rank} class="big" />
@@ -284,7 +285,7 @@
   {/if}
 
   {#if hasChart}
-    <section class="panel wide held" class:dim>
+    <section class={['panel wide held', { dim }]}>
       <div class="panel-h"><h2>Movement</h2><span class="hint">Shows and films{prevDate ? ` · vs ${dayLabel(prevDate)}` : ''}</span></div>
       {#if moves.length}
         <table class="tbl">
@@ -307,7 +308,7 @@
   {/if}
 
   {#if hasChart && data.breakouts.length}
-    <section class="panel wide held" class:dim>
+    <section class={['panel wide held', { dim }]}>
       <div class="panel-h"><h2>Breaking out</h2><span class="hint">Entered or climbed 3+ places in 2+ countries over 3 days</span></div>
       <table class="tbl">
         <thead><tr><th scope="col">Title</th><th scope="col" class="opt">Service</th><th scope="col" class="right opt">Countries</th><th scope="col" class="right opt">Score</th><th scope="col">Where</th></tr></thead>

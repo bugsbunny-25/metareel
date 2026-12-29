@@ -24,6 +24,7 @@
   import { listMotion } from '../lib/list-motion.svelte.js'
   import { arrive, leave, settle, fold, unfold, easeHeight, after, SKELETON_DELAY } from '../lib/motion.js'
   import { untrack } from 'svelte'
+  import { fromAction } from 'svelte/attachments'
   import { deletedLine } from '../lib/undo.js'
   import { toast } from '../lib/toast.svelte.js'
 
@@ -279,14 +280,14 @@
       <EmptyPage heading="Your diary starts here" text="Every film and episode you log shows under the day you watched it." art="" action={{ label: 'Find something you watched', onclick: () => (search.open = true) }} />
     {/if}
   {:else}
-    <div class="held" class:dim aria-busy={loading}>
+    <div class={['held', { dim }]} aria-busy={loading}>
     {#each groups as m (m.key)}
       <section class="month" aria-labelledby="m-{m.key}" in:unfold={motion.play} out:fold={motion.play}>
         <h2 id="m-{m.key}" class="month-h">{m.label}</h2>
         {#each m.days as d (d.day)}
           <div class="day" in:unfold={motion.play} out:fold={motion.play}>
             <div class="date" aria-hidden="true"><b class="num">{+d.day.slice(8)}</b><span>{weekdayLabel(d.day)}</span></div>
-            <ul class="watches" aria-label={dayLabel(d.day)} use:easeHeight={{ ...motion.size, n: d.watches.length }}>
+            <ul class="watches" aria-label={dayLabel(d.day)} {@attach fromAction(easeHeight, () => ({ ...motion.size, n: d.watches.length }))}>
               {#each d.watches as w (w.id)}
                 <li class="watch" in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
                   <a class="art" href={titleHref(w)} tabindex="-1" aria-hidden="true"><Poster path={w.poster_path} seed={w.tmdb_id} title={w.title ?? ''} kind={w.tmdb_kind} tmdbId={w.tmdb_id} width={44} radius={5} size="w185" /></a>

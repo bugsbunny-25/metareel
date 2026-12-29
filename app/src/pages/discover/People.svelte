@@ -67,7 +67,7 @@
 {:else if !data}
   <div class="skeleton" style="height:420px"></div>
 {:else}
-<div class="d-held held" class:dim={held.dim} aria-busy={held.busy}>
+<div class={['d-held held', { dim: held.dim }]} aria-busy={held.busy}>
 {#if !people.length}
   <EmptyPage heading="No {roleLabel} yet" text="No title charting on {scopeLabel} has credits for them." action={cat || range !== 365 || where !== 'world' ? { label: 'Show every chart this year', onclick: () => pick({ cat: '', range: 365, where: 'world' }) } : null} />
 {:else}
@@ -75,7 +75,7 @@
   <ol class="board">
     {#each people.slice(0, shown) as p, i (p.person_id)}
       <li>
-        <span class="pos num" class:one={i === 0}>{i + 1}</span>
+        <span class={['pos num', { one: i === 0 }]}>{i + 1}</span>
         <a class="face" href="#/person/{p.person_id}" tabindex="-1" aria-hidden="true">
           {#if p.profile_path}<img src="https://image.tmdb.org/t/p/w92{p.profile_path}" alt="" width="42" height="42" loading="lazy" />{:else}<span>{p.name.slice(0, 1)}</span>{/if}
         </a>

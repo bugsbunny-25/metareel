@@ -68,7 +68,7 @@
 
 {#if pick}
   <section class="lead" aria-label="Tonight">
-    {#key src}{#if src}<img class:poster={!art} {src} alt="" in:fade={{ duration: duration('slow') }} out:fade={{ duration: duration('slow') }} />{/if}{/key}
+    {#key src}{#if src}<img class={{ poster: !art }} {src} alt="" in:fade={{ duration: duration('slow') }} out:fade={{ duration: duration('slow') }} />{/if}{/key}
     <div class="shade" aria-hidden="true"></div>
     <div class="copy">
       {#key `${pick.key} ${code(pick)}`}

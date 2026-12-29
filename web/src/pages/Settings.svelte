@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from 'svelte/attachments'
   import PageHeader from '../components/PageHeader.svelte'
   import { getSettings, updateSettings, listApiKeys, createApiKey, renameApiKey, rotateApiKey, deleteApiKey } from '../lib/api.js'
   import { relativeTime, dateTime } from '../lib/format.js'
@@ -147,7 +148,7 @@
       <div class="card-header"><div class="card-title">Public API access</div></div>
       <div class="card-body stack" style="gap:16px">
         <div class="row" style="gap:14px">
-          <button class="switch" class:on={settings.require_api_key} role="switch" aria-checked={settings.require_api_key} aria-label="Require API key" onclick={toggleRequire}></button>
+          <button class={['switch', { on: settings.require_api_key }]} role="switch" aria-checked={settings.require_api_key} aria-label="Require API key" onclick={toggleRequire}></button>
           <div>
             <div style="font-weight:550">Require an API key</div>
             <div class="small muted">Clients send it in the <span class="mono">X-API-Key</span> header (or <span class="mono">Authorization: Bearer …</span>). Turn off only for local development.</div>
@@ -177,7 +178,7 @@
           <button class="btn btn-primary" type="submit" disabled={!newName.trim() || creating}><Icon name="key" size={14} />Generate key</button>
         </form>
       </div>
-      <div class="table-wrap" use:easeHeight={keyMotion.size}>
+      <div class="table-wrap" {@attach fromAction(easeHeight, () => keyMotion.size)}>
         <table class="table">
           <thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Rotated</th><th>Last used</th><th></th></tr></thead>
           <tbody>

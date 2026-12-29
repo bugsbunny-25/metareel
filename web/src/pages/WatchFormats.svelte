@@ -306,8 +306,7 @@
     <p class="muted summary">{formats.length} formats · {withLogo} with a logo · {formats.filter((f) => !f.active).length} retired</p>
     <div class="card">
       <label
-        class="drop bulk"
-        class:over={bulkOver}
+        class={['drop bulk', { over: bulkOver }]}
         ondragover={(e) => { e.preventDefault(); bulkOver = true }}
         ondragleave={() => (bulkOver = false)}
         ondrop={(e) => { e.preventDefault(); bulkOver = false; uploadMany(e.dataTransfer?.files) }}
@@ -328,7 +327,7 @@
       {/if}
     </div>
     {#each CATEGORIES as cat}
-      {@const rows = formats.filter((f) => f.category === cat.value)}
+      {const rows = $derived(formats.filter((f) => f.category === cat.value))}
       {#if rows.length}
         <div class="card">
           <h3>{cat.label} <span class="muted">— {cat.hint}</span></h3>
@@ -345,10 +344,10 @@
             </thead>
             <tbody>
               {#each rows as f (f.id)}
-                <tr class:dim={!f.active}>
+                <tr class={{ dim: !f.active }}>
                   <td class="logo-col">
                     {#if f.logo_url}
-                      <span class="thumb" title={f.logo_display === 'mono' ? 'Shown white' : 'Original colours'}><img class:mono={f.logo_display === 'mono'} src={f.logo_url} alt="{f.label} logo" /></span>
+                      <span class="thumb" title={f.logo_display === 'mono' ? 'Shown white' : 'Original colours'}><img class={{ mono: f.logo_display === 'mono' }} src={f.logo_url} alt="{f.label} logo" /></span>
                     {:else}
                       <button class="add-logo" onclick={() => open(f)} title="Add a logo for {f.label}">+ Logo</button>
                     {/if}
@@ -415,10 +414,10 @@
         <span class="lbl" id="fmt-logo-h">Logo</span>
         {#if shown}
           <div class="previews" aria-labelledby="fmt-logo-h">
-            <button type="button" class="pv dark" class:chosen={editing.logo_display !== 'mono'} aria-pressed={editing.logo_display !== 'mono'} onclick={() => (editing.logo_display = 'original')}>
+            <button type="button" class={['pv dark', { chosen: editing.logo_display !== 'mono' }]} aria-pressed={editing.logo_display !== 'mono'} onclick={() => (editing.logo_display = 'original')}>
               <img src={shown} alt="{editing.label || 'New format'} logo in its original colours" /><span>Original</span>
             </button>
-            <button type="button" class="pv dark" class:chosen={editing.logo_display === 'mono'} aria-pressed={editing.logo_display === 'mono'} onclick={() => (editing.logo_display = 'mono')}>
+            <button type="button" class={['pv dark', { chosen: editing.logo_display === 'mono' }]} aria-pressed={editing.logo_display === 'mono'} onclick={() => (editing.logo_display = 'mono')}>
               <img class="mono" src={shown} alt="{editing.label || 'New format'} logo drawn white" /><span>Monochrome (white)</span>
             </button>
             <span class="pv light"><img src={shown} alt="{editing.label || 'New format'} logo on white" /><span>Original on white</span></span>
@@ -426,8 +425,7 @@
           <div class="muted">{picked ? 'Uploads when you save the format. ' : ''}The apps show it on a dark plate; pick which version (saved with the format). A dark upload is switched to white automatically. The file itself never changes, and other clients get both the file and this choice.</div>
         {/if}
         <label
-          class="drop"
-          class:over={dragging}
+          class={['drop', { over: dragging }]}
           ondragover={(e) => { e.preventDefault(); dragging = true }}
           ondragleave={() => (dragging = false)}
           ondrop={onDrop}

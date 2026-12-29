@@ -47,8 +47,8 @@
             <li>
               <ProviderLogo name={s.name} logo={s.logo} link={s.link} size={44} />
               <span class="svc">{s.name}</span>
-              {#if s.ways.length > 1}<button type="button" class="ways" class:mine={s.mine} aria-expanded={open === s.name} aria-label="{s.name}: {s.ways.length} ways to watch" onclick={() => (open = open === s.name ? null : s.name)}>{s.ways.length} ways <span class="car" aria-hidden="true">▾</span></button>
-              {:else}<span class="how" class:mine={s.mine}>{s.mine ? 'Yours' : 'Subscription'}</span>{/if}
+              {#if s.ways.length > 1}<button type="button" class={['ways', { mine: s.mine }]} aria-expanded={open === s.name} aria-label="{s.name}: {s.ways.length} ways to watch" onclick={() => (open = open === s.name ? null : s.name)}>{s.ways.length} ways <span class="car" aria-hidden="true">▾</span></button>
+              {:else}<span class={['how', { mine: s.mine }]}>{s.mine ? 'Yours' : 'Subscription'}</span>{/if}
             </li>
           {/each}
         </ul>

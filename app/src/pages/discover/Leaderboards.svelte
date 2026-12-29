@@ -75,7 +75,7 @@
 {:else if !data}
   <div class="skeleton" style="height:520px" aria-busy="true" aria-label="Loading"></div>
 {:else}
-<div class="d-held held" class:dim={held.dim} aria-busy={held.busy}>
+<div class={['d-held held', { dim: held.dim }]} aria-busy={held.busy}>
 {#if !items.length}
   <EmptyPage heading="No chart points here" text="metareel has no Top 10 of {scopeLabel} for this period." action={cat || period !== 'month' || where !== 'world' ? { label: 'Show every chart this month', onclick: () => pick({ cat: '', period: 'month', where: 'world' }) } : null} />
 {:else}
@@ -91,11 +91,11 @@
       <p class="d-note">{scopeLabel} · {data.from === data.to ? dayLabel(data.from) : `${dayLabel(data.from)} – ${dayLabel(data.to)}`} · a No. 1 day scores 10 points, a No. 10 day 1</p>
       <ol class="board">
         {#each items.slice(0, shown) as it (it.title_id)}
-          {@const k = tmdbKind(it.kind)}
-          {@const t = it.tmdb_id ? library.get(k, it.tmdb_id) : null}
-          {@const href = it.tmdb_id ? `#/title/${k}/${it.tmdb_id}` : null}
+          {const k = $derived(tmdbKind(it.kind))}
+          {const t = $derived(it.tmdb_id ? library.get(k, it.tmdb_id) : null)}
+          {const href = $derived(it.tmdb_id ? `#/title/${k}/${it.tmdb_id}` : null)}
           <li>
-            <span class="pos num" class:one={it.position === 1}>{it.position}</span>
+            <span class={['pos num', { one: it.position === 1 }]}>{it.position}</span>
             <svelte:element this={href ? 'a' : 'span'} class="pic" {href} tabindex="-1" aria-hidden="true"><Poster path={it.poster_path ?? null} seed={it.tmdb_id ?? it.slug} title={it.name} width={42} radius={5} size="w92" /></svelte:element>
             <div class="txt">
               {#if href}<a class="name" {href}>{it.name}</a>{:else}<span class="name">{it.name}</span>{/if}

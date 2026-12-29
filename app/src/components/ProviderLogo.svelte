@@ -9,7 +9,7 @@
   const src = $derived(!logo ? null : /^https?:/.test(logo) ? logo : `https://image.tmdb.org/t/p/w92${logo}`)
 </script>
 
-<svelte:element this={link ? 'a' : 'span'} class="provider" class:text={!src || broken} href={link} target={link ? '_blank' : undefined}
+<svelte:element this={link ? 'a' : 'span'} class={['provider', { text: !src || broken }]} href={link} target={link ? '_blank' : undefined}
   rel={link ? 'noopener noreferrer' : undefined} title={name} style:--size="{size}px">
   {#if src && !broken}
     <img {src} alt={name} width={size} height={size} loading="lazy" onerror={() => (broken = true)} />

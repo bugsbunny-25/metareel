@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from 'svelte/attachments'
   import Icon from './Icon.svelte'
   import { GLOSSARY } from '../lib/glossary.js'
   import { dialogLayer, currentFocus, inertOnExit } from '../lib/layers.js'
@@ -18,14 +19,14 @@
 
 </script>
 
-<div class="overlay" transition:overlayTransition|global use:inertOnExit onclick={onclose} role="presentation"></div>
+<div class="overlay" transition:overlayTransition|global {@attach fromAction(inertOnExit)} onclick={onclose} role="presentation"></div>
 <div
   class="drawer drawer-sm"
   role="dialog"
   aria-modal="true"
   aria-labelledby="glossary-title"
   transition:drawerTransition|global
-  use:dialogLayer={{ onclose, opener }}
+  {@attach fromAction(dialogLayer, () => ({ onclose, opener }))}
 >
   <div class="drawer-header">
     <div class="grow">

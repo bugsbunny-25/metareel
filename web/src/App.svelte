@@ -168,7 +168,7 @@
             <span class="count"><Icon name="external" size={12} /></span>
           </a>
         {:else}
-          <a class="nav-link" class:active={current === item} href={href(item.path)} title={item.label} aria-current={current === item ? 'page' : undefined}>
+          <a class={['nav-link', { active: current === item }]} href={href(item.path)} title={item.label} aria-current={current === item ? 'page' : undefined}>
             <Icon name={item.icon} />
             <span>{item.label}</span>
             {#if item.badge && badge(item.badge)}

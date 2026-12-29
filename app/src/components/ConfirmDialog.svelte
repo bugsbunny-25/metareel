@@ -43,7 +43,7 @@
       {#if error}<p class="err" role="alert">{error}</p>{/if}
       <footer>
         <button type="button" class="btn-secondary" onclick={() => (request = null)}>Cancel</button>
-        <button type="button" class="btn-primary" class:danger={request.danger} disabled={busy} aria-busy={busy} onclick={go}>{#if busy}<span class="spin" aria-hidden="true"></span>Working…{:else}{request.confirm}{/if}</button>
+        <button type="button" class={['btn-primary', { danger: request.danger }]} disabled={busy} aria-busy={busy} onclick={go}>{#if busy}<span class="spin" aria-hidden="true"></span>Working…{:else}{request.confirm}{/if}</button>
       </footer>
     </div>
   {/if}

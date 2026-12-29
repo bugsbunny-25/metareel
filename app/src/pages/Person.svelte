@@ -138,7 +138,7 @@
             {#if det.place_of_birth}{det.birthday ? ' · ' : 'Born in '}{det.place_of_birth}{/if}
           </p>
           {#if det.biography}
-            <p class="bio" class:clamped={longBio && !bioOpen}>{longBio && !bioOpen ? bioFirst : det.biography}</p>
+            <p class={['bio', { clamped: longBio && !bioOpen }]}>{longBio && !bioOpen ? bioFirst : det.biography}</p>
             {#if longBio}<button class="link" onclick={() => (bioOpen = !bioOpen)} aria-expanded={bioOpen}>{bioOpen ? 'Show less' : 'Read more'}</button>{/if}
           {/if}
           <p class="links">
@@ -188,7 +188,7 @@
                 <td class="muted hide-s role">{t.roles.slice(0, 2).join(' · ')}</td>
                 <td class="right num"><b>{compact(t.points)}</b></td>
                 <td class="right num hide-s">{t.days}</td>
-                <td class="right num"><span class="rk" class:one={t.best_rank === 1}>No.&nbsp;{t.best_rank}</span></td>
+                <td class="right num"><span class={['rk', { one: t.best_rank === 1 }]}>No.&nbsp;{t.best_rank}</span></td>
                 <td class="right num hide-s">{t.countries}</td>
               </tr>
             {/each}
@@ -229,7 +229,7 @@
           <h3>Coming up <span class="hint num">{soon.length}</span></h3>
           <ol>
             {#each soon.slice(0, 8) as f (f.kind + f.tmdb_id)}
-              {@const t = library.get(f.kind, f.tmdb_id)}
+              {const t = $derived(library.get(f.kind, f.tmdb_id))}
               <li>
                 <span class="when num">{f.date ? dayLabel(f.date) : 'Date TBA'}</span>
                 <a class="name" href="#/title/{f.kind}/{f.tmdb_id}">{f.title}</a>
@@ -244,9 +244,9 @@
       {#if grid.length}
         <ul class="grid">
           {#each grid.slice(0, shown) as f (f.kind + f.tmdb_id)}
-            {@const t = library.get(f.kind, f.tmdb_id)}
-            {@const yours = titleState(f.kind, t, progress.get(String(f.tmdb_id)))}
-            {@const c = chartOf.get(`${f.kind}:${f.tmdb_id}`)}
+            {const t = $derived(library.get(f.kind, f.tmdb_id))}
+            {const yours = $derived(titleState(f.kind, t, progress.get(String(f.tmdb_id))))}
+            {const c = $derived(chartOf.get(`${f.kind}:${f.tmdb_id}`))}
             <li class="tile">
               <a class="art" href="#/title/{f.kind}/{f.tmdb_id}">
                 <Poster path={f.poster_path ?? null} seed={f.tmdb_id} title={f.title} kind={f.kind} tmdbId={f.tmdb_id} width={160} radius={10} size="w342" />

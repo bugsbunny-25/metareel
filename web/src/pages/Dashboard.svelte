@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from 'svelte/attachments'
   import { getStats, listRuns, runScheduleNow, getDataQuality } from '../lib/api.js'
   import { href } from '../lib/router.svelte.js'
   import { relativeTime, dateTime, dateTimeUTC, dateOnly, number, shortError } from '../lib/format.js'
@@ -193,7 +194,7 @@
         sparkColor={day.rate !== null && day.rate < 80 ? 'var(--c-fail)' : 'var(--c-ok)'}
         tone={day.rate !== null && day.rate < 50 ? 'danger' : ''}
       >
-        {#snippet foot()}{day.ok} finished · <span class:move-down={day.failed > 0}>{day.failed} failed</span>{/snippet}
+        {#snippet foot()}{day.ok} finished · <span class={{ 'move-down': day.failed > 0 }}>{day.failed} failed</span>{/snippet}
       </Kpi>
       <Kpi
         label="Runs, 7 days"
@@ -228,7 +229,7 @@
         tone={chartAgeDays !== null && chartAgeDays > 2 ? 'warning' : ''}
       >
         {#snippet foot()}
-          {#if chartAgeDays !== null}<span class:move-down={chartAgeDays > 2}>{chartAgeDays === 0 ? 'today' : chartAgeDays === 1 ? 'yesterday' : `${chartAgeDays} days ago`}</span> · {/if}{number(stats.rankings.total)} rankings stored
+          {#if chartAgeDays !== null}<span class={{ 'move-down': chartAgeDays > 2 }}>{chartAgeDays === 0 ? 'today' : chartAgeDays === 1 ? 'yesterday' : `${chartAgeDays} days ago`}</span> · {/if}{number(stats.rankings.total)} rankings stored
         {/snippet}
       </Kpi>
     </div>
@@ -391,7 +392,7 @@
       {#if failures.length === 0}
         <div class="empty"><div class="empty-title">No failed runs</div>Recent runs all succeeded.</div>
       {:else}
-        <div class="table-wrap" use:easeHeight={failMotion.size}>
+        <div class="table-wrap" {@attach fromAction(easeHeight, () => failMotion.size)}>
           <table class="table">
             <tbody>
               {#each failures as r (r.id)}

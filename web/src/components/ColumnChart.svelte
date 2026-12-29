@@ -40,7 +40,7 @@
         <text x={pad.l - 6} y={y(t) + 3.5} text-anchor="end">{Math.round(t)}</text>
       {/each}
       {#each data as row, i (row.label)}
-        {@const cx = pad.l + band * i + band / 2}
+        {const cx = $derived(pad.l + band * i + band / 2)}
         {#each stack(row) as s (s.key)}
           <rect x={cx - barW / 2} y={y(s.y1)} width={barW} height={Math.max(0, y(s.y0) - y(s.y1))} fill={s.color} rx="2" opacity={hover === null || hover === i ? 1 : 0.45} />
         {/each}
@@ -62,7 +62,7 @@
       {/each}
     </svg>
     {#if hover !== null}
-      {@const row = data[hover]}
+      {const row = $derived(data[hover])}
       <div class="chart-tip" style="left:{Math.min(Math.max(pad.l + band * hover + band / 2, 80), width - 80)}px;top:{Math.max(y(total(row)), 104)}px">
         <div class="tip-title">{row.title ?? formatLabel(row.label)}</div>
         {#each series as s (s.key)}

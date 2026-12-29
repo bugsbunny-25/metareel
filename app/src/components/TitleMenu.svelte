@@ -116,15 +116,15 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <details class="menu" bind:this={details} {onkeydown} ontoggle={(e) => (open = e.currentTarget.open)}>
-  <summary data-act="menu" class:pending-write={saving} aria-busy={saving} aria-label="Options for {t.title}" title={saving ? 'Saving…' : 'Options'}><Icon name="more" size={16} /></summary>
+  <summary data-act="menu" class={{ 'pending-write': saving }} aria-busy={saving} aria-label="Options for {t.title}" title={saving ? 'Saving…' : 'Options'}><Icon name="more" size={16} /></summary>
   <div class="scrim" aria-hidden="true"></div>
-  <div class="pop" class:left={align === 'left'}>
+  <div class={['pop', { left: align === 'left' }]}>
     <p class="sheet-title">{t.title}</p>
     <p class="h">Status</p>
     {#each statuses as [v, label]}
-      {@const on = (picked ?? t.status) === v}
+      {const on = $derived((picked ?? t.status) === v)}
       <button type="button" aria-pressed={on} onclick={() => pickStatus(v)}>
-        <span class="dot" class:on aria-hidden="true"></span>{label}
+        <span class={['dot', { on }]} aria-hidden="true"></span>{label}
       </button>
     {/each}
     <hr />

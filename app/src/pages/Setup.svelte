@@ -214,7 +214,7 @@
 {/snippet}
 
 <div class="setup">
-  <ol class="steps" aria-label="Step {at + 1} of {steps.length}">{#each steps as s, i (s)}<li class:on={i <= at}><i></i></li>{/each}</ol>
+  <ol class="steps" aria-label="Step {at + 1} of {steps.length}">{#each steps as s, i (s)}<li class={{ on: i <= at }}><i></i></li>{/each}</ol>
   {#if !ready}
     {#if slow}<div class="skeleton" style="height:300px" aria-busy="true" aria-label="Loading"></div>{/if}
   {:else}
@@ -231,11 +231,11 @@
           {:else}
             <div class="services" role="group" aria-labelledby="svc">
               {#each all ? offered : offered.slice(0, 8) as s (s.provider_id)}
-                {@const on = services.includes(s.provider_id)}
+                {const on = $derived(services.includes(s.provider_id))}
                 <button type="button" aria-pressed={on} onclick={() => flip(s.provider_id)}>
                   {#if s.logo_path}<img src={posterSrc(s.logo_path, 'w92')} alt="" width="34" height="34" loading="lazy" />{:else}<span class="nologo"></span>{/if}
                   <span>{s.provider_name}</span>
-                  <i class="ring" class:on><Mark name="check" {on} live size={16} /></i>
+                  <i class={['ring', { on }]}><Mark name="check" {on} live size={16} /></i>
                 </button>
               {:else}<p class="hint">metareel doesn’t know any services here yet.</p>{/each}
             </div>
@@ -251,10 +251,10 @@
           {:else}
             <ul class="posters" aria-label="Titles">
               {#each shown as t (`${t.kind}:${t.id}`)}
-                {@const on = picked.some(same(t))}
-                <li><button type="button" aria-pressed={on} class:on onclick={() => pick(t)} title={t.title}>
+                {const on = $derived(picked.some(same(t)))}
+                <li><button type="button" aria-pressed={on} class={{ on }} onclick={() => pick(t)} title={t.title}>
                   <Poster path={t.poster} seed={t.id} title={t.title} width={140} radius={12} size="w342" />
-                  <i class="ring" class:on><Mark name="check" {on} live={live === `${t.kind}:${t.id}`} size={16} /></i>
+                  <i class={['ring', { on }]}><Mark name="check" {on} live={live === `${t.kind}:${t.id}`} size={16} /></i>
                   <span class="sr">{t.title}, {t.kind === 'tv' ? 'show' : 'film'}</span>
                 </button></li>
               {/each}
@@ -264,8 +264,8 @@
           {@render head('How far are you?', 'So Up next starts at the right episode.')}
           <ul class="shows">
             {#each shows as s (s.id)}
-              {@const f = far[s.id] ?? { how: 'none' }}
-              {@const eps = episodes[s.id]}
+              {const f = $derived(far[s.id] ?? { how: 'none' })}
+              {const eps = $derived(episodes[s.id])}
               <li>
                 <Poster path={s.poster} seed={s.id} title={s.title} width={56} radius={8} size="w154" />
                 <div>

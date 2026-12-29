@@ -3,6 +3,7 @@
      details). The whole collection is loaded once; filters and sorting are instant.
      URL: ?format=uhd_bluray|bluray|...&sort=added|title|purchased|price&view=cases|shelf|list&q= -->
 <script>
+  import { fromAction } from 'svelte/attachments'
   import YouTabs from '../components/YouTabs.svelte'
   import EmptyPage from '../components/EmptyPage.svelte'
   import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
@@ -140,7 +141,7 @@
     {#if !rows.length}
       <EmptyPage heading="Nothing matches" text="No disc of yours fits this filter." action={{ label: 'Show everything', onclick: () => { q = ''; setQuery({ format: '', q: '' }) } }} />
     {:else if view === 'cases'}
-      <ul class="grid" use:easeHeight={motion.size} aria-label="{rows.length} releases">
+      <ul class="grid" {@attach fromAction(easeHeight, () => motion.size)} aria-label="{rows.length} releases">
         {#each rows as c (c.id)}
           <li in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
             <a class="card" href="#/collection/{c.id}">

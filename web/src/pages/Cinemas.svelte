@@ -301,7 +301,7 @@
 
   {#if error}<div class="alert-error">{error}</div>{/if}
 
-  <div class="card held" class:stale={slow}>
+  <div class={['card held', { stale: slow }]}>
     {#if loading && !venues.length}
       <p class="muted">Loading cinemas…</p>
     {:else if !venues.length}
@@ -312,8 +312,7 @@
         <tbody>
           {#each venues as v (v.id)}
             <tr
-              class="clickable"
-              class:dim={v.status === 'closed'}
+              class={['clickable', { dim: v.status === 'closed' }]}
               animate:settle={motion.play}
               in:arrive={motion.play}
               out:leave={motion.play}

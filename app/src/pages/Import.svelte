@@ -252,8 +252,7 @@
 
     <section class="panel pad">
       <label
-        class="drop"
-        class:dragging
+        class={['drop', { dragging }]}
         ondragover={(e) => { e.preventDefault(); dragging = true }}
         ondragleave={() => (dragging = false)}
         ondrop={onDrop}

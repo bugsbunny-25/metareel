@@ -1,6 +1,7 @@
 <!-- Your lists (#/you/lists): a card per list with its first three posters, how many titles and how
      many you've seen. The one changed last comes first. A new one needs only a name. -->
 <script>
+  import { fromAction } from 'svelte/attachments'
   import YouTabs from '../components/YouTabs.svelte'
   import EmptyPage from '../components/EmptyPage.svelte'
   import Icon from '../components/Icon.svelte'
@@ -73,7 +74,7 @@
   {:else if !lists.length}
     {#if !making}<EmptyPage heading="Make a list" text="Films and shows in your own order: a series to get through, a holiday’s films, your favourites." art="" action={{ label: 'New list', onclick: () => (making = true) }} arrives />{/if}
   {:else}
-    <ul class="cards" use:easeHeight={motion.size}>
+    <ul class="cards" {@attach fromAction(easeHeight, () => motion.size)}>
       {#each lists as l (l.id)}
         <li in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
           <a href="#/list/{l.id}">

@@ -16,7 +16,7 @@ export const plays = (before, ids, view) => !!before && before.view === view && 
 
 /**
  * ids(): the table's keys now; view(): a string that changes with the filter, sort or page, and
- * once the first rows are in. Pass `play` to the rows' transitions and `size` to use:easeHeight.
+ * once the first rows are in. Pass `play` to the rows' transitions and `size` to easeHeight.
  */
 export function listMotion(ids, view) {
   let last = null

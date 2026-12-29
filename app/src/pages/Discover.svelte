@@ -87,7 +87,7 @@
     {/if}
   </header>
 
-  {#if page.held}<div class="ghost held" class:dim={page.dim} inert aria-hidden="true" {@attach page.ghost}></div>{/if}
+  {#if page.held}<div class={['ghost held', { dim: page.dim }]} inert aria-hidden="true" {@attach page.ghost}></div>{/if}
   <div class="body" id="discover-page" role="tabpanel" aria-label={group.pages.find(([id]) => id === tab)[1]} hidden={page.held} bind:this={body}>
   {#if tab === 'top10'}
     <Top10 {onlog} />

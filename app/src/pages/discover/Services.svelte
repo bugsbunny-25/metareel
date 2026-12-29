@@ -67,7 +67,7 @@
 {:else if !rotation}
   <div class="skeleton" style="height:480px" aria-busy="true" aria-label="Loading"></div>
 {:else}
-<div class="d-held held" class:dim={advice.dim} aria-busy={advice.busy}>
+<div class={['d-held held', { dim: advice.dim }]} aria-busy={advice.busy}>
 {#if !services.length}
   <EmptyPage heading="No services to rank yet" text="metareel is still collecting what streams where in {inCountry(country)}." />
 {:else}
@@ -87,7 +87,7 @@
     <div class="mine">
       <span class="lbl">You pay for</span>
       {#each services as s (s.provider_id)}
-        <button class="chip" class:pending-write={saving && guess && mine.has(s.provider_id) !== saved.has(s.provider_id)} aria-pressed={mine.has(s.provider_id)} disabled={saving} onclick={() => toggleMine(s)}>{s.provider_name}</button>
+        <button class={['chip', { 'pending-write': saving && guess && mine.has(s.provider_id) !== saved.has(s.provider_id) }]} aria-pressed={mine.has(s.provider_id)} disabled={saving} onclick={() => toggleMine(s)}>{s.provider_name}</button>
       {/each}
       <span class="hint">{mine.size ? 'Saved to your account; the advice becomes keep, pause or add.' : 'Pick yours to get keep, pause or add instead.'}</span>
     </div>
@@ -99,9 +99,9 @@
 
   <ol class="services">
     {#each services as s, i (s.provider_id)}
-      {@const p = parts(s)}
-      {@const [label, tone] = REC[s.recommendation] ?? [s.recommendation, 'off']}
-      <li class:yours={mine.has(s.provider_id)}>
+      {const p = $derived(parts(s))}
+      {const [label, tone] = $derived(REC[s.recommendation] ?? [s.recommendation, 'off'])}
+      <li class={{ yours: mine.has(s.provider_id) }}>
         <span class="rk num">{i + 1}</span>
         <div class="body">
           <div class="top">

@@ -90,7 +90,7 @@
 {:else if !data}
   <div class="skeleton" style="height:520px" aria-busy="true" aria-label="Loading"></div>
 {:else}
-<div class="d-held held" class:dim={held.dim} aria-busy={held.busy}>
+<div class={['d-held held', { dim: held.dim }]} aria-busy={held.busy}>
   <section class="d-kpis" aria-label="Netflix Top 10 at a glance">
     {#if view === 'alltime'}
       <div class="d-kpi"><span class="k-label">Most watched ever</span><b class="small" title={biggest ? name(biggest) : ''}>{biggest ? name(biggest) : '–'}</b><span class="k-sub">{biggest ? `${compact(views(biggest))} views in its first 91 days` : ''}</span></div>
@@ -108,17 +108,17 @@
     <div class="d-kpi yours"><span class="k-label">On your watchlist</span><b class="num">{onList}</b><span class="k-sub">{onList ? 'of these titles' : 'bookmark one below'}</span></div>
   </section>
 
-  <div class="lists" class:two={cats.length <= 2}>
+  <div class={['lists', { two: cats.length <= 2 }]}>
     {#each cats as [cat, list] (cat)}
       <section class="panel pad list">
         <h2>{cat}</h2>
         <ol>
           {#each list as it (`${it.rank}:${it.netflix_title_id}`)}
-            {@const k = kindOf(it)}
-            {@const t = it.tmdb_id ? library.get(k, it.tmdb_id) : null}
-            {@const href = it.tmdb_id ? `#/title/${k}/${it.tmdb_id}` : null}
+            {const k = $derived(kindOf(it))}
+            {const t = $derived(it.tmdb_id ? library.get(k, it.tmdb_id) : null)}
+            {const href = $derived(it.tmdb_id ? `#/title/${k}/${it.tmdb_id}` : null)}
             <li>
-              <span class="rank num" class:one={it.rank === 1}>{it.rank}</span>
+              <span class={['rank num', { one: it.rank === 1 }]}>{it.rank}</span>
               <svelte:element this={href ? 'a' : 'span'} class="pic" {href} tabindex="-1" aria-hidden="true"><Poster path={it.poster_path ?? null} seed={it.tmdb_id ?? it.show_title} title={it.show_title} width={34} radius={4} size="w92" /></svelte:element>
               <div class="txt">
                 {#if href}<a class="name" {href}>{name(it)}</a>{:else}<span class="name">{name(it)}</span>{/if}

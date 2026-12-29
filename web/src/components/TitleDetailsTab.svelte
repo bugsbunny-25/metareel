@@ -38,7 +38,7 @@
 {:else if !overview}
   <div class="skeleton" style="height:160px"></div>
 {:else}
-  {@const m = overview.metadata}
+  {const m = $derived(overview.metadata)}
   {#if m}
     <div class="row" style="align-items:flex-start;gap:14px">
       {#if m.poster_path}<img src="https://image.tmdb.org/t/p/w154{m.poster_path}" alt="Poster of {m.title}" width="92" style="border-radius:6px;flex:none" />{/if}
@@ -60,7 +60,7 @@
   {/if}
 
   {#if overview.stats}
-    {@const st = overview.stats}
+    {const st = $derived(overview.stats)}
     <div class="section-title" style="margin-top:18px">Chart performance <span class="muted small">(every FlixPatrol title mapped to this TMDB title)</span></div>
     <div class="grid" style="grid-template-columns:repeat(4,1fr)">
       <div class="card stat"><div class="stat-label">Points</div><div class="stat-value">{number(st.total_points)}</div><div class="stat-foot">#1 = 10 … #10 = 1</div></div>
@@ -79,7 +79,7 @@
     {/if}
   </div>
   {#if overview.availability?.countries?.[country]}
-    {@const offers = overview.availability.countries[country]}
+    {const offers = $derived(overview.availability.countries[country])}
     <dl class="kv">
       {#each [['flatrate', 'Stream'], ['free', 'Free'], ['ads', 'With ads'], ['rent', 'Rent'], ['buy', 'Buy']] as [k, label] (k)}
         {#if offers[k].length}<dt>{label}</dt><dd class="small">{#each offers[k] as p, i (p.provider_id)}{#if i}, {/if}{#if p.url}<a href={p.url} target="_blank" rel="noopener noreferrer">{p.provider_name}</a>{:else}{p.provider_name}{/if}{/each}</dd>{/if}

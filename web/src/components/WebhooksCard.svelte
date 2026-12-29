@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from 'svelte/attachments'
   // Outbound webhooks: subscriptions, test pings and recent deliveries.
   import { listWebhooks, createWebhook, updateWebhook, deleteWebhook, rotateWebhookSecret, testWebhook, listWebhookDeliveries, getWebhookDelivery, retryWebhookDelivery } from '../lib/api.js'
   import { relativeTime, dateTime, number } from '../lib/format.js'
@@ -169,12 +170,12 @@
     <button class="btn btn-primary" onclick={startCreate} disabled={!eventTypes.length}><Icon name="plus" size={14} />Add webhook</button>
   </div>
   {#if error}<div class="card-body"><div class="alert alert-error"><Icon name="alert" />{error}</div></div>{/if}
-  <div class="table-wrap" use:easeHeight={motion.size}>
+  <div class="table-wrap" {@attach fromAction(easeHeight, () => motion.size)}>
     <table class="table">
       <thead><tr><th>Name</th><th>Receiver</th><th>Events</th><th>Last delivery</th><th class="right">Pending</th><th class="right">Failed</th><th>On</th><th></th></tr></thead>
       {#each hooks as h (h.id)}
         <tbody animate:settle={motion.play} in:arrive={motion.play} out:leave={{ ...motion.play, act: 'delete' }}>
-          <tr class:selected={openId === h.id}>
+          <tr class={{ selected: openId === h.id }}>
             <td><span class="cell-title"><Roll text={h.name} /></span></td>
             <td class="mono small truncate" style="max-width:220px" title={h.url}>{host(h.url)}</td>
             <td class="small">{h.events.includes('*') ? 'All events' : h.events.join(', ')}</td>
@@ -187,7 +188,7 @@
             </td>
             <td class="right"><Roll settle text={number(h.deliveries.pending ?? 0)} /></td>
             <td class="right"><Roll settle text={number(h.deliveries.failed ?? 0)} /></td>
-            <td><button class="switch" class:on={h.enabled} role="switch" aria-checked={h.enabled} aria-label="Enabled" onclick={() => toggle(h)}></button></td>
+            <td><button class={['switch', { on: h.enabled }]} role="switch" aria-checked={h.enabled} aria-label="Enabled" onclick={() => toggle(h)}></button></td>
             <td class="right nowrap">
               <button class="btn btn-sm" onclick={() => test(h)} disabled={busy[h.id]}><Icon name="play" size={12} />{busy[h.id] ? 'Sending…' : 'Test'}</button>
               <button class="btn btn-sm" onclick={() => (openId === h.id ? (openId = null) : showDeliveries(h.id))}>{openId === h.id ? 'Hide log' : 'Log'}</button>

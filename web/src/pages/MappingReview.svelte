@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from 'svelte/attachments'
   // Automatic mappings scored by how likely they are wrong, riskiest first.
   import { reviewMappings, getReviewSuggestions, patchTitle, patchNetflixTitle } from '../lib/api.js'
   import { toast } from '../lib/toast.svelte.js'
@@ -112,13 +113,13 @@
 
   <div class="toolbar">
     <div class="segmented" role="group" aria-label="Source">
-      <button class:active={subject === ''} onclick={() => set({ subject: '' })}>All</button>
-      <button class:active={subject === 'flixpatrol'} onclick={() => set({ subject: 'flixpatrol' })}>FlixPatrol</button>
-      <button class:active={subject === 'netflix'} onclick={() => set({ subject: 'netflix' })}>Netflix Top 10</button>
+      <button class={{ active: subject === '' }} onclick={() => set({ subject: '' })}>All</button>
+      <button class={{ active: subject === 'flixpatrol' }} onclick={() => set({ subject: 'flixpatrol' })}>FlixPatrol</button>
+      <button class={{ active: subject === 'netflix' }} onclick={() => set({ subject: 'netflix' })}>Netflix Top 10</button>
     </div>
     <div class="segmented" role="group" aria-label="Minimum risk">
       {#each THRESHOLDS as [value, label] (value)}
-        <button class:active={minRisk === value} onclick={() => set({ min_risk: value === 25 ? '' : value })}>{label}</button>
+        <button class={{ active: minRisk === value }} onclick={() => set({ min_risk: value === 25 ? '' : value })}>{label}</button>
       {/each}
     </div>
     <select class="select" value={reason} onchange={(e) => set({ reason: e.currentTarget.value })} aria-label="Reason">
@@ -135,7 +136,7 @@
   {#if error}<div class="alert alert-error"><Icon name="alert" />{error}</div>{/if}
 
   <div class="card">
-    <div class="table-wrap held" class:stale={list.stale} use:easeHeight={motion.size}>
+    <div class={['table-wrap held', { stale: list.stale }]} {@attach fromAction(easeHeight, () => motion.size)}>
       <table class="table">
         <thead>
           <tr>
@@ -169,11 +170,11 @@
               <td class="right" title={it.subject === 'netflix' ? 'Weeks in the global Top 10' : 'Chart points'}>{number(it.points)}</td>
               <td class="nowrap">
                 <button class="btn btn-sm" onclick={() => confirmMapping(it)} data-act="keep" disabled={busy === rowKey(it)} aria-busy={busy === rowKey(it)} title="The mapping is right: keep it as a manual fix (it leaves the queue)"><JobIcon busy={busy === rowKey(it)} name="check" size={13} />Looks right</button>
-                <button class="btn btn-sm" class:btn-primary={expanded === rowKey(it)} onclick={() => toggleSuggestions(it)} aria-expanded={expanded === rowKey(it)} title="Search JustWatch and TMDB for other titles it could be"><Icon name="search" size={13} />Find fix</button>
+                <button class={['btn btn-sm', { 'btn-primary': expanded === rowKey(it) }]} onclick={() => toggleSuggestions(it)} aria-expanded={expanded === rowKey(it)} title="Search JustWatch and TMDB for other titles it could be"><Icon name="search" size={13} />Find fix</button>
               </td>
             </tr>
             {#if expanded === rowKey(it)}
-              {@const sg = suggestions[rowKey(it)] ?? {}}
+              {const sg = $derived(suggestions[rowKey(it)] ?? {})}
               <tr class="subrow">
                 <td colspan="8">
                   {#if sg.loading}

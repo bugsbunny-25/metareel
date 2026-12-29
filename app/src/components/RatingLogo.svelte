@@ -29,7 +29,7 @@
 </script>
 
 {#if source === 'imdb'}
-  <span class="rating-logo imdb" class:dark role="img" aria-label={label} title={label} style:height="{height}px">
+  <span class={['rating-logo imdb', { dark }]} role="img" aria-label={label} title={label} style:height="{height}px">
     <img class="on-dark" src={imdbGold} alt="" height={height} width={Math.round(height * 2.41)} />
     <img class="on-light" src={imdbBlack} alt="" height={height} width={Math.round(height * 2.41)} />
   </span>

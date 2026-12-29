@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from 'svelte/attachments'
   // Backup archives in BACKUP_DIR: make one now (the backup.create job) and
   // download them to keep a copy off the server. Restore is CLI-only.
   import { listBackups, runJob } from '../lib/api.js'
@@ -104,7 +105,7 @@
       This console is open without one (<span class="mono">AUTH_REQUIRE_ADMIN_LOGIN=false</span>): turn admin sign-in on and sign in, or copy the archives from <span class="mono">BACKUP_DIR</span> on the server. Back up now still works.</div>
     </div></div>
   {:else}
-  <div class="table-wrap" use:easeHeight={motion.size}>
+  <div class="table-wrap" {@attach fromAction(easeHeight, () => motion.size)}>
     <table class="table">
       <thead><tr><th>Archive</th><th>Made</th><th class="right">Size</th><th></th></tr></thead>
       <tbody>

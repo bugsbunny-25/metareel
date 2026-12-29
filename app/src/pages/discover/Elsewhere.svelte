@@ -57,7 +57,7 @@
 {:else if !data}
   <div class="skeleton" style="height:420px" aria-busy="true" aria-label="Loading"></div>
 {:else}
-<div class="d-held held" class:dim={held.dim} aria-busy={held.busy}>
+<div class={['d-held held', { dim: held.dim }]} aria-busy={held.busy}>
   <section class="kpis" aria-label="Popular elsewhere at a glance">
     <div class="kpi"><span class="k-label">Not streaming here</span><b class="num">{data.total}</b><span class="k-sub">charting abroad, no subscription in {inCountry(place)}</span></div>
     <div class="kpi"><span class="k-label">Rent or buy here</span><b class="num">{rentable}</b><span class="k-sub">of these {items.length}</span></div>
@@ -77,7 +77,7 @@
     {/if}
     <ol class="rows">
       {#each items as it, i (it.kind + it.tmdb_id)}
-        {@const t = library.get(it.kind, it.tmdb_id)}
+        {const t = $derived(library.get(it.kind, it.tmdb_id))}
         <li>
           <span class="rk num">{i + 1}</span>
           <a class="art" href="#/title/{it.kind}/{it.tmdb_id}" tabindex="-1" aria-hidden="true"><Poster path={it.poster_path ?? null} seed={it.tmdb_id} title={it.title} kind={it.kind} tmdbId={it.tmdb_id} width={52} radius={6} size="w185" /></a>

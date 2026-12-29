@@ -41,11 +41,11 @@
 
 <span class="poster" style:width="{width}px" style:--r="{radius}px">
   {#if src && src !== failedSrc}
-    {#key src}<img {src} alt="" loading="lazy" decoding="async" class:waiting={waiting === src} onerror={() => (failedSrc = src)} {@attach fadeIn} />{/key}
+    {#key src}<img {src} alt="" loading="lazy" decoding="async" class={{ waiting: waiting === src }} onerror={() => (failedSrc = src)} {@attach fadeIn} />{/key}
   {:else}
     <span class="ph" style:--a="{angle}deg" aria-hidden="true">{initials}</span>
   {/if}
-  {#if top}<span class="badge" class:small={width < 60}><Top10Badge size={width < 60 ? 16 : width < 110 ? 22 : 28} title={top10Text(top)} /></span>{/if}
+  {#if top}<span class={['badge', { small: width < 60 }]}><Top10Badge size={width < 60 ? 16 : width < 110 ? 22 : 28} title={top10Text(top)} /></span>{/if}
 </span>
 
 <style>

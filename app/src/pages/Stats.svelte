@@ -135,7 +135,7 @@
   {:else if !totals?.watches}
     <EmptyPage heading="Nothing logged in {shownYear}" text="Your year fills in as you log films and episodes." action={shownYear === thisYear ? { label: 'Find something you watched', onclick: () => (search.open = true) } : { label: `Go to ${thisYear}`, onclick: () => setQuery({ year: '' }) }} />
   {:else}
-    <div class="stack" class:updating={slow} aria-busy={loading}>
+    <div class={['stack', { updating: slow }]} aria-busy={loading}>
       <section class="kpis" aria-label="{shownYear} at a glance">
         <div class="kpi"><span class="k-label">Watches</span><b class="num"><Roll text={totals.watches} /></b><span class="k-sub"><RollCounts text="{totals.movie_watches} films · {totals.episode_watches} episodes" /></span></div>
         <div class="kpi"><span class="k-label">Hours</span><b class="num"><Roll text={Math.round(totals.hours)} /></b><span class="k-sub">{(totals.hours / Math.max(1, totals.days)).toFixed(1)} h on a day you watched</span></div>
@@ -170,7 +170,7 @@
                   <li>
                     <span class="cn">{c.name}</span>
                     {#if c.compared}
-                      <b class="num" class:up={c.average_gap > 0} class:down={c.average_gap < 0}>{c.average_gap > 0 ? '+' : ''}{(c.average_gap ?? 0).toFixed(1)}</b>
+                      <b class={['num', { up: c.average_gap > 0, down: c.average_gap < 0 }]}>{c.average_gap > 0 ? '+' : ''}{(c.average_gap ?? 0).toFixed(1)}</b>
                       <span class="cs">higher than them on {c.above_the_crowd} of {c.compared}</span>
                     {:else}
                       <span class="cs wide">nothing to compare yet</span>
@@ -191,7 +191,7 @@
                         <span class="dot them" style:left={pct(t.crowd)} title="Crowd {t.crowd.toFixed(1)}"></span>
                         <span class="dot you" style:left={pct(t.user_rating)} title="You {t.user_rating}"></span>
                       </span>
-                      <span class="gap num" class:up={t.gap > 0} class:down={t.gap < 0}>{t.gap > 0 ? '+' : ''}{t.gap.toFixed(1)}</span>
+                      <span class={['gap num', { up: t.gap > 0, down: t.gap < 0 }]}>{t.gap > 0 ? '+' : ''}{t.gap.toFixed(1)}</span>
                     </li>
                   {/each}
                 </ul>

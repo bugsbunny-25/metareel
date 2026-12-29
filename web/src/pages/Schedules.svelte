@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from 'svelte/attachments'
   import PageHeader from '../components/PageHeader.svelte'
   import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
   import { listMotion } from '../lib/list.svelte.js'
@@ -104,17 +105,17 @@
   {#if error}<div class="alert alert-error"><Icon name="alert" />{error}</div>{/if}
 
   <div class="card">
-    <div class="table-wrap" use:easeHeight={motion.size}>
+    <div class="table-wrap" {@attach fromAction(easeHeight, () => motion.size)}>
       <table class="table">
         <thead>
           <tr><th>Enabled</th><th>Schedule</th><th>Runs at</th><th>Next run</th><th>Last run</th><th></th></tr>
         </thead>
         <tbody>
           {#each schedules as s (s.id)}
-            {@const h = health[s.id]}
+            {const h = $derived(health[s.id])}
             <tr animate:settle={motion.play} in:arrive={motion.play} out:leave={motion.play}>
               <td>
-                <button class="switch" class:on={s.enabled} role="switch" aria-checked={s.enabled} aria-label="Enabled" disabled={busy[s.id]} onclick={() => toggle(s)}></button>
+                <button class={['switch', { on: s.enabled }]} role="switch" aria-checked={s.enabled} aria-label="Enabled" disabled={busy[s.id]} onclick={() => toggle(s)}></button>
               </td>
               <td>
                 <div class="cell-title"><Roll settle text={s.name} /></div>

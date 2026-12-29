@@ -14,11 +14,11 @@
   }
 </script>
 
-<th class:right={align === 'right'} aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'} {title}>
-  <button class="th-sort" class:active onclick={click}>
+<th class={{ right: align === 'right' }} aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'} {title}>
+  <button class={['th-sort', { active }]} onclick={click}>
     {label}
     {#if active}
-      <span class="th-sort-arrow" class:desc><Icon name="arrowUp" size={12} /></span>
+      <span class={['th-sort-arrow', { desc }]}><Icon name="arrowUp" size={12} /></span>
     {:else}
       <span class="muted" style="opacity:.5"><Icon name="sort" size={12} /></span>
     {/if}

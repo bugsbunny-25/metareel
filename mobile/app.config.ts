@@ -42,6 +42,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Only standard HTTPS (exempt), so App Store Connect doesn't ask about
     // export compliance for every TestFlight build.
     infoPlist: { ITSAppUsesNonExemptEncryption: false },
+    // Why the app's libraries use the APIs Apple asks a reason for. CocoaPods collected these from
+    // every library; Swift packages don't, and Apple may miss the ones inside static libraries. After
+    // adding a native library, compare with its PrivacyInfo.xcprivacy.
+    privacyManifests: {
+      NSPrivacyAccessedAPITypes: [
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults', NSPrivacyAccessedAPITypeReasons: ['CA92.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp', NSPrivacyAccessedAPITypeReasons: ['C617.1', '0A2A.1', '3B52.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategorySystemBootTime', NSPrivacyAccessedAPITypeReasons: ['35F9.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryDiskSpace', NSPrivacyAccessedAPITypeReasons: ['E174.1', '85F4.1'] },
+      ],
+    },
   },
   android: {
     package: 'io.github.bugsbunny25.metareel',

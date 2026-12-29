@@ -171,7 +171,7 @@
           {#each graph.lines as l (l.provider)}
             <path class="series-line" pathLength="1" d={l.d} fill="none" stroke={l.color} stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
             {#each l.pts as p (p.date)}
-              {@const hot = inspected?.date === p.date}
+              {const hot = $derived(inspected?.date === p.date)}
               <circle
                 class="series-pt"
                 cx={graph.x(p.date)}
@@ -187,8 +187,7 @@
       </svg>
       {#if inspected}
         <div
-          class="tip"
-          class:left={inspected.side === 'left'}
+          class={['tip', { left: inspected.side === 'left' }]}
           style:left="{inspected.side === 'right' ? Math.min(W - 8, inspected.x + 10) : Math.max(8, inspected.x - 10)}px"
           aria-hidden="true"
         >

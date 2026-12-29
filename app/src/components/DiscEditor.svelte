@@ -226,7 +226,7 @@
                 <span class="lbl">Retailer pictures <span class="muted">· keep the ones that show this edition</span></span>
                 <div class="picks">
                   {#each picks as p (p.url)}
-                    <figure class:on={p.kind}>
+                    <figure class={{ on: p.kind }}>
                       <img src={p.url} alt="" loading="lazy" referrerpolicy="no-referrer" />
                       <select bind:value={p.kind} aria-label="Use this picture as">
                         <option value="">Don’t keep</option>

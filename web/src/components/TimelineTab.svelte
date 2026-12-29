@@ -80,7 +80,7 @@
     {#if data.total > data.events.length}<p class="small muted">Newest {number(data.events.length)} of {number(data.total)} events.</p>{/if}
     <div class="timeline">
       {#each data.events as e, i (i)}
-        {@const b = BADGE[e.type] ?? [e.type, '']}
+        {const b = $derived(BADGE[e.type] ?? [e.type, ''])}
         <div class="timeline-row">
           <div class="timeline-date num small">{dateOnly(e.date)}{#if e.end_date && e.end_date !== e.date}<div class="muted">to {dateOnly(e.end_date)}</div>{/if}</div>
           <span class="badge {b[1]} nowrap">{b[0]}</span>

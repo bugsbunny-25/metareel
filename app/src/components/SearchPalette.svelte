@@ -239,7 +239,7 @@
           <button type="button" aria-pressed={kind === 'movie'} onclick={() => (kind = 'movie')}>Films</button>
           <button type="button" aria-pressed={kind === 'tv'} onclick={() => (kind = 'tv')}>Shows</button>
         </div>
-        <span class="progress" class:on={slow} aria-hidden="true"></span>
+        <span class={['progress', { on: slow }]} aria-hidden="true"></span>
       </div>
 
       <div class="results" id="search-results">
@@ -255,11 +255,11 @@
             {:else}
               <ul role="listbox" aria-labelledby="lane-{lane.key}">
                 {#each lane.state.items as it, i (key(it))}
-                  {@const idx = laneStart[li] + i}
-                  {@const yours = stateOf(it)}
+                  {const idx = $derived(laneStart[li] + i)}
+                  {const yours = $derived(stateOf(it))}
                   <!-- Pointer users click; keyboard users stay in the input (aria-activedescendant). -->
                   <!-- svelte-ignore a11y_click_events_have_key_events -->
-                  <li id="sr-{idx}" role="option" aria-selected={idx === active} class:active={idx === active}
+                  <li id="sr-{idx}" role="option" aria-selected={idx === active} class={{ active: idx === active }}
                     onmouseenter={() => (active = idx)} onclick={() => go(it)}>
                     {#if it.person}
                       {#if it.poster}<img class="face" src="https://image.tmdb.org/t/p/w92{it.poster}" alt="" loading="lazy" />{:else}<span class="face ph" aria-hidden="true">{it.title.split(/\s+/).slice(0, 2).map((w) => w[0]).join('')}</span>{/if}

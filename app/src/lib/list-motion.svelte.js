@@ -22,7 +22,7 @@ export function plays(before, ids, view) {
 
 /**
  * ids(): the list's keys now; view(): a string that changes with the filter, sort or page.
- * Read `play` in the list's transitions, and `size` ({ n, play }) in use:easeHeight.
+ * Read `play` in the list's transitions, and `size` ({ n, play }) in easeHeight.
  */
 export function listMotion(ids, view = () => '') {
   let last = null

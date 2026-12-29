@@ -41,7 +41,7 @@
 
   <nav class="page-tabs" aria-label="Mapping sources">
     {#each TABS as t (t.path)}
-      <a href={href(t.path)} class:active={tab === t} aria-current={tab === t ? 'page' : undefined}>
+      <a href={href(t.path)} class={{ active: tab === t }} aria-current={tab === t ? 'page' : undefined}>
         {t.label}
         {#if t.path === '/titles' && stats?.titles.missing_tmdb}<span class="badge badge-warning" title="Without a TMDB ID">{number(stats.titles.missing_tmdb)}</span>{/if}
       </a>

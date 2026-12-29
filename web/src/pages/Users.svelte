@@ -1,4 +1,5 @@
 <script>
+  import { fromAction } from 'svelte/attachments'
   import PageHeader from '../components/PageHeader.svelte'
   import { arrive, leave, settle, easeHeight } from '../lib/motion.js'
   import { listMotion } from '../lib/list.svelte.js'
@@ -178,7 +179,7 @@
 
   <div class="card">
     <div class="card-header"><div class="card-title">Users</div></div>
-    <div class="table-wrap" use:easeHeight={userMotion.size}>
+    <div class="table-wrap" {@attach fromAction(easeHeight, () => userMotion.size)}>
       <table class="table">
         <thead><tr><th>Username</th><th>Role</th><th>Status</th><th class="right">Sessions</th><th>Last sign-in</th><th>Created</th><th></th></tr></thead>
         <tbody>
@@ -186,7 +187,7 @@
             {#each [1, 2] as i (i)}<tr><td colspan="7"><div class="skeleton"></div></td></tr>{/each}
           {:else if users}
             {#each users as u (u.id)}
-              {@const me = isMe(u.username)}
+              {const me = $derived(isMe(u.username))}
               <tr animate:settle={userMotion.play} in:arrive={userMotion.play} out:leave={{ ...userMotion.play, act: 'delete' }}>
                 <td class="nowrap"><span class="cell-title">{u.username}</span>{#if me} <span class="badge badge-accent">you</span>{/if}</td>
                 <td>
@@ -220,7 +221,7 @@
 
   <div class="card">
     <div class="card-header"><div class="card-title">Active sessions</div></div>
-    <div class="table-wrap" use:easeHeight={sessionMotion.size}>
+    <div class="table-wrap" {@attach fromAction(easeHeight, () => sessionMotion.size)}>
       <table class="table">
         <thead><tr><th>User</th><th>Client</th><th>IP</th><th>Signed in</th><th>Last active</th><th>Expires</th><th></th></tr></thead>
         <tbody>

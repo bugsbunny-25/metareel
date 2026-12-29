@@ -3,8 +3,8 @@
 // a drawer closes on its own and leaves the drawer open. When a layer closes,
 // focus goes back to the element that opened it.
 //
-// Use as an action on the dialog element:
-//   <div role="dialog" use:dialogLayer={{ onclose }}>
+// Attach it to the dialog element:
+//   <div role="dialog" {@attach fromAction(dialogLayer, () => ({ onclose }))}>
 // The dialog is labelled by its first [data-dialog-title], .drawer-title or
 // .modal-title unless it already has aria-label or aria-labelledby.
 

@@ -2,6 +2,7 @@
      (/me/preferences), this device's theme, your password, and where you're signed in
      (/me/account sessions). -->
 <script>
+  import { fromAction } from 'svelte/attachments'
   import { api } from '../lib/api.js'
   import Roll from '../components/Roll.svelte'
   import RollCounts from '../components/RollCounts.svelte'
@@ -290,7 +291,7 @@
   <section class="panel pad" aria-labelledby="s-spoil">
     <div class="sh"><h2 id="s-spoil">Spoilers</h2><span class="hint">For episodes you haven’t watched. Saved to your account, for the phone too.</span></div>
     {#each SPOILERS as [key, label, hint], i (key)}
-      <div class="row sw" class:first={!i}>
+      <div class={['row sw', { first: !i }]}>
         <div class="lab"><b id="sp-{key}">{label}</b><span class="hint" id="sph-{key}">{hint}</span></div>
         <Switch checked={spoilerPref(key)} disabled={!prefs.loaded} onchange={(on) => setSpoilerPref(key, on)} labelledby="sp-{key}" describedby="sph-{key}" />
       </div>
@@ -360,10 +361,10 @@
     {#if !account}
       <div class="skeleton" style="height:120px" aria-busy="true" aria-label="Loading"></div>
     {:else}
-      <ul class="sessions" use:easeHeight={motion.size}>
+      <ul class="sessions" {@attach fromAction(easeHeight, () => motion.size)}>
         {#each account.sessions as s (s.id)}
-          {@const d = device(s)}
-          <li class:current={s.current} in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
+          {const d = $derived(device(s))}
+          <li class={{ current: s.current }} in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
             <span class="dev" aria-hidden="true">{d.kind === 'phone' ? '▯' : d.kind === 'app' ? '◇' : '▭'}</span>
             <div class="sbody">
               <b>{d.name}{#if s.current}{' '}<span class="pill here">This device</span>{/if}</b>

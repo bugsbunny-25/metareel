@@ -307,12 +307,12 @@
           </div>
           <ol class="eps">
             {#each season.episodes as e (e.episode_number)}
-              {@const isAired = aired(e)}
-              {@const saving = ticking(e)}
-              {@const removing = busy(`unmark:${epKey(e.season_number, e.episode_number)}`)}
-              {@const src = picture(e)}
-              {@const hidden = detailsHidden(e)}
-              <li class:watched={e.watch_count > 0} class:future={!isAired} class:next={e === next}>
+              {const isAired = $derived(aired(e))}
+              {const saving = $derived(ticking(e))}
+              {const removing = $derived(busy(`unmark:${epKey(e.season_number, e.episode_number)}`))}
+              {const src = $derived(picture(e))}
+              {const hidden = $derived(detailsHidden(e))}
+              <li class={{ watched: e.watch_count > 0, future: !isAired, next: e === next }}>
                 <a class="thumb" href="#/episode/{id}/{e.season_number}/{e.episode_number}" tabindex="-1" aria-hidden="true">
                   {#key src}{#if src}<img src="https://image.tmdb.org/t/p/w300{src}" alt="" loading="lazy" in:fade={{ duration: duration('base') }} />{/if}{/key}
                 </a>
@@ -332,7 +332,7 @@
                 </div>
                 <!-- While a tick is on its way the check shows at once, with a dashed ring (not
                      colour alone) and aria-busy; that one button waits, nothing else does. -->
-                <button class="tick" class:saving aria-pressed={e.watch_count > 0} aria-busy={saving || removing} disabled={saving || removing || (!isAired && !e.watch_count)}
+                <button class={['tick', { saving }]} aria-pressed={e.watch_count > 0} aria-busy={saving || removing} disabled={saving || removing || (!isAired && !e.watch_count)}
                   aria-label="{epCode(e.season_number, e.episode_number)} {saving ? 'saving as watched' : e.watch_count ? 'watched; mark unwatched' : isAired ? 'mark watched' : 'not aired yet'}"
                   title={saving ? 'Saving…' : e.watch_count ? 'Watched. Click to remove.' : isAired ? 'Mark watched today' : 'Not aired yet'}
                   onclick={() => (e.watch_count ? unmark(e) : markOne(e))}>
@@ -379,10 +379,10 @@
       </div>
       {#each seasons as s (s.season_number)}
         <div class="mrow">
-          <button class="mlabel" class:on={s.season_number === seasonNo} onclick={() => setQuery({ season: s.season_number }, { replace: true })}>{s.season_number === 0 ? 'Sp' : `S${s.season_number}`}</button>
+          <button class={['mlabel', { on: s.season_number === seasonNo }]} onclick={() => setQuery({ season: s.season_number }, { replace: true })}>{s.season_number === 0 ? 'Sp' : `S${s.season_number}`}</button>
           <span class="cells" role="img" aria-label="{seasonName(s.season_number)}: {s.watched_episodes} of {s.total_episodes} watched">
             {#each s.episodes as e (e.episode_number)}
-              <i class="cell" class:watched={e.watch_count > 0} class:aired={aired(e) && !e.watch_count} class:future={!aired(e)} class:next={e === next} title="{epCode(e.season_number, e.episode_number)} · {episodeName(e)}{e.watch_count ? ' · watched' : aired(e) ? '' : e.air_date ? ` · airs ${dayLabel(e.air_date)}` : ' · no air date'}"></i>
+              <i class={['cell', { watched: e.watch_count > 0, aired: aired(e) && !e.watch_count, future: !aired(e), next: e === next }]} title="{epCode(e.season_number, e.episode_number)} · {episodeName(e)}{e.watch_count ? ' · watched' : aired(e) ? '' : e.air_date ? ` · airs ${dayLabel(e.air_date)}` : ' · no air date'}"></i>
             {/each}
           </span>
           <span class="mcount num"><Roll text={s.watched_episodes} />/{s.total_episodes}</span>

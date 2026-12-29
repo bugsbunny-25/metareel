@@ -112,11 +112,11 @@
         {#if lists.length}
           <ul>
             {#each lists as l (l.id)}
-              {@const m = mine.get(l.id)}
-              {@const on = holds(l)}
+              {const m = $derived(mine.get(l.id))}
+              {const on = $derived(holds(l))}
               <li>
                 <button type="button" class="row" aria-pressed={on} aria-busy={m?.state === 'saving'} onclick={() => toggle(l)}>
-                  <span class="tick" class:on class:pending-write={m?.state === 'saving'}>{#if on}<Mark name="check" size={14} on live={m?.state === 'saving'} />{/if}</span>
+                  <span class={['tick', { on, 'pending-write': m?.state === 'saving' }]}>{#if on}<Mark name="check" size={14} on live={m?.state === 'saving'} />{/if}</span>
                   <span class="nm">{l.name}</span><span class="hint num"><Roll text={count(l)} back={!on} /></span>
                 </button>
                 {#if m?.state === 'failed'}<SaveError why={m.why} onretry={() => toggle(l)} />{/if}

@@ -4,6 +4,7 @@
      URL: ?status=watching|completed|watchlist|on_hold|dropped|not_interested|watched&kind=movie|tv
           &fav=1&sort=recent|rating|title|release|added&view=grid|list -->
 <script>
+  import { fromAction } from 'svelte/attachments'
   import YouTabs from '../components/YouTabs.svelte'
   import EmptyPage from '../components/EmptyPage.svelte'
   import { search } from '../lib/search.svelte.js'
@@ -90,7 +91,7 @@
         <span class="k-row">
           <b class="num"><Roll text={avg ? avg.toFixed(1) : '–'} /><span class="of">{avg ? ' ★ average' : ''}</span></b>
           <span class="hist" role="img" aria-label="Rating spread: {hist.map((n, i) => `${(i + 1) / 2} stars: ${n}`).join(', ')}">
-            {#each hist as n, i}<i style:height="{Math.max(2, (n / histMax) * 34)}px" class:half={i % 2 === 0} title="{(i + 1) / 2} ★: {n}"></i>{/each}
+            {#each hist as n, i}<i style:height="{Math.max(2, (n / histMax) * 34)}px" class={{ half: i % 2 === 0 }} title="{(i + 1) / 2} ★: {n}"></i>{/each}
           </span>
         </span>
         <span class="k-sub">{rated.length} rated · from your latest watch of each</span>
@@ -127,7 +128,7 @@
     {#if !rows.length}
       <EmptyPage heading="Nothing matches" text="No title in your library fits these filters." action={{ label: 'Show everything', onclick: () => setQuery({ status: '', kind: '', fav: '' }) }} />
     {:else if view === 'grid'}
-      <ul class="grid" use:easeHeight={motion.size} aria-label="{rows.length} titles">
+      <ul class="grid" {@attach fromAction(easeHeight, () => motion.size)} aria-label="{rows.length} titles">
         {#each rows as t (t.tmdb_kind + t.tmdb_id)}
           <li class="card" in:arrive={motion.play} out:leave={motion.play} animate:settle={motion.play}>
             <a class="art" href="#/title/{t.tmdb_kind}/{t.tmdb_id}" aria-label={t.title}>
@@ -147,7 +148,7 @@
         {/each}
       </ul>
     {:else}
-      <div class="table-wrap" use:easeHeight={motion.size}>
+      <div class="table-wrap" {@attach fromAction(easeHeight, () => motion.size)}>
         <table class="list">
           <caption class="sr">Your library, {rows.length} titles</caption>
           <thead><tr><th scope="col">Title</th><th scope="col">Status</th><th scope="col">Your rating</th><th scope="col" class="right">Watches</th><th scope="col">Last watched</th><th scope="col"><span class="sr">Options</span></th></tr></thead>
